@@ -1,0 +1,410 @@
+<title>PipeStory Journal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Caveat:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one Medium-width reading column; a time rail runs down the left gutter of the acts; polaroids sit inside the story */
+:root{
+  --paper:#ffffff; --ink:#16171b; --ink-2:#5c5f68; --rule:#e7e5e0;
+  --mark:rgba(255,214,51,.55); --rail:#2f5bd3; --rail-faint:#dfe5f6; --tint:#f3f5fb;
+  --frame:#fbfaf6; --frame-ink:#22232a; --tape:rgba(240,226,170,.8); --shadow:0 10px 24px rgba(20,22,30,.16),0 2px 4px rgba(20,22,30,.08);
+  --a-code:#2f6fdb; --a-chrome:#e0a21b; --a-video:#d6453b; --a-term:#454b59; --a-db:#2e9b78; --a-idle:#e4e1da;
+  --serif-d:"Young Serif",Georgia,serif;
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;
+  --hand:"Caveat","Segoe Print","Comic Sans MS",cursive;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#131418; --ink:#ebe8e2; --ink-2:#a0a4ae; --rule:#2a2c33;
+  --mark:rgba(255,204,0,.28); --rail:#86a2ff; --rail-faint:#262b3a; --tint:#1a1d26;
+  --frame:#f1eee6; --frame-ink:#22232a; --tape:rgba(214,198,140,.75); --shadow:0 12px 28px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.35);
+  --a-code:#6b9cf0; --a-chrome:#efbb45; --a-video:#ef6a5f; --a-term:#9aa1b2; --a-db:#4cc39b; --a-idle:#2c2e35; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#131418; --ink:#ebe8e2; --ink-2:#a0a4ae; --rule:#2a2c33;
+  --mark:rgba(255,204,0,.28); --rail:#86a2ff; --rail-faint:#262b3a; --tint:#1a1d26;
+  --frame:#f1eee6; --frame-ink:#22232a; --tape:rgba(214,198,140,.75); --shadow:0 12px 28px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.35);
+  --a-code:#6b9cf0; --a-chrome:#efbb45; --a-video:#ef6a5f; --a-term:#9aa1b2; --a-db:#4cc39b; --a-idle:#2c2e35; color-scheme:dark}
+
+body{background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:20px;line-height:1.7;overflow-x:hidden}
+.gutter{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.col{max-width:680px;margin:0 auto}
+:focus-visible{outline:2px solid var(--rail);outline-offset:3px;border-radius:4px}
+
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--paper);border-bottom:1px solid var(--rule)}
+.bar-in{max-width:1040px;margin:0 auto;display:flex;align-items:center;gap:16px;padding-block:10px;flex-wrap:wrap}
+.logo{font-family:var(--serif-d);font-size:1.15rem}
+.logo span{color:var(--rail)}
+.daynav{display:flex;gap:4px;font-family:var(--mono);font-size:.72rem;margin-left:auto}
+.daynav button,.persona button{font:inherit;color:var(--ink-2);background:none;border:1px solid transparent;border-radius:999px;padding:4px 10px;cursor:pointer}
+.daynav button[aria-current="true"]{color:var(--ink);border-color:var(--rule)}
+.progress{height:2px;background:var(--rail);transform-origin:0 50%;transform:scaleX(0)}
+
+/* hero */
+header.hero{padding-block:52px 8px}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.eyebrow b{color:var(--rail);font-weight:600}
+h1{font-family:var(--serif-d);font-weight:400;font-size:clamp(2.2rem,6vw,3.5rem);line-height:1.08;letter-spacing:-.02em;margin:14px 0 14px;text-wrap:balance}
+.dek{font-size:1.22rem;color:var(--ink-2);margin:0;font-style:italic;line-height:1.5}
+.byline{display:flex;align-items:center;gap:12px;margin-top:22px;font-family:var(--mono);font-size:.74rem;color:var(--ink-2);flex-wrap:wrap;line-height:1.5}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-family:var(--serif-d);font-size:1rem}
+.persona{display:flex;gap:4px;margin-left:auto}
+.persona button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.swap{transition:opacity .25s ease}
+.swap.out{opacity:0}
+
+/* cold open */
+.coldopen{margin:40px 0 8px;font-size:1.32rem;line-height:1.6}
+.coldopen p{margin:0 0 18px}
+.coldopen p:first-child::first-letter{font-family:var(--serif-d);float:left;font-size:4.4rem;line-height:.85;padding:8px 10px 0 0;color:var(--rail)}
+.prev{background:var(--tint);border-radius:4px;padding:16px 20px;font-size:1rem;line-height:1.55;margin:28px 0}
+.prev .eyebrow{display:block;margin-bottom:4px}
+
+/* cast */
+.cast{margin:28px 0 8px;display:grid;gap:10px}
+.cast-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.role{border:1px solid var(--rule);border-radius:4px;padding:10px 12px;font-size:.9rem;line-height:1.35;display:grid;gap:2px;align-content:start}
+.role b{font-family:var(--serif-d);font-weight:400;font-size:1.02rem}
+.role span{font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.role .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+
+/* day strip */
+.strip{margin-top:28px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding-block:16px;display:grid;gap:10px}
+.stats{display:flex;gap:26px;flex-wrap:wrap;font-family:var(--mono);font-size:.74rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.stats b{display:block;font-family:var(--serif-d);font-weight:400;font-size:1.35rem;color:var(--ink)}
+.band svg{width:100%;height:auto;display:block}
+.band text{font-family:var(--mono);font-size:22px;fill:var(--ink-2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-family:var(--mono);font-size:.68rem;color:var(--ink-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
+/* acts on a timeline */
+.story{position:relative;padding-block:16px 24px}
+.chapter{position:relative;display:grid;grid-template-columns:72px minmax(0,1fr);gap:0 20px;padding-block:30px}
+.when{position:relative;font-family:var(--mono);font-size:.74rem;color:var(--ink-2);text-align:right;padding-top:8px;font-variant-numeric:tabular-nums;line-height:1.4}
+.when::after{content:"";position:absolute;right:-27px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--paper);border:2px solid var(--rail-faint);transition:background .4s,border-color .4s,transform .4s}
+.chapter.seen .when::after{background:var(--rail);border-color:var(--rail);transform:scale(1.15)}
+.rail{position:absolute;left:91px;top:40px;bottom:40px;width:2px;background:var(--rail-faint)}
+.rail i{position:absolute;inset:0;background:var(--rail);transform-origin:top;transform:scaleY(0)}
+.body{min-width:0}
+.kicker{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--rail)}
+.chapter h2{font-family:var(--serif-d);font-weight:400;font-size:1.7rem;line-height:1.2;margin:2px 0 6px;text-wrap:balance}
+.body p{margin:14px 0}
+mark{background:linear-gradient(var(--mark),var(--mark)) no-repeat 0 85%/100% 45%;color:inherit;padding:0 2px;transition:background-size .9s cubic-bezier(.2,.7,.2,1)}
+.armed .chapter:not(.seen) mark{background-size:0% 45%}
+.title-quote{font-family:var(--mono);font-size:.82em;background:var(--tint);padding:1px 6px;border-radius:3px}
+.receipts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-family:var(--mono);font-size:.66rem;border:1px solid var(--rule);border-radius:999px;padding:3px 10px;color:var(--ink-2);font-variant-numeric:tabular-nums;line-height:1.6}
+.chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+blockquote{margin:24px 0;padding:0 0 0 20px;border-left:3px solid var(--ink);font-style:italic;font-size:1.32rem;line-height:1.45}
+
+/* polaroids */
+.photos{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin:28px 0 12px}
+.polaroid{--tilt:-2deg;position:relative;margin:0;width:min(100%,260px);background:var(--frame);padding:12px 12px 0;box-shadow:var(--shadow);transform:rotate(var(--tilt));transition:transform .3s ease}
+.polaroid:hover{transform:rotate(0) scale(1.03)}
+.polaroid:nth-child(2){--tilt:2.5deg}
+.polaroid::before{content:"";position:absolute;top:-10px;left:50%;width:84px;height:22px;background:var(--tape);transform:translateX(-50%) rotate(-3deg)}
+.photo{aspect-ratio:1/1;max-width:100%;position:relative;overflow:hidden;display:grid;place-items:center}
+.polaroid figcaption{font-family:var(--hand);font-size:1.45rem;line-height:1.1;color:var(--frame-ink);text-align:center;padding:12px 6px 16px}
+.armed .polaroid.drop{animation:drop .9s cubic-bezier(.2,.9,.25,1.2) both}
+@keyframes drop{0%{transform:translateY(-26px) rotate(calc(var(--tilt) * -5))}100%{transform:rotate(var(--tilt))}}
+.s-tabs{background:#1f2430;align-content:start;padding:14px;gap:6px;display:grid}
+.s-tabs .tab{height:20px;border-radius:5px 5px 0 0;background:#2d3444;display:flex;align-items:center;gap:6px;padding:0 6px;font:600 9px/1 var(--mono);color:#cfd5e2;white-space:nowrap;overflow:hidden}
+.s-tabs .fav{width:12px;height:12px;border-radius:3px;flex:none;display:grid;place-items:center;font-size:7px;color:#fff}
+.s-tabs .big{font:700 40px/1 var(--mono);color:#efbb45;text-align:center;margin-top:8px}
+.s-keys{background:#e9e4d8;display:grid;grid-template-columns:repeat(4,38px);gap:6px;place-content:center}
+.s-keys span{height:38px;border-radius:6px;background:#fdfbf5;box-shadow:inset 0 -5px 0 #d2ccbd,0 2px 3px rgba(0,0,0,.15);display:grid;place-items:center;font:600 11px var(--mono);color:#555}
+.s-keys span.r{background:#e2574c;color:#fff;box-shadow:inset 0 -5px 0 #b13b32}
+.s-idle{background:linear-gradient(#cfe0f1,#f4efe4);color:#3b4252;font:700 46px var(--hand)}
+.s-idle small{position:absolute;bottom:10px;font:500 11px var(--mono);color:#6a7182}
+.s-ping{background:#15191f;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:16px;align-items:center}
+.s-ping .win{height:110px;border-radius:6px;padding:8px;font:600 9px/1.5 var(--mono);color:#cfd5e2}
+.s-ping .db{background:#1e3a33;border:1px solid #2e9b78}
+.s-ping .cd{background:#1c2a44;border:1px solid #3c6fd6}
+.s-ping .n{grid-column:1/-1;text-align:center;font:700 28px var(--mono);color:#4cc39b}
+.s-v4{background:#1c2a44;padding:18px;align-content:center;display:grid;gap:8px;font:600 11px/1.5 var(--mono);color:#cfd5e2}
+.s-v4 .f{padding:4px 8px;border-radius:4px;background:#263759}
+.s-v4 .f.x{text-decoration:line-through;opacity:.5}
+.s-v4 .f.ok{background:#2e9b78;color:#fff}
+.s-moon{background:radial-gradient(circle at 70% 28%,#fff6cf 0 13%,transparent 14%),#0f1422;align-content:end;padding:16px;display:grid}
+.s-moon code{font:600 11px/1.6 var(--mono);color:#8ee6b4}
+
+/* ending */
+.next{margin:16px 0 28px;padding:24px;border:2px solid var(--ink);border-radius:4px;display:grid;gap:10px}
+.next h3{font-family:var(--serif-d);font-weight:400;font-size:1.4rem;margin:0}
+.next p{margin:0}
+.hand{font-family:var(--hand);font-size:1.6rem;color:var(--rail);line-height:1.2}
+.notes{margin:0 0 40px;display:grid;gap:10px}
+.notes h3{font-family:var(--serif-d);font-weight:400;font-size:1.2rem;margin:0}
+.notes ul{margin:0;padding-left:20px;display:grid;gap:8px;font-size:1rem}
+footer{border-top:1px solid var(--rule);padding-block:24px 56px;font-family:var(--mono);font-size:.7rem;color:var(--ink-2);display:grid;gap:6px;line-height:1.6}
+
+@media (max-width:560px){
+  body{font-size:18px}
+  .coldopen{font-size:1.18rem}
+  .chapter{grid-template-columns:52px minmax(0,1fr);gap:0 18px}
+  .rail{left:69px}
+  .when::after{right:-25px}
+  .persona{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="bar gutter">
+  <div class="bar-in">
+    <div class="logo">Pipe<span>Story</span></div>
+    <nav class="daynav" aria-label="Choose a day">
+      <button type="button" id="d-26">Ep. 26 · Thu</button>
+      <button type="button" id="d-27" aria-current="true">Ep. 27 · Fri</button>
+    </nav>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<main class="gutter">
+<div class="col">
+  <header class="hero">
+    <div class="eyebrow"><b>Episode 27</b> · Friday, 27 November · Sample recap</div>
+    <h1 id="headline" class="swap">The Partition That Wouldn't Die</h1>
+    <p id="dek" class="dek swap">In which our data engineer loses a morning to Reddit, a man in Osaka and a keyboard, then wins the afternoon.</p>
+    <div class="byline">
+      <div class="avatar" aria-hidden="true">P</div>
+      <div>Narrated by PipeStory<br>Written 08:31 · 5 min read</div>
+      <div class="persona" role="group" aria-label="Narrator voice">
+        <button type="button" id="p-roast" aria-pressed="true" data-p="roast">Roast</button>
+        <button type="button" id="p-coach" aria-pressed="false" data-p="coach">Coach</button>
+        <button type="button" id="p-noir" aria-pressed="false" data-p="noir">Noir</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="coldopen" aria-label="Opening">
+    <p id="hook" class="swap">At 10:58 on Friday, a grown data engineer with a production bug and a Monday deadline sat very still and watched a man in Osaka press a single keyboard key, slowly, four times.</p>
+    <p>An hour earlier, that engineer had promised themself this would be a quick fix. Five hours later, they'd make it one. This is the story of the part in between.</p>
+  </section>
+
+  <div class="prev">
+    <span class="eyebrow">Previously on PipeStory</span>
+    Episode 26 ended at 18:02 with a file called <span class="title-quote">partition_v3_FINAL.sql</span> open in VS Code. As every data engineer knows, nothing named FINAL is ever final.
+  </div>
+
+  <div class="cast">
+    <div class="eyebrow">Starring</div>
+    <div class="cast-list">
+      <div class="role"><span>The hero</span><b>You</b>data engineer, Jakarta, one week from a deadline</div>
+      <div class="role"><span>The villain</span><b>ClickHouse</b>refuses to prune a single partition</div>
+      <div class="role"><span>The temptation</span><b>The Keyboard Video</b>third Friday appearance in a row</div>
+      <div class="role"><span>The sidekick</span><b>DBeaver</b>there for you all afternoon</div>
+    </div>
+  </div>
+
+  <div class="strip">
+    <div class="stats">
+      <div><b>8h 31m</b>on screen</div>
+      <div><b>2h 25m</b>longest focus</div>
+      <div><b>14</b>tabs in the spiral</div>
+      <div><b>1h 36m</b>after 23:00</div>
+    </div>
+    <div class="band" id="band" aria-label="Your day from 04:00 to 04:00, colored by app"></div>
+    <div class="legend">
+      <span><i style="background:var(--a-db)"></i>DBeaver</span>
+      <span><i style="background:var(--a-code)"></i>VS Code</span>
+      <span><i style="background:var(--a-chrome)"></i>Chrome</span>
+      <span><i style="background:var(--a-video)"></i>YouTube</span>
+      <span><i style="background:var(--a-term)"></i>Terminal</span>
+      <span><i style="background:var(--a-idle);outline:1px solid var(--rule)"></i>Away</span>
+    </div>
+  </div>
+
+  <section class="story" aria-label="The day, act by act">
+    <div class="rail" aria-hidden="true"><i id="railfill"></i></div>
+
+    <article class="chapter">
+      <div class="when">09:05</div>
+      <div class="body">
+        <div class="kicker">Act I · The plan</div>
+        <h2>A person with a plan</h2>
+        <p>You arrived at 09:05 like someone in a productivity ad. VS Code open. Terminal open. Coffee, presumably. On screen, a window titled <span class="title-quote">partition_v3_FINAL.sql</span>, unfinished business from yesterday.</p>
+        <p>For <mark>37 minutes</mark> it was just you and the query. You wrote, you ran, you squinted. ClickHouse kept scanning all 1,400 partitions anyway, like it hadn't heard a word you said.</p>
+      </div>
+    </article>
+
+    <article class="chapter">
+      <div class="when">09:42</div>
+      <div class="body">
+        <div class="kicker">Act II · The spiral</div>
+        <h2>Fourteen tabs and a man in Osaka</h2>
+        <p>At 09:42 you opened Chrome "to look one thing up". You opened a GitHub issue from 2022. Then a StackOverflow answer with zero upvotes. Then a Reddit thread where someone had your exact problem and replied, eighteen months later, <em>"nvm fixed it"</em>. They never said how. You will never know who they are.</p>
+        <p>By the fourteenth tab your search terms had changed. "clickhouse partition prune not working" had become "linear vs tactile switches". At 10:36 the Keyboard Video made its entrance, <mark>third Friday in a row</mark>, and kept you for <mark>22 minutes</mark>.</p>
+        <div class="photos">
+          <figure class="polaroid drop">
+            <div class="photo s-tabs" aria-hidden="true">
+              <div class="tab"><span class="fav" style="background:#24292f">GH</span>Issue #4412: partition prune…</div>
+              <div class="tab"><span class="fav" style="background:#f48024">SO</span>PARTITION BY doesn't filter…</div>
+              <div class="tab"><span class="fav" style="background:#ff4500">r/</span>nvm fixed it</div>
+              <div class="tab"><span class="fav" style="background:#d6453b">▶</span>Linear vs Tactile: FINAL ANSWER</div>
+              <div class="big">14 tabs</div>
+            </div>
+            <figcaption>14 tabs, 0 answers</figcaption>
+          </figure>
+          <figure class="polaroid drop">
+            <div class="photo s-keys" aria-hidden="true">
+              <span>Q</span><span>W</span><span class="r">E</span><span>R</span>
+              <span>A</span><span class="r">S</span><span>D</span><span>F</span>
+              <span>Z</span><span>X</span><span class="r">C</span><span>V</span>
+            </div>
+            <figcaption>research, technically</figcaption>
+          </figure>
+        </div>
+        <div class="receipts">
+          <span class="chip"><i style="background:var(--a-chrome)"></i>Chrome 1h 16m</span>
+          <span class="chip"><i style="background:var(--a-video)"></i>YouTube 22m</span>
+          <span class="chip">rabbit hole · 4 sites in 15 min</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="chapter">
+      <div class="when">11:40</div>
+      <div class="body">
+        <div class="kicker">Interlude · The disappearance</div>
+        <h2>95 minutes, no witnesses</h2>
+        <p>At 11:40 the mouse stopped moving. The last window you left open was VS Code, cursor blinking on line 48, like a dog waiting at the door. PipeStory doesn't know where you went. Whatever happened out there, it changed you.</p>
+        <div class="photos">
+          <figure class="polaroid drop">
+            <div class="photo s-idle" aria-hidden="true">brb<small>last seen: Code.exe</small></div>
+            <figcaption>gone, not forgotten</figcaption>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <article class="chapter">
+      <div class="when">13:15</div>
+      <div class="body">
+        <div class="kicker">Act III · The turn</div>
+        <h2>The comeback nobody saw coming</h2>
+        <p>You came back at 13:15 a different engineer. Chrome stayed closed. You went back and forth between DBeaver and VS Code at least <mark>47 times</mark>, never more than a few minutes apart, with the energy of someone who has finally stopped reading other people's problems.</p>
+        <p>For <mark>2 hours and 25 minutes</mark> nothing could reach you. The longest focus of your month.</p>
+        <blockquote>Turns out the answer was never on Reddit. It was in you. And in DBeaver.</blockquote>
+        <div class="photos">
+          <figure class="polaroid drop">
+            <div class="photo s-ping" aria-hidden="true">
+              <div class="win db">dbeaver.exe<br>EXPLAIN SELECT…<br>events_local</div>
+              <div class="win cd">Code.exe<br>partition_v3<br>_FINAL.sql</div>
+              <div class="n">⇄ 47+</div>
+            </div>
+            <figcaption>the montage</figcaption>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <article class="chapter">
+      <div class="when">15:40</div>
+      <div class="body">
+        <div class="kicker">Act IV · The breakthrough</div>
+        <h2>partition_v4.sql</h2>
+        <p>At 15:40 you opened Chrome for the first time since lunch. One tab: the ClickHouse docs page for <span class="title-quote">PREWHERE</span>. Twelve minutes, no detours, no keyboards.</p>
+        <p>At 15:52 a new title appeared in VS Code: <span class="title-quote">partition_v4.sql</span>. No "FINAL" this time. You'd learned something. Then you stayed with it until <mark>17:50</mark>, the latest you've worked on a Friday all month.</p>
+        <div class="photos">
+          <figure class="polaroid drop">
+            <div class="photo s-v4" aria-hidden="true">
+              <div class="f x">partition.sql</div>
+              <div class="f x">partition_v2.sql</div>
+              <div class="f x">partition_v3_FINAL.sql</div>
+              <div class="f ok">partition_v4.sql</div>
+            </div>
+            <figcaption>v4, no FINAL</figcaption>
+          </figure>
+        </div>
+        <div class="receipts">
+          <span class="chip"><i style="background:var(--a-db)"></i>DBeaver 2h 23m</span>
+          <span class="chip"><i style="background:var(--a-code)"></i>VS Code 1h 45m</span>
+          <span class="chip">social media 0m</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="chapter">
+      <div class="when">23:12</div>
+      <div class="body">
+        <div class="kicker">Post-credits scene</div>
+        <h2>"Just checking something"</h2>
+        <p>Most stories end at the victory. Yours had a post-credits scene. At 23:12 the terminal opened again, "just to check something". At 00:48 you were still checking. PipeStory files this under Friday, because your day ends at 04:00, not at midnight. Nice try.</p>
+        <div class="photos">
+          <figure class="polaroid drop">
+            <div class="photo s-moon" aria-hidden="true"><code>&gt; SELECT count() FROM events<br>&gt; -- one more<br>&gt; -- ok last one</code></div>
+            <figcaption>"just checking"</figcaption>
+          </figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <aside class="next" aria-label="Next episode">
+    <div class="eyebrow">Next time, on PipeStory</div>
+    <h3>Will partition_v4 survive Monday?</h3>
+    <p>Your goal this week is "ship the partition fix". Friday got you 61% of the way there, your best day yet. The Keyboard Video is 3 for 3 on Fridays and isn't going anywhere.</p>
+    <div class="hand">My prediction: fixed by 11:00, and you watch the keyboard video anyway.</div>
+  </aside>
+
+  <aside class="notes" aria-label="What I've learned about you">
+    <h3>What I've learned about you</h3>
+    <ul>
+      <li>Your best work happens between 13:00 and 16:00, after you've stepped away. Mornings are for searching.</li>
+      <li>You name files FINAL when you're stuck. You drop it when you're not.</li>
+      <li>When Chrome stays closed for an hour, your afternoon almost always goes well. It happened 4 times in November.</li>
+    </ul>
+  </aside>
+
+  <footer>
+    <div>Sample episode with made-up data. Built from gold_daily_metrics for 2026-11-27 and your last 7 episodes · coverage 97% · 0 secrets sent.</div>
+    <div>Saved to stories/2026-11-27-ep27.md</div>
+  </footer>
+</div>
+</main>
+
+<script>
+(function(){
+  var segs=[[305,330,"code"],[330,342,"term"],[342,396,"chrome"],[396,418,"video"],[418,440,"chrome"],[440,460,"code"],[460,555,"idle"],[555,620,"db"],[620,700,"code"],[700,712,"chrome"],[712,790,"db"],[790,830,"code"],[1152,1200,"term"],[1200,1248,"db"]];
+  var W=1440,H=78,y=8,h=34,s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Activity from 04:00 to 04:00">';
+  s+='<rect x="0" y="'+y+'" width="'+W+'" height="'+h+'" rx="6" fill="var(--rail-faint)"/>';
+  segs.forEach(function(g){s+='<rect x="'+g[0]+'" y="'+y+'" width="'+(g[1]-g[0])+'" height="'+h+'" fill="var(--a-'+g[2]+')"/>';});
+  ["04","08","12","16","20","00","04"].forEach(function(t,i){var a=i===0?"start":(i===6?"end":"middle");s+='<text x="'+(i*240)+'" y="72" text-anchor="'+a+'">'+t+':00</text>';});
+  document.getElementById("band").innerHTML=s+'</svg>';
+
+  var voices={
+    roast:["The Partition That Wouldn't Die","In which our data engineer loses a morning to Reddit, a man in Osaka and a keyboard, then wins the afternoon.","At 10:58 on Friday, a grown data engineer with a production bug and a Monday deadline sat very still and watched a man in Osaka press a single keyboard key, slowly, four times."],
+    coach:["Lost Morning, Found Flow","A rough start, then your longest focus of the month. Here's what turned it around.","Friday's first two hours didn't go to plan. Fourteen tabs in, you were further from the fix than when you started. Then you stepped away, came back, and did the best work of your month."],
+    noir:["The Big Partition","The query was cold. The tabs were many. And the man in Osaka knew more than he was letting on.","It was 10:58 and the rain was coming down on Jakarta. I had fourteen tabs open and none of them were talking. Then the man in Osaka pressed the E key, and I knew I was in deep."]
+  };
+  var els=[document.getElementById("headline"),document.getElementById("dek"),document.getElementById("hook")];
+  document.querySelectorAll(".persona button").forEach(function(b){
+    b.addEventListener("click",function(){
+      document.querySelectorAll(".persona button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
+      var v=voices[b.dataset.p];els.forEach(function(e){e.classList.add("out");});
+      setTimeout(function(){els.forEach(function(e,i){e.textContent=v[i];e.classList.remove("out");});},220);
+    });
+  });
+  document.querySelectorAll(".daynav button").forEach(function(b){
+    b.addEventListener("click",function(){document.querySelectorAll(".daynav button").forEach(function(x){x.setAttribute("aria-current",x===b?"true":"false");});});
+  });
+
+  var prog=document.getElementById("progress"),fill=document.getElementById("railfill"),story=document.querySelector(".story");
+  function onScroll(){
+    var d=document.documentElement,max=d.scrollHeight-innerHeight;prog.style.transform="scaleX("+(max>0?scrollY/max:0)+")";
+    var r=story.getBoundingClientRect(),p=(innerHeight*0.6-r.top)/r.height;fill.style.transform="scaleY("+Math.max(0,Math.min(1,p))+")";
+  }
+  addEventListener("scroll",onScroll,{passive:true});onScroll();
+
+  var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,chapters=document.querySelectorAll(".chapter");
+  if("IntersectionObserver" in window && !reduce){
+    document.body.classList.add("armed");
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("seen");io.unobserve(e.target);}});},{rootMargin:"0px 0px -25% 0px"});
+    chapters.forEach(function(c){io.observe(c);});
+    var pols=document.querySelectorAll(".polaroid.drop");
+    pols.forEach(function(p){p.style.animationPlayState="paused";});
+    var io2=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.style.animationPlayState="running";io2.unobserve(e.target);}});},{rootMargin:"0px 0px -10% 0px"});
+    pols.forEach(function(p){io2.observe(p);});
+  } else { chapters.forEach(function(c){c.classList.add("seen");}); }
+})();
+</script>

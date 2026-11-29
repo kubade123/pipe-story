@@ -1,0 +1,372 @@
+# PipeStory — Data Model v2
+
+Companion to [PRD.md](PRD.md). All timestamps are stored in UTC. `story_date` is the only local-time column: the local day D under the configured 04:00 day boundary. Every event row carries `device_id` and `source` so new devices plug in without schema changes.
+
+## 1. End-to-end data flow
+
+The collector is the only process running during day D and never touches DuckDB. The pipeline (Python sidecar) is the single DuckDB writer.
+
+```mermaid
+flowchart LR
+  subgraph SRC["Sources"]
+    W["Foreground window, idle, lock, power<br/>(Windows 11)"]
+    C["Chrome History DBs<br/>(per profile)"]
+    S["Active-window screenshots<br/>(opt-in)"]
+    V["Voice / text notes<br/>(on demand)"]
+    F["Future: phone, 2nd PC,<br/>calendar, health, music"]
+  end
+  subgraph L0["Capture (Tauri app, Rust)"]
+    COL["Collector<br/>poll 5s, emit on change"]
+    PRIV["Capture-time privacy<br/>denylists, pause"]
+    SP[("spool/YYYY-MM-DD.jsonl")]
+    MEDIA[("media/YYYY-MM-DD/<br/>shots + audio")]
+  end
+  subgraph BATCH["Morning pipeline (Python sidecar, single DuckDB writer)"]
+    direction LR
+    subgraph BR["Bronze"]
+      BW[("bronze_window_segments")]
+      BC[("bronze_chrome_visits")]
+      BS[("bronze_screenshots")]
+      BV[("bronze_voice_notes")]
+    end
+    subgraph SV["Silver"]
+      TL[("silver_activity_timeline")]
+      TA[("silver_tab_attribution")]
+      FA[("silver_focus_arcs")]
+      CH[("silver_browse_chains")]
+      VI[("silver_voice_insights")]
+      SB[("silver_story_beats")]
+    end
+    subgraph GD["Gold"]
+      FU[("fct_app_usage_daily")]
+      FH[("fct_activity_hourly")]
+      GM[("gold_daily_metrics")]
+      GP[("gold_story_photos")]
+      GE[("gold_episodes")]
+    end
+  end
+  subgraph OUT["Narrate and deliver"]
+    SCR["Scrubber"]
+    NAR["Narrator engine<br/>beats + cast + memory + profile"]
+    LLM["LLM<br/>Ollama default"]
+    VAL["Fact validator"]
+    UI["Journal UI (Tauri)"]
+    MD["stories/YYYY-MM-DD-epNN.md"]
+    TO["Toast"]
+  end
+  W --> COL
+  S --> COL
+  COL --> PRIV
+  PRIV --> SP
+  PRIV --> MEDIA
+  V --> MEDIA
+  F -.->|"same event contract"| SP
+  SP --> BW
+  C -->|"copy History + journal"| BC
+  MEDIA -->|"OCR blur, phash"| BS
+  MEDIA -->|"Whisper, local"| BV
+  BW --> TL
+  TL --> TA
+  BC --> TA
+  TL --> FA
+  TA --> CH
+  BV --> VI
+  FA --> SB
+  CH --> SB
+  TL --> SB
+  TL --> FH
+  TL --> FU
+  BS --> GP
+  SB --> GP
+  FU --> GM
+  FH --> GM
+  SB --> GM
+  VI --> GM
+  GM --> SCR --> NAR --> LLM --> VAL --> GE
+  GP --> GE
+  GE --> UI
+  GE --> MD
+  GE --> TO
+  UI -->|"voice note for day D"| V
+```
+
+## 2. What each layer owns
+
+| Layer | Contents | Rebuild | Retention |
+|---|---|---|---|
+| Spool / media | Raw JSONL events, screenshot candidates, audio files | Source of truth for bronze | Spool 30 days; unchosen shots deleted after build; audio 30 days |
+| Bronze | Exactly what was captured, with lineage (`source_file`, `ingested_at`) | Delete-insert per `story_date` | 30 days (screenshots/voice rows follow their media) |
+| Silver | Cleaned timeline, tab attribution, arcs, chains, beats, voice insights | Fully rebuildable from bronze | Kept |
+| Gold | Facts at fixed grain, daily metrics, chosen photos, episodes | Rebuildable from silver (episodes regenerate with `--force`) | Kept forever |
+| Dims | Devices, apps, domains, cast members | Loaded from config and history | Kept |
+| Ops | Pipeline runs and data-quality checks | Append-only | 1 year |
+
+## 3. Entity-relationship model
+
+```mermaid
+erDiagram
+  dim_device {
+    varchar device_id PK
+    varchar kind "windows|android|ios|..."
+    varchar name
+  }
+  dim_app {
+    varchar app_key PK "exe or package name"
+    varchar display_name
+    varchar category
+    boolean is_passive
+  }
+  dim_domain {
+    varchar domain PK
+    varchar category
+    boolean is_work
+  }
+  dim_cast_member {
+    varchar cast_id PK
+    varchar kind "app|domain|project|file"
+    varchar ref_key
+    varchar role "villain|temptation|sidekick|..."
+    int appearances
+    date first_seen
+    date last_seen
+  }
+  bronze_window_segments {
+    bigint segment_id PK
+    varchar device_id FK
+    varchar source
+    timestamp start_utc
+    timestamp end_utc
+    varchar app_key
+    varchar window_title
+    varchar state
+    date story_date
+  }
+  bronze_chrome_visits {
+    bigint visit_id PK
+    varchar device_id FK
+    varchar profile
+    timestamp visit_utc
+    varchar url
+    varchar domain
+    varchar page_title
+    double visit_duration_sec
+    date story_date
+  }
+  bronze_screenshots {
+    bigint shot_id PK
+    varchar device_id FK
+    timestamp captured_utc
+    varchar app_key
+    varchar trigger
+    varchar path
+    varchar phash
+    int ocr_redactions
+    date story_date
+  }
+  bronze_voice_notes {
+    bigint note_id PK
+    varchar device_id FK
+    timestamp recorded_utc
+    date story_date
+    int duration_sec
+    varchar audio_path
+    varchar kind "voice|text"
+  }
+  silver_activity_timeline {
+    bigint segment_id PK
+    date story_date
+    varchar device_id FK
+    timestamp start_utc
+    timestamp end_utc
+    varchar app_key FK
+    varchar title_scrubbed
+    varchar state
+    int duration_sec
+  }
+  silver_tab_attribution {
+    bigint segment_id PK
+    bigint visit_id FK
+    varchar domain FK
+    varchar match_type
+  }
+  silver_focus_arcs {
+    varchar arc_id PK
+    date story_date
+    timestamp start_utc
+    timestamp end_utc
+    varchar primary_app FK
+    int switch_count
+    int active_sec
+  }
+  silver_browse_chains {
+    varchar chain_id PK
+    date story_date
+    timestamp start_utc
+    timestamp end_utc
+    int page_count
+    int distinct_domains
+    boolean is_rabbit_hole
+  }
+  silver_voice_insights {
+    bigint note_id PK
+    date story_date
+    text transcript_scrubbed
+    varchar language
+    varchar mood
+    json promises
+    json corrections
+  }
+  silver_story_beats {
+    varchar beat_id PK
+    date story_date
+    varchar beat_type "setup|spiral|interlude|turn|breakthrough|post_credits"
+    timestamp start_utc
+    timestamp end_utc
+    json receipts
+    json cast_ids
+  }
+  fct_app_usage_daily {
+    date story_date PK
+    varchar device_id PK
+    varchar app_key PK
+    int active_sec
+    int passive_sec
+    int late_night_sec
+  }
+  fct_activity_hourly {
+    date story_date PK
+    varchar device_id PK
+    int local_hour PK
+    int active_sec
+    int switch_count
+  }
+  gold_daily_metrics {
+    date story_date PK
+    json metrics_json
+    double coverage_pct
+    timestamp built_at
+  }
+  gold_story_photos {
+    date story_date PK
+    varchar beat_id PK
+    bigint shot_id FK "null = generated card"
+    varchar caption
+    varchar image_path
+  }
+  gold_episodes {
+    date story_date PK
+    int episode_no
+    varchar title
+    varchar voice
+    json episode_json
+    text episode_markdown
+    varchar validation_status
+    varchar model
+    varchar prompt_version
+    int user_rating
+    boolean starred
+    timestamp generated_at
+  }
+  ops_pipeline_runs {
+    varchar run_id PK
+    varchar step PK
+    date story_date
+    varchar status
+    int rows_in
+    int rows_out
+    timestamp started_at
+    timestamp ended_at
+  }
+
+  dim_device ||--o{ bronze_window_segments : "captured on"
+  dim_device ||--o{ bronze_chrome_visits : "captured on"
+  dim_device ||--o{ bronze_screenshots : "captured on"
+  dim_device ||--o{ bronze_voice_notes : "recorded on"
+  bronze_window_segments ||--|| silver_activity_timeline : "cleaned into"
+  dim_app ||--o{ silver_activity_timeline : "categorizes"
+  silver_activity_timeline ||--o| silver_tab_attribution : "chrome segments"
+  bronze_chrome_visits ||--o{ silver_tab_attribution : "matched visit"
+  dim_domain ||--o{ silver_tab_attribution : "categorizes"
+  silver_activity_timeline }o--|| silver_focus_arcs : "grouped into"
+  silver_tab_attribution }o--o| silver_browse_chains : "grouped into"
+  bronze_voice_notes ||--|| silver_voice_insights : "transcribed into"
+  silver_focus_arcs }o--o{ silver_story_beats : "evidence for"
+  silver_browse_chains }o--o{ silver_story_beats : "evidence for"
+  dim_cast_member }o--o{ silver_story_beats : "appears in"
+  silver_story_beats ||--o| gold_story_photos : "illustrated by"
+  bronze_screenshots ||--o| gold_story_photos : "chosen shot"
+  silver_story_beats }o--|| gold_daily_metrics : "summarized"
+  silver_voice_insights }o--|| gold_daily_metrics : "memory for next day"
+  fct_app_usage_daily }o--|| gold_daily_metrics : "rolled up"
+  fct_activity_hourly }o--|| gold_daily_metrics : "rolled up"
+  gold_daily_metrics ||--o| gold_episodes : "narrated as"
+  gold_story_photos }o--|| gold_episodes : "pictured in"
+  ops_pipeline_runs }o--|| gold_daily_metrics : "audits"
+```
+
+## 4. Table grain and keys
+
+| Table | Layer | One row is | Key | Built from |
+|---|---|---|---|---|
+| bronze_window_segments | Bronze | A span where app, title and state stayed the same | segment_id | Spool JSONL for D |
+| bronze_chrome_visits | Bronze | One Chrome visit in one profile | profile + Chrome visit id | Copied History DB, filtered to D |
+| bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | media folder for D |
+| bronze_voice_notes | Bronze | One voice or text note | note_id | media folder / app |
+| silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
+| silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |
+| silver_focus_arcs | Silver | A run of related work with gaps under 10 min | arc_id | silver_activity_timeline |
+| silver_browse_chains | Silver | A visit sequence with no gap over 15 min | chain_id | silver_tab_attribution, dim_domain |
+| silver_voice_insights | Silver | A scrubbed transcript with mood, promises, corrections | note_id | bronze_voice_notes (local Whisper + LLM) |
+| silver_story_beats | Silver | One candidate story beat for D | beat_id | Arcs, chains, timeline (deterministic SQL) |
+| fct_app_usage_daily | Gold | One app on one device on one day | story_date + device_id + app_key | silver_activity_timeline |
+| fct_activity_hourly | Gold | One local hour on one device on one day | story_date + device_id + local_hour | silver_activity_timeline |
+| gold_daily_metrics | Gold | All numbers, beats and memory for D in one JSON document | story_date | Gold facts, beats, last 7 days of insights |
+| gold_story_photos | Gold | The picture for one beat (screenshot or generated card) | story_date + beat_id | Screenshots + beats |
+| gold_episodes | Gold | The episode for D | story_date | gold_daily_metrics via scrubber, narrator, LLM, validator |
+| dim_cast_member | Dim | A recurring character across episodes | cast_id | Beats history |
+| ops_pipeline_runs | Ops | One step of one run | run_id + step | Each pipeline step |
+
+## 5. Daily timing
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as You
+  participant APP as PipeStory app (Rust)
+  participant SP as Spool + media
+  participant PY as Pipeline (Python)
+  participant DB as DuckDB
+  participant LLM as Ollama
+  Note over U,SP: Day D, 04:00 to 04:00
+  U->>APP: work, browse, go idle, lock, sleep
+  APP->>SP: segment on every change, optional screenshots
+  Note over U,PY: D+1, 08:30 or first logon/unlock/wake
+  APP->>PY: run --date D
+  PY->>DB: episode exists for D?
+  alt already built
+    PY-->>APP: done (idempotent)
+  else not built
+    PY->>DB: bronze, silver, gold, data-quality checks
+    PY->>DB: pick beats, photos, load last 7 episodes + voice insights
+    PY->>LLM: scrubbed beats, cast, memory, profile
+    LLM-->>PY: episode JSON
+    PY->>PY: validate facts (retry once, else template)
+    PY->>DB: write gold_episodes
+    APP-->>U: toast, open Episode N
+  end
+  U->>APP: record voice note on Episode N
+  APP->>SP: save audio
+  PY->>DB: transcribe locally, store insights for Episode N+1
+```
+
+## 6. Modelling rules
+
+1. **UTC in storage, local time only in output.** `story_date` is derived once in bronze with the configured day start.
+2. **Every rebuild replaces a whole partition.** Each step deletes and rewrites `story_date = D`, so backfills and reruns never duplicate rows.
+3. **Segments, not polls.** Duration is `end_utc - start_utc`; a gap over 15 s closes a segment.
+4. **Device-ready from day one.** Every event row has `device_id` and `source`; new sources write the same bronze contract.
+5. **Privacy at two points.** Denylists at capture or ingest (never stored), scrubber in silver before anything reaches gold or an LLM.
+6. **The LLM sees gold only.** No bronze rows, screenshots or audio in prompts. Every number in an episode must exist in `metrics_json`.
+7. **Facts are deterministic, words are generated.** Beats, cast roles and photo choices are computed in SQL; the LLM only narrates them.
+8. **Ready for modes (post-MVP).** When modes arrive, `gold_episodes` is keyed by `story_date + mode`, and new tables `silver_work_items`, `silver_learning_topics`, `dim_skill` and `gold_portfolio_entries` are added. The MVP keeps `story_date` as the key with mode fixed to Story.
+9. **Categories come from config.** `dim_app`, `dim_domain` and denylists load from `pipestory.toml`.
