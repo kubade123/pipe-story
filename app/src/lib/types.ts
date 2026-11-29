@@ -1,0 +1,75 @@
+// Shape of the episode JSON written by the pipeline (pipestory.episode/1):
+// episodes/YYYY-MM-DD.json and episodes/index.json under the data folder.
+
+export type Voice = "roast" | "coach" | "noir";
+export type Role = "hero" | "villain" | "temptation" | "sidekick" | "place" | "extra";
+
+export interface CastMember {
+  cast_id: string;
+  name: string;
+  role: Role;
+  line: string;
+}
+
+export interface Act {
+  beat_id: string;
+  kicker: string;
+  heading: string;
+  paragraphs: string[];
+  highlights: string[];
+  receipts: string[];
+}
+
+export interface Beat {
+  beat_id: string;
+  type: string;
+  start: string;
+  end: string;
+}
+
+/** [start_min, end_min, app_key | null, state], minutes after the day start (04:00). */
+export type StripSegment = [number, number, string | null, string];
+
+export interface Episode {
+  schema: string;
+  story_date: string;
+  episode_no: number;
+  date_label: string;
+  weekday: string;
+  mode: string;
+  voice: Voice;
+  quiet_day: boolean;
+  title: string;
+  dek: string;
+  hook: string;
+  previously_on: string;
+  cast: CastMember[];
+  cast_details: Record<string, { kind?: string; appearances?: number; episodes_in_this_role?: number }>;
+  acts: Act[];
+  next_time: { heading: string; body: string; prediction: string };
+  learned: string[];
+  stats: { label: string; value: string }[];
+  top_apps: { name: string; time: string }[];
+  beats: Beat[];
+  strip: StripSegment[];
+  validation_status: "passed" | "retried" | "template";
+  fallback_reason: string | null;
+  provider: string | null;
+  model: string | null;
+  coverage_pct: number | null;
+  secrets_sent: number;
+  markdown_path: string;
+  generated_at: string;
+}
+
+export interface IndexEntry {
+  story_date: string;
+  episode_no: number;
+  title: string;
+  dek: string;
+  date_label: string;
+  voice: Voice;
+  validation_status: string;
+  markdown_path: string;
+  file: string;
+}

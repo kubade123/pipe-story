@@ -6,16 +6,17 @@ A self-writing life journal for Windows 11. PipeStory quietly gathers what happe
 - Data model and diagrams: [docs/DATA_MODEL.md](docs/DATA_MODEL.md)
 - Journal UI mockup: [docs/mockups/journal.html](docs/mockups/journal.html)
 
-Status: milestone M1 (Foundations) in progress. Owner test guide: [docs/TESTING-M1.md](docs/TESTING-M1.md).
+Status: milestone M2 (First episodes). Owner test guides: [docs/TESTING-M2.md](docs/TESTING-M2.md) (current), [docs/TESTING-M1.md](docs/TESTING-M1.md). Narrator rules: [docs/NARRATOR.md](docs/NARRATOR.md).
 
-## Repository layout (M1)
+## Repository layout
 
 | Path | What |
 |---|---|
 | `collector/` | Rust crate, binary `pipestory-collector`: polls the foreground window every 5 s and writes change-only segments to `%LOCALAPPDATA%\PipeStory\spool\YYYY-MM-DD.jsonl`. Windows API code lives in `src/win.rs`; everything else is platform-independent and unit-tested. |
-| `pipeline/` | Python package `pipestory` (DuckDB): spool + Chrome ingest, bronze → silver → gold, scrubber, data-quality checks, HTML report. CLI: `pipestory run|report|ops --date YYYY-MM-DD|today|yesterday`. |
-| `scripts/m1-check.ps1` | Interactive owner check on Windows. |
-| `.github/workflows/ci.yml` | Linux + Windows CI; builds `pipestory-m1-windows.zip`. |
+| `pipeline/` | Python package `pipestory` (DuckDB): spool + Chrome ingest, bronze → silver → gold, scrubber, data-quality checks, HTML report, story beats and cast (`story.py`), narrator engine with LLM providers, fact validator, Markdown and toast (`narrator/`). CLI: `pipestory run|episode|episodes|llm-check|report|ops`. |
+| `app/` | Tauri v2 + Svelte 5 episode viewer (M2: viewer only). |
+| `scripts/m1-check.ps1`, `scripts/m2-check.ps1` | Interactive owner checks on Windows. |
+| `.github/workflows/ci.yml` | Linux + Windows CI; builds the app installer and `pipestory-m2-windows.zip`. |
 
 ## Development
 
@@ -23,4 +24,8 @@ Status: milestone M1 (Foundations) in progress. Owner test guide: [docs/TESTING-
 cd collector && cargo test                     # segment state machine, gap guard, day boundary, JSONL
 cd pipeline && pip install -e '.[dev]' && pytest
 PIPESTORY_HOME=/tmp/ps pipestory run --date 2026-11-27   # data folder override (tests, Linux)
+pipestory episode --date 2026-11-27 --voice noir --json  # episode only
+cd app && npm ci && npm run check && npm test && npm run dev   # viewer with demo data in a browser
 ```
+
+The Tauri shell (`app/src-tauri`) builds on Windows (CI); `npx tauri build` expects `dist/pipestory.exe` copied to `app/src-tauri/binaries/pipestory-x86_64-pc-windows-msvc.exe`.

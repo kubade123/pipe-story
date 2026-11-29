@@ -1,0 +1,341 @@
+{
+ "episode_no": 1,
+ "dek": "In which our data engineer loses a morning to Reddit, wins the afternoon in VS Code, and refuses to let the day end.",
+ "hook": "At 10:31 on Friday, a grown data engineer with a Rust file open and a goal for the week clicked on Reddit \"just to check something\". Thirteen minutes later there were seven pages, five sites and one article about Byzantine faults. But let's rewind to 08:00, when everything was still going to plan.",
+ "previously_on": "Nothing. This is the pilot. Every legend needs an origin story, and this one starts with main.rs.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer, Jakarta, on a mission to ship the partition fix"
+  },
+  {
+   "cast_id": "file:main.rs",
+   "name": "main.rs",
+   "role": "villain",
+   "line": "opened, closed, opened again"
+  },
+  {
+   "cast_id": "domain:reddit.com",
+   "name": "reddit.com",
+   "role": "temptation",
+   "line": "always just one click away"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "5h 40m by your side, no complaints"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "You arrived at 08:00 like someone in a productivity ad. VS Code open, main.rs on screen, the pipe-story project waiting.",
+    "For 1h 30m it was just you and the code, with a quick detour to Stack Overflow that you will describe as research."
+   ],
+   "highlights": [
+    "1h 30m"
+   ],
+   "receipts": [
+    "VS Code 1h 30m",
+    "2 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-spiral",
+   "kicker": "Act II · The spiral",
+   "heading": "Seven pages and a Byzantine fault",
+   "paragraphs": [
+    "At 10:31 Reddit opened. Then Hacker News. Then Wikipedia, twice, because one distributed-systems rabbit hole is never enough.",
+    "By 10:44 you had read 7 pages on 5 sites and the partition fix was exactly where you left it."
+   ],
+   "highlights": [
+    "7 pages on 5 sites"
+   ],
+   "receipts": [
+    "7 pages in 13m",
+    "5 sites"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-turn",
+   "kicker": "Act III · The turn",
+   "heading": "The comeback nobody saw coming",
+   "paragraphs": [
+    "At 13:00 you came back a different engineer. model.py opened and Chrome stayed closed.",
+    "For 4h 40m nothing could reach you. One app switch in the whole stretch. Monks have been less focused."
+   ],
+   "highlights": [
+    "4h 40m"
+   ],
+   "receipts": [
+    "VS Code 4h 40m",
+    "1 app switch"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "kicker": "Act IV · The breakthrough",
+   "heading": "Closing time at 17:45",
+   "paragraphs": [
+    "At 17:45 the long arc ended in a terminal, the way all serious work ends: checking the database one last time."
+   ],
+   "highlights": [
+    "checking the database one last time"
+   ],
+   "receipts": [
+    "peak arc 13:00 to 17:45"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "kicker": "Interlude · The disappearance",
+   "heading": "5h 45m, no witnesses",
+   "paragraphs": [
+    "Then the screen went dark for 5h 45m. PipeStory does not know where you went. Whatever happened out there, you came back at 23:30 and went straight to Chrome."
+   ],
+   "highlights": [
+    "you came back at 23:30"
+   ],
+   "receipts": [
+    "away 5h 45m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-post_credits",
+   "kicker": "Post-credits scene",
+   "heading": "Just reading the docs",
+   "paragraphs": [
+    "Most stories end at the victory. Yours had a post-credits scene: Python docs, DuckDB docs and a GitHub issue list, from 23:30 until 01:00.",
+    "PipeStory files this under Friday, because your day ends at 04:00, not at midnight. Nice try."
+   ],
+   "highlights": [
+    "from 23:30 until 01:00"
+   ],
+   "receipts": [
+    "after 23:00 1h 30m"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "Will main.rs survive the weekend?",
+  "body": "Your goal this week is to ship the partition fix. The afternoon proved you can; the morning proved Reddit can stop you.",
+  "prediction": "My prediction: a focused morning, and you open Wikipedia anyway."
+ },
+ "learned": [
+  "Your best work started after a long break, not before it.",
+  "When Chrome stays closed, the afternoon goes well."
+ ],
+ "title": "The Byzantine Morning",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-27",
+ "weekday": "Friday",
+ "date_label": "Friday, 27 November",
+ "mode": "story",
+ "voice": "roast",
+ "quiet_day": false,
+ "validation_status": "passed",
+ "validation_notes": [],
+ "fallback_reason": null,
+ "provider": "fake",
+ "model": "fake-1",
+ "prompt_version": "base-3+roast-2",
+ "input_hash": "9b45ba7cb0ea6d18",
+ "generated_at": "2026-11-29T19:26:48Z",
+ "stats": [
+  {
+   "label": "on screen",
+   "value": "9h 10m"
+  },
+  {
+   "label": "longest focus",
+   "value": "4h 40m"
+  },
+  {
+   "label": "pages visited",
+   "value": "15"
+  },
+  {
+   "label": "after 23:00",
+   "value": "1h 30m"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "5h 40m"
+  },
+  {
+   "name": "Chrome",
+   "time": "2h 50m"
+  },
+  {
+   "name": "a Store app",
+   "time": "20m"
+  },
+  {
+   "name": "Windows Terminal",
+   "time": "10m"
+  },
+  {
+   "name": "Slack",
+   "time": "10m"
+  }
+ ],
+ "beats": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "type": "setup",
+   "start": "08:00",
+   "end": "09:30"
+  },
+  {
+   "beat_id": "2026-11-27-spiral",
+   "type": "spiral",
+   "start": "10:31",
+   "end": "10:44"
+  },
+  {
+   "beat_id": "2026-11-27-turn",
+   "type": "turn",
+   "start": "13:00",
+   "end": "17:45"
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "type": "breakthrough",
+   "start": "17:45",
+   "end": "17:45"
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "type": "interlude",
+   "start": "17:45",
+   "end": "23:30"
+  },
+  {
+   "beat_id": "2026-11-27-post_credits",
+   "type": "post_credits",
+   "start": "23:30",
+   "end": "01:00"
+  }
+ ],
+ "cast_details": {
+  "file:main.rs": {
+   "kind": "file",
+   "appearances": 1,
+   "first_seen": "2026-11-27",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "1h 10m",
+    "returns": 2
+   }
+  },
+  "domain:reddit.com": {
+   "kind": "domain",
+   "appearances": 1,
+   "first_seen": "2026-11-27",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "30m",
+    "visits": 2
+   }
+  },
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 1,
+   "first_seen": "2026-11-27",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "5h 40m"
+   }
+  }
+ },
+ "strip": [
+  [
+   240.0,
+   300.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   300.0,
+   320.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   320.0,
+   330.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   330.0,
+   345.0,
+   "Code.exe",
+   "idle"
+  ],
+  [
+   345.0,
+   360.0,
+   null,
+   "locked"
+  ],
+  [
+   360.0,
+   390.0,
+   "chrome.exe",
+   "passive"
+  ],
+  [
+   390.0,
+   420.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   420.0,
+   430.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   430.0,
+   450.0,
+   "ApplicationFrameHost.exe",
+   "active"
+  ],
+  [
+   540.0,
+   810.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   815.0,
+   825.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   1170.0,
+   1260.0,
+   "chrome.exe",
+   "active"
+  ]
+ ],
+ "key_facts": [
+  "screen time 9h 10m",
+  "longest focus 4h 40m in VS Code from 13:00",
+  "strongest beat: spiral at 10:31"
+ ],
+ "coverage_pct": 96.46,
+ "secrets_sent": 0,
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md"
+}

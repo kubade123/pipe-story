@@ -276,3 +276,19 @@ def test_toast_disabled_off_windows(monkeypatch):
     assert notify.enabled(Config.from_dict({"notify": {"toast": False}})) is False
     monkeypatch.setenv("PIPESTORY_NO_TOAST", "1")
     assert notify.enabled(Config()) is False
+
+
+def test_llm_check(home, http, capsys):
+    from pipestory.cli import main
+
+    set_llm(home, provider="ollama")
+    http([("/api/tags", lambda _: {"models": [{"name": "mistral:latest"}]})])
+    assert main(["llm-check"]) == 2
+    assert "ollama pull llama3.1:8b" in capsys.readouterr().out
+    set_llm(home, provider="openai_compatible", base_url="http://localhost:20128/v1", model="cc/claude")
+    assert main(["llm-check"]) == 3  # localhost router still needs allow_cloud
+    set_llm(home, provider="openai_compatible", base_url="http://localhost:20128/v1", model="cc/claude", allow_cloud=True)
+    http([("/models", lambda _: {"data": [{"id": "cc/claude"}, {"id": "gh/gpt"}]})])
+    assert main(["llm-check"]) == 0
+    http([("/models", lambda _: urllib.error.URLError("refused"))])
+    assert main(["llm-check"]) == 1 and "9router" in capsys.readouterr().out

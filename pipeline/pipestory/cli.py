@@ -112,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--force", action="store_true", help="regenerate even if an episode for this voice is up to date")
     e.add_argument("--json", action="store_true", help="print the episode JSON to stdout (logs go to stderr)")
     _episode_args(e)
+    sub.add_parser("llm-check", help="check that the configured LLM is reachable (sends no episode data)")
     ls = sub.add_parser("episodes", help="list episodes (and refresh episodes/index.json)")
     ls.add_argument("--json", action="store_true")
     rp = sub.add_parser("report", help="write (and open) the HTML report for one story day")
@@ -123,6 +124,19 @@ def main(argv: list[str] | None = None) -> int:
     home = data_home()
     if a.cmd == "episodes":
         return cmd_episodes(home, a.json)
+    if a.cmd == "llm-check":
+        from .narrator.providers import LLMSettings, ProviderError, check
+
+        try:
+            s = LLMSettings.from_config(Config.load(home).llm)
+        except ProviderError as e:
+            print(f"llm: {e}")
+            return 1
+        code, msg = check(s)
+        where = "leaves this PC" if s.is_cloud else "local"
+        print(f"llm: provider={s.provider} model={s.model} base_url={s.base_url or '-'} ({where}, allow_cloud={str(s.allow_cloud).lower()})")
+        print(("ok: " if code == 0 else "problem: ") + msg)
+        return code
     d = resolve_date(a.date, home)
     if a.cmd == "run":
         from .run import run

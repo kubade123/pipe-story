@@ -324,3 +324,42 @@ def parse_json_text(text: str) -> dict:
     if not isinstance(v, dict):
         raise ValueError("the answer is JSON but not an object")
     return v
+
+
+def check(s: LLMSettings) -> tuple[int, str]:
+    """For `pipestory llm-check` / m2-check.ps1. Codes: 0 ready, 1 not reachable,
+    2 model missing, 3 cloud provider without allow_cloud. Never sends episode data."""
+    if s.provider == "fake":
+        return 0, "fake provider (tests): no network"
+    if s.is_cloud and not s.allow_cloud:
+        return 3, (
+            f"{s.provider} at {s.base_url} sends episode data off this PC. Set allow_cloud = true in [llm] of pipestory.toml "
+            "to use it (episodes fall back to the template until then)."
+        )
+    if s.provider == "ollama":
+        try:
+            OllamaProvider(s).preflight()
+        except ProviderError as e:
+            return (2 if "not pulled" in str(e) else 1), str(e)
+        return 0, f"Ollama is running at {s.base_url} and {s.model} is pulled"
+    if s.provider == "openai_compatible":
+        key = _api_key(s, required=False)
+        try:
+            data = _get_json(f"{s.base_url}/models", timeout=8, headers={"Authorization": f"Bearer {key}"} if key else {})
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                return 1, f"{s.base_url} answered {e.code}: check the API key in {s.api_key_env or '(no api_key_env set)'}"
+            return 0, f"{s.base_url} is reachable (GET /models answered {e.code})"
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return 1, f"{s.base_url} is not reachable ({e}). Is the service (for example 9router) running?"
+        ids = [m.get("id") for m in (data.get("data") or []) if isinstance(m, dict)]
+        if ids and s.model not in ids:
+            return 2, f"{s.base_url} is reachable but does not list the model {s.model!r}. Available: {', '.join(ids[:15])}"
+        return 0, f"{s.base_url} is reachable" + (f" and lists {s.model}" if ids else "")
+    if s.provider == "anthropic":
+        try:
+            _api_key(s, required=True)
+        except ProviderError as e:
+            return 1, str(e)
+        return 0, f"Anthropic API key found in {s.api_key_env}"
+    return 1, "unknown provider"

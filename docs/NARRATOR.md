@@ -1,0 +1,83 @@
+# PipeStory narrator (M2): rules and contracts
+
+Companion to [PRD.md](PRD.md) §4 and [DATA_MODEL.md](DATA_MODEL.md). Facts are deterministic (SQL/Python over silver and gold); only the words are generated. Code: `pipeline/pipestory/story.py` (beats, cast) and `pipeline/pipestory/narrator/` (engine, validator, providers, template, Markdown, toast).
+
+## 1. Pipeline steps added in M2
+
+`pipestory run --date D` now runs, after the M1 steps: `silver_cast_appearances` → `silver_story_beats` → (data quality, `gold_daily_metrics`, retention as before) → `episode`. `gold_daily_metrics.metrics_json` gains `story` (beats and day roles) and `strip` (the 04:00→04:00 band: app keys and states only, no titles). `pipestory episode --date D [--voice roast|coach|noir] [--force] [--json]` (re)builds only the episode. A day that is already built still gets an episode if it has none.
+
+## 2. Story beats (`silver_story_beats`, one row per beat, key `beat_id = D-<type>`)
+
+All times are local `HH:MM` in `receipts`; durations are given both as text (`"4h 40m"`) and as `*_min` numbers. Only beats the data supports are written.
+
+| Beat | Rule | Receipts (besides start, end, duration) |
+|---|---|---|
+| setup | First focus arc of the day (M1 arcs: active segments with gaps under 10 min). | primary_app, active, app_switches, segments |
+| spiral | The rabbit-hole browse chain with the most pages (M1 rule: ≥5 pages, ≥3 domains, ≤50% work in 15 min), from the rabbit-hole start to the chain end. Else the longest run of active segments each shorter than 5 min, gaps ≤2 min, with ≥6 app switches and ≥15 min span ("high switching, low progress"). | pages, sites, top_sites, chrome_time / app_switches, apps_involved, longest_stay |
+| interlude | Longest gap ≥15 min between two moments on screen (active or passive), starting between 06:00 and 23:00 ("waking hours"). Idle, locked and no-data time inside it are reported separately. | last_app_before, first_app_after, idle, locked, asleep_or_off |
+| turn | Start of the longest focus arc, only if it is not also the first arc. | primary_app, active, app_switches |
+| breakthrough | The first file name (from scrubbed titles, see §3) that appears today, was never seen on an earlier day, is not in the day's first segment and does not appear at the exact start of the turn. Else the end of the peak (longest) focus arc. | new_file, app, time_on_file / peak_arc_start, peak_arc_end, peak_arc_active |
+| post_credits | Active or passive time after 23:00 local, until the day ends (04:00). | after_23_time, last_activity |
+
+Each beat also stores the top 3 apps and scrubbed title snippets in its window, the cast ids seen in it, the evidence (arc or chain id) and a **strength** used to pick the title beat: breakthrough with a new file 90, rabbit hole 80 + pages, switching spiral 70, breakthrough at arc end 60, turn 50 + 1 per 30 min, post-credits 40 + 1 per 15 min, interlude 30 + 1 per 30 min (max +20), setup 20.
+
+## 3. Cast (`silver_cast_appearances` per day → `dim_cast_member`)
+
+Members: apps (active/passive time), domains (Chrome visits, scrubbed host), files (regex on scrubbed titles for common extensions: code, SQL, notebooks, Office, PDF, …) and projects (the middle part of `file - project - Visual Studio Code`/`Cursor` titles). `cast_id = kind:ref` (lower case).
+
+Day roles, in order:
+
+1. **sidekick**: the app with the most active seconds (Store-app host excluded).
+2. **villain**: the file you came back to most: in ≥2 separate active segments, ties by time; else the project by the same rule; else the work-allowlist domain with ≥3 visits.
+3. **temptation**: the non-work domain with the most visits (≥2) or ≥10 min in front; ties by foreground time, then name.
+4. **place**: other apps with ≥10 min, projects, files with ≥30 min, work domains with ≥2 visits.
+5. **extra**: everyone else.
+
+`dim_cast_member` is rebuilt from all days after each run: `appearances` = distinct days, `role` = the most recent non-extra role, `role_counts` = days per role. The narrator gets non-extra members (max 10) with their appearances up to D and how many episodes they have had this role.
+
+## 4. Episode numbering
+
+`episode_no` = number of distinct story dates that have an episode, up to and including D. After a backfill (an earlier day built later), later episodes are renumbered: `gold_episodes`, their JSON and Markdown file names (`-epNN`) are rewritten.
+
+## 5. Narrator input (what the LLM sees)
+
+One JSON document: `story_date, episode_no, voice, quiet_day, profile, day, beats, strongest_beat_id, cast, previous_episodes`. Built only from gold metrics, beats, cast (all scrubbed in silver), the `[profile]` table (also run through the scrubber) and the last 7 episodes (title, dek, next-time heading, deterministic key facts). No bronze rows, raw titles, URLs or screenshots. The exact request body is written to `logs/prompts/<date>/<time>-<voice>-payload.json` **before** any provider is called, for every run including refused cloud runs.
+
+## 6. Prompts and voices
+
+`narrator/prompts/base.md` (rules + output format) + one voice file: `roast.md` (default), `coach.md`, `noir.md`. Each file starts with `version: …`; `prompt_version` stored per episode is `base-N+voice-N`. Bump the version when a prompt changes. The output schema is `narrator/episode.schema.json` (JSON Schema 2020-12); keys are requested in order with `title` last.
+
+## 7. Validation (FR-07)
+
+1. Parse: code fences and chatter around one JSON object are tolerated.
+2. JSON schema.
+3. Facts (`narrator/facts.py`): every `HH:MM`, duration and count in any text field must appear in the narrator input. Equivalent formats: `2h 25m` = `145 min` = `2 hours and 25 minutes`; whole hours match within 30 min ("nearly 5 hours" for 4h 40m), decimals within 6 min, minutes within 1 min; spelled-out numbers count when followed by a countable noun ("seven pages"); `1,400` = 1400; percentages match rounded values marked `pct`. Numbers inside names (`partition_v4.sql`) are not facts. 0 and 1 are always allowed.
+4. Structure: the hook contains a beat start or end time; acts use known beat ids, once each; cast ids exist; no `avoid_topics` word appears.
+
+Failure → one retry with the violations listed → template episode (`narrator/template.py`, built from beats, passes the same validator). `validation_status` is `passed`, `retried` or `template`; notes and `fallback_reason` are stored. After validation, cast names/roles are copied from the cast list and highlights not found in their paragraph are dropped (never adds facts).
+
+Quiet day (screen < 1 h): the prompt asks for a short episode around "The screen only saw the edges of today" with an invitation to add a note; a day with no screen time at all skips the LLM and uses the quiet template.
+
+## 8. Providers (`[llm]`)
+
+| provider | default model | local? |
+|---|---|---|
+| `ollama` (default) | `llama3.1:8b` at `http://localhost:11434`, JSON-schema `format`, 600 s timeout, `/api/tags` preflight with an actionable error (not running / `ollama pull <model>`) | yes, when base_url is localhost |
+| `openai_compatible` | `base_url` + `model`, optional key from `api_key_env`; `response_format: json_object`, retried without it if rejected; JSON parsed from text | **never** (also on localhost: routers such as 9router forward to the cloud) |
+| `anthropic` | `claude-sonnet-5-5` via the official `anthropic` SDK, key from `api_key_env` (default `ANTHROPIC_API_KEY`), server-side refusal fallback enabled, `refusal` handled | never |
+| `fake` | tests/CI: `echo`, `fixture`, `invalid`, `invalid_once`, `error` | yes |
+
+Cloud requires `allow_cloud = true`, then a one-time `--approve-cloud` after the owner has read the logged payload; approvals live in `cloud_approval.json` per provider + base_url. Any provider error falls back to the template with the reason. `pipestory llm-check` tests reachability without sending episode data.
+
+## 9. Outputs
+
+- `gold_episodes` (key `story_date`, `mode` = `story`): episode_no, title, voice, episode_json, episode_markdown, validation_status/notes, provider, model, prompt_version, input_hash, markdown_path, user_rating, starred, generated_at.
+- `episodes/YYYY-MM-DD.json` (current voice), `episodes/voices/YYYY-MM-DD.<voice>.json` (cache: switching back to a voice whose input is unchanged is instant), `episodes/index.json` (newest first). Written atomically; this is what the app reads.
+- `stories_dir/YYYY-MM-DD-epNN.md` with Obsidian frontmatter.
+- Windows toast via PowerShell/WinRT; click → `pipestory://episode/D` when the app is installed (registry `HKCU\Software\Classes\pipestory`), else the Markdown file. Off with `[notify] toast = false`, `--no-toast` or `PIPESTORY_NO_TOAST`.
+
+Idempotency: without `--force`, an episode whose voice and input hash are unchanged is not rewritten.
+
+## 10. App (`app/`)
+
+Tauri v2 + **Svelte 5 + TypeScript + Vite** (chosen for a small bundle and simple components). Viewer only in M2. The Rust side exposes four commands: `list_episodes` and `get_episode` read the JSON files above (never DuckDB); `regenerate_episode` runs the bundled `pipestory.exe episode --date D --voice V --json --no-toast` (sidecar via `externalBin`, or `PIPESTORY_CLI`); `initial_date` returns the date from a `pipestory://episode/D` launch argument. The installer (NSIS, per-user) registers the URL scheme through `tauri-plugin-deep-link`. A second toast click while the app is open starts a second window (single-instance arrives with the tray in M3). Fonts are local stacks; the app makes no network requests (CSP `default-src 'self'`). `npm run dev` without Tauri shows the demo episodes in `app/public/demo/`.

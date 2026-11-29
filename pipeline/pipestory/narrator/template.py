@@ -56,7 +56,7 @@ def _act(b: dict, voice: str) -> dict:
     if t == "setup":
         p = [f"The day started at {r['start']} in {app}.{quoted}", f"You stayed with it until {r['end']}: {r['active']} of focus before the world got a word in."]
         hl = [f"{r['active']} of focus"]
-        receipts = [f"{app} {r['active']}", f"{r['app_switches']} app switches"]
+        receipts = [f"{app} {r['active']}"] + ([f"{r['app_switches']} app switches"] if r["app_switches"] else [])
     elif t == "spiral" and "pages" in r:
         sites = ", ".join(r.get("top_sites", [])[:3])
         p = [

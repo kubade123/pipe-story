@@ -1,0 +1,129 @@
+{
+ "episode_no": 2,
+ "dek": "A quiet day on screen. The rest of the story is yours to tell.",
+ "hook": "At 10:00 the screen caught a glimpse of you, and then you were gone. The screen only saw the edges of today.",
+ "previously_on": "Last time, in \"The Byzantine Morning\": In which our data engineer loses a morning to Reddit, wins the afternoon in VS Code, and refuses to let the day end.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "there for you all day"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-28-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "The day started at 10:00 in VS Code. A window called \"notes.md - pipe-story\" kept you company.",
+    "You stayed with it until 10:25: 25m of focus before the world got a word in."
+   ],
+   "highlights": [
+    "25m of focus"
+   ],
+   "receipts": [
+    "VS Code 25m"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "What happened off screen?",
+  "body": "Add a voice or text note and tomorrow's episode will know what the screen missed.",
+  "prediction": "My prediction: the best part of today never touched a keyboard."
+ },
+ "learned": [
+  "Some days belong to the world away from the screen, and that is a good thing.",
+  "(written by the fake test narrator)"
+ ],
+ "title": "The Edges of Today",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-28",
+ "weekday": "Saturday",
+ "date_label": "Saturday, 28 November",
+ "mode": "story",
+ "voice": "roast",
+ "quiet_day": true,
+ "validation_status": "passed",
+ "validation_notes": [],
+ "fallback_reason": null,
+ "provider": "fake",
+ "model": "fake-1",
+ "prompt_version": "base-3+roast-2",
+ "input_hash": "9ba562bcced7901b",
+ "generated_at": "2026-11-29T19:26:48Z",
+ "stats": [
+  {
+   "label": "on screen",
+   "value": "25m"
+  },
+  {
+   "label": "longest focus",
+   "value": "25m"
+  },
+  {
+   "label": "pages visited",
+   "value": "1"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "25m"
+  }
+ ],
+ "beats": [
+  {
+   "beat_id": "2026-11-28-setup",
+   "type": "setup",
+   "start": "10:00",
+   "end": "10:25"
+  },
+  {
+   "beat_id": "2026-11-28-breakthrough",
+   "type": "breakthrough",
+   "start": "10:25",
+   "end": "10:25"
+  }
+ ],
+ "cast_details": {
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 2,
+   "first_seen": "2026-11-27",
+   "episodes_in_this_role": 2,
+   "today": {
+    "time": "25m"
+   }
+  }
+ },
+ "strip": [
+  [
+   360.0,
+   385.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   385.0,
+   400.0,
+   "Code.exe",
+   "idle"
+  ]
+ ],
+ "key_facts": [
+  "screen time 25m",
+  "longest focus 25m in VS Code from 10:00",
+  "strongest beat: breakthrough at 10:25"
+ ],
+ "coverage_pct": 100.0,
+ "secrets_sent": 0,
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep02.md"
+}
