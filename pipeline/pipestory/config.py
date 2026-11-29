@@ -1,4 +1,4 @@
-"""`pipestory.toml` (PRD §10): the keys M1 needs, with defaults when the file
+"""`pipestory.toml` (PRD §10): the keys M1/M2 need, with defaults when the file
 or a key is missing. Paths: `%LOCALAPPDATA%\\PipeStory`, overridable with
 PIPESTORY_HOME."""
 
@@ -47,6 +47,11 @@ class Config:
     retention_bronze_days: int = 30
     app_categories: dict[str, str] = field(default_factory=dict)
     domain_categories: dict[str, str] = field(default_factory=dict)
+    stories_dir: str = ""
+    profile: dict = field(default_factory=dict)
+    llm: dict = field(default_factory=dict)
+    narrator: dict = field(default_factory=dict)
+    notify: dict = field(default_factory=dict)
 
     @property
     def clock(self) -> Clock:
@@ -89,3 +94,20 @@ class Paths:
     @property
     def device_id_file(self) -> Path:
         return self.home / "device_id"
+
+    @property
+    def episodes(self) -> Path:
+        """Episode JSON for the app: index.json, YYYY-MM-DD.json, voices/."""
+        return self.home / "episodes"
+
+    @property
+    def prompt_logs(self) -> Path:
+        return self.home / "logs" / "prompts"
+
+    @property
+    def cloud_approval(self) -> Path:
+        return self.home / "cloud_approval.json"
+
+    def stories(self, cfg: "Config") -> Path:
+        s = (cfg.stories_dir or "").strip()
+        return Path(os.path.expandvars(os.path.expanduser(s))) if s else self.home / "stories"

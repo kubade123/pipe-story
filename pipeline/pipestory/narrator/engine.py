@@ -1,0 +1,550 @@
+"""Narrator engine (PRD §4, FR-06/07/10/14).
+
+gold_daily_metrics + silver_story_beats + cast + last 7 episodes + profile
+  -> narrator input (scrubbed, gold-level only)
+  -> LLM (or template) -> JSON schema + fact validator (one retry)
+  -> gold_episodes, episodes/*.json (for the app), stories/*.md, toast.
+
+The exact payload of every run is written to logs/prompts/<date>/ before
+anything is sent, so the owner can inspect what would leave the machine."""
+
+from __future__ import annotations
+
+import calendar
+import hashlib
+import json
+import os
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from .. import db
+from ..config import Config, Paths
+from ..ingest import now_utc
+from ..scrub import Scrubber
+from ..story import fmt_dur, load_beats, load_cast, minutes
+from . import facts, render
+from .providers import LLMSettings, ProviderError, make_provider, parse_json_text
+from .template import template_episode
+
+PROMPTS = Path(__file__).parent / "prompts"
+SCHEMA_PATH = Path(__file__).parent / "episode.schema.json"
+VOICES = ("roast", "coach", "noir")
+QUIET_DAY_SEC = 3600
+MAX_CAST = 10
+
+
+class EpisodeError(Exception):
+    pass
+
+
+def load_schema() -> dict:
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def _prompt_file(name: str) -> tuple[str, str]:
+    raw = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    head, _, body = raw.partition("\n---\n")
+    version = head.split(":", 1)[1].strip() if head.startswith("version:") else name
+    return body.strip(), version
+
+
+def system_prompt(voice: str) -> tuple[str, str]:
+    base, bv = _prompt_file("base")
+    v, vv = _prompt_file(voice)
+    return f"{base}\n\n{v}", f"{bv}+{vv}"
+
+
+def schema_errors(ep: dict) -> list[str]:
+    import jsonschema  # noqa: PLC0415
+
+    v = jsonschema.Draft202012Validator(load_schema())
+    return [f"schema: {'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message}"[:300] for e in v.iter_errors(ep)]
+
+
+# ------------------------------------------------------------- input -------
+
+
+def episode_number(con, d: date) -> int:
+    """Episode N = number of distinct story dates with an episode up to and including D."""
+    n = con.execute("SELECT count(DISTINCT story_date) FROM gold_episodes WHERE story_date < ?", [d]).fetchone()[0]
+    return int(n) + 1
+
+
+def date_label(d: date) -> tuple[str, str]:
+    return calendar.day_name[d.weekday()], f"{d.day} {calendar.month_name[d.month]}"
+
+
+def _scrub_profile(p: dict, scrubber: Scrubber) -> dict:
+    def s(v):
+        if isinstance(v, str):
+            return scrubber.scrub_text(v.strip())
+        if isinstance(v, list):
+            return [s(x) for x in v if isinstance(x, (str, int, float))]
+        return v
+
+    keys = ("name", "role", "city", "weekly_goal", "inside_jokes", "avoid_topics")
+    out = {k: s(p.get(k)) for k in keys if p.get(k) not in (None, "", [])}
+    out.setdefault("role", "data engineer")
+    return out
+
+
+def key_facts(day: dict, beats: list[dict]) -> list[str]:
+    kf = []
+    if day.get("screen_time"):
+        kf.append(f"screen time {day['screen_time']}")
+    if day.get("longest_focus"):
+        kf.append(f"longest focus {day['longest_focus']} in {day.get('longest_focus_app')} from {day.get('longest_focus_start')}")
+    if beats:
+        b = max(beats, key=lambda b: b["strength"])
+        kf.append(f"strongest beat: {b['type']} at {b['start']}")
+    return kf
+
+
+def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
+    row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
+    if not row:
+        raise EpisodeError(f"no gold_daily_metrics for {d}: run `pipestory run --date {d}` first")
+    m = json.loads(row[0])
+    scrubber = Scrubber(cfg.internal_hostnames)
+    beats = load_beats(con, d)
+    cast = [c for c in load_cast(con, d) if c["role"] != "extra"][:MAX_CAST]
+    t = m["totals"]
+    focus = m.get("focus") or {}
+    la = focus.get("longest_arc") or {}
+    br = m.get("browsing") or {}
+    wd, dl = date_label(d)
+    from ..story import app_name  # noqa: PLC0415
+
+    day = {
+        "weekday": wd,
+        "date": dl,
+        "day_runs": f"{cfg.day_start} to {cfg.day_start}",
+        "late_night_from": "23:00",
+        "screen_time": fmt_dur(t["screen_sec"]),
+        "screen_min": minutes(t["screen_sec"]),
+        "active_time": fmt_dur(t["active_sec"]),
+        "first_activity": m.get("first_activity_local"),
+        "last_activity": m.get("last_activity_local"),
+        "app_switches": m.get("app_switches", 0),
+        "focus_arcs": focus.get("arc_count", 0),
+        "pages_visited": br.get("visits", 0),
+        "sites_visited": br.get("distinct_domains", 0),
+        "rabbit_holes": br.get("rabbit_holes", 0),
+        "coverage_pct": (m.get("coverage") or {}).get("coverage_pct"),
+        "top_apps": [
+            {"name": app_name(a["app_key"]), "time": fmt_dur(a["active_sec"] + a["passive_sec"])}
+            for a in m.get("top_apps", [])[:5]
+            if a["active_sec"] + a["passive_sec"] >= 60
+        ],
+        "top_sites": [x["domain"] for x in br.get("top_domains", [])[:5] if x.get("domain") and not x["domain"].startswith("[")],
+    }
+    if la:
+        day |= {
+            "longest_focus": fmt_dur(la["active_sec"]),
+            "longest_focus_app": app_name(la["primary_app"]),
+            "longest_focus_start": la["start_local"],
+            "longest_focus_end": la["end_local"],
+        }
+    if m.get("late_night_sec"):
+        day["after_23_time"] = fmt_dur(m["late_night_sec"])
+    day = {k: v for k, v in day.items() if v not in (None, [], "")}
+    prev = []
+    for no, sd, title, ej in con.execute(
+        "SELECT episode_no, story_date, title, episode_json FROM gold_episodes WHERE story_date < ? ORDER BY story_date DESC LIMIT 7", [d]
+    ).fetchall():
+        e = json.loads(ej)
+        prev.append(
+            {
+                "episode_no": no,
+                "date": sd.isoformat(),
+                "title": title,
+                "dek": e.get("dek"),
+                "next_time": (e.get("next_time") or {}).get("heading"),
+                "key_facts": e.get("key_facts", []),
+            }
+        )
+    strongest = max(beats, key=lambda b: (b["strength"], -b["seq"]))["beat_id"] if beats else None
+    return {
+        "story_date": d.isoformat(),
+        "episode_no": episode_no,
+        "voice": voice,
+        "quiet_day": t["screen_sec"] < QUIET_DAY_SEC,
+        "profile": _scrub_profile(cfg.profile or {}, scrubber),
+        "day": day,
+        "beats": [
+            {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles", "receipts")} | {"cast_ids": b["cast_ids"]} for b in beats
+        ],
+        "strongest_beat_id": strongest,
+        "cast": cast,
+        "previous_episodes": prev,
+    }
+
+
+def input_hash(inp: dict) -> str:
+    return hashlib.sha256(json.dumps(inp, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+# --------------------------------------------------------- generation ------
+
+
+@dataclass
+class Outcome:
+    episode: dict
+    status: str  # passed | retried | template
+    notes: list[str]
+    fallback_reason: str | None
+    attempts: int
+
+
+def user_message(inp: dict) -> str:
+    return "Write today's episode. Answer with the JSON object only.\n\nINPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
+
+
+def retry_message(errs: list[str]) -> str:
+    lines = "\n".join(f"- {e}" for e in errs[:25])
+    return (
+        "The checker rejected that episode:\n"
+        f"{lines}\n\n"
+        "Rewrite the WHOLE episode as one JSON object with the same keys, fixing every problem. Use only times, durations and counts "
+        "that appear in INPUT, copied exactly. When unsure, drop the number and use words."
+    )
+
+
+def evaluate(text: str, inp: dict) -> tuple[dict | None, list[str]]:
+    try:
+        ep = parse_json_text(text)
+    except ValueError as e:
+        return None, [f"not valid JSON: {e}"]
+    errs = schema_errors(ep)
+    if errs:
+        return ep, errs
+    ep["episode_no"] = inp["episode_no"]
+    return ep, facts.check_episode(ep, inp)
+
+
+class PromptLog:
+    def __init__(self, paths: Paths, d: date, voice: str):
+        self.dir = paths.prompt_logs / d.isoformat()
+        self.stamp = datetime.now().strftime("%H%M%S")
+        self.voice = voice
+
+    def write(self, name: str, payload: dict) -> Path:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        p = self.dir / f"{self.stamp}-{self.voice}-{name}.json"
+        p.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+        return p
+
+
+def cloud_approved(paths: Paths, s: LLMSettings) -> bool:
+    try:
+        data = json.loads(paths.cloud_approval.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return any(a.get("provider") == s.provider and a.get("base_url") == s.base_url for a in data.get("approved", []))
+
+
+def record_approval(paths: Paths, s: LLMSettings, payload_path: Path) -> None:
+    try:
+        data = json.loads(paths.cloud_approval.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {"approved": []}
+    data["approved"] = [a for a in data.get("approved", []) if not (a.get("provider") == s.provider and a.get("base_url") == s.base_url)]
+    data["approved"].append(
+        {"provider": s.provider, "base_url": s.base_url, "model": s.model, "approved_at": now_utc().isoformat() + "Z", "payload_seen": str(payload_path)}
+    )
+    paths.home.mkdir(parents=True, exist_ok=True)
+    paths.cloud_approval.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, log) -> tuple[Outcome, LLMSettings | None, str]:
+    voice = inp["voice"]
+    system, prompt_version = system_prompt(voice)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
+    plog = PromptLog(paths, d, voice)
+    schema = load_schema()
+
+    def fallback(reason: str, notes=None, attempts=0, s=None) -> tuple[Outcome, LLMSettings | None, str]:
+        log(f"  narrator: template episode ({reason})")
+        return Outcome(template_episode(inp), "template", notes or [], reason, attempts), s, prompt_version
+
+    try:
+        s = LLMSettings.from_config(cfg.llm)
+    except ProviderError as e:
+        plog.write("payload", {"provider": None, "messages": messages})
+        return fallback(str(e))
+    provider = make_provider(s)
+    payload = {
+        "provider": s.provider,
+        "model": s.model,
+        "endpoint": provider.endpoint,
+        "leaves_this_pc": s.is_cloud,
+        "request": provider.request_body(messages, schema),
+    }
+    payload_path = plog.write("payload", payload)
+    log(f"  narrator: prompt payload logged to {payload_path}")
+    if not inp["beats"] and inp["day"].get("screen_min", 0) == 0:
+        return fallback("no screen activity recorded for this day", s=s)
+    if s.is_cloud:
+        if not s.allow_cloud:
+            return fallback(
+                f"provider {s.provider} sends the episode data off this PC; set allow_cloud = true in [llm] of pipestory.toml to use it", s=s
+            )
+        if not cloud_approved(paths, s):
+            if not approve_cloud:
+                return fallback(
+                    f"first cloud run needs your approval: read the exact payload in {payload_path}, then rerun with --approve-cloud", s=s
+                )
+            record_approval(paths, s, payload_path)
+            log(f"  narrator: cloud payload approved for {s.provider} ({s.base_url}); stored in {paths.cloud_approval}")
+    notes: list[str] = []
+    for attempt in (1, 2):
+        try:
+            text = provider.complete(messages, schema)
+        except ProviderError as e:
+            plog.write(f"attempt{attempt}", {"error": str(e)})
+            return fallback(f"{s.provider}: {e}", notes, attempt, s)
+        except Exception as e:  # noqa: BLE001 - any provider crash falls back
+            plog.write(f"attempt{attempt}", {"error": repr(e)})
+            return fallback(f"{s.provider} failed: {type(e).__name__}: {e}", notes, attempt, s)
+        ep, errs = evaluate(text, inp)
+        plog.write(f"attempt{attempt}", {"response": text, "violations": errs})
+        if not errs:
+            return Outcome(ep, "passed" if attempt == 1 else "retried", notes, None, attempt), s, prompt_version
+        notes = [f"attempt {attempt}: {e}" for e in errs[:20]]
+        log(f"  narrator: attempt {attempt} rejected ({len(errs)} problem(s)): {errs[0]}")
+        messages = messages + [{"role": "assistant", "content": text}, {"role": "user", "content": retry_message(errs)}]
+    return fallback("the narrator failed fact validation twice", notes, 2, s)
+
+
+def tidy(ep: dict, inp: dict) -> dict:
+    """Post-validation clean-up that never adds facts: names and roles from the
+    cast list, highlights that are not in their paragraphs dropped."""
+    names = {c["cast_id"]: c for c in inp["cast"]}
+    for c in ep.get("cast", []):
+        if c["cast_id"] in names:
+            c["name"], c["role"] = names[c["cast_id"]]["name"], names[c["cast_id"]]["role"]
+        elif c["cast_id"] == "you":
+            c["name"], c["role"] = "You", "hero"
+    for a in ep.get("acts", []):
+        body = " ".join(a["paragraphs"])
+        a["highlights"] = [h for h in a.get("highlights", []) if h and h in body]
+    order = {b["beat_id"]: i for i, b in enumerate(inp["beats"])}
+    ep["acts"] = sorted(ep.get("acts", []), key=lambda a: order.get(a["beat_id"], 99))
+    return ep
+
+
+# ------------------------------------------------------------ public -------
+
+
+def default_voice(cfg: Config) -> str:
+    v = str((cfg.narrator or {}).get("default_voice") or "roast").lower()
+    return v if v in VOICES else "roast"
+
+
+def _stats(day: dict) -> list[dict]:
+    out = [{"label": "on screen", "value": day.get("screen_time", "0m")}]
+    if day.get("longest_focus"):
+        out.append({"label": "longest focus", "value": day["longest_focus"]})
+    if day.get("pages_visited"):
+        out.append({"label": "pages visited", "value": str(day["pages_visited"])})
+    if day.get("after_23_time"):
+        out.append({"label": "after 23:00", "value": day["after_23_time"]})
+    elif day.get("app_switches"):
+        out.append({"label": "app switches", "value": str(day["app_switches"])})
+    return out
+
+
+def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMSettings | None, prompt_version: str, ihash: str) -> dict:
+    d = date.fromisoformat(inp["story_date"])
+    wd, dl = date_label(d)
+    cast_by = {c["cast_id"]: c for c in inp["cast"]}
+    doc = dict(ep)
+    doc.update(
+        {
+            "schema": "pipestory.episode/1",
+            "story_date": inp["story_date"],
+            "weekday": wd,
+            "date_label": f"{wd}, {dl}",
+            "mode": "story",
+            "voice": inp["voice"],
+            "quiet_day": inp["quiet_day"],
+            "validation_status": outcome.status,
+            "validation_notes": outcome.notes,
+            "fallback_reason": outcome.fallback_reason,
+            "provider": s.provider if s else None,
+            "model": (s.model if s else None) if outcome.status != "template" else "template",
+            "prompt_version": prompt_version,
+            "input_hash": ihash,
+            "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "stats": _stats(inp["day"]),
+            "top_apps": inp["day"].get("top_apps", []),
+            "beats": [{"beat_id": b["beat_id"], "type": b["type"], "start": b["start"], "end": b["end"]} for b in inp["beats"]],
+            "cast_details": {
+                cid: {k: cast_by[cid].get(k) for k in ("kind", "appearances", "first_seen", "episodes_in_this_role", "today")}
+                for cid in (c["cast_id"] for c in doc.get("cast", []))
+                if cid in cast_by
+            },
+            "strip": metrics.get("strip", []),
+            "key_facts": [],
+            "coverage_pct": (metrics.get("coverage") or {}).get("coverage_pct"),
+            "secrets_sent": 0,
+        }
+    )
+    return doc
+
+
+def _atomic_write(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
+    d = date.fromisoformat(doc["story_date"])
+    stories = paths.stories(cfg)
+    md_path = stories / render.markdown_name(d, doc["episode_no"])
+    doc["markdown_path"] = str(md_path)
+    md = render.markdown(doc)
+    stories.mkdir(parents=True, exist_ok=True)
+    for old in stories.glob(f"{d.isoformat()}-ep*.md"):
+        if old != md_path:
+            old.unlink()
+    _atomic_write(md_path, md)
+    js = json.dumps(doc, ensure_ascii=False, indent=1)
+    _atomic_write(paths.episodes / f"{d.isoformat()}.json", js)
+    _atomic_write(paths.episodes / "voices" / f"{d.isoformat()}.{doc['voice']}.json", js)
+    con.execute("BEGIN")
+    con.execute("DELETE FROM gold_episodes WHERE story_date = ?", [d])
+    con.execute(
+        "INSERT INTO gold_episodes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            d,
+            "story",
+            doc["episode_no"],
+            doc["title"],
+            doc["voice"],
+            js,
+            md,
+            doc["validation_status"],
+            json.dumps(doc["validation_notes"]),
+            doc["provider"],
+            doc["model"],
+            doc["prompt_version"],
+            doc["input_hash"],
+            str(md_path),
+            None,
+            False,
+            now_utc(),
+        ],
+    )
+    con.execute("COMMIT")
+
+
+def renumber(con, paths: Paths, cfg: Config, log) -> int:
+    """Keep episode_no = rank of story_date after a backfill; rewrites the files of
+    any episode whose number changed."""
+    rows = con.execute("SELECT story_date, episode_no, episode_json FROM gold_episodes ORDER BY story_date").fetchall()
+    changed = 0
+    for i, (d, no, ej) in enumerate(rows, 1):
+        if no == i:
+            continue
+        doc = json.loads(ej)
+        doc["episode_no"] = i
+        write_outputs(con, paths, cfg, doc)
+        changed += 1
+        log(f"  renumbered {d}: episode {no} -> {i}")
+    return changed
+
+
+def write_index(con, paths: Paths) -> Path:
+    rows = con.execute(
+        "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json FROM gold_episodes ORDER BY story_date DESC"
+    ).fetchall()
+    items = []
+    for d, no, title, voice, st, mdp, ej in rows:
+        e = json.loads(ej)
+        items.append(
+            {
+                "story_date": d.isoformat(),
+                "episode_no": no,
+                "title": title,
+                "dek": e.get("dek"),
+                "date_label": e.get("date_label"),
+                "voice": voice,
+                "validation_status": st,
+                "markdown_path": mdp,
+                "file": f"{d.isoformat()}.json",
+            }
+        )
+    p = paths.episodes / "index.json"
+    _atomic_write(p, json.dumps({"schema": "pipestory.index/1", "episodes": items}, ensure_ascii=False, indent=1))
+    return p
+
+
+@dataclass
+class EpisodeResult:
+    doc: dict
+    action: str  # generated | unchanged | restored
+    markdown_path: Path
+
+
+def build_episode(
+    home: Path,
+    d: date,
+    voice: str | None = None,
+    force: bool = False,
+    approve_cloud: bool = False,
+    log=print,
+    toast: bool = True,
+    con=None,
+) -> EpisodeResult:
+    paths = Paths(home)
+    cfg = Config.load(home)
+    own = con is None
+    con = con or db.connect(paths.db)
+    try:
+        voice = (voice or default_voice(cfg)).lower()
+        if voice not in VOICES:
+            raise EpisodeError(f"voice must be one of {', '.join(VOICES)}")
+        no = episode_number(con, d)
+        inp = build_input(con, cfg, d, voice, no)
+        ihash = input_hash(inp)
+        cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
+        if not force and cur and cur[0] == voice and cur[1] == ihash:
+            doc = json.loads(cur[2])
+            if not Path(doc.get("markdown_path", "")).exists() or not (paths.episodes / f"{d}.json").exists():
+                write_outputs(con, paths, cfg, doc)
+            write_index(con, paths)
+            log(f"episode {no} for {d} ({voice}) is up to date; use --force to regenerate")
+            return EpisodeResult(doc, "unchanged", Path(doc["markdown_path"]))
+        cache = paths.episodes / "voices" / f"{d}.{voice}.json"
+        if not force and cache.exists():
+            try:
+                doc = json.loads(cache.read_text(encoding="utf-8"))
+            except ValueError:
+                doc = None
+            if doc and doc.get("input_hash") == ihash:
+                write_outputs(con, paths, cfg, doc)
+                write_index(con, paths)
+                log(f"episode {no} for {d}: switched to the cached {voice} version")
+                return EpisodeResult(doc, "restored", Path(doc["markdown_path"]))
+        log(f"writing episode {no} for {d} in the {voice} voice ...")
+        metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
+        outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log)
+        ep = tidy(outcome.episode, inp)
+        doc = build_document(ep, outcome, inp, metrics, s, pv, ihash)
+        doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
+        write_outputs(con, paths, cfg, doc)
+        renumber(con, paths, cfg, log)
+        write_index(con, paths)
+        log(f"episode {doc['episode_no']}: \"{doc['title']}\" [{doc['validation_status']}] -> {doc['markdown_path']}")
+        if toast:
+            from . import notify  # noqa: PLC0415
+
+            notify.episode_toast(cfg, doc, log)
+        return EpisodeResult(doc, "generated", Path(doc["markdown_path"]))
+    finally:
+        if own:
+            con.close()

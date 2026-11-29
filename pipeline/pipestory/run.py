@@ -8,7 +8,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, ingest, model
+from . import db, ingest, model, story
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -66,7 +66,30 @@ def retention(con, cfg: Config, d: date) -> StepResult:
     return StepResult(n, 0, f"bronze rows older than {cutoff} deleted")
 
 
-def run(home: Path, d: date, force: bool = False, log=print, chrome_dir: Path | None = None) -> int:
+def episode_step(con, home: Path, d: date, force: bool, ep_opts: dict, log) -> StepResult:
+    from .narrator.engine import build_episode  # noqa: PLC0415
+
+    res = build_episode(home, d, force=force, log=log, con=con, **ep_opts)
+    doc = res.doc
+    status = "ok" if doc["validation_status"] in ("passed", "retried") else "warn"
+    msg = f"{res.action} ep{doc['episode_no']} [{doc['validation_status']}] {doc['voice']}"
+    if doc.get("fallback_reason"):
+        msg += f": {doc['fallback_reason']}"
+    return StepResult(1, 1, msg[:480], status)
+
+
+def run(
+    home: Path,
+    d: date,
+    force: bool = False,
+    log=print,
+    chrome_dir: Path | None = None,
+    episode: bool = True,
+    ep_opts: dict | None = None,
+) -> int:
+    """Build day d. With `episode` (default) the narrator writes the episode at the
+    end; an already built day still gets its episode if it has none yet."""
+    ep_opts = {"toast": True, **(ep_opts or {})}
     paths = Paths(home)
     cfg = Config.load(home)
     con = db.connect(paths.db)
@@ -76,7 +99,9 @@ def run(home: Path, d: date, force: bool = False, log=print, chrome_dir: Path | 
         if is_built(con, d) and not force:
             rec.step("run", lambda: StepResult(0, 0, f"{d} already built; use --force to rebuild", "skipped"))
             log(f"{d} is already built (use --force to rebuild)")
-            return 0
+            if episode:
+                rec.step("episode", lambda: episode_step(con, home, d, False, ep_opts, log))
+            return 1 if rec.failed else 0
         log(f"PipeStory run {run_id} for story_date {d} (day {cfg.day_start}->{cfg.day_start}, tz {cfg.clock.tz.label()})")
         dev = device_id(paths)
         scrubber = Scrubber(cfg.internal_hostnames)
@@ -95,9 +120,13 @@ def run(home: Path, d: date, force: bool = False, log=print, chrome_dir: Path | 
         rec.step("silver_browse_chains", lambda: model.build_browse_chains(con, cfg, scrubber, d))
         rec.step("fct_app_usage_daily", lambda: model.build_app_usage(con, cfg, d))
         rec.step("fct_activity_hourly", lambda: model.build_hourly(con, cfg, d))
+        rec.step("silver_cast_appearances", lambda: story.build_cast_day(con, cfg, scrubber, d))
+        rec.step("silver_story_beats", lambda: story.build_story_beats(con, cfg, d))
         rec.step("data_quality", lambda: model.data_quality(con, run_id, d, overlaps))
         rec.step("gold_daily_metrics", lambda: model.build_daily_metrics(con, cfg, scrubber, run_id, d, sources))
         rec.step("retention", lambda: retention(con, cfg, d))
+        if episode:
+            rec.step("episode", lambda: episode_step(con, home, d, force, ep_opts, log))
         if rec.failed:
             log(f"done with failed steps: {', '.join(rec.failed)}")
             return 1

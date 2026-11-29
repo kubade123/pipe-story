@@ -1,0 +1,326 @@
+"""LLM providers (config `[llm]`, PRD §6/§7, FR-10).
+
+| provider            | where it runs                     | needs allow_cloud |
+|---------------------|-----------------------------------|-------------------|
+| ollama (default)    | Ollama on this PC (localhost)     | no (yes if base_url is not localhost) |
+| openai_compatible   | OpenAI, Gemini, OpenRouter, Groq, or a local router such as 9router that forwards to a cloud model | ALWAYS |
+| anthropic           | Claude Messages API               | ALWAYS |
+| fake                | in-process, tests only            | no |
+
+Every provider gets the same `messages` list ([system, user, (assistant, user)])
+and returns the raw text of the model's answer. Errors raise ProviderError with
+a message the owner can act on; the engine then falls back to the template."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+DEFAULTS = {
+    "ollama": {"base_url": "http://localhost:11434", "model": "llama3.1:8b"},
+    "openai_compatible": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+    "anthropic": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY"},
+    "fake": {"base_url": "", "model": "fake-1"},
+}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+class ProviderError(Exception):
+    pass
+
+
+@dataclass
+class LLMSettings:
+    provider: str = "ollama"
+    model: str = ""
+    base_url: str = ""
+    api_key_env: str = ""
+    allow_cloud: bool = False
+    timeout_seconds: float = 600.0
+    temperature: float = 0.7
+    fake_mode: str = "echo"  # echo | fixture | invalid | invalid_once | error
+    fake_fixture_dir: str = ""
+    extra: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_config(cls, d: dict | None) -> "LLMSettings":
+        d = dict(d or {})
+        p = str(d.get("provider") or "ollama").strip().lower()
+        if p not in DEFAULTS:
+            raise ProviderError(f"[llm] provider must be one of {', '.join(DEFAULTS)} (got {p!r})")
+        dflt = DEFAULTS[p]
+        return cls(
+            provider=p,
+            model=str(d.get("model") or dflt["model"]),
+            base_url=str(d.get("base_url") or dflt["base_url"]).rstrip("/"),
+            api_key_env=str(d.get("api_key_env") or dflt.get("api_key_env", "")),
+            allow_cloud=bool(d.get("allow_cloud", False)),
+            timeout_seconds=float(d.get("timeout_seconds") or (600 if p == "ollama" else 180)),
+            temperature=float(d.get("temperature", 0.7)),
+            fake_mode=str(d.get("fake_mode") or "echo"),
+            fake_fixture_dir=str(d.get("fake_fixture_dir") or ""),
+        )
+
+    @property
+    def is_cloud(self) -> bool:
+        """Only Ollama on this machine (and the test fake) is local. openai_compatible
+        and anthropic are cloud even on a localhost base_url: a local router such as
+        9router forwards the payload to a cloud model."""
+        if self.provider == "fake":
+            return False
+        if self.provider == "ollama":
+            host = (urlsplit(self.base_url).hostname or "").lower()
+            return host not in LOCAL_HOSTS
+        return True
+
+    @property
+    def label(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+
+def _post_json(url: str, body: dict, headers: dict, timeout: float) -> dict:
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:500]
+        raise ProviderError(f"HTTP {e.code} from {url}: {detail}") from e
+
+
+def _get_json(url: str, timeout: float, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+class Provider:
+    name = "base"
+
+    def __init__(self, s: LLMSettings):
+        self.s = s
+
+    def request_body(self, messages: list[dict], schema: dict) -> dict:
+        """What goes over the wire (without credentials), for the prompt log."""
+        return {"model": self.s.model, "messages": messages}
+
+    @property
+    def endpoint(self) -> str:
+        return self.s.base_url
+
+    def complete(self, messages: list[dict], schema: dict) -> str:  # pragma: no cover - abstract
+        raise NotImplementedError
+
+
+class OllamaProvider(Provider):
+    name = "ollama"
+
+    @property
+    def endpoint(self) -> str:
+        return f"{self.s.base_url}/api/chat"
+
+    def preflight(self) -> None:
+        try:
+            tags = _get_json(f"{self.s.base_url}/api/tags", timeout=5)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise ProviderError(
+                f"Ollama is not reachable at {self.s.base_url} ({e}). Install it from https://ollama.com and make sure it is running "
+                "(Start menu > Ollama, or run `ollama serve`)."
+            ) from e
+        names = {m.get("name", "") for m in tags.get("models", [])} | {m.get("model", "") for m in tags.get("models", [])}
+        want = self.s.model
+        ok = want in names or f"{want}:latest" in names or (want.endswith(":latest") and want[: -len(":latest")] in names)
+        if not ok:
+            raise ProviderError(f"Ollama is running but the model {want!r} is not pulled. Run: ollama pull {want}")
+
+    def request_body(self, messages, schema):
+        return {
+            "model": self.s.model,
+            "messages": messages,
+            "stream": False,
+            "format": schema,  # structured outputs (Ollama >= 0.5); JSON mode
+            "options": {"temperature": self.s.temperature, "num_ctx": 8192},
+        }
+
+    def complete(self, messages, schema):
+        self.preflight()
+        body = self.request_body(messages, schema)
+        try:
+            r = _post_json(self.endpoint, body, {}, self.s.timeout_seconds)
+        except ProviderError as e:
+            if "format" in str(e).lower():  # older Ollama: plain JSON mode
+                body["format"] = "json"
+                r = _post_json(self.endpoint, body, {}, self.s.timeout_seconds)
+            else:
+                raise
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            raise ProviderError(f"Ollama did not answer within {self.s.timeout_seconds:.0f} s ({e}).") from e
+        return (r.get("message") or {}).get("content") or ""
+
+
+def _api_key(s: LLMSettings, required: bool) -> str | None:
+    if not s.api_key_env:
+        if required:
+            raise ProviderError("[llm] api_key_env must name the environment variable that holds the API key")
+        return None
+    v = os.environ.get(s.api_key_env)
+    if not v and required:
+        raise ProviderError(f"environment variable {s.api_key_env} is not set (it should hold the API key)")
+    return v or None
+
+
+class OpenAICompatibleProvider(Provider):
+    """POST {base_url}/chat/completions. Works with OpenAI, Gemini's OpenAI-compatible
+    endpoint, OpenRouter, Groq and 9router. The key is optional (9router may not need
+    one). JSON mode is requested with response_format; if the server rejects it, the
+    request is repeated without it and the JSON is parsed from the text."""
+
+    name = "openai_compatible"
+
+    @property
+    def endpoint(self) -> str:
+        return f"{self.s.base_url}/chat/completions"
+
+    def request_body(self, messages, schema, json_mode: bool = True):
+        b = {"model": self.s.model, "messages": messages, "temperature": self.s.temperature}
+        if json_mode:
+            b["response_format"] = {"type": "json_object"}
+        return b
+
+    def complete(self, messages, schema):
+        key = _api_key(self.s, required=False)
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        try:
+            try:
+                r = _post_json(self.endpoint, self.request_body(messages, schema), headers, self.s.timeout_seconds)
+            except ProviderError as e:
+                msg = str(e)
+                if ("HTTP 400" in msg or "HTTP 422" in msg) and ("response_format" in msg.lower() or "json" in msg.lower()):
+                    r = _post_json(self.endpoint, self.request_body(messages, schema, json_mode=False), headers, self.s.timeout_seconds)
+                else:
+                    raise
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            raise ProviderError(f"{self.s.base_url} is not reachable ({e}). Is the service (for example 9router) running?") from e
+        try:
+            return r["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as e:
+            raise ProviderError(f"unexpected response from {self.endpoint}: {str(r)[:300]}") from e
+
+
+class AnthropicProvider(Provider):
+    """Claude Messages API through the official `anthropic` SDK (optional extra:
+    pip install "pipestory[anthropic]"; included in pipestory.exe)."""
+
+    name = "anthropic"
+
+    @property
+    def endpoint(self) -> str:
+        return f"{self.s.base_url}/v1/messages"
+
+    def request_body(self, messages, schema):
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        return {
+            "model": self.s.model,
+            "max_tokens": 16000,
+            "system": system,
+            "messages": [m for m in messages if m["role"] != "system"],
+            "betas": ["server-side-fallback-2026-07-01"],
+            "fallbacks": "default",
+        }
+
+    def complete(self, messages, schema):
+        key = _api_key(self.s, required=True)
+        try:
+            import anthropic  # noqa: PLC0415 - optional dependency
+        except ImportError as e:
+            raise ProviderError('the anthropic provider needs the anthropic package: pip install "pipestory[anthropic]"') from e
+        kwargs = {"api_key": key, "timeout": self.s.timeout_seconds}
+        if self.s.base_url and self.s.base_url != DEFAULTS["anthropic"]["base_url"]:
+            kwargs["base_url"] = self.s.base_url
+        client = anthropic.Anthropic(**kwargs)
+        body = self.request_body(messages, schema)
+        try:
+            resp = client.beta.messages.create(**body)
+        except anthropic.AuthenticationError as e:
+            raise ProviderError(f"Anthropic rejected the API key in {self.s.api_key_env}") from e
+        except anthropic.NotFoundError as e:
+            raise ProviderError(f"Anthropic does not know the model {self.s.model!r}") from e
+        except anthropic.RateLimitError as e:
+            raise ProviderError("Anthropic rate limit reached; try again later") from e
+        except anthropic.APIStatusError as e:
+            raise ProviderError(f"Anthropic API error {e.status_code}: {e.message}") from e
+        except anthropic.APIConnectionError as e:
+            raise ProviderError(f"cannot reach the Anthropic API ({e})") from e
+        if getattr(resp, "stop_reason", None) == "refusal":
+            raise ProviderError("Claude declined to write this episode (stop_reason=refusal)")
+        return "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
+
+
+class FakeProvider(Provider):
+    """Tests and CI: never touches the network. Modes:
+    echo         a valid episode built from the input (template wording, marked 'fake');
+    fixture      a recorded response from fake_fixture_dir/<date>.<voice>.json, else echo;
+    invalid      always returns an episode with invented facts;
+    invalid_once invented facts on the first call, valid afterwards (exercises the retry);
+    error        raises ProviderError (exercises the fallback)."""
+
+    name = "fake"
+
+    def __init__(self, s: LLMSettings):
+        super().__init__(s)
+        self.calls = 0
+
+    @property
+    def endpoint(self) -> str:
+        return "fake://local"
+
+    def complete(self, messages, schema):
+        from .template import template_episode  # noqa: PLC0415
+
+        self.calls += 1
+        inp = json.loads(messages[1]["content"].split("INPUT:", 1)[1])
+        mode = self.s.fake_mode
+        if mode == "error":
+            raise ProviderError("fake provider configured to fail")
+        if mode == "fixture" and self.s.fake_fixture_dir:
+            p = Path(self.s.fake_fixture_dir) / f"{inp['story_date']}.{inp['voice']}.json"
+            if p.exists():
+                return p.read_text(encoding="utf-8")
+        ep = template_episode(inp)
+        ep["learned"] = ep["learned"] + ["(written by the fake test narrator)"]
+        if mode == "invalid" or (mode == "invalid_once" and self.calls == 1):
+            ep["hook"] = "At 03:33 you opened 99 tabs and stayed for 7h 13m. " + ep["hook"]
+        return "```json\n" + json.dumps(ep, ensure_ascii=False) + "\n```"
+
+
+def make_provider(s: LLMSettings) -> Provider:
+    return {
+        "ollama": OllamaProvider,
+        "openai_compatible": OpenAICompatibleProvider,
+        "anthropic": AnthropicProvider,
+        "fake": FakeProvider,
+    }[s.provider](s)
+
+
+def parse_json_text(text: str) -> dict:
+    """The model's answer -> dict. Accepts code fences and chatter around one object."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else t
+        t = t.rsplit("```", 1)[0]
+    try:
+        v = json.loads(t)
+    except ValueError:
+        a, b = t.find("{"), t.rfind("}")
+        if a < 0 or b <= a:
+            raise ValueError("the answer contains no JSON object")
+        v = json.loads(t[a : b + 1])
+    if not isinstance(v, dict):
+        raise ValueError("the answer is JSON but not an object")
+    return v

@@ -1,0 +1,92 @@
+"""Windows toast with the episode title (M2). Clicking it opens the episode in the
+PipeStory app when the app is installed (it registers the `pipestory://` URL
+scheme), otherwise the Markdown file. Shown through PowerShell's WinRT toast
+API, so no extra dependency; any failure is logged and ignored.
+
+Disabled by `[notify] toast = false`, the PIPESTORY_NO_TOAST environment
+variable, `--no-toast`, and on non-Windows systems."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
+
+POWERSHELL_AUMID = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe"
+
+
+def app_installed() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg  # noqa: PLC0415
+
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(hive, r"Software\Classes\pipestory"):
+                    return True
+            except OSError:
+                continue
+    except ImportError:
+        pass
+    return False
+
+
+def click_target(doc: dict, installed: bool) -> str:
+    if installed:
+        return f"pipestory://episode/{doc['story_date']}"
+    return Path(doc["markdown_path"]).resolve().as_uri()
+
+
+def toast_xml(doc: dict, target: str) -> str:
+    title = f"Episode {doc['episode_no']}: {doc['title']}"
+    return (
+        f"<toast activationType=\"protocol\" launch={quoteattr(target)}>"
+        "<visual><binding template=\"ToastGeneric\">"
+        f"<text>{escape(title)}</text><text>{escape(doc.get('dek', ''))}</text>"
+        "</binding></visual></toast>"
+    )
+
+
+def powershell_script(xml: str) -> str:
+    x = xml.replace("'", "''")
+    return (
+        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null;"
+        "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null;"
+        "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
+        f"$x.LoadXml('{x}');"
+        "$t = New-Object Windows.UI.Notifications.ToastNotification $x;"
+        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{POWERSHELL_AUMID}').Show($t)"
+    )
+
+
+def enabled(cfg) -> bool:
+    if os.environ.get("PIPESTORY_NO_TOAST"):
+        return False
+    if (cfg.notify or {}).get("toast") is False:
+        return False
+    return sys.platform == "win32"
+
+
+def episode_toast(cfg, doc: dict, log=print) -> bool:
+    if not enabled(cfg):
+        return False
+    target = click_target(doc, app_installed())
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        r = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", powershell_script(toast_xml(doc, target))],
+            capture_output=True,
+            timeout=20,
+            creationflags=flags,
+        )
+        if r.returncode != 0:
+            log(f"  toast not shown: {r.stderr.decode('utf-8', 'replace').strip()[:200]}")
+            return False
+        log(f"  toast shown (click opens {target})")
+        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"  toast not shown: {e}")
+        return False
