@@ -87,7 +87,7 @@ default_voice = "roast"   # roast | coach | noir
 **Your own websites and dashboards are work, not distraction.** PipeStory only knows `github.com`, `stackoverflow.com` and `docs.*` as work. If you run your own products (for example an admin panel or your app's site), add them at the **top** of the file, before any `[section]`, or they may be cast as "the temptation" and count towards rabbit holes:
 
 ```toml
-work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*", "*.biz.id", "*.my.id", "dashboard.midtrans.com", "resend.com"]
+work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*", "myproduct.com", "*.mycompany.id", "dashboard.example-payments.com"]
 ```
 
 Save, then rebuild the day so beats and cast use it: `.\pipestory.exe run --date today --force`. (Profile-only changes just need `.\pipestory.exe episode --date today --force`.)
