@@ -93,17 +93,23 @@ jobs:
       - name: app (npm ci, svelte-check, vitest)
         working-directory: app
         run: npm ci && npm run check && npm test
-      - name: app cargo test + clippy
-        working-directory: app/src-tauri
-        run: |
-          cargo clippy --all-targets -- -D warnings
-          cargo test
-      - name: Tauri installer (NSIS) with pipestory.exe as sidecar
+      - name: app cargo test + clippy (pipestory.exe staged as the sidecar first)
         working-directory: app
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
           Copy-Item ..\dist\pipestory.exe src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
+          npm run build
+          Push-Location src-tauri
+          cargo clippy --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
+          cargo test
+          if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+          Pop-Location
+      - name: Tauri installer (NSIS) with pipestory.exe as sidecar
+        working-directory: app
+        shell: pwsh
+        run: |
           npx tauri build --bundles nsis
           $inst = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter '*-setup.exe'
           if (-not $inst) { throw 'installer missing' }
