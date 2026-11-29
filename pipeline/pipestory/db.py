@@ -1,0 +1,76 @@
+"""DuckDB schema (DATA_MODEL.md §3/§4, M1 tables). The pipeline is the only
+writer. All timestamps are naive UTC; `story_date` is the local story day."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import duckdb
+
+SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS dim_device (
+        device_id VARCHAR PRIMARY KEY, kind VARCHAR, name VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS dim_app (
+        app_key VARCHAR PRIMARY KEY, display_name VARCHAR, category VARCHAR, is_passive BOOLEAN)""",
+    """CREATE TABLE IF NOT EXISTS dim_domain (
+        domain VARCHAR PRIMARY KEY, category VARCHAR, is_work BOOLEAN)""",
+    """CREATE TABLE IF NOT EXISTS bronze_window_segments (
+        segment_id BIGINT, device_id VARCHAR, source VARCHAR,
+        start_utc TIMESTAMP, end_utc TIMESTAMP, app_key VARCHAR, window_title VARCHAR,
+        state VARCHAR, story_date DATE, end_reason VARCHAR,
+        source_file VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS bronze_chrome_visits (
+        visit_id BIGINT, device_id VARCHAR, source VARCHAR, profile VARCHAR, chrome_visit_id BIGINT,
+        visit_utc TIMESTAMP, url VARCHAR, domain VARCHAR, page_title VARCHAR,
+        visit_duration_sec DOUBLE, transition_type INTEGER, story_date DATE,
+        source_file VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_activity_timeline (
+        segment_id BIGINT, story_date DATE, device_id VARCHAR,
+        start_utc TIMESTAMP, end_utc TIMESTAMP, app_key VARCHAR, title_scrubbed VARCHAR,
+        state VARCHAR, duration_sec INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS silver_tab_attribution (
+        segment_id BIGINT, story_date DATE, visit_id BIGINT, domain VARCHAR,
+        url_scrubbed VARCHAR, match_type VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS silver_focus_arcs (
+        arc_id VARCHAR, story_date DATE, device_id VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        primary_app VARCHAR, switch_count INTEGER, active_sec INTEGER, segment_count INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS silver_browse_chains (
+        chain_id VARCHAR, story_date DATE, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        page_count INTEGER, distinct_domains INTEGER, work_pct DOUBLE, is_rabbit_hole BOOLEAN,
+        rabbit_hole_start_utc TIMESTAMP, top_domains VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS fct_app_usage_daily (
+        story_date DATE, device_id VARCHAR, app_key VARCHAR,
+        active_sec INTEGER, passive_sec INTEGER, idle_sec INTEGER, late_night_sec INTEGER, segments INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS fct_activity_hourly (
+        story_date DATE, device_id VARCHAR, local_hour INTEGER,
+        active_sec INTEGER, passive_sec INTEGER, idle_sec INTEGER, switch_count INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS gold_daily_metrics (
+        story_date DATE PRIMARY KEY, metrics_json JSON, coverage_pct DOUBLE, built_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
+        run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
+        rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS ops_data_quality (
+        run_id VARCHAR, story_date DATE, check_name VARCHAR, status VARCHAR,
+        value DOUBLE, threshold DOUBLE, detail VARCHAR, checked_at TIMESTAMP)""",
+]
+
+PARTITIONED = [
+    "bronze_window_segments",
+    "bronze_chrome_visits",
+    "silver_activity_timeline",
+    "silver_tab_attribution",
+    "silver_focus_arcs",
+    "silver_browse_chains",
+    "fct_app_usage_daily",
+    "fct_activity_hourly",
+    "gold_daily_metrics",
+]
+
+
+def connect(path: Path, read_only: bool = False) -> duckdb.DuckDBPyConnection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(path), read_only=read_only)
+    if not read_only:
+        for stmt in SCHEMA:
+            con.execute(stmt)
+    return con

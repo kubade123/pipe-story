@@ -1,0 +1,12 @@
+# Test config: fixed Jakarta offset so the golden day does not depend on the
+# machine's time zone.
+timezone = "+07:00"
+day_start = "04:00"
+denylist_apps = ["KeePass*.exe"]
+denylist_domains = ["mybank.com"]
+denylist_title_patterns = []
+work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*"]
+internal_hostnames = ["corp.acme.local"]
+
+[profile]
+name = "test"

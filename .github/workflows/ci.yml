@@ -1,0 +1,131 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux (cargo test, pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: collector
+      - name: cargo fmt
+        working-directory: collector
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: collector
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: collector
+        run: cargo test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pipeline
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]"
+      - name: pytest
+        working-directory: pipeline
+        run: python -m pytest -q
+
+  windows:
+    name: windows (build, test, package, smoke)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: collector
+      - name: cargo clippy (Windows code paths)
+        working-directory: collector
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo build --release
+        working-directory: collector
+        run: cargo build --release
+      - name: cargo test (includes the real Windows API test)
+        working-directory: collector
+        run: cargo test -- --nocapture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pipeline
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build]"
+      - name: pytest
+        working-directory: pipeline
+        run: python -m pytest -q
+      - name: PyInstaller build
+        run: >
+          pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb
+          --distpath dist --workpath build/pyi --specpath build/pyi pipeline/pyinstaller_entry.py
+      - name: Smoke test (collector 30 s, pipeline, report)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PIPESTORY_HOME = Join-Path $env:RUNNER_TEMP 'pipestory-smoke'
+          $col = Resolve-Path 'collector\target\release\pipestory-collector.exe'
+          $exe = Resolve-Path 'dist\pipestory.exe'
+          $out = Join-Path $env:RUNNER_TEMP 'collector.out'
+          $err = Join-Path $env:RUNNER_TEMP 'collector.err'
+
+          $p = Start-Process -FilePath $col -ArgumentList '--console' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 5
+          $st = Start-Process -FilePath $col -ArgumentList 'status' -Wait -PassThru -NoNewWindow
+          if ($st.ExitCode -ne 0) { throw "status says the collector is not running (exit $($st.ExitCode))" }
+          Start-Sleep -Seconds 25
+          $s = Start-Process -FilePath $col -ArgumentList 'stop' -Wait -PassThru -NoNewWindow
+          if ($s.ExitCode -ne 0) { throw "stop failed with exit code $($s.ExitCode)" }
+          if (-not $p.WaitForExit(20000)) { throw 'collector did not exit after stop' }
+          Write-Host '--- collector stdout ---'; Get-Content $out
+          Write-Host '--- collector log ---'; Get-Content (Join-Path $env:PIPESTORY_HOME 'logs\collector.log')
+
+          $spool = Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'spool') -Filter '*.jsonl'
+          if (-not $spool) { throw 'no spool file written' }
+          $lines = $spool | Get-Content
+          if ($lines.Count -lt 1) { throw 'spool is empty' }
+          $lines | ForEach-Object { $null = $_ | ConvertFrom-Json }
+          Write-Host "spool OK: $($spool.Name) with $($lines.Count) segment(s)"
+
+          & $exe run --date today --force
+          if ($LASTEXITCODE -ne 0) { throw "pipestory run failed ($LASTEXITCODE)" }
+          & $exe report --date today --no-open
+          if ($LASTEXITCODE -ne 0) { throw "pipestory report failed ($LASTEXITCODE)" }
+          & $exe ops --date today
+          if ($LASTEXITCODE -ne 0) { throw "pipestory ops failed ($LASTEXITCODE)" }
+
+          $db = Join-Path $env:PIPESTORY_HOME 'pipestory.duckdb'
+          if (-not (Test-Path $db)) { throw 'DuckDB file missing' }
+          python -c "import duckdb,sys; con=duckdb.connect(sys.argv[1], read_only=True); have={r[0] for r in con.execute('select table_name from information_schema.tables').fetchall()}; need={'bronze_window_segments','bronze_chrome_visits','silver_activity_timeline','silver_tab_attribution','silver_focus_arcs','silver_browse_chains','fct_app_usage_daily','fct_activity_hourly','gold_daily_metrics','dim_device','dim_app','dim_domain','ops_pipeline_runs','ops_data_quality'}; missing=need-have; print('tables OK' if not missing else missing); n=con.execute('select count(*) from bronze_window_segments').fetchone()[0]; print('bronze segments', n); sys.exit(1 if missing or n < 1 else 0)" $db
+          if ($LASTEXITCODE -ne 0) { throw 'DuckDB check failed' }
+
+          $report = Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'reports') -Filter '*.html'
+          if (-not $report) { throw 'HTML report missing' }
+          Write-Host "report OK: $($report.Name) ($($report.Length) bytes)"
+      - name: Package pipestory-m1-windows.zip
+        shell: pwsh
+        run: |
+          $pkg = 'pkg\pipestory-m1-windows'
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m1-check.ps1, docs\TESTING-M1.md $pkg
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m1-windows.zip -Force
+          Get-ChildItem $pkg | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-m1-windows
+          path: pkg/pipestory-m1-windows.zip
+          if-no-files-found: error
