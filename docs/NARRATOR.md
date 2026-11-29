@@ -8,16 +8,16 @@ Companion to [PRD.md](PRD.md) §4 and [DATA_MODEL.md](DATA_MODEL.md). Facts are 
 
 ## 2. Story beats (`silver_story_beats`, one row per beat, key `beat_id = D-<type>`)
 
-All times are local `HH:MM` in `receipts`; durations are given both as text (`"4h 40m"`) and as `*_min` numbers. Only beats the data supports are written.
+**Only what the screen saw.** Chrome history covers the whole day even when the collector was not running, so browsing counts for beats and cast only when the visit falls within 2 minutes of Chrome being in front according to the collector. All times are local `HH:MM` in `receipts`; durations are given both as text (`"4h 40m"`) and as `*_min` numbers. Only beats the data supports are written.
 
 | Beat | Rule | Receipts (besides start, end, duration) |
 |---|---|---|
 | setup | First focus arc of the day (M1 arcs: active segments with gaps under 10 min). | primary_app, active, app_switches, segments |
-| spiral | The rabbit-hole browse chain with the most pages (M1 rule: ≥5 pages, ≥3 domains, ≤50% work in 15 min), from the rabbit-hole start to the chain end. Else the longest run of active segments each shorter than 5 min, gaps ≤2 min, with ≥6 app switches and ≥15 min span ("high switching, low progress"). | pages, sites, top_sites, chrome_time / app_switches, apps_involved, longest_stay |
+| spiral | The rabbit-hole browse chain with the most pages (M1 rule: ≥5 pages, ≥3 domains, ≤50% work in 15 min) that the screen saw (Chrome in front ≥1 min inside it), clipped to the part on screen and recounted there (still ≥5 pages, ≥3 sites). Else the longest run of active segments each shorter than 5 min, gaps ≤2 min, with ≥6 app switches and ≥15 min span ("high switching, low progress"). | pages, sites, top_sites, chrome_time / app_switches, apps_involved, longest_stay |
 | interlude | Longest gap ≥15 min between two moments on screen (active or passive), starting between 06:00 and 23:00 ("waking hours"). Idle, locked and no-data time inside it are reported separately. | last_app_before, first_app_after, idle, locked, asleep_or_off |
 | turn | Start of the longest focus arc, only if it is not also the first arc. | primary_app, active, app_switches |
 | breakthrough | The first file name (from scrubbed titles, see §3) that appears today, was never seen on an earlier day, is not in the day's first segment and does not appear at the exact start of the turn. Else the end of the peak (longest) focus arc. | new_file, app, time_on_file / peak_arc_start, peak_arc_end, peak_arc_active |
-| post_credits | Active or passive time after 23:00 local, until the day ends (04:00). | after_23_time, last_activity |
+| post_credits | Active or passive time after 23:00 local, until the day ends (04:00), only if the day had activity before 23:00 (a day that starts late is not a post-credits scene). | after_23_time, last_activity |
 
 Each beat also stores the top 3 apps and scrubbed title snippets in its window, the cast ids seen in it, the evidence (arc or chain id) and a **strength** used to pick the title beat: breakthrough with a new file 90, rabbit hole 80 + pages, switching spiral 70, breakthrough at arc end 60, turn 50 + 1 per 30 min, post-credits 40 + 1 per 15 min, interlude 30 + 1 per 30 min (max +20), setup 20.
 
@@ -29,7 +29,7 @@ Day roles, in order:
 
 1. **sidekick**: the app with the most active seconds (Store-app host excluded).
 2. **villain**: the file you came back to most: in ≥2 separate active segments, ties by time; else the project by the same rule; else the work-allowlist domain with ≥3 visits.
-3. **temptation**: the non-work domain with the most visits (≥2) or ≥10 min in front; ties by foreground time, then name.
+3. **temptation**: the non-work domain with the most visits (≥2) or ≥10 min in front; ties by foreground time, then name. Utility domains never play a role: `google.com`, `accounts.*`, `login.*`, `auth.*`, `localhost`, `*.local`. Your own sites count as work only if listed in `work_allowlist_domains`.
 4. **place**: other apps with ≥10 min, projects, files with ≥30 min, work domains with ≥2 visits.
 5. **extra**: everyone else.
 

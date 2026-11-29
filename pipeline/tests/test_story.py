@@ -123,3 +123,29 @@ def test_episode_numbering_and_backfill(home):
     assert json.loads((home / "episodes" / "2026-11-29.json").read_text())["episode_no"] == 3
     idx = json.loads((home / "episodes" / "index.json").read_text())["episodes"]
     assert [e["episode_no"] for e in idx] == [3, 2, 1]  # newest first
+
+
+def test_untracked_browsing_after_midnight_day(home, tmp_path, monkeypatch):
+    """Regression from the owner's first real day: the collector only ran 01:28-02:26
+    while Chrome history had rabbit holes all day. Beats and cast must only use
+    browsing the screen saw; a day that starts after 23:00 has no post-credits."""
+    from chrome_fixture import LINK, local, make_history
+
+    d = date(2026, 11, 29)
+    rows = [("01:28", "01:46", "chrome.exe", "Steam - Google Chrome", "active"), ("01:46", "02:05", "Orca.exe", "Orca", "active")]
+    write_day(home, d, rows)
+    visits = [(local(29, f"18:{m:02d}"), f"https://{dom}/x{m}", "p", LINK) for m, dom in zip(range(0, 30, 2), ["github.com", "reddit.com", "news.ycombinator.com", "x.com", "youtube.com"] * 3)]
+    visits += [(local(30, f"01:{m}"), f"https://{dom}/y{m}", "p", LINK) for m, dom in zip(range(30, 44, 2), ["steamdb.info", "gta.fandom.com", "accounts.google.com", "steamdb.info", "accounts.google.com", "gta.fandom.com", "google.com"])]
+    root = tmp_path / "Chrome2" / "User Data"
+    make_history(root / "Default" / "History", visits)
+    (root / "Local State").write_text('{"profile": {"info_cache": {"Default": {}}}}')
+    monkeypatch.setenv("PIPESTORY_CHROME_USER_DATA", str(root))
+    assert run(home, d, episode=False, **quiet) == 0
+    b = beats(home, d)
+    assert "post_credits" not in b
+    sp = b["spiral"]  # the 18:00 rabbit hole was never on screen; the 01:30 one was
+    assert sp["start"] >= "01:28" and sp["start"] < "02:00" and sp["r"]["pages"] == 7
+    roles = dict(q(home, "SELECT cast_id, role FROM silver_cast_appearances WHERE story_date = ?", d))
+    assert "domain:github.com" not in roles and "domain:reddit.com" not in roles  # visits outside tracked time
+    assert roles.get("domain:accounts.google.com") != "temptation"
+    assert roles["domain:steamdb.info"] == "temptation"

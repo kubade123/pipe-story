@@ -149,6 +149,31 @@ class Appearance:
     reason: str = ""
 
 
+BROWSER_APPS = {"chrome.exe"}
+VISIT_SLACK = timedelta(minutes=2)
+MIN_TRACKED_SPIRAL = timedelta(minutes=1)
+# Sign-in pages, search and local dev servers are plumbing, not characters.
+UTILITY_DOMAINS = ["google.com", "www.google.com", "accounts.*", "login.*", "auth.*", "localhost", "newtab", "*.local"]
+
+
+def browser_windows(con, d: date) -> list[tuple[datetime, datetime]]:
+    """When Chrome was in front (active or passive) according to the collector.
+    Chrome history covers the whole day even when the collector was not running;
+    beats and cast only use browsing the screen actually saw."""
+    return [
+        (s, e)
+        for s, e in con.execute(
+            "SELECT start_utc, end_utc FROM silver_activity_timeline WHERE story_date = ? AND state IN ('active','passive') "
+            "AND lower(app_key) IN ('chrome.exe') ORDER BY start_utc",
+            [d],
+        ).fetchall()
+    ]
+
+
+def seen_on_screen(t: datetime, windows) -> bool:
+    return any(s - VISIT_SLACK <= t <= e + VISIT_SLACK for s, e in windows)
+
+
 def cast_id(kind: str, ref: str) -> str:
     return f"{kind}:{ref.lower()}"
 
@@ -194,14 +219,18 @@ def collect_appearances(con, cfg: Config, scrubber: Scrubber, d: date) -> dict[s
             [d],
         ).fetchall()
     )
-    for dom, t0, t1, n in con.execute(
-        "SELECT domain, min(visit_utc), max(visit_utc), count(*) FROM bronze_chrome_visits WHERE story_date = ? AND domain IS NOT NULL GROUP BY 1",
-        [d],
+    wins = browser_windows(con, d)
+    per_dom: dict[str, list[datetime]] = defaultdict(list)
+    for dom, t in con.execute(
+        "SELECT domain, visit_utc FROM bronze_chrome_visits WHERE story_date = ? AND domain IS NOT NULL ORDER BY visit_utc", [d]
     ).fetchall():
+        if seen_on_screen(t, wins):
+            per_dom[dom].append(t)
+    for dom, ts in per_dom.items():
         sd = scrubber.scrub_host(dom)
         if not sd or sd.startswith("["):
             continue
-        touch("domain", sd, sd, t0, t1, att.get(sd, 0) or 0, visits=int(n))
+        touch("domain", sd, sd, ts[0], ts[-1], att.get(sd, 0) or 0, visits=len(ts))
     return apps
 
 
@@ -232,13 +261,14 @@ def assign_roles(cfg: Config, apps: dict[str, Appearance]) -> None:
             break
     doms = by("domain")
     work = {a.cast_id: domain_matches(cfg.work_allowlist_domains, a.ref_key) for a in doms}
+    utility = {a.cast_id for a in doms if domain_matches(UTILITY_DOMAINS, a.ref_key)}
     if not vill:
-        cands = sorted((a for a in doms if work[a.cast_id] and a.visits >= 3), key=lambda a: (-a.visits, -a.active_sec, a.cast_id))
+        cands = sorted((a for a in doms if work[a.cast_id] and a.cast_id not in utility and a.visits >= 3), key=lambda a: (-a.visits, -a.active_sec, a.cast_id))
         if cands:
             vill = cands[0]
             vill.role, vill.reason = "villain", f"{vill.visits} visits looking for answers"
     temp = sorted(
-        (a for a in doms if not work[a.cast_id] and (a.visits >= 2 or a.active_sec >= 600)),
+        (a for a in doms if not work[a.cast_id] and a.cast_id not in utility and (a.visits >= 2 or a.active_sec >= 600)),
         key=lambda a: (-a.visits, -a.active_sec, a.cast_id),
     )
     if temp:
@@ -248,7 +278,9 @@ def assign_roles(cfg: Config, apps: dict[str, Appearance]) -> None:
             continue
         if (a.kind == "app" and a.active_sec >= MIN_PLACE_APP_SEC and a.ref_key.lower() != "applicationframehost.exe") or (
             a.kind == "project"
-        ) or (a.kind == "file" and a.active_sec >= 1800) or (a.kind == "domain" and work[a.cast_id] and a.visits >= 2):
+        ) or (a.kind == "file" and a.active_sec >= 1800) or (
+            a.kind == "domain" and work[a.cast_id] and a.cast_id not in utility and a.visits >= 2
+        ):
             a.role, a.reason = "place", "where the day happened"
 
 
@@ -358,15 +390,38 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
         beats.append(Beat("setup", a[1], a[2], r, a[0], 20, a[5]))
 
     # spiral: rabbit-hole chain, else the longest high-switch low-progress stretch
-    hole = con.execute(
-        "SELECT chain_id, rabbit_hole_start_utc, end_utc, page_count, distinct_domains, top_domains FROM silver_browse_chains "
-        "WHERE story_date = ? AND is_rabbit_hole ORDER BY page_count DESC, start_utc LIMIT 1",
-        [d],
-    ).fetchone()
+    wins = browser_windows(con, d)
+    hole = next(
+        (
+            h
+            for h in con.execute(
+                "SELECT chain_id, rabbit_hole_start_utc, end_utc, page_count, distinct_domains, top_domains FROM silver_browse_chains "
+                "WHERE story_date = ? AND is_rabbit_hole ORDER BY page_count DESC, start_utc",
+                [d],
+            ).fetchall()
+            # only a rabbit hole the screen saw: Chrome in front for >= 1 min inside it
+            if sum(_ov(a, b, h[1], max(h[2], h[1] + timedelta(minutes=1))) for a, b in wins) >= MIN_TRACKED_SPIRAL.total_seconds()
+        ),
+        None,
+    )
+    if hole:
+        # clip to the part of the chain the screen saw, and count only those pages
+        cid, s, e, _pages, _ndom, _top = hole
+        e = max(e, s + timedelta(minutes=1))
+        seen = [(max(a, s), min(b, e)) for a, b in wins if min(b, e) > max(a, s)]
+        s, e = seen[0][0], seen[-1][1]
+        vis = [
+            v for v in con.execute(
+                "SELECT visit_utc, domain FROM bronze_chrome_visits WHERE story_date = ? AND visit_utc BETWEEN ? AND ? ORDER BY visit_utc",
+                [d, s - VISIT_SLACK, e + VISIT_SLACK],
+            ).fetchall()
+        ]
+        pages, ndom = len(vis), len({v[1] for v in vis})
+        top = [dm for dm, _ in Counter(v[1] for v in vis).most_common(5)]
+        hole = (cid, s, e, pages, ndom, top) if pages >= 5 and ndom >= 3 else None
     if hole:
         cid, s, e, pages, ndom, top = hole
-        e = max(e, s + timedelta(minutes=1))
-        r = base(s, e) | {"pages": int(pages), "sites": int(ndom), "top_sites": json.loads(top or "[]")[:5]}
+        r = base(s, e) | {"pages": int(pages), "sites": int(ndom), "top_sites": top}
         chrome_sec = sum(_ov(x[1], x[2], s, e) for x in present if (x[3] or "").lower() in ("chrome.exe",))
         if chrome_sec:
             r["chrome_time"] = fmt_dur(chrome_sec)
@@ -481,7 +536,8 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
     # post-credits: activity after 23:00 local
     late_start = tz.from_local(datetime.combine(d, datetime.min.time()) + timedelta(hours=LATE_HOUR))
     late = [x for x in present if x[2] > late_start and x[1] < day_end]
-    if late:
+    # a post-credits scene needs a show before it: skip when the whole day started after 23:00
+    if late and present and present[0][1] < late_start:
         s = max(late[0][1], late_start)
         e = min(max(x[2] for x in late), day_end)
         sec = sum(_ov(x[1], x[2], late_start, day_end) for x in late)

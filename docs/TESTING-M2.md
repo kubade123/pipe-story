@@ -84,7 +84,15 @@ avoid_topics = ["salary", "my manager"]   # never mentioned in an episode
 default_voice = "roast"   # roast | coach | noir
 ```
 
-Save, then rewrite the episode: `.\pipestory.exe episode --date today --force`.
+**Your own websites and dashboards are work, not distraction.** PipeStory only knows `github.com`, `stackoverflow.com` and `docs.*` as work. If you run your own products (for example an admin panel or your app's site), add them at the **top** of the file, before any `[section]`, or they may be cast as "the temptation" and count towards rabbit holes:
+
+```toml
+work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*", "*.biz.id", "*.my.id", "dashboard.midtrans.com", "resend.com"]
+```
+
+Save, then rebuild the day so beats and cast use it: `.\pipestory.exe run --date today --force`. (Profile-only changes just need `.\pipestory.exe episode --date today --force`.)
+
+Note: Chrome history covers the whole day even when the collector was not running. Episodes only use browsing that happened while the collector saw Chrome on screen, so keep the collector running (`-Start`) for a full-day story.
 
 Markdown files go to `%LOCALAPPDATA%\PipeStory\stories\` by default. To write them straight into your Obsidian vault, add at the **top** of the file (before any `[section]`): `stories_dir = "C:/Users/<you>/Documents/Obsidian/PipeStory"`.
 
