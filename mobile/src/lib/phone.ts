@@ -2,6 +2,7 @@
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
 import type { Episode, IndexEntry } from "$shared/types";
+import { resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 
 export interface PhoneState {
   paired: boolean;
@@ -55,6 +56,27 @@ export const recordCancel = () => call<{ recording: boolean }>("recordCancel");
 export const saveNote = (kind: "text" | "voice", storyDate: string, text: string) =>
   call<{ note_id: string; state: PhoneState }>("saveNote", { kind, story_date: storyDate, text });
 export const requestNotifications = () => call<{ notifications: boolean }>("requestNotifications");
+export const setStrings = (strings: Record<string, string>) => call<{ ok: boolean }>("setStrings", { strings });
+
+/** The phone's language: its own (Android) locale unless chosen in Settings. Episodes
+ *  stay in the language the PC wrote them in (its "language of the stories"). */
+export function languagePref(): string {
+  try { return localStorage.getItem("pipestory.lang") || "auto"; } catch { return "auto"; }
+}
+
+export async function applyLanguage(pref = languagePref()): Promise<string> {
+  try { localStorage.setItem("pipestory.lang", pref); } catch { /* storage may be unavailable */ }
+  const lang = setLang(resolve(pref));
+  // what Android shows itself: the "episode ready" notification and the QR scanner prompt
+  await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt") }).catch(() => null);
+  return lang;
+}
+
+/** An error from the phone side, in the app's language. */
+export const errText = (e: unknown) => tmsg(String(e ?? ""));
+
+/** The PC could not be reached at all (the screens then explain what to check). */
+export const unreachable = (raw: string | null | undefined) => /not reachable|phone\.err\.unreachable/i.test(raw ?? "");
 
 /** docs/NOTES_FORMAT.md §3: a note made outside an episode belongs to the current
  *  story day (local time minus the 04:00 day start): 01:30 on the 28th -> the 27th. */
@@ -68,12 +90,12 @@ export function localDate(d: Date): string {
 }
 
 export function ago(iso: string | null, now = Date.now()): string {
-  if (!iso) return "never";
+  if (!iso) return t("ui.common.never");
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} days ago`;
+  if (s < 60) return t("phone.ago.now");
+  if (s < 3600) return t("phone.ago.min", { count: Math.round(s / 60) });
+  if (s < 86400) return t("phone.ago.hours", { count: Math.round(s / 3600) });
+  return t("phone.ago.days", { count: Math.round(s / 86400) });
 }
 
 // ------------------------------------------------------------ stand-in --
@@ -110,8 +132,8 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return st() as T;
     case "pair": {
       const code = String(args.code ?? "");
-      if (!code.startsWith("pipestory-pair:v1?")) throw new Error("This is not a PipeStory pairing code.");
-      if (code.includes("h=10.9.9.9")) throw new Error("PC not reachable at 10.9.9.9:47823 (timed out). The phone's connection never reached PipeStory on the PC.");
+      if (!code.startsWith("pipestory-pair:v1?")) throw new Error("i18n:phone.err.not_code");
+      if (code.includes("h=10.9.9.9")) throw new Error('i18n:phone.err.unreachable_timeout|{"address":"10.9.9.9:47823"}');
       Object.assign(mock, { paired: true, pc_name: "My PC", pc_address: "192.168.1.20:47823", pin: "3F".repeat(32) });
       return st() as T;
     }
@@ -119,7 +141,7 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       Object.assign(mock, { paired: false, pc_name: null, pc_address: null, pin: null });
       return st() as T;
     case "scan":
-      throw new Error("The camera is only available in the Android app.");
+      throw new Error("i18n:phone.err.no_camera");
     case "syncNow":
       mock.last_sync_utc = new Date().toISOString();
       mock.queued_notes = 0;
@@ -156,6 +178,8 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "requestNotifications":
       mock.notifications = true;
       return { notifications: true } as T;
+    case "setStrings":
+      return { ok: true } as T;
     default:
       throw new Error(`unknown call ${name}`);
   }

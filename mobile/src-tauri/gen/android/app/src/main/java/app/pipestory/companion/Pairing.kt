@@ -16,15 +16,15 @@ data class PairingCode(val host: String, val port: Int, val secret: String, val 
 
     fun parse(text: String): PairingCode {
       val t = text.trim()
-      require(t.startsWith("pipestory-pair:v1?")) { "This is not a PipeStory pairing code." }
+      require(t.startsWith("pipestory-pair:v1?")) { I18n.msg("not_code") }
       val q = Uri.parse("http://x/?" + t.substringAfter("?"))
       val host = q.getQueryParameter("h")?.trim('[', ']').orEmpty()
       val port = q.getQueryParameter("p")?.toIntOrNull() ?: 0
       val secret = q.getQueryParameter("s").orEmpty()
       val pin = q.getQueryParameter("f").orEmpty()
-      require(host.isNotEmpty() && port in 1..65535) { "The pairing code has no PC address." }
-      require(SECRET.matches(secret)) { "The pairing code is incomplete." }
-      require(HEX64.matches(pin)) { "The pairing code has no certificate fingerprint." }
+      require(host.isNotEmpty() && port in 1..65535) { I18n.msg("no_address") }
+      require(SECRET.matches(secret)) { I18n.msg("incomplete") }
+      require(HEX64.matches(pin)) { I18n.msg("no_pin") }
       val alt = q.getQueryParameter("a").orEmpty().split(',').map { it.trim().trim('[', ']') }
         .filter { HOST.matches(it) }.take(6)
       return PairingCode(host, port, secret, pin.uppercase(), q.getQueryParameter("n") ?: "PC", q.getQueryParameter("i") ?: "pc", alt)

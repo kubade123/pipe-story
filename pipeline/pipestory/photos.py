@@ -25,6 +25,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import i18n
 from .config import Config, Paths
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -163,7 +164,7 @@ def for_input(home: Path, cfg: Config, d: date, beats: list[dict]) -> dict[str, 
     return {bid: {"ocr": snippet(s, cfg)} for bid, s in picked.items() if snippet(s, cfg)}
 
 
-def photo_entries(home: Path, cfg: Config, d: date, beats: list[dict], acts: list[dict]) -> dict[str, dict]:
+def photo_entries(home: Path, cfg: Config, d: date, beats: list[dict], acts: list[dict], lang: str = "en") -> dict[str, dict]:
     """beat_id -> the photo entry of the episode JSON for a chosen screenshot."""
     picked = choose(scan(home, d), beats, cfg.clock, d)
     captions = {a["beat_id"]: a.get("photo_caption") for a in acts}
@@ -174,7 +175,7 @@ def photo_entries(home: Path, cfg: Config, d: date, beats: list[dict], acts: lis
         t = cfg.clock.tz.to_local(parse_utc(s["captured_utc"])).strftime("%H:%M")
         out[bid] = {
             "beat_id": bid, "kind": "shot", "source": "shot", "time": t, "big": "", "lines": [],
-            "caption": (captions.get(bid) or f"{app_name(s.get('app_key'))} at {t}")[:60],
+            "caption": (captions.get(bid) or i18n.t("story.cards.shot_caption", lang, app=app_name(s.get("app_key")), time=t))[:60],
             "image": f"shots/{s['image']}", "shot_id": s["shot_id"], "app": s.get("app_key"),
         }
     return out

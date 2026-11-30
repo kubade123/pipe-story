@@ -26,11 +26,17 @@ def test_fake_eval_writes_report(tmp_path, capsys):
     out = capsys.readouterr().out
     (run,) = list(tmp_path.iterdir())
     s = json.loads((run / "summary.json").read_text(encoding="utf-8"))
-    assert s["aggregate"]["runs"] == 6 and s["aggregate"]["pass_rate"] == 1.0
+    assert s["aggregate"]["runs"] == 10 and s["aggregate"]["pass_rate"] == 1.0  # 5 tracks x 2 days
+    assert s["tracks"] == ["en:roast", "en:coach", "en:noir", "id:roast", "id:mbak-senja"]
+    assert all(lc["rate"] == 1.0 and lc["doc_language_ok"] for lc in s["language_check"].values()), s["language_check"]
+    assert s["per_language"]["id"]["runs"] == 4 and s["per_language"]["id"]["pass_rate"] == 1.0
+    soul_runs = [r for r in s["runs"] if r["voice"] == "id:mbak-senja"]
+    assert soul_runs and all((r["soul"] or {}).get("name") == "Mbak Senja" for r in soul_runs)
     assert s["privacy"]["leaks"] == 0 and s["privacy"]["secrets_seeded"] >= 10 and s["privacy"]["prompt_files_scanned"] >= 6
     assert s["title_diversity"]["identical_pairs"] == 6  # the fake narrator ignores the voice
     html = (run / "report.html").read_text(encoding="utf-8")
     assert "<!doctype html>" in html and "Privacy check" in html and "src=" not in html  # self-contained
+    assert "Language" in html and "id:mbak-senja" in html
     assert "report:" in out
 
 
@@ -49,7 +55,7 @@ def test_cost_guard_stops_before_the_limit():
 
 
 def test_cost_guard_max_calls(tmp_path):
-    rc = story_eval.main(["--provider", "fake", "--scenarios", "quiet-day,late-night", "--max-calls", "4", "--out", str(tmp_path)])
+    rc = story_eval.main(["--provider", "fake", "--scenarios", "quiet-day,late-night", "--voices", "roast,coach,noir", "--max-calls", "4", "--out", str(tmp_path)])
     assert rc == 0
     (run,) = list(tmp_path.iterdir())
     s = json.loads((run / "summary.json").read_text(encoding="utf-8"))
@@ -57,7 +63,16 @@ def test_cost_guard_max_calls(tmp_path):
     st = {(r["scenario"], r["voice"]): r["status"] for r in s["runs"]}
     assert len(st) == 6 and sum(x == "passed" for x in st.values()) == 4
     # voices run in order, each over consecutive days: noir is the one the guard stopped
-    assert {st[("quiet-day", "noir")], st[("late-night", "noir")]} <= {"guard-stopped", "skipped"}
+    assert {st[("quiet-day", "en:noir")], st[("late-night", "en:noir")]} <= {"guard-stopped", "skipped"}
+
+
+def test_language_detection():
+    assert story_eval.detect_language("Pukul 10:31 kamu membuka tab yang nggak perlu, dan itu sudah biasa.")["lang"] == "id"
+    assert story_eval.detect_language("At 10:31 you opened the tab that you did not need, and that was it.")["lang"] == "en"
+    assert story_eval.detect_language("")["lang"] is None
+    assert story_eval.parse_tracks("en:roast,id:mbak-senja") == [("en", "roast"), ("id", "mbak-senja")]
+    with pytest.raises(SystemExit):
+        story_eval.parse_tracks("id:nobody")
 
 
 def test_title_similarity():

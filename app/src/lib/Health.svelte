@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { collector, health, listEpisodes, morningCheck, onAppEvent, pauseTracking, resumeTracking, runJob } from "./api";
+  import { collector, health, listEpisodes, morningCheck, onAppEvent, pauseTracking, resumeTracking, runJob, soulList } from "./api";
+  import { fmtWhen, t } from "./i18n.svelte";
   import type { CollectorState, HealthCheck, MorningAnswer } from "./settings-types";
-  import type { Voice } from "./types";
+  import { BUILTIN_VOICES, type Soul, type Voice } from "./types";
 
   let { onepisode }: { onepisode?: (date: string | null) => void } = $props();
 
@@ -15,15 +16,14 @@
   let voice: Voice = $state("coach");
   let morning: MorningAnswer | null = $state(null);
   let morningBusy = $state(false);
+  let souls: Soul[] = $state([]);
 
-  const MORNING_TEXT: Record<string, (m: MorningAnswer) => string> = {
-    not_setup: () => "Finish the setup first.",
-    not_due: (m) => `Yesterday's episode (${m.date}) will be built at ${m.due_local?.slice(11)}.`,
-    exists: (m) => `Yesterday's episode (${m.date}) is ready. Next build tomorrow at ${m.morning_time}.`,
-    no_data: (m) => `Nothing was recorded on ${m.date}, so there is no episode for it.`,
-    built: (m) => `Built yesterday's episode (${m.date}): ${m.title ?? ""}`,
-    failed: (m) => `Building ${m.date} failed; PipeStory tries again in 30 minutes. ${m.message ?? ""}`,
-  };
+  const morningText = (m: MorningAnswer) =>
+    t(`ui.health.morning_${m.action}`, { date: m.date, at: m.due_local?.slice(11), time: m.morning_time, title: m.title ?? "", message: m.message ?? "" });
+
+  /** The collector's pause, from its UTC end (the Rust side also sends an English label). */
+  const pauseText = (c: CollectorState) =>
+    c.paused_until ? t("ui.health.paused_until", { time: fmtWhen(c.paused_until) }) : t("ui.health.paused_forever");
 
   async function checkMorning() {
     morningBusy = true;
@@ -48,7 +48,8 @@
     loading = true;
     loadError = "";
     try {
-      const [h, c, eps] = await Promise.all([health(), collector("status"), listEpisodes().catch(() => [])]);
+      const [h, c, eps, sl] = await Promise.all([health(), collector("status"), listEpisodes().catch(() => []), soulList().catch(() => null)]);
+      souls = sl?.souls.filter((s) => !s.builtin) ?? [];
       checks = h.checks;
       col = c;
       newest = eps[0]?.story_date ?? null;
@@ -62,7 +63,7 @@
   async function setCollector(action: "start" | "stop") {
     try {
       col = await collector(action);
-      if (action === "start" && !col.running) loadError = `The collector did not start. Its log: ${col.log}`;
+      if (action === "start" && !col.running) loadError = t("ui.health.collector_not_started", { log: col.log });
     } catch (e) {
       loadError = String(e);
     }
@@ -73,7 +74,7 @@
     try {
       const r = await runJob(args, (l) => job && (job.lines = [...job.lines, l]));
       job.code = r.code;
-      job.error = r.code === 0 ? "" : (r.stderr || "").trim() || `stopped with code ${r.code}`;
+      job.error = r.code === 0 ? "" : (r.stderr || "").trim() || t("ui.errors.stopped", { code: r.code });
     } catch (e) {
       job.code = 1;
       job.error = String(e);
@@ -92,41 +93,41 @@
   });
 </script>
 
-<section class="col page" aria-label="Health check">
-  <h1 class="page-title">Health check</h1>
-  <div class="row"><button type="button" class="btn" onclick={refresh} disabled={loading}>{loading ? "Checking…" : "Check again"}</button></div>
+<section class="col page" aria-label={t("ui.health.title")}>
+  <h1 class="page-title">{t("ui.health.title")}</h1>
+  <div class="row"><button type="button" class="btn" onclick={refresh} disabled={loading}>{loading ? t("ui.common.checking") : t("ui.common.check_again")}</button></div>
   {#if loadError}<p class="notice err" role="alert">{loadError}</p>{/if}
 
   <ul class="checks">
     <li class="check {col ? (col.running ? 'ok' : 'fail') : 'warn'}">
       <span class="dot" aria-hidden="true"></span>
       <div>
-        <b>Collector</b>
-        <p>{col ? (col.running ? "Running: your screen activity is being recorded." : "Not running: nothing is recorded right now.") : "checking…"}</p>
-        {#if col && !col.running}<p class="fix">Start it to record today. PipeStory keeps it running (and restarts it if it stops) while the app is in the tray.</p>{/if}
-        {#if col?.restarts}<p class="fix" data-testid="restarts">Restarted {col.restarts} time{col.restarts === 1 ? "" : "s"} since PipeStory started.</p>{/if}
+        <b>{t("ui.health.collector")}</b>
+        <p>{col ? (col.running ? t("ui.health.collector_running") : t("ui.health.collector_stopped")) : t("ui.common.checking")}</p>
+        {#if col && !col.running}<p class="fix">{t("ui.health.collector_fix")}</p>{/if}
+        {#if col?.restarts}<p class="fix" data-testid="restarts">{t("ui.health.restarted", { count: col.restarts })}</p>{/if}
       </div>
       <div class="actions">
         {#if col?.running}
-          <button type="button" class="btn" onclick={() => setCollector("stop")}>Stop</button>
+          <button type="button" class="btn" data-action="collector-stop" onclick={() => setCollector("stop")}>{t("ui.health.stop")}</button>
         {:else}
-          <button type="button" class="btn primary" onclick={() => setCollector("start")}>Start</button>
+          <button type="button" class="btn primary" data-action="collector-start" onclick={() => setCollector("start")}>{t("ui.health.start")}</button>
         {/if}
       </div>
     </li>
     <li class="check {col?.paused ? 'warn' : 'ok'}" data-testid="tracking">
       <span class="dot" aria-hidden="true"></span>
       <div>
-        <b>Tracking</b>
-        <p>{col?.paused ? `${col.pause_label}. Paused time is kept as "paused", without app names or titles.` : "On. You can pause it here or from the tray icon."}</p>
+        <b>{t("ui.health.tracking")}</b>
+        <p>{col?.paused ? t("ui.health.paused_text", { label: pauseText(col) }) : t("ui.health.tracking_on")}</p>
       </div>
       <div class="actions wrap">
         {#if col?.paused}
-          <button type="button" class="btn primary" onclick={() => pause(-1)}>Resume tracking</button>
+          <button type="button" class="btn primary" data-action="resume" onclick={() => pause(-1)}>{t("ui.health.resume")}</button>
         {:else}
-          <button type="button" class="btn" onclick={() => pause(15)}>Pause 15 min</button>
-          <button type="button" class="btn" onclick={() => pause(60)}>Pause 1 hour</button>
-          <button type="button" class="btn" onclick={() => pause(null)}>Pause until resumed</button>
+          <button type="button" class="btn" data-action="pause15" onclick={() => pause(15)}>{t("ui.health.pause15")}</button>
+          <button type="button" class="btn" data-action="pause60" onclick={() => pause(60)}>{t("ui.health.pause60")}</button>
+          <button type="button" class="btn" data-action="pause" onclick={() => pause(null)}>{t("ui.health.pause_forever")}</button>
         {/if}
       </div>
     </li>
@@ -143,31 +144,34 @@
   </ul>
 
   <fieldset class="group" data-testid="morning">
-    <legend>Morning episode</legend>
-    <p class="hint">Each morning PipeStory builds yesterday's episode and shows a notification (the time is in Settings). A Windows scheduled task does it if the app is not running.</p>
+    <legend>{t("ui.health.morning")}</legend>
+    <p class="hint">{t("ui.health.morning_hint")}</p>
     <div class="row">
-      <button type="button" class="btn" onclick={checkMorning} disabled={morningBusy}>{morningBusy ? "Checking…" : "Check the morning build now"}</button>
+      <button type="button" class="btn" data-action="morning-check" onclick={checkMorning} disabled={morningBusy}>{morningBusy ? t("ui.common.checking") : t("ui.health.morning_check")}</button>
     </div>
-    {#if morning}<p class="result" role="status" data-action={morning.action}>{(MORNING_TEXT[morning.action] ?? (() => morning?.action ?? ""))(morning)}</p>{/if}
+    {#if morning}<p class="result" role="status" data-action={morning.action}>{morningText(morning)}</p>{/if}
   </fieldset>
 
   <fieldset class="group">
-    <legend>Build an episode</legend>
+    <legend>{t("ui.health.build")}</legend>
     <div class="row">
-      <button type="button" class="btn primary" disabled={job !== null && !job.done} onclick={() => build("Today's episode", ["run", "--date", "today", "--force"], null)}>Build today's episode</button>
-      <button type="button" class="btn" disabled={job !== null && !job.done} onclick={() => build("Yesterday's episode", ["run", "--date", "yesterday", "--force"], null)}>Build yesterday's episode</button>
+      <button type="button" class="btn primary" data-action="build-today" disabled={job !== null && !job.done} onclick={() => build(t("ui.health.job_today"), ["run", "--date", "today", "--force"], null)}>{t("ui.health.build_today")}</button>
+      <button type="button" class="btn" data-action="build-yesterday" disabled={job !== null && !job.done} onclick={() => build(t("ui.health.job_yesterday"), ["run", "--date", "yesterday", "--force"], null)}>{t("ui.health.build_yesterday")}</button>
     </div>
     {#if newest}
       <div class="row">
-        <label for="h-voice">Rewrite the newest episode ({newest}) as</label>
-        <select id="h-voice" bind:value={voice}><option value="roast">Roast</option><option value="coach">Coach</option><option value="noir">Noir</option></select>
-        <button type="button" class="btn" disabled={job !== null && !job.done} onclick={() => build(`Rewriting in ${voice}`, ["episode", "--date", newest!, "--voice", voice], newest)}>Rewrite</button>
+        <label for="h-voice">{t("ui.health.rewrite_label", { date: newest })}</label>
+        <select id="h-voice" bind:value={voice}>
+          {#each BUILTIN_VOICES as v (v)}<option value={v}>{t(`ui.voices.${v}`)}</option>{/each}
+          {#each souls as s (s.slug)}<option value={s.slug}>{s.name}</option>{/each}
+        </select>
+        <button type="button" class="btn" data-action="rewrite" disabled={job !== null && !job.done} onclick={() => build(t("ui.health.job_rewrite", { voice }), ["episode", "--date", newest!, "--voice", voice], newest)}>{t("ui.health.rewrite")}</button>
       </div>
     {/if}
-    <p class="hint">With a local model, writing takes 1-3 minutes.</p>
+    <p class="hint">{t("ui.health.local_hint")}</p>
     {#if job}
       <div class="job" aria-live="polite">
-        <p><b>{job.title}</b> — {job.done ? (job.code === 0 ? "done" : "did not finish") : "working…"}</p>
+        <p><b>{job.title}</b> — {job.done ? (job.code === 0 ? t("ui.health.job_done") : t("ui.health.job_failed")) : t("ui.health.job_working")}</p>
         <pre class="log">{job.lines.join("\n")}</pre>
         {#if job.error}<p class="notice err" role="alert">{job.error}</p>{/if}
       </div>

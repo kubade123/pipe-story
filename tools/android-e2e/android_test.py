@@ -138,6 +138,12 @@ class Page:
         if not ok:
             raise Fail(f"no field {selector}")
 
+    def tap(self, selector: str) -> None:
+        ok = self.eval(f"""(() => {{ const b = document.querySelector({json.dumps(selector)}); if (!b || b.disabled) return false;
+          b.scrollIntoView({{block: 'center'}}); b.click(); return true; }})()""")
+        if not ok:
+            raise Fail(f"no enabled {selector}; body: {self.text()[:400]}")
+
     def phone(self, call: str, args: dict) -> dict:
         return self.eval(f"window.__TAURI_INTERNALS__.invoke('phone', {{call: {json.dumps(call)}, args: {json.dumps(args)}}})")
 
@@ -298,13 +304,45 @@ class Run:
         p.eval("document.querySelector('[data-testid=collected]').scrollIntoView({block: 'start'})")
         self.shot("settings-collected", self.has("notification or message content", "Everything goes only to your paired PC"))
 
-        # 8. unpair on the PC: the phone's token stops working, it asks to pair again
-        print(sh(a.sync_bin, "unpair", devs[0]["device_id"], "--home", str(self.home)), flush=True)
-        p.click("Sync")
+        # 8. Indonesian (docs/I18N.md): the PC writes its stories in Indonesian with the owner's
+        # own storyteller; the phone is switched to Indonesian in its Settings
+        souls = self.home / "souls"
+        souls.mkdir(parents=True, exist_ok=True)
+        (souls / "mbak-senja.md").write_text((ROOT / "tools" / "eval_souls" / "mbak-senja.md").read_text(encoding="utf-8"), encoding="utf-8")
+        toml = self.home / "pipestory.toml"
+        toml.write_text(re.sub(r"(?ms)^\[language\]\n.*?(?=^\[|\Z)", "", toml.read_text(encoding="utf-8")) + '\n[language]\napp = "en"\nstories = "id"\n', encoding="utf-8")
+        print(sh(sys.executable, "-m", "pipestory", "episode", "--date", day, "--voice", "mbak-senja", "--force", "--no-toast", env=env_chrome, timeout=600), flush=True)
+        ep = json.loads((self.home / "episodes" / f"{day}.json").read_text(encoding="utf-8"))
+        self.expect(ep["language"] == "id" and (ep.get("soul") or {}).get("name") == "Mbak Senja", "the PC wrote the episode in Indonesian with the soul")
+        p.eval("(() => { const s = document.querySelector('#phonelang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true})); })()")
+        p.wait("document.querySelector('[data-screen=settings] h1')?.innerText === 'Pengaturan'", "the phone in Indonesian")
+        self.shot("id-settings", self.has("Pengaturan", "Bahasa", "Jeda pencatatan HP", "Akses Penggunaan", "Apa yang dikumpulkan", "Putuskan dari PC ini"))
+        p.tap("[data-tab=episodes]")
+        self.screen("episodes")
+        p.wait("!!document.querySelector('[data-action=refresh]:not([disabled])')", "Segarkan enabled", 90)
+        p.tap("[data-action=refresh]")
+        p.wait(f"document.body.textContent.includes({json.dumps(ep['title'])})", "the Indonesian episode in the list", 90)
+        self.shot("id-episodes", self.has("Episode", "Segarkan", ep["title"], "Diceritakan oleh Mbak Senja"))
+        p.eval("[...document.querySelectorAll('.eplist button')][0].click()")
+        self.screen("reader")
+        p.wait(f"document.querySelector('[data-testid=episode] h1')?.innerText === {json.dumps(ep['title'])}", "the Indonesian episode")
+        self.shot("id-reader", self.has(ep["title"], "Sebelumnya di PipeStory", "Diceritakan oleh Mbak Senja", "Di HP", "Semua episode"))
+        p.eval("document.querySelector('.next')?.scrollIntoView({block: 'start'})")
+        self.shot("id-reader-next-time", self.has("Di episode berikutnya", "Tambah catatan ke episode ini"))
+        p.click("Semua episode")
+        self.screen("episodes")
+        p.tap("[data-tab=note]")
+        self.screen("note")
+        self.shot("id-note", self.has("Suaramu melengkapi cerita", "Catatan suara", "Catatan teks", "Simpan catatan teks"))
+        p.tap("[data-tab=sync]")
         self.screen("sync")
-        p.click("Sync now")
+        self.shot("id-sync", self.has("Sinkron", "Sinkron terakhir", "Menunggu", "Sinkron sekarang"))
+
+        # 9. unpair on the PC: the phone's token stops working, it asks to pair again (in Indonesian)
+        print(sh(a.sync_bin, "unpair", devs[0]["device_id"], "--home", str(self.home)), flush=True)
+        p.tap("[data-action=sync-now]")
         self.screen("pair", 60)
-        self.shot("unpaired-on-pc", self.has("This phone was unpaired on the PC", "Pair with your PC"))
+        self.shot("id-unpaired-on-pc", self.has("HP ini sudah diputus dari PC", "Pasangkan dengan PC-mu", "Pindai kode QR"))
 
         errs = p.eval("JSON.stringify(window.__pipestoryErrors || [])")
         (self.out / "console-errors.json").write_text(errs or "[]", encoding="utf-8")

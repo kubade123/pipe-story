@@ -35,7 +35,7 @@ describe("phone companion screens (in-browser stand-in)", () => {
     expect(await screen.findByText(/goes to your PC with the next sync/)).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Sync" }));
-    expect(screen.getByTestId("queued").textContent).toContain("1 notes");
+    expect(screen.getByTestId("queued").textContent).toContain("1 note");
     await fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
     expect(await screen.findByText(/Sent 0 app sessions and 0 notes/)).toBeTruthy();
 

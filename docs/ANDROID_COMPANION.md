@@ -25,7 +25,13 @@ local network, TLS-pinned.
 | Reader | One episode in the same journal style as the desktop (shared `Episode.svelte`, phone layout). The voice switch is hidden: voices are rewritten on the PC. |
 | Note | Record a voice note (mic asked for here only; max 10 min) or type a text note, for a chosen day (default: yesterday's episode day). |
 | Sync | PC name and address, last sync, queued items, "Sync now", the last error in plain words. |
-| Settings | Pause phone tracking, Usage Access status, notifications (optional), "What is collected", Unpair. |
+| Settings | Language (0.6: Automatic = Android, English, Bahasa Indonesia), pause phone tracking, Usage Access status, notifications (optional), "What is collected", Unpair. |
+
+Languages (0.6, [I18N.md](I18N.md)): the screens follow the phone's language or the one chosen in
+Settings; the episodes are shown in the language the PC wrote them in, and a custom storyteller's
+name is shown in the list and the byline ("Told by …"). Kotlin keeps no text of its own: its errors
+are message keys the UI translates, and the notification and QR prompt texts are handed over by the
+UI (`setStrings`).
 
 ## 2. What the phone collects and sends
 

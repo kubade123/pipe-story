@@ -3,6 +3,7 @@
   import { companionEnable, companionPair, companionStatus, companionUnpair } from "../companion";
   import type { CompanionStatus, PairingOffer } from "../companion";
   import Reachability from "./Reachability.svelte";
+  import { fmtDateTime, t } from "../i18n.svelte";
 
   let st: CompanionStatus | null = $state(null);
   let offer: PairingOffer | null = $state(null);
@@ -26,7 +27,7 @@
       offer = null;
       if (on && st.running) offer = await companionPair();
     } catch (e) {
-      msg = `Could not ${on ? "start" : "stop"} the phone companion: ${e}`;
+      msg = t(on ? "ui.phone.start_failed" : "ui.phone.stop_failed", { error: String(e) });
       await refresh();
     } finally {
       busy = false;
@@ -43,11 +44,11 @@
   }
 
   async function unpair(id: string, name: string | null) {
-    if (!confirm(`Unpair ${name ?? id}? The phone stops syncing until you pair it again.`)) return;
+    if (!confirm(t("ui.phone.unpair_confirm", { name: name ?? id }))) return;
     st = await companionUnpair(id);
   }
 
-  const when = (s: string | null) => (s ? s.replace("T", " ").replace("Z", " UTC") : "never");
+  const when = (s: string | null) => (s ? fmtDateTime(s) : t("ui.common.never"));
 
   onMount(() => {
     refresh();
@@ -57,46 +58,42 @@
   onDestroy(() => clearInterval(timer));
 </script>
 
-<fieldset class="group" aria-label="Phone companion">
-  <legend>Phone companion</legend>
+<fieldset class="group" aria-label={t("ui.phone.legend")}>
+  <legend>{t("ui.phone.legend")}</legend>
   <label class="check">
     <input type="checkbox" checked={st?.enabled ?? false} disabled={busy || !st} onchange={(e) => toggle(e.currentTarget.checked)} />
-    Let the PipeStory app on my Android phone sync with this PC
+    {t("ui.phone.enable")}
   </label>
-  <p class="hint">
-    The phone reads your episodes, sends voice and text notes and its screen time (app names and times only) straight to this PC
-    over your home Wi-Fi. Nothing goes through the internet. Off by default; while it is on, PipeStory listens on your local
-    network only, and Windows lets phones in on networks marked Private (the installer adds that firewall rule).
-  </p>
+  <p class="hint">{t("ui.phone.hint")}</p>
   {#if st?.error}<p class="notice err" role="alert">{st.error}</p>{/if}
   {#if msg}<p class="notice err" role="alert">{msg}</p>{/if}
 
   {#if st?.running}
     {#if offer}
       <div class="pairing">
-        {#if offer.svg}<div class="qr" aria-label="Pairing QR code">{@html offer.svg}</div>{/if}
+        {#if offer.svg}<div class="qr" aria-label={t("ui.phone.qr")}>{@html offer.svg}</div>{/if}
         <div>
-          <p><b>On the phone:</b> open PipeStory, tap <i>Scan the QR code</i> and point it here.</p>
-          <p class="hint">Can't scan? Tap <i>Enter code</i> on the phone and type or paste:</p>
+          <p><b>{t("ui.phone.on_phone")}</b> {t("ui.phone.scan_before")}<i>{t("phone.pair.scan")}</i>{t("ui.phone.scan_after")}</p>
+          <p class="hint">{t("ui.phone.cant_scan_before")}<i>{t("phone.pair.enter")}</i>{t("ui.phone.cant_scan_after")}</p>
           <code class="paircode">{offer.payload}</code>
-          <p class="hint">The code works once and expires in {Math.round(offer.expires_in_sec / 60)} minutes.</p>
+          <p class="hint">{t("ui.phone.expires", { count: Math.round(offer.expires_in_sec / 60) })}</p>
         </div>
       </div>
     {:else}
-      <button type="button" class="btn" onclick={pair}>Pair a phone</button>
+      <button type="button" class="btn" data-action="pair" onclick={pair}>{t("ui.phone.pair")}</button>
     {/if}
     <Reachability live={offer !== null} />
-    {#if st.fingerprint}<p class="hint">Certificate fingerprint: <code class="fp">{st.fingerprint.match(/.{1,4}/g)?.join(" ")}</code></p>{/if}
+    {#if st.fingerprint}<p class="hint">{t("ui.phone.fingerprint")} <code class="fp">{st.fingerprint.match(/.{1,4}/g)?.join(" ")}</code></p>{/if}
   {/if}
 
   {#if st && st.devices.length}
-    <h3 class="sub">Paired phones</h3>
+    <h3 class="sub">{t("ui.phone.paired")}</h3>
     <ul class="devices">
       {#each st.devices as d (d.device_id)}
         <li>
           <b>{d.name ?? d.device_id}</b>
-          <span class="hint">last sync {when(d.last_upload_utc)} · {d.events_received ?? 0} app sessions · {d.notes_received ?? 0} notes</span>
-          <button type="button" class="btn" onclick={() => unpair(d.device_id, d.name)}>Unpair</button>
+          <span class="hint">{t("ui.phone.device_line", { when: when(d.last_upload_utc), sessions: d.events_received ?? 0, notes: d.notes_received ?? 0 })}</span>
+          <button type="button" class="btn" onclick={() => unpair(d.device_id, d.name)}>{t("ui.phone.unpair")}</button>
         </li>
       {/each}
     </ul>

@@ -5,6 +5,7 @@
   // a text alternative carry the meaning.
   import { onMount } from "svelte";
   import { readShot } from "./api";
+  import { t } from "./i18n.svelte";
   import { appColor, monogram } from "./text";
   import type { Photo } from "./types";
 
@@ -34,7 +35,7 @@
 <figure class="polaroid drop" style="--tilt:{tilt}deg" data-kind={photo.kind} data-testid="polaroid">
   <div class="photo k-{photo.kind}" role="img" aria-label={alt}>
     {#if photo.kind === "shot"}
-      {#if src}<img class="shot" {src} alt="" />{:else if failed}<span class="missing">photo not available</span>{/if}
+      {#if src}<img class="shot" {src} alt="" />{:else if failed}<span class="missing">{t("ui.polaroid.missing")}</span>{/if}
     {:else if photo.kind === "tabs"}
       {#each photo.lines as l (l.label)}
         <div class="tab">{@render badge(l.label, l.icon)}<span>{l.label}</span></div>
@@ -47,7 +48,7 @@
       <div class="big">{photo.big}</div>
     {:else if photo.kind === "away"}
       <div class="brb">{photo.big}</div>
-      {#each photo.lines as l (l.label)}<small>{@render badge(l.label.replace(/^last seen: /, ""), l.icon)}{l.label}</small>{/each}
+      {#each photo.lines as l (l.label)}<small>{@render badge((l as { app?: string }).app ?? l.label.replace(/^last seen: /, ""), l.icon)}{l.label}</small>{/each}
     {:else if photo.kind === "file"}
       <div class="f ok">{photo.big}</div>
       {#each photo.lines as l (l.label)}<div class="f">{@render badge(l.label, l.icon)}{l.label}{l.value ? ` · ${l.value}` : ""}</div>{/each}
@@ -66,7 +67,7 @@
   </div>
   {#if photo.kind === "shot" && photo.shot_id && onremove}
     <button type="button" class="remove" onclick={() => (confirming ? onremove?.(photo.shot_id!) : (confirming = true))}>
-      {confirming ? "Remove for good?" : "Remove photo"}
+      {confirming ? t("ui.polaroid.confirm") : t("ui.polaroid.remove")}
     </button>
   {/if}
   <figcaption>{photo.caption}</figcaption>

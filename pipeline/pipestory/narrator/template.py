@@ -1,133 +1,96 @@
 """Deterministic template episode (fallback when the LLM is unavailable, refused
 or fails validation twice). Built only from the narrator input, so it passes
-the same fact validator. Readable and a little playful, in all three voices."""
+the same fact validator. Readable and a little playful, in all three voices and
+in every story language: the words come from `story.template` of the language's
+translation file (pipestory/locales/<code>.json), the numbers from INPUT."""
 
 from __future__ import annotations
 
-KICKERS = {
-    "roast": {
-        "setup": "Act I · The plan",
-        "spiral": "Act II · The spiral",
-        "interlude": "Interlude · The disappearance",
-        "turn": "Act III · The turn",
-        "breakthrough": "Act IV · The breakthrough",
-        "post_credits": "Post-credits scene",
-    },
-    "coach": {
-        "setup": "Warm-up",
-        "spiral": "The detour",
-        "interlude": "The reset",
-        "turn": "Deep work",
-        "breakthrough": "The win",
-        "post_credits": "Overtime",
-    },
-    "noir": {
-        "setup": "Exhibit A · The plan",
-        "spiral": "Exhibit B · The lead that went nowhere",
-        "interlude": "The long silence",
-        "turn": "The break in the case",
-        "breakthrough": "The confession",
-        "post_credits": "After hours",
-    },
-}
-
-HEADINGS = {
-    "setup": "A person with a plan",
-    "spiral": "Just one more tab",
-    "interlude": "Gone, not forgotten",
-    "turn": "The comeback",
-    "breakthrough": "Something new on screen",
-    "post_credits": "Just checking something",
-}
+from .. import i18n
 
 
 def _first(lst, default=""):
     return lst[0] if lst else default
 
 
-def _act(b: dict, voice: str) -> dict:
+def kickers(voice: str, lang: str) -> dict:
+    """Kickers of a built-in voice; custom souls get the roast set (a TV recap)."""
+    k = i18n.get("story.template.kickers", lang)
+    return k.get(voice) or k["roast"]
+
+
+def _act(b: dict, voice: str, lang: str) -> dict:
+    T = i18n.translator(lang)
     r = b["receipts"]
     t = b["type"]
-    app = r.get("primary_app") or _first(b.get("apps"), "the computer")
+    app = r.get("primary_app") or _first(b.get("apps"), T("story.template.the_computer"))
     title = _first(b.get("titles"))
-    quoted = f' A window called "{title}" kept you company.' if title else ""
+    quoted = T("story.template.window_called", title=title) if title else ""
     receipts: list[str] = []
     hl: list[str] = []
+    P = "story.template.act."
     if t == "setup":
-        p = [f"The day started at {r['start']} in {app}.{quoted}", f"You stayed with it until {r['end']}: {r['active']} of focus before the world got a word in."]
-        hl = [f"{r['active']} of focus"]
-        receipts = [f"{app} {r['active']}"] + ([f"{r['app_switches']} app switches"] if r["app_switches"] else [])
+        p = [T(P + "setup_1", start=r["start"], app=app) + quoted, T(P + "setup_2", end=r["end"], active=r["active"])]
+        hl = [T(P + "focus_hl", active=r["active"])]
+        receipts = [f"{app} {r['active']}"] + ([T(P + "switches_chip", n=r["app_switches"])] if r["app_switches"] else [])
     elif t == "spiral" and "pages" in r:
         sites = ", ".join(r.get("top_sites", [])[:3])
         p = [
-            f"At {r['start']} Chrome opened \"to look one thing up\". By {r['end']} you had visited {r['pages']} pages on {r['sites']} sites"
-            + (f", including {sites}." if sites else "."),
-            "Research, technically.",
+            T(P + "rabbit_1", start=r["start"], end=r["end"], pages=r["pages"], sites=r["sites"])
+            + (T(P + "rabbit_including", list=sites) if sites else "."),
+            T(P + "rabbit_2"),
         ]
-        hl = [f"{r['pages']} pages on {r['sites']} sites"]
-        receipts = [f"{r['pages']} pages in {r['duration']}", f"{r['sites']} sites"]
+        hl = [T(P + "rabbit_hl", pages=r["pages"], sites=r["sites"])]
+        receipts = [T(P + "rabbit_chip", pages=r["pages"], duration=r["duration"]), T(P + "sites_chip", sites=r["sites"])]
     elif t == "spiral" and r.get("device") == "phone":
         apps = ", ".join(r.get("top_phone_apps", [])[:3])
         p = [
-            f"At {r['start']} the phone came out \"for a minute\". By {r['end']} it had taken {r['phone_time']}"
-            + (f", mostly {apps}." if apps else "."),
-            "The computer was off duty. The thumb was not.",
+            T(P + "phone_1", start=r["start"], end=r["end"], time=r["phone_time"]) + (T(P + "phone_mostly", list=apps) if apps else "."),
+            T(P + "phone_2"),
         ]
         hl = [f"{r['phone_time']}"]
-        receipts = [f"phone {r['phone_time']}"]
+        receipts = [T(P + "phone_chip", time=r["phone_time"])]
     elif t == "spiral":
         p = [
-            f"From {r['start']} to {r['end']} the apps took turns: {r['app_switches']} switches across {r['apps_involved']} apps, and no stay longer than {r['longest_stay']}.",
-            "Busy is not the same as moving, but it does burn calories.",
+            T(P + "switch_1", start=r["start"], end=r["end"], n=r["app_switches"], apps=r["apps_involved"], longest=r["longest_stay"]),
+            T(P + "switch_2"),
         ]
-        hl = [f"{r['app_switches']} switches"]
-        receipts = [f"{r['app_switches']} switches in {r['duration']}"]
+        hl = [T(P + "switch_hl", n=r["app_switches"])]
+        receipts = [T(P + "switch_chip", n=r["app_switches"], duration=r["duration"])]
     elif t == "interlude":
         p = [
-            f"At {r['start']} the screen went quiet. The last thing on it was {r['last_app_before']}.",
-            f"You came back at {r['end']}, {r['duration']} later, and went straight to {r['first_app_after']}. PipeStory does not know where you went. That part is yours.",
+            T(P + "away_1", start=r["start"], app=r["last_app_before"]),
+            T(P + "away_2", end=r["end"], duration=r["duration"], app=r["first_app_after"]),
         ]
-        hl = [f"{r['duration']} later"]
-        receipts = [f"away {r['duration']}"]
+        hl = [T(P + "away_hl", duration=r["duration"])]
+        receipts = [T(P + "away_chip", duration=r["duration"])]
         if r.get("phone_during"):
-            p.append(f"Well, almost: the phone was busy for {r['phone_during']} of it ({', '.join(r.get('phone_apps', []))}).")
-            receipts.append(f"phone {r['phone_during']}")
+            p.append(T(P + "away_phone", time=r["phone_during"], apps=", ".join(r.get("phone_apps", []))))
+            receipts.append(T(P + "phone_chip", time=r["phone_during"]))
     elif t == "turn":
-        p = [
-            f"At {r['start']} something changed. You opened {app} and did not let go until {r['end']}.",
-            f"{r['active']} of focus in one arc, the longest of the day.",
-        ]
-        hl = [f"{r['active']} of focus"]
-        receipts = [f"{app} {r['active']}", f"{r['app_switches']} app switches"]
+        p = [T(P + "turn_1", start=r["start"], app=app, end=r["end"]), T(P + "turn_2", active=r["active"])]
+        hl = [T(P + "focus_hl", active=r["active"])]
+        receipts = [f"{app} {r['active']}", T(P + "switches_chip", n=r["app_switches"])]
     elif t == "breakthrough" and "new_file" in r:
-        p = [
-            f"At {r['start']} a new name appeared on screen: \"{r['new_file']}\" in {r['app']}.",
-            f"You spent {r['time_on_file']} with it. New files are how progress leaves fingerprints.",
-        ]
+        p = [T(P + "file_1", start=r["start"], file=r["new_file"], app=r["app"]), T(P + "file_2", time=r["time_on_file"])]
         hl = [f"\"{r['new_file']}\""]
         receipts = [f"{r['new_file']} {r['time_on_file']}"]
     elif t == "breakthrough":
-        p = [
-            f"The long arc that started at {r['peak_arc_start']} ended at {r['peak_arc_end']}: {r['peak_arc_active']} in {app}.",
-            "Whatever you were wrestling with, you wrestled it for real.",
-        ]
-        hl = [f"{r['peak_arc_active']} in {app}"]
+        p = [T(P + "arc_1", start=r["peak_arc_start"], end=r["peak_arc_end"], active=r["peak_arc_active"], app=app), T(P + "arc_2")]
+        hl = [T(P + "arc_hl", active=r["peak_arc_active"], app=app)]
         receipts = [f"{app} {r['peak_arc_active']}"]
     elif t == "post_credits":
-        p = [
-            f"Most stories end at the victory. Yours had a post-credits scene: {r['after_23_time']} after 23:00, from {r['start']} until {r['last_activity']}.",
-            "PipeStory files this under today, because your day ends at 04:00, not at midnight. Nice try.",
-        ]
-        hl = [f"{r['after_23_time']} after 23:00"]
-        receipts = [f"after 23:00 {r['after_23_time']}"]
+        p = [T(P + "late_1", time=r["after_23_time"], start=r["start"], last=r["last_activity"]), T(P + "late_2")]
+        hl = [T(P + "late_hl", time=r["after_23_time"])]
+        receipts = [T(P + "late_chip", time=r["after_23_time"])]
         if r.get("phone_after_23"):
-            receipts.append(f"phone after 23:00 {r['phone_after_23']}")
+            receipts.append(T(P + "late_phone_chip", time=r["phone_after_23"]))
     else:
-        p = [f"From {r.get('start')} to {r.get('end')}, the day carried on."]
+        p = [T(P + "other", start=r.get("start"), end=r.get("end"))]
     return {
         "beat_id": b["beat_id"],
-        "kicker": KICKERS.get(voice, KICKERS["roast"])[t],
-        "heading": HEADINGS[t],
+        "kicker": kickers(voice, lang)[t],
+        "heading": i18n.get("story.template.headings", lang)[t],
         "paragraphs": p,
         "highlights": [h for h in hl if any(h in x for x in p)],
         "receipts": receipts,
@@ -136,6 +99,8 @@ def _act(b: dict, voice: str) -> dict:
 
 def template_episode(inp: dict) -> dict:
     voice = inp.get("voice", "roast")
+    lang = inp.get("language") or "en"
+    T = i18n.translator(lang)
     beats = inp.get("beats", [])
     day = inp.get("day", {})
     cast = inp.get("cast", [])
@@ -143,98 +108,84 @@ def template_episode(inp: dict) -> dict:
     by_id = {b["beat_id"]: b for b in beats}
     strongest = by_id.get(inp.get("strongest_beat_id") or "") or (beats[0] if beats else None)
     quiet = inp.get("quiet_day") or not beats
+    Q = "story.template."
 
     recent = inp.get("recent_notes") or []
     if prev:
         p = prev[0]
-        previously = f"Last time, in \"{p['title']}\": {p.get('dek') or 'the story went on'}"
+        previously = T(Q + "previously", title=p["title"], dek=p.get("dek") or T(Q + "story_went_on"))
         promise = next((x for n in recent[:1] for x in n.get("promises", [])), None)
         if promise:
-            previously += f" And you promised: \"{promise}\""
+            previously += T(Q + "and_you_promised", promise=promise)
     else:
-        previously = "This is the pilot. Every story has to start somewhere, and yours starts here."
+        previously = T(Q + "pilot")
 
     roles = {}
     for c in cast:
         if c["role"] in ("villain", "temptation", "sidekick") and c["role"] not in roles:
             roles[c["role"]] = c
-    lines = {
-        "villain": "kept pulling you back",
-        "temptation": "always one click away",
-        "sidekick": "there for you all day",
-    }
-    out_cast = [{"cast_id": "you", "name": "You", "role": "hero", "line": inp.get("profile", {}).get("role") or "the main character"}]
+    lines = i18n.get(Q + "cast_lines", lang)
+    out_cast = [{"cast_id": "you", "name": T(Q + "you"), "role": "hero", "line": inp.get("profile", {}).get("role") or T(Q + "main_character")}]
     for role in ("villain", "temptation", "sidekick"):
         if role in roles:
             c = roles[role]
             out_cast.append({"cast_id": c["cast_id"], "name": c["name"], "role": role, "line": lines[role]})
 
     if quiet:
-        acts = [_act(b, voice) for b in beats[:1]]
+        acts = [_act(b, voice, lang) for b in beats[:1]]
         first = beats[0]["start"] if beats else None
-        hook = (
-            f"At {first} the screen caught a glimpse of you, and then you were gone. The screen only saw the edges of today."
-            if first
-            else "The screen only saw the edges of today. Whatever happened, it happened somewhere else."
-        )
-        title = "The Edges of Today"
-        dek = "A quiet day on screen. The rest of the story is yours to tell."
-        nxt = {
-            "heading": "What happened off screen?",
-            "body": "Add a voice or text note and tomorrow's episode will know what the screen missed.",
-            "prediction": "My prediction: the best part of today never touched a keyboard.",
-        }
-        learned = ["Some days belong to the world away from the screen, and that is a good thing."]
+        hook = T(Q + "quiet.hook_seen", time=first) if first else T(Q + "quiet.hook")
+        title = T(Q + "quiet.title")
+        dek = T(Q + "quiet.dek")
+        nxt = {"heading": T(Q + "quiet.next_heading"), "body": T(Q + "quiet.next_body"), "prediction": T(Q + "quiet.prediction")}
+        learned = [T(Q + "quiet.learned")]
         notes = inp.get("notes_today") or []
         if notes:
             n = notes[-1]
-            feel = {"positive": "and it sounded like a good one", "negative": "and it sounded like a hard one", "mixed": "and it sounded like a bit of everything"}.get(n.get("mood") or "", "")
-            hook = f"At {n['time']} you told the story yourself, {feel}. The screen only saw the edges of today.".replace(", .", ".")
-            dek = "A quiet day on screen, told in your own words."
-            title = "In Your Own Words"
+            feel = i18n.get(Q + "quiet.feel", lang).get(n.get("mood") or "", "")
+            hook = T(Q + "quiet.hook_note", time=n["time"], feel=feel).replace(", .", ".").replace(" .", ".")
+            dek = T(Q + "quiet.note_dek")
+            title = T(Q + "quiet.note_title")
             promise = next((p for x in notes for p in x.get("promises", [])), None)
             if promise:
-                nxt = {"heading": "A promise on the record", "body": f"You said: \"{promise}\" Tomorrow's episode will check.", "prediction": "My prediction: you keep it, and the screen gets to watch this time."}
-            learned = ["When the screen is quiet, your own words carry the story."]
+                nxt = {"heading": T(Q + "quiet.promise_heading"), "body": T(Q + "quiet.promise_body", promise=promise), "prediction": T(Q + "quiet.promise_prediction")}
+            learned = [T(Q + "quiet.note_learned")]
     else:
-        acts = [_act(b, voice) for b in beats]
+        acts = [_act(b, voice, lang) for b in beats]
         s = strongest
         r = s["receipts"]
+        M = Q + "moment."
         moment = {
-            "setup": f"At {r['start']} you sat down with {r.get('primary_app', 'a plan')} and a plan.",
-            "spiral": (
-                f"At {r['start']} the phone came out for a minute."
+            "setup": lambda: T(M + "setup", start=r["start"], app=r.get("primary_app") or T(M + "a_plan")),
+            "spiral": lambda: (
+                T(M + "phone", start=r["start"])
                 if r.get("device") == "phone"
-                else f"At {r['start']} you opened Chrome to look one thing up."
+                else T(M + "chrome", start=r["start"])
                 if "pages" in r
-                else f"At {r['start']} the apps started taking turns."
+                else T(M + "switch", start=r["start"])
             ),
-            "interlude": f"At {r['start']} the screen went quiet.",
-            "turn": f"At {r['start']} you opened {r.get('primary_app', 'your editor')} and the day turned.",
-            "breakthrough": f"At {r['start']} something new appeared on screen.",
-            "post_credits": f"At {r['start']} most people were winding down. You were not.",
-        }[s["type"]]
-        hook = f"{moment} This is the story of how the day got there, and what happened next."
-        titles = {
-            "setup": "A Person With a Plan",
-            "spiral": "The Tab That Ate the Morning" if (r.get("start", "12:00") < "12:00") else "The Tab That Ate the Afternoon",
-            "interlude": "The Disappearance",
-            "turn": "The Comeback",
-            "breakthrough": "Something New on Screen",
-            "post_credits": "Just Checking Something",
-        }
-        title = titles[s["type"]]
+            "interlude": lambda: T(M + "interlude", start=r["start"]),
+            "turn": lambda: T(M + "turn", start=r["start"], app=r.get("primary_app") or T(M + "your_editor")),
+            "breakthrough": lambda: T(M + "breakthrough", start=r["start"]),
+            "post_credits": lambda: T(M + "post_credits", start=r["start"]),
+        }[s["type"]]()
+        hook = f"{moment} {T(Q + 'hook_tail')}"
+        titles = i18n.get(Q + "titles", lang)
+        if s["type"] == "spiral":
+            title = titles["spiral_morning"] if r.get("start", "12:00") < "12:00" else titles["spiral_afternoon"]
+        else:
+            title = titles[s["type"]]
         st = day.get("screen_time")
-        dek = f"{st} on screen, and a story hiding in it." if st else "A day on screen, and a story hiding in it."
+        dek = T(Q + "dek", time=st) if st else T(Q + "dek_plain")
         villain = roles.get("villain", {}).get("name")
         goal = inp.get("profile", {}).get("weekly_goal")
         nxt = {
-            "heading": f"Will {villain} strike again?" if villain else "What happens next?",
-            "body": (f"Your goal this week: {goal}. " if goal else "") + "The cast is assembled and the story continues tomorrow.",
-            "prediction": "My prediction: at least one tab you did not need, and one win you did.",
+            "heading": T(Q + "next_villain", villain=villain) if villain else T(Q + "next_plain"),
+            "body": (T(Q + "goal", goal=goal) + " " if goal else "") + T(Q + "next_body"),
+            "prediction": T(Q + "prediction"),
         }
         longest = day.get("longest_focus")
-        learned = [f"Your longest focus today was {longest}." if longest else "You keep coming back, which is most of the job."]
+        learned = [T(Q + "learned_focus", time=longest) if longest else T(Q + "learned_plain")]
 
     return {
         "episode_no": inp["episode_no"],

@@ -71,6 +71,9 @@ export async function companionUnpair(deviceId: string): Promise<CompanionStatus
 // ------------------------------------------------------------ reachability --
 
 export interface ReachCheck {
+  /** message key under ui.reach.* and its values (desktop 0.7+) */
+  key?: string;
+  params?: Record<string, unknown>;
   id: "listener" | "address" | "network" | "firewall" | "seen";
   status: "ok" | "warn" | "fail";
   title: string;

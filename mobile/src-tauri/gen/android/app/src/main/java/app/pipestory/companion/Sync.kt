@@ -65,7 +65,7 @@ object Sync {
   fun run(context: Context): JSONObject = synchronized(lock) {
     val store = Store(context)
     val out = JSONObject()
-    if (!store.paired) return out.put("error", "Not paired with a PC yet.")
+    if (!store.paired) return out.put("error", I18n.msg("not_paired"))
     // phone usage goes into the queue even when the PC cannot be reached
     try { out.put("read_sessions", collect(context, store)) } catch (e: Exception) { }
     val client: PinnedClient
@@ -103,11 +103,11 @@ object Sync {
     } catch (e: SyncException) {
       if (e.code == 401) {
         store.forgetPairing()
-        store.lastError = "This phone was unpaired on the PC. Pair again to keep syncing (nothing queued is lost)."
+        store.lastError = I18n.msg("unpaired_on_pc")
       } else store.lastError = e.message
       out.put("error", store.lastError)
     } catch (e: Exception) {
-      store.lastError = "Sync failed: ${e.message}"
+      store.lastError = I18n.msg("sync_failed", "error" to e.message)
       out.put("error", store.lastError)
     }
     out
@@ -136,11 +136,11 @@ object Sync {
     val ctx = storeContext ?: return
     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("episodes", "New episodes", NotificationManager.IMPORTANCE_DEFAULT))
+    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("episodes", I18n.text(store, "channel", "New episodes"), NotificationManager.IMPORTANCE_DEFAULT))
     val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     val n = NotificationCompat.Builder(ctx, "episodes")
       .setSmallIcon(android.R.drawable.ic_menu_agenda)
-      .setContentTitle("Episode ${ep.optInt("episode_no")} is ready")
+      .setContentTitle(I18n.text(store, "notify_title", "Episode {n} is ready", "n" to ep.optInt("episode_no")))
       .setContentText(ep.optString("title"))
       .setContentIntent(open).setAutoCancel(true).build()
     nm.notify(1, n)

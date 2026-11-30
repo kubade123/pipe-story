@@ -6,10 +6,11 @@
   import Commentary from "./lib/Commentary.svelte";
   import LookBack from "./lib/LookBack.svelte";
   import Wizard from "./lib/Wizard.svelte";
-  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate } from "./lib/api";
+  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
+  import { resolve, setLang, t } from "./lib/i18n.svelte";
   import { shortDate } from "./lib/text";
   import type { ConfigShow } from "./lib/settings-types";
-  import type { Episode, IndexEntry, Voice } from "./lib/types";
+  import type { Episode, IndexEntry, Soul, Voice } from "./lib/types";
 
   type Theme = "system" | "light" | "dark";
   type View = "episodes" | "health" | "settings" | "setup" | "note" | "lookback";
@@ -26,6 +27,25 @@
   let theme: Theme = $state("system");
   let noteDate: string | null = $state(null);
   let progress: HTMLElement | undefined = $state();
+  let souls: Soul[] = $state([]);
+
+  /** [language] app from the settings file: "auto" follows Windows. */
+  function applyLanguage(pref: string | undefined) {
+    const lang = setLang(resolve(pref));
+    try { localStorage.setItem("pipestory.lang", lang); } catch { /* storage may be unavailable */ }
+    setNativeLanguage(lang);
+  }
+
+  async function loadSouls() {
+    souls = (await soulList().catch(() => null))?.souls ?? souls;
+  }
+
+  async function settingsSaved() {
+    applyAppSettings().catch(() => null);
+    const cfg = await configShow().catch(() => null);
+    if (cfg) applyLanguage(cfg.values.language?.app);
+    await loadSouls();
+  }
 
   function applyTheme(t: Theme) {
     theme = t;
@@ -84,7 +104,7 @@
       current = await regenerate(current.story_date, voice);
       await refresh();
     } catch (e) {
-      error = `Could not switch voice: ${e}`;
+      error = t("ui.episode.switch_failed", { error: String(e) });
     } finally {
       busyVoice = null;
     }
@@ -94,10 +114,12 @@
     let saved: Theme = "system";
     try { saved = (localStorage.getItem("pipestory.theme") as Theme) || "system"; } catch { /* ignore */ }
     applyTheme(saved);
+    try { setLang(localStorage.getItem("pipestory.lang") || resolve("auto")); } catch { setLang(resolve("auto")); }
     (async () => {
       // first run: no settings saved yet -> setup wizard
       try {
         const cfg = await configShow();
+        applyLanguage(cfg.values.language?.app);
         if (!cfg.exists) {
           setupInfo = cfg;
           view = "setup";
@@ -105,6 +127,7 @@
       } catch {
         /* the episode view still works */
       }
+      loadSouls();
       await refresh();
       const want = await initialDate().catch(() => null);
       const date = want && episodes.some((e) => e.story_date === want) ? want : episodes[0]?.story_date;
@@ -114,6 +137,7 @@
     })();
     const unlisten = [
       onAppEvent<{ view: string }>("navigate", (p) => navigate(p.view)),
+      onAppEvent("souls-changed", () => loadSouls()),
       onAppEvent<{ action: string }>("morning", async (p) => {
         if (p.action !== "built") return;
         await refresh();
@@ -136,24 +160,24 @@
   <div class="bar-in">
     <div class="logo">Pipe<span>Story</span></div>
     {#if view !== "setup"}
-    <nav class="tabs" aria-label="Sections">
-      <button type="button" class="pill" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>Episodes</button>
-      <button type="button" class="pill" aria-current={view === "lookback"} onclick={() => (view = "lookback")}>Looking back</button>
-      <button type="button" class="pill" aria-current={view === "health"} onclick={() => (view = "health")}>Health</button>
-      <button type="button" class="pill" aria-current={view === "settings"} onclick={() => (view = "settings")}>Settings</button>
+    <nav class="tabs" aria-label={t("ui.app.sections")}>
+      <button type="button" class="pill" data-nav="episodes" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>{t("ui.app.episodes")}</button>
+      <button type="button" class="pill" data-nav="lookback" aria-current={view === "lookback"} onclick={() => (view = "lookback")}>{t("ui.app.lookback")}</button>
+      <button type="button" class="pill" data-nav="health" aria-current={view === "health"} onclick={() => (view = "health")}>{t("ui.app.health")}</button>
+      <button type="button" class="pill" data-nav="settings" aria-current={view === "settings"} onclick={() => (view = "settings")}>{t("ui.app.settings")}</button>
     </nav>
     {/if}
     {#if view === "episodes"}
-    <nav class="daynav" aria-label="Episodes, newest first">
+    <nav class="daynav" aria-label={t("ui.app.episodes_newest")}>
       {#each episodes as e (e.story_date)}
         <button type="button" class="pill" aria-current={e.story_date === selected} title={e.title} onclick={() => open(e.story_date)}>
-          Ep. {e.episode_no} · {shortDate(e.story_date)}
+          {t("ui.app.ep_short", { n: e.episode_no, date: shortDate(e.story_date) })}
         </button>
       {/each}
     </nav>
     {/if}
-    <button type="button" class="pill" onclick={() => applyTheme(nextTheme[theme])} aria-label="Theme: {theme}. Change theme">
-      {theme === "system" ? "◐ Auto" : theme === "light" ? "☀ Light" : "☾ Dark"}
+    <button type="button" class="pill" onclick={() => applyTheme(nextTheme[theme])} aria-label={t("ui.app.theme_label", { theme: t(`ui.app.theme_${theme}`) })}>
+      {theme === "system" ? `◐ ${t("ui.app.theme_system")}` : theme === "light" ? `☀ ${t("ui.app.theme_light")}` : `☾ ${t("ui.app.theme_dark")}`}
     </button>
   </div>
   <div class="progress" bind:this={progress}></div>
@@ -161,30 +185,30 @@
 
 <main class="gutter">
   {#if view === "setup"}
-    <Wizard initial={setupInfo} ondone={() => { view = "health"; applyAppSettings().catch(() => null); }} />
+    <Wizard initial={setupInfo} onlanguage={applyLanguage} ondone={() => { view = "health"; settingsSaved(); }} />
   {:else if view === "lookback"}
     <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
       onopen={async (d) => { await refresh(); view = "episodes"; await open(d); }} />
   {:else if view === "note"}
-    <section class="col page" aria-label="Notes for today">
-      <h1 class="page-title">A note for today</h1>
-      <p class="dek">{noteDate ? `Story day ${noteDate}. It becomes part of today's episode and the next one.` : ""}</p>
+    <section class="col page" aria-label={t("ui.app.note_title")}>
+      <h1 class="page-title">{t("ui.app.note_title")}</h1>
+      <p class="dek">{noteDate ? t("ui.app.note_dek", { date: noteDate }) : ""}</p>
       {#if noteDate}{#key noteDate}<Commentary date={noteDate} />{/key}{/if}
     </section>
   {:else if view === "health"}
     <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
   {:else if view === "settings"}
-    <Settings onsaved={() => applyAppSettings().catch(() => null)} />
+    <Settings onsaved={settingsSaved} />
   {:else if current}
     {#key `${current.story_date}/${current.voice}/${current.generated_at}`}
-      <EpisodeView episode={current} {busyVoice} {error} {onvoice} prev={prevEp} next={nextEp} onnav={open} onphotoremoved={() => current && open(current.story_date)} />
+      <EpisodeView episode={current} {busyVoice} {error} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} onphotoremoved={() => current && open(current.story_date)} />
     {/key}
   {:else if loading}
-    <p class="empty" role="status">Loading episodes…</p>
+    <p class="empty" role="status">{t("ui.app.loading")}</p>
   {:else}
     <div class="empty col">
-      <p>No episodes yet.</p>
-      <p>Open <button type="button" class="linkish" onclick={() => (view = "health")}>Health</button> and press "Build today's episode".</p>
+      <p>{t("ui.app.no_episodes")}</p>
+      <p>{t("ui.app.open_before")}<button type="button" class="linkish" onclick={() => (view = "health")}>{t("ui.app.health")}</button>{t("ui.app.open_after")}</p>
       {#if error}<p class="notice err">{error}</p>{/if}
     </div>
   {/if}

@@ -37,6 +37,8 @@ const base: ConfigShow = {
 base.values.app = { autostart: true, morning_time: "08:30" };
 
 const api = vi.hoisted(() => ({
+  soulList: vi.fn(async () => ({ souls: [], folder: "souls" })),
+  setNativeLanguage: vi.fn(async () => {}),
   configShow: vi.fn(),
   configSave: vi.fn(),
   configReset: vi.fn(),
@@ -65,6 +67,7 @@ import Wizard from "../lib/Wizard.svelte";
 
 beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset());
+  api.soulList.mockResolvedValue({ souls: [], folder: "souls" });
   api.configShow.mockResolvedValue(structuredClone(base));
   api.llmModels.mockResolvedValue({ ok: true, models: ["llama3.1:8b", "qwen2.5:7b"], message: "2 model(s) pulled in Ollama" });
   api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
@@ -165,7 +168,7 @@ describe("Health: tracking and morning (M3)", () => {
   it("pauses and resumes tracking, and checks the morning build", async () => {
     api.health.mockResolvedValue({ today: "2026-11-30", data_home: "x", checks: [] });
     api.collector.mockResolvedValue({ running: true, exe: "c", log: "l", restarts: 2, paused: false });
-    api.pauseTracking.mockResolvedValue({ running: true, exe: "c", log: "l", paused: true, pause_label: "Paused until 14:30" });
+    api.pauseTracking.mockResolvedValue({ running: true, exe: "c", log: "l", paused: true, pause_label: "Paused until 14:30", paused_until: new Date(new Date().setHours(14, 30, 0, 0)).toISOString() });
     api.resumeTracking.mockResolvedValue({ running: true, exe: "c", log: "l", paused: false });
     api.morningCheck.mockResolvedValue({ action: "not_due", date: "2026-11-29", due_local: "2026-11-30 08:30", morning_time: "08:30", next_check_sec: 600 });
     render(Health);

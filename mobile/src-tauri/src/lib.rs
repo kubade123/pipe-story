@@ -26,6 +26,7 @@ pub const CALLS: &[&str] = &[
     "recordCancel",
     "saveNote",
     "requestNotifications",
+    "setStrings",
     "simulateDay",
 ];
 

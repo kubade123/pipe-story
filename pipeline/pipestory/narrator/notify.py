@@ -65,7 +65,9 @@ def click_target(doc: dict, installed: bool) -> str:
 
 
 def toast_xml(doc: dict, target: str) -> str:
-    title = f"Episode {doc['episode_no']}: {doc['title']}"
+    from .. import i18n  # noqa: PLC0415 - the app language (PIPESTORY_LANG from the app)
+
+    title = i18n.t("toast.episode", n=doc["episode_no"], title=doc["title"])
     return (
         f"<toast activationType=\"protocol\" launch={quoteattr(target)}>"
         "<visual><binding template=\"ToastGeneric\">"
@@ -95,11 +97,13 @@ def enabled(cfg) -> bool:
 
 
 def failure_xml(d, target: str) -> str:
+    from .. import i18n  # noqa: PLC0415
+
     return (
         f"<toast activationType=\"protocol\" launch={quoteattr(target)}>"
         "<visual><binding template=\"ToastGeneric\">"
-        f"<text>{escape(f'The episode for {d} could not be built')}</text>"
-        "<text>PipeStory will try again in 30 minutes. Health in the app shows what went wrong.</text>"
+        f"<text>{escape(i18n.t('toast.failed_title', date=d))}</text>"
+        f"<text>{escape(i18n.t('toast.failed_body'))}</text>"
         "</binding></visual></toast>"
     )
 

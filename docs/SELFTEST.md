@@ -5,7 +5,7 @@ Three layers check every build before it reaches the owner:
 | layer | where | cost | command |
 |---|---|---|---|
 | unit + simulated days | Linux (VPS, CI) | free | `tools/selftest.sh` |
-| live story evaluation | the VPS only, on request | ≈ $0.07, capped at $0.25 | `tools/selftest.sh --live` |
+| live story evaluation | the VPS only, on request | ≈ $0.15, capped at $0.25 (`--max-usd`) | `tools/selftest.sh --live` |
 | Windows UI end to end | GitHub Actions `windows-latest` | free | job `windows UI e2e` on every pull request |
 
 CI never calls a real LLM: the pipeline tests and the UI test use the `fake` provider.
@@ -73,13 +73,16 @@ like everywhere else.
 
 ## 2. Live story evaluation: `tools/story-eval`
 
-Runs on the VPS only. For each voice (roast, coach, noir) it builds the scenarios as consecutive
-days in one home (so every episode sees that voice's earlier episodes, as in real use), simulates each day,
+Runs on the VPS only. For each **track** (a story language and a storyteller; default
+`en:roast, en:coach, en:noir, id:roast, id:mbak-senja`, the last a custom soul from
+`tools/eval_souls/`) it builds the scenarios as consecutive
+days in one home (so every episode sees that track's earlier episodes, as in real use), simulates each day,
 builds it with the real pipeline and writes the episode with provider `anthropic`, model
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
 ```
-tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 60, --max-usd 0.25
+tools/story-eval                       # defaults: all scenarios, 5 tracks, --max-calls 120, --max-usd 0.25
+tools/story-eval --tracks id:roast,id:mbak-senja --scenarios quiet-day   # Indonesian only
 tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
 tools/story-eval --prompts-ref origin/main --label baseline   # the prompts of another commit
 tools/story-eval --compare selftest-report/<run>-baseline/summary.json
@@ -114,7 +117,13 @@ usage of every call, including retries.
   their content words or a two-word phrase. With `--compare`, a before/after table. `selftest.sh --live` compares
   with the newest `selftest-report/*-baseline` run automatically.
 
-Exit code 1 on a privacy leak or a simulated day without its beats.
+- language (0.7): every episode's language is detected from its function words and must be the
+  track's; the share of the other language's words is reported. Live, one extra call per
+  non-English track asks the model to judge the Indonesian (natural 1-5, warm 1-5, literal
+  translation, slang, rude, English mixing, awkward phrases; `--no-judge` to skip). Pass rate,
+  title similarity across the storytellers of one language and the cost are reported per track.
+
+Exit code 1 on a privacy leak, a simulated day without its beats, or an episode in the wrong language.
 
 ## 3. Windows UI end to end (CI)
 
@@ -170,6 +179,17 @@ manual runs (not on pushes to main, to keep CI time down):
    - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
      code, and the in-app sync service answers TLS on the LAN address with the certificate the
      code pins; off stops it (`sync/state.json`, `logs/sync.log`);
+   - 0.7 storytellers: Settings → Storytellers lists the built-ins, Duplicate fills the editor with
+     "Roast (copy)", a new soul shows its inline errors (no name, a description too long), the
+     preview writes an episode with the fake storyteller without saving, Save writes
+     `souls/mbak-senja.md`, Export writes a copy; the episode's voice switcher offers the soul and
+     rewrites today's episode with it ("Told by Mbak Senja", `soul` in the episode JSON);
+   - 0.7 Indonesian: Settings → Language → Bahasa Indonesia (app and stories): every main screen is
+     checked for Indonesian text and saved as a PNG (`id-settings`, `id-settings-storytellers`,
+     `id-phone-companion`, `id-health`, `id-episode` (a new Indonesian episode built from Health:
+     `language: id`, weekday, labels, "Pukul", stats `j`/`m`), `id-episode-commentary`,
+     `id-looking-back`, `id-wizard-1`/`-2` (the first-run wizard with the language chosen on step 1;
+     the settings file is put back));
 3. silent uninstall: the program is gone, `pipestory.toml`, the DuckDB file and the episodes
    are kept.
 3. silent uninstall: the program, the autostart value, the morning task and the toast registration
@@ -199,7 +219,7 @@ Workflow `.github/workflows/android.yml`, on every pull request ([TESTING-ANDROI
 |---|---|
 | `sync` | `mobile/pc-sync`: cargo fmt, clippy, tests of the sync module over real TLS with a pinning client (pairing, one-time secret, wrong secrets, rate limit, inbox files, batch dedupe, notes, episodes, unpair, public-bind refusal); phone UI svelte-check + vitest |
 | `apk` | debug APK (x86_64 + arm64) and the release APK (arm64, armv7, x86_64) signed with the key from Actions secrets; `apksigner verify`, a check that no forbidden permission (location, contacts, SMS, call log, photos, all-packages) is in the manifest, SHA-256 |
-| `emulator` | API 34 emulator: `pipestory-sync` on the runner, the debug APK paired with its code, Usage Access granted, a simulated phone evening + real Settings-app usage + a text note synced, the day built with the fake LLM (`phone-evening-scroll --no-phone` on the PC side), the episode opened on the phone, unpaired from the PC. Artifact **`android-screenshots`**: a PNG per screen, `steps.json` (what was asserted on each), `logcat.txt`, `sync.log` |
+| `emulator` | API 34 emulator: `pipestory-sync` on the runner, the debug APK paired with its code, Usage Access granted, a simulated phone evening + real Settings-app usage + a text note synced, the day built with the fake LLM (`phone-evening-scroll --no-phone` on the PC side), the episode opened on the phone; then (0.7) the PC rewrites the day in Indonesian with a custom soul and the phone is switched to Indonesian: settings, the list ("Diceritakan oleh Mbak Senja"), the reader, note and sync screens are checked in Indonesian; unpaired from the PC (the Indonesian pair screen). Artifact **`android-screenshots`**: a PNG per screen, `steps.json` (what was asserted on each), `logcat.txt`, `sync.log` |
 
 The phone pipeline itself is covered by `pipeline/tests/test_android.py` and the `phone-evening-scroll`
 scenario (simulated days, story-eval).

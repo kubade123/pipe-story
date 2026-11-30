@@ -4,6 +4,7 @@
   // Markdown or JSON archive).
   import { onMount } from "svelte";
   import { exportRange, periodsList, shelfList, summaryFor, type Periods, type ShelfItem, type Summary } from "./api";
+  import { fmtDate, t } from "./i18n.svelte";
   import { shortDate } from "./text";
 
   let { onopen, newest = null, oldest = null }: { onopen?: (date: string) => void; newest?: string | null; oldest?: string | null } = $props();
@@ -45,7 +46,7 @@
     error = "";
     try {
       const r = await exportRange(from, to, format);
-      if (!r.ok || !r.path) throw new Error(r.message || "export failed");
+      if (!r.ok || !r.path) throw new Error(r.message || t("ui.lookback.export_failed"));
       exported = { path: r.path, episodes: r.episodes, pages: r.pages };
     } catch (e) {
       error = String(e);
@@ -60,8 +61,8 @@
     await core?.invoke("reveal_export", { path: exported.path }).catch((e: unknown) => (error = String(e)));
   }
 
-  const weekLabel = (k: string) => `Week ${k.slice(6)}, ${k.slice(0, 4)}`;
-  const monthLabel = (k: string) => new Date(`${k}-15T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const weekLabel = (k: string) => t("ui.lookback.week", { week: Number(k.slice(6)), year: k.slice(0, 4) });
+  const monthLabel = (k: string) => fmtDate(`${k}-15`, { month: "long", year: "numeric" });
 
   onMount(() => {
     from = oldest ?? "";
@@ -70,18 +71,18 @@
   });
 </script>
 
-<section class="col page" aria-label="Looking back">
-  <h1 class="page-title">Looking back</h1>
+<section class="col page" aria-label={t("ui.app.lookback")}>
+  <h1 class="page-title">{t("ui.app.lookback")}</h1>
   {#if error}<p class="notice err" role="alert">{error}</p>{/if}
 
   <fieldset class="group" data-testid="shelf">
-    <legend>Proud moments</legend>
+    <legend>{t("ui.lookback.proud")}</legend>
     {#if !shelf.length}
-      <p class="hint">Star an episode or one of its acts (☆) and it lands here.</p>
+      <p class="hint">{t("ui.lookback.proud_empty")}</p>
     {/if}
     {#each shelf as s (s.date + (s.beat_id ?? ""))}
       <button type="button" class="moment" onclick={() => onopen?.(s.date)}>
-        <span class="eyebrow">★ {shortDate(s.date)}{s.time ? ` · ${s.time}` : ""} · Episode {s.episode_no}</span>
+        <span class="eyebrow">★ {shortDate(s.date)}{s.time ? ` · ${s.time}` : ""} · {t("ui.lookback.episode", { n: s.episode_no })}</span>
         <b>{s.heading ?? s.title}</b>
         <span>{s.heading ? s.excerpt : s.dek}</span>
       </button>
@@ -90,50 +91,50 @@
 
   {#if periods}
     <fieldset class="group" data-testid="periods">
-      <legend>Weeks, months and seasons</legend>
+      <legend>{t("ui.lookback.periods")}</legend>
       <div class="chips">
-        {#each periods.years as y (y.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("year", y.key)}>Season {y.key} ({y.episodes})</button>{/each}
+        {#each periods.years as y (y.key)}<button type="button" class="btn" data-period="year-{y.key}" disabled={busy !== ""} onclick={() => show("year", y.key)}>{t("ui.lookback.season", { year: y.key })} ({y.episodes})</button>{/each}
       </div>
       <div class="chips">
-        {#each periods.months as m (m.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("month", m.key)}>{monthLabel(m.key)} ({m.episodes})</button>{/each}
+        {#each periods.months as m (m.key)}<button type="button" class="btn" data-period="month-{m.key}" disabled={busy !== ""} onclick={() => show("month", m.key)}>{monthLabel(m.key)} ({m.episodes})</button>{/each}
       </div>
       <div class="chips">
-        {#each periods.weeks.slice(0, 12) as w (w.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("week", w.key)}>{weekLabel(w.key)} ({w.episodes})</button>{/each}
+        {#each periods.weeks.slice(0, 12) as w (w.key)}<button type="button" class="btn" data-period="week-{w.key}" disabled={busy !== ""} onclick={() => show("week", w.key)}>{weekLabel(w.key)} ({w.episodes})</button>{/each}
       </div>
-      {#if busy && busy !== "export"}<p class="hint" role="status">Writing the recap…</p>{/if}
+      {#if busy && busy !== "export"}<p class="hint" role="status">{t("ui.lookback.writing")}</p>{/if}
       {#if summary}
         <article class="recap" data-testid="summary" data-kind={summary.kind}>
-          <div class="eyebrow">{summary.kind === "year" ? "Season finale" : summary.label} · {summary.episode_count} episodes · {summary.screen_time} on screen</div>
+          <div class="eyebrow">{summary.kind === "year" ? t("ui.lookback.finale") : summary.label} · {t("ui.lookback.episodes", { count: summary.episode_count })} · {t("ui.lookback.on_screen", { time: summary.screen_time })}</div>
           <h2>{summary.title}</h2>
           <p>{summary.arc}</p>
           <dl>
-            {#if summary.best_focus}<dt>Best day</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.best_focus!.date)}>{summary.best_focus.title}</button> · {summary.best_focus.longest_focus} of focus</dd>{/if}
-            {#if summary.biggest_comeback}<dt>Biggest comeback</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.biggest_comeback!.date)}>{summary.biggest_comeback.title}</button></dd>{/if}
-            {#if summary.recurring_cast.length}<dt>Recurring cast</dt><dd>{summary.recurring_cast.map((c) => `${c.name} (${c.episodes})`).join(", ")}</dd>{/if}
-            {#if summary.proud_moments.length}<dt>Proud moments</dt><dd>{summary.proud_moments.map((p) => p.heading ?? p.title).join(" · ")}</dd>{/if}
+            {#if summary.best_focus}<dt>{t("ui.lookback.best_day")}</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.best_focus!.date)}>{summary.best_focus.title}</button> · {t("ui.lookback.of_focus", { time: summary.best_focus.longest_focus })}</dd>{/if}
+            {#if summary.biggest_comeback}<dt>{t("ui.lookback.comeback")}</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.biggest_comeback!.date)}>{summary.biggest_comeback.title}</button></dd>{/if}
+            {#if summary.recurring_cast.length}<dt>{t("ui.lookback.cast")}</dt><dd>{summary.recurring_cast.map((c) => `${c.name} (${c.episodes})`).join(", ")}</dd>{/if}
+            {#if summary.proud_moments.length}<dt>{t("ui.lookback.proud")}</dt><dd>{summary.proud_moments.map((p) => p.heading ?? p.title).join(" · ")}</dd>{/if}
           </dl>
-          <p class="hint">{summary.writer === "template" ? "Written from your episodes by the built-in template." : `Written by ${summary.writer}, fact-checked against your episodes.`}</p>
+          <p class="hint">{summary.writer === "template" ? t("ui.lookback.by_template") : t("ui.lookback.by_writer", { writer: summary.writer })}</p>
         </article>
       {/if}
     </fieldset>
   {/if}
 
   <fieldset class="group" data-testid="export">
-    <legend>Export</legend>
+    <legend>{t("ui.lookback.export")}</legend>
     <div class="grid2">
-      <div><label for="x-from">From</label><input id="x-from" type="date" bind:value={from} /></div>
-      <div><label for="x-to">To</label><input id="x-to" type="date" bind:value={to} /></div>
+      <div><label for="x-from">{t("ui.lookback.from")}</label><input id="x-from" type="date" bind:value={from} /></div>
+      <div><label for="x-to">{t("ui.lookback.to")}</label><input id="x-to" type="date" bind:value={to} /></div>
     </div>
-    <label for="x-format">As</label>
+    <label for="x-format">{t("ui.lookback.as")}</label>
     <select id="x-format" bind:value={format}>
-      <option value="pdf">a printable book (PDF)</option>
-      <option value="md">a Markdown archive (zip, for Obsidian)</option>
-      <option value="json">a JSON archive (zip, everything)</option>
+      <option value="pdf">{t("ui.lookback.pdf")}</option>
+      <option value="md">{t("ui.lookback.md")}</option>
+      <option value="json">{t("ui.lookback.json")}</option>
     </select>
-    <div class="row"><button type="button" class="btn primary" disabled={!from || !to || busy !== ""} onclick={doExport}>{busy === "export" ? "Exporting…" : "Export"}</button></div>
+    <div class="row"><button type="button" class="btn primary" data-action="export" disabled={!from || !to || busy !== ""} onclick={doExport}>{busy === "export" ? t("ui.lookback.exporting") : t("ui.lookback.export")}</button></div>
     {#if exported}
-      <p class="result" role="status" data-testid="exported">Saved {exported.episodes} episode(s){exported.pages ? `, ${exported.pages} pages` : ""}: {exported.path}</p>
-      <button type="button" class="btn" onclick={reveal}>Show in folder</button>
+      <p class="result" role="status" data-testid="exported">{t("ui.lookback.saved", { count: exported.episodes ?? 0, path: exported.path })}{exported.pages ? ` (${t("ui.lookback.pages", { count: exported.pages })})` : ""}</p>
+      <button type="button" class="btn" onclick={reveal}>{t("ui.lookback.reveal")}</button>
     {/if}
   </fieldset>
 </section>

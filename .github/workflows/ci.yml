@@ -72,6 +72,8 @@ jobs:
           cache-dependency-path: pipeline/pyproject.toml
       - name: Install pipeline
         run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]" pytest-xdist
+      - name: translations (missing keys, placeholders, untranslated or hard-coded text)
+        run: python tools/i18n_check.py --stats
       - name: pytest
         working-directory: pipeline
         run: python -m pytest -q -n auto
@@ -281,7 +283,7 @@ jobs:
           New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M6.md $pkg
+          Copy-Item docs\TESTING-M6.md, docs\TESTING-0.7.md $pkg
           Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
           Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m6-windows.zip -Force
           Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
@@ -410,7 +412,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'PipeStory\pipestory-app.exe'
           if (-not (Test-Path $app)) { throw "$app missing" }
-      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, screenshots, looking back, data folder)
+      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, screenshots, looking back, data folder, storytellers, Indonesian)
         shell: pwsh
         run: |
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port

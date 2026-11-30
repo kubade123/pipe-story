@@ -1,0 +1,1116 @@
+{
+ "meta": {
+  "code": "id",
+  "name": "Bahasa Indonesia",
+  "english_name": "Indonesian",
+  "plural": "other",
+  "duration": {
+   "short": {
+    "hm": "{h} j {m} m",
+    "h": "{h} j",
+    "m": "{m} m"
+   },
+   "long": {
+    "hm": "{h} jam {m} menit",
+    "h": "{h} jam",
+    "m": "{m} menit"
+   }
+  },
+  "weekdays": [
+   "Senin",
+   "Selasa",
+   "Rabu",
+   "Kamis",
+   "Jumat",
+   "Sabtu",
+   "Minggu"
+  ],
+  "months": [
+   "Januari",
+   "Februari",
+   "Maret",
+   "April",
+   "Mei",
+   "Juni",
+   "Juli",
+   "Agustus",
+   "September",
+   "Oktober",
+   "November",
+   "Desember"
+  ],
+  "date_day_month": "{day} {month}",
+  "date_full": "{weekday}, {date}",
+  "number": {
+   "thousands": ".",
+   "decimal": ","
+  },
+  "bcp47": "id-ID",
+  "same_ok": [
+   "ui.voices.roast",
+   "ui.voices.coach",
+   "ui.voices.noir",
+   "ui.common.on",
+   "story.md.episode",
+   "toast.episode",
+   "story.book.episode_line",
+   "story.book.index_line",
+   "story.recap.month_label",
+   "story.date_label",
+   "story.cards.focus_caption",
+   "meta.date_day_month",
+   "meta.date_full",
+   "story.template.act.focus_hl",
+   "ui.episode.ep_date",
+   "story.cards.pages_big",
+   "story.cards.new_file",
+   "ui.app.ep_short",
+   "phone.settings.debug",
+   "ui.settings.profile.role_ph",
+   "ui.settings.voice.base",
+   "ui.souls.name_ph",
+   "ui.storyteller.model"
+  ]
+ },
+ "narrator": {
+  "version": "id-1",
+  "rules": "LANGUAGE: write every text field (title, dek, hook, previously_on, cast lines, kickers, headings, paragraphs, highlights, receipts, photo captions, next_time, learned) in natural, casual Indonesian (Bahasa Indonesia sehari-hari), the way a witty friend in Jakarta would tell the story over coffee. Warm and a bit playful, short sentences, never stiff, never a word-for-word translation of English. Call the person \"kamu\"; the narrator says \"aku\" (never \"saya\"). Kickers and headings are Indonesian too (\"Babak I · Rencananya\", \"Jeda\", not \"Interlude\"). Avoid translated-English phrasing such as \"tepat di 14:38\", \"layar mencatat\", \"resmi dibuka\", \"dengan gagah berani\": say it the way people talk (\"jam 14.38 kamu masih ...\", \"baru dibuka\"). App, site and file names stay as they are. If the profile's goal or inside jokes are in English, say them in Indonesian in your own words (a name stays a name). Times: the same clock time as INPUT, written \"14:38\" or the Indonesian way \"14.38\", after \"jam\" or \"pukul\". Durations in INPUT are already in Indonesian (\"4 jam 40 menit\"): copy them, or the same value in minutes (\"280 menit\"); in receipts the short form \"4 j 40 m\" is fine. Spelled-out numbers count as numbers (\"tujuh halaman\" must be 7 in INPUT). Write large numbers with a dot (1.400) and never use decimals. A short English tech word people in Jakarta really use (tab, file, deadline, meeting, scroll, debug) is fine; whole English phrases are not. ROAST voice: light Jakarta-style slang is welcome where it fits (nggak, udah, banget, sih, deh, kok, aja, gokil, mager, ngaku-ngaku; wkwk at most once); still affectionate, never rude, no swear words, no insults about the person. COACH stays warm and plain; NOIR stays a hard-boiled case file, in Indonesian."
+ },
+ "story": {
+  "date_label": "{weekday}, {date}",
+  "day_runs": "{start} sampai {end}",
+  "phone_suffix": "(HP)",
+  "stats": {
+   "screen": "di layar",
+   "focus": "fokus terpanjang",
+   "phone": "di HP",
+   "pages": "halaman dibuka",
+   "late": "setelah 23:00",
+   "switches": "pindah aplikasi"
+  },
+  "roles": {
+   "hero": "Sang jagoan",
+   "villain": "Sang biang kerok",
+   "temptation": "Sang penggoda",
+   "sidekick": "Sang sahabat setia",
+   "place": "Lokasi",
+   "extra": "Ikut tampil"
+  },
+  "md": {
+   "episode": "Episode {n}",
+   "previously": "Sebelumnya di PipeStory.",
+   "starring": "Dibintangi",
+   "appearances": {
+    "other": "{count} episode"
+   },
+   "day_numbers": "Hari ini dalam angka",
+   "receipts": "Bukti",
+   "commentary": "Komentar sutradara",
+   "note_kind": {
+    "voice": "catatan suara",
+    "text": "catatan teks"
+   },
+   "next": "Di episode berikutnya",
+   "learned": "Yang kupelajari tentang kamu",
+   "footer": "Disusun dari gold_daily_metrics untuk {date}",
+   "coverage": "cakupan {pct}%",
+   "secrets": "{n} rahasia terkirim",
+   "narrator": "narator: {model} ({status})",
+   "told_by": "diceritakan oleh {name}",
+   "template_because": "template karena: {reason}"
+  },
+  "cards": {
+   "pages_big": "{pages} halaman",
+   "pages_caption": "{pages} halaman, {sites} situs",
+   "switches_caption": "{n} kali pindah aplikasi",
+   "away_big": "bentar",
+   "last_seen": "terakhir: {app}",
+   "away_caption": "pergi {duration}",
+   "new_file": "baru: {file}",
+   "last_activity": "aktivitas terakhir {time}",
+   "late_caption": "{time} setelah 23:00",
+   "focus_caption": "{active} di {app}",
+   "shot_caption": "{app} pukul {time}"
+  },
+  "template": {
+   "the_computer": "komputer",
+   "window_called": " Ada jendela bernama \"{title}\" yang setia menemani.",
+   "act": {
+    "setup_1": "Hari dimulai pukul {start} di {app}.",
+    "setup_2": "Kamu bertahan di situ sampai {end}: {active} fokus sebelum dunia sempat menyela.",
+    "focus_hl": "{active} fokus",
+    "switches_chip": "{n} kali pindah aplikasi",
+    "rabbit_1": "Pukul {start} Chrome dibuka \"cuma buat cari satu hal\". Sampai {end} kamu sudah mampir ke {pages} halaman di {sites} situs",
+    "rabbit_including": ", termasuk {list}.",
+    "rabbit_2": "Riset, katanya.",
+    "rabbit_hl": "{pages} halaman di {sites} situs",
+    "rabbit_chip": "{pages} halaman dalam {duration}",
+    "sites_chip": "{sites} situs",
+    "phone_1": "Pukul {start} HP keluar \"sebentar aja\". Sampai {end}, HP itu sudah makan waktu {time}",
+    "phone_mostly": ", kebanyakan {list}.",
+    "phone_2": "Komputernya libur. Jempolnya lembur.",
+    "phone_chip": "HP {time}",
+    "switch_1": "Dari {start} sampai {end} aplikasi gantian tampil: {n} kali pindah di antara {apps} aplikasi, dan tidak ada yang bertahan lebih dari {longest}.",
+    "switch_2": "Sibuk belum tentu maju, tapi lumayan bakar kalori.",
+    "switch_hl": "{n} kali pindah",
+    "switch_chip": "{n} kali pindah dalam {duration}",
+    "away_1": "Pukul {start} layar mendadak sepi. Yang terakhir tampil: {app}.",
+    "away_2": "Kamu kembali pukul {end}, {duration} kemudian, dan langsung ke {app}. PipeStory nggak tahu kamu ke mana. Bagian itu milikmu.",
+    "away_hl": "{duration} kemudian",
+    "away_chip": "pergi {duration}",
+    "away_phone": "Yah, hampir: HP sibuk selama {time} di antaranya ({apps}).",
+    "turn_1": "Pukul {start} ada yang berubah. Kamu membuka {app} dan nggak melepasnya sampai {end}.",
+    "turn_2": "{active} fokus dalam satu tarikan, yang terpanjang hari ini.",
+    "file_1": "Pukul {start} muncul nama baru di layar: \"{file}\" di {app}.",
+    "file_2": "Kamu menghabiskan {time} bersamanya. File baru adalah cara kemajuan meninggalkan sidik jari.",
+    "arc_1": "Tarikan panjang yang dimulai pukul {start} berakhir pukul {end}: {active} di {app}.",
+    "arc_2": "Apa pun yang sedang kamu hadapi, kamu benar-benar menghadapinya.",
+    "arc_hl": "{active} di {app}",
+    "late_1": "Kebanyakan cerita berakhir di kemenangan. Ceritamu punya adegan pasca-kredit: {time} setelah 23:00, dari {start} sampai {last}.",
+    "late_2": "PipeStory mencatatnya sebagai hari ini, karena harimu berakhir pukul 04:00, bukan tengah malam. Usaha yang bagus.",
+    "late_hl": "{time} setelah 23:00",
+    "late_chip": "setelah 23:00 {time}",
+    "late_phone_chip": "HP setelah 23:00 {time}",
+    "other": "Dari {start} sampai {end}, hari terus berjalan."
+   },
+   "kickers": {
+    "roast": {
+     "setup": "Babak I · Rencananya",
+     "spiral": "Babak II · Spiral",
+     "interlude": "Jeda · Menghilang",
+     "turn": "Babak III · Titik balik",
+     "breakthrough": "Babak IV · Terobosan",
+     "post_credits": "Adegan pasca-kredit"
+    },
+    "coach": {
+     "setup": "Pemanasan",
+     "spiral": "Belokan",
+     "interlude": "Tarik napas",
+     "turn": "Kerja dalam",
+     "breakthrough": "Kemenangan",
+     "post_credits": "Lembur"
+    },
+    "noir": {
+     "setup": "Barang bukti A · Rencananya",
+     "spiral": "Barang bukti B · Petunjuk buntu",
+     "interlude": "Sunyi yang panjang",
+     "turn": "Titik terang kasus",
+     "breakthrough": "Pengakuan",
+     "post_credits": "Lewat jam kerja"
+    }
+   },
+   "headings": {
+    "setup": "Orang yang punya rencana",
+    "spiral": "Satu tab lagi, janji",
+    "interlude": "Hilang, bukan dilupakan",
+    "turn": "Kembali beraksi",
+    "breakthrough": "Ada yang baru di layar",
+    "post_credits": "Cuma ngecek sebentar"
+   },
+   "previously": "Sebelumnya, di \"{title}\": {dek}",
+   "story_went_on": "ceritanya berlanjut",
+   "and_you_promised": " Dan kamu janji: \"{promise}\"",
+   "pilot": "Ini episode pilot. Setiap cerita harus mulai dari suatu tempat, dan ceritamu mulai di sini.",
+   "you": "Kamu",
+   "main_character": "tokoh utama",
+   "cast_lines": {
+    "villain": "terus menarikmu kembali",
+    "temptation": "selalu cuma sekali klik",
+    "sidekick": "setia menemani seharian"
+   },
+   "quiet": {
+    "hook_seen": "Pukul {time} layar sempat melihatmu sekilas, lalu kamu menghilang. Layar cuma melihat pinggiran hari ini.",
+    "hook": "Layar cuma melihat pinggiran hari ini. Apa pun yang terjadi, terjadinya di tempat lain.",
+    "title": "Pinggiran Hari Ini",
+    "dek": "Hari yang sepi di layar. Sisa ceritanya milikmu.",
+    "next_heading": "Apa yang terjadi di luar layar?",
+    "next_body": "Tambahkan catatan suara atau teks, dan episode besok akan tahu apa yang terlewat oleh layar.",
+    "prediction": "Tebakanku: bagian terbaik hari ini sama sekali nggak menyentuh keyboard.",
+    "learned": "Ada hari yang milik dunia di luar layar, dan itu hal yang baik.",
+    "feel": {
+     "positive": "dan kedengarannya hari yang menyenangkan",
+     "negative": "dan kedengarannya hari yang berat",
+     "mixed": "dan kedengarannya campur aduk"
+    },
+    "hook_note": "Pukul {time} kamu menceritakannya sendiri, {feel}. Layar cuma melihat pinggiran hari ini.",
+    "note_dek": "Hari yang sepi di layar, diceritakan dengan kata-katamu sendiri.",
+    "note_title": "Dengan Kata-katamu Sendiri",
+    "promise_heading": "Janji yang tercatat",
+    "promise_body": "Kamu bilang: \"{promise}\" Episode besok akan mengecek.",
+    "promise_prediction": "Tebakanku: kamu menepatinya, dan kali ini layar ikut menyaksikan.",
+    "note_learned": "Saat layar sepi, kata-katamu sendiri yang membawa cerita."
+   },
+   "moment": {
+    "setup": "Pukul {start} kamu duduk bersama {app} dan sebuah rencana.",
+    "a_plan": "secangkir niat",
+    "phone": "Pukul {start} HP keluar sebentar.",
+    "chrome": "Pukul {start} kamu membuka Chrome untuk mencari satu hal.",
+    "switch": "Pukul {start} aplikasi mulai bergantian tampil.",
+    "interlude": "Pukul {start} layar mendadak sepi.",
+    "turn": "Pukul {start} kamu membuka {app} dan hari pun berbelok.",
+    "your_editor": "editormu",
+    "breakthrough": "Pukul {start} sesuatu yang baru muncul di layar.",
+    "post_credits": "Pukul {start} kebanyakan orang sudah siap-siap tidur. Kamu belum."
+   },
+   "hook_tail": "Ini cerita tentang bagaimana hari sampai ke titik itu, dan apa yang terjadi sesudahnya.",
+   "titles": {
+    "setup": "Orang yang Punya Rencana",
+    "spiral_morning": "Tab yang Menelan Pagi",
+    "spiral_afternoon": "Tab yang Menelan Sore",
+    "interlude": "Menghilang Sejenak",
+    "turn": "Kembali Beraksi",
+    "breakthrough": "Ada yang Baru di Layar",
+    "post_credits": "Cuma Ngecek Sebentar"
+   },
+   "dek": "{time} di depan layar, dan ada cerita yang bersembunyi di dalamnya.",
+   "dek_plain": "Sehari di depan layar, dan ada cerita yang bersembunyi di dalamnya.",
+   "next_villain": "Akankah {villain} beraksi lagi?",
+   "next_plain": "Apa yang terjadi selanjutnya?",
+   "goal": "Targetmu minggu ini: {goal}.",
+   "next_body": "Para pemain sudah lengkap, dan ceritanya berlanjut besok.",
+   "prediction": "Tebakanku: minimal satu tab yang nggak perlu, dan satu kemenangan yang perlu.",
+   "learned_focus": "Fokus terpanjangmu hari ini {time}.",
+   "learned_plain": "Kamu terus kembali, dan itu sudah separuh pekerjaan."
+  },
+  "recap": {
+   "week_label": "Minggu {day} {month} {year}",
+   "month_label": "{month} {year}",
+   "season_label": "Musim {year}",
+   "nothing_title": "{label}: tidak ada catatan",
+   "nothing_arc": "Tidak ada episode di periode ini. Layarnya istirahat, ceritanya juga.",
+   "count": "{n} episode dan {time} di depan layar.",
+   "deepest": "Fokus terdalam: {time} di \"{title}\".",
+   "comeback": "Comeback-nya datang di \"{title}\".",
+   "kept_coming_back": "{name} terus muncul lagi.",
+   "starred": {
+    "other": "Kamu memberi bintang pada {count} momen."
+   },
+   "titles": {
+    "week": "Rekap Seminggu",
+    "month": "Sebulan Sejauh Ini",
+    "year": "Final Musim Ini"
+   },
+   "titles_focus": {
+    "week": "Seminggu Kerja Dalam",
+    "month": "Bulan Fokus Panjang",
+    "year": "Musim Kerja Dalam"
+   },
+   "language_rule": "Write `title` and `arc` in natural, casual Indonesian (Bahasa Indonesia sehari-hari), warm and a bit playful. Durations in INPUT are in Indonesian (\"4 jam 40 menit\"): copy them exactly."
+  },
+  "book": {
+   "contents": "Daftar isi",
+   "episode_line": "Episode {n} - {date}: {title}",
+   "previously": "Sebelumnya di PipeStory: ",
+   "commentary": "Komentar sutradara",
+   "next": "Di episode berikutnya: ",
+   "learned": "Yang kupelajari tentang kamu",
+   "range": "{from} sampai {to}",
+   "episodes": {
+    "other": "{count} episode"
+   },
+   "index_line": "{date} · Episode {n}: {title}",
+   "archive_readme": "Arsip PipeStory: satu file JSON per episode (format aplikasi), catatan (teks yang sudah dibersihkan, suasana hati, janji) dan bintang."
+  }
+ },
+ "toast": {
+  "episode": "Episode {n}: {title}",
+  "failed_title": "Episode untuk {date} gagal dibuat",
+  "failed_body": "PipeStory akan mencoba lagi dalam 30 menit. Halaman Kesehatan di aplikasi menunjukkan masalahnya."
+ },
+ "cli": {
+  "err": {
+   "timezone": "Isi \"system\", \"UTC\" atau selisih waktu seperti +07:00.",
+   "time": "Isi jam seperti {example} (format 24 jam).",
+   "domain": "Bukan nama domain: {list}. Tulis seperti github.com atau *.example.com.",
+   "stories_dir": "Isi alamat folder lengkap, seperti C:\\Users\\kamu\\Documents\\Obsidian\\PipeStory, atau kosongkan.",
+   "max_chars": "Maksimal {n} karakter.",
+   "voice": "Pilih Roast, Coach, Noir atau salah satu pencerita buatanmu.",
+   "whisper_model": "Pilih tiny, base atau small.",
+   "keep_days": "Isi jumlah hari dari 1 sampai 3650.",
+   "range": "Isi angka dari {lo} sampai {hi}.",
+   "choose_list": "Pilih salah satu dari daftar.",
+   "provider": "Pilih pencerita dari daftar.",
+   "base_url": "Isi alamat seperti http://localhost:11434 (Ollama) atau http://localhost:20128/v1 (9router).",
+   "model": "Pilih atau ketik nama model.",
+   "anthropic_url": "Kosongkan untuk Claude API resmi.",
+   "env_name": "Nama variabel lingkungan hanya boleh huruf, angka dan _ (misalnya ANTHROPIC_API_KEY).",
+   "language": "Pilih salah satu: {list}."
+  },
+  "health": {
+   "settings": "File pengaturan",
+   "settings_ok": "pipestory.toml valid",
+   "settings_default": "memakai pengaturan bawaan (belum ada yang disimpan)",
+   "settings_fix": "Buka Pengaturan dan perbaiki isiannya, atau pakai Kembalikan ke bawaan (cadangan tetap disimpan).",
+   "today": "Aktivitas hari ini",
+   "today_segments": {
+    "other": "{count} segmen tercatat hari ini"
+   },
+   "last_change": ", perubahan terakhir {n} menit lalu",
+   "today_fix_stale": "Perekamnya jalan nggak? Nyalakan di atas.",
+   "today_none": "belum ada yang tercatat hari ini",
+   "today_fix": "Nyalakan perekam lalu pakai PC beberapa menit.",
+   "chrome": "Riwayat Chrome",
+   "chrome_unreadable": "{count} profil, tidak bisa dibuka: {list}",
+   "chrome_fix": "Tutup lalu buka lagi Chrome, kemudian cek ulang.",
+   "chrome_ok": {
+    "other": "{count} profil Chrome ditemukan"
+   },
+   "chrome_none": "tidak ada profil Chrome",
+   "chrome_none_fix": "Versi ini baru mendukung Chrome; browser lain tidak dihitung.",
+   "llm": "Pencerita (LLM)",
+   "llm_fix_1": "Buka Pengaturan > Pencerita lalu pakai Tes koneksi.",
+   "llm_fix_2": "Unduh atau pilih modelnya (lihat pesannya).",
+   "llm_fix_3": "Nyalakan 'Izinkan cloud' di Pengaturan > Pencerita, atau pilih Ollama.",
+   "llm_fix_settings": "Buka Pengaturan > Pencerita.",
+   "shots": "Tangkapan layar",
+   "shots_on": {
+    "other": "nyala: {count} kandidat hari ini (diburamkan dan disaring di PC ini; 3-6 disimpan per episode)"
+   },
+   "shots_off": "mati (opsional; Pengaturan > Tangkapan layar atau ikon baki)",
+   "last": "Episode terakhir dibuat",
+   "last_none": "belum ada hari yang diproses",
+   "last_none_fix": "Pakai 'Buat episode hari ini'.",
+   "last_busy": "sedang ada proses pembuatan",
+   "last_busy_fix": "Tunggu sampai selesai, lalu cek lagi.",
+   "last_unreadable": "riwayat pembuatan tidak bisa dibaca ({error})",
+   "newest": "; episode terbaru {n} ({date}): {title} [{status}]",
+   "last_failed": "hari {date} dibuat {when} dengan langkah gagal: {steps}",
+   "last_failed_fix": "Buat ulang; kalau tetap gagal, kirim logs\\pipeline.log.",
+   "last_ok": "hari {date} dibuat {when}"
+  },
+  "soul": {
+   "err_name": "Beri nama pencerita ini.",
+   "err_long": "Maksimal {n} karakter.",
+   "err_items": "Maksimal {n} baris.",
+   "err_item_long": "Tiap baris maksimal {n} karakter.",
+   "err_total": "Totalnya maksimal {n} karakter; pendekkan bagian yang paling panjang.",
+   "err_language": "Pilih bahasa dari daftar, atau kosongkan.",
+   "err_slug": "Pakai nama file pendek: a-z, 0-9 dan -.",
+   "err_builtin": "Nama itu milik pencerita bawaan; pilih nama lain.",
+   "err_exists": "Sudah ada pencerita dengan nama file ini.",
+   "err_missing": "Tidak ada pencerita bernama {slug}.",
+   "err_file": "Ini bukan file pencerita: {error}",
+   "err_no_day": "Buat satu episode dulu: pratinjau menulis ulang hari terbaru yang sudah punya episode.",
+   "copy": "{name} (salinan)"
+  },
+  "llm": {
+   "not_ollama": "Ada yang menjawab di {url} tapi sepertinya bukan Ollama (HTTP {code}).",
+   "ollama_unreachable": "Ollama tidak bisa dijangkau di {url} ({why}). Pasang dari https://ollama.com dan pastikan sedang jalan (menu Start > Ollama, atau jalankan `ollama serve`).",
+   "not_pulled": "Ollama jalan tapi model '{model}' belum diunduh. Jalankan: ollama pull {model}",
+   "env_not_set": "variabel lingkungan {env} belum diisi dan ",
+   "no_key": "belum ada kunci API tersimpan untuk {provider}. Tambahkan kuncinya di Pengaturan > Pencerita",
+   "unreachable": "{url} tidak bisa dijangkau ({why}). Layanannya (misalnya 9router) sedang jalan?",
+   "credit": "Kata Anthropic, saldo kredit akunnya terlalu rendah (Plans & Billing di Anthropic Console)",
+   "bad_key": "Anthropic menolak kunci API-nya (cek kuncinya di Pengaturan > Pencerita)",
+   "rate_limit": "Batas permintaan Anthropic tercapai; coba lagi nanti",
+   "refusal": "Claude menolak menulis episode ini (stop_reason=refusal)",
+   "none_selected": "belum ada pencerita yang dipilih (Pengaturan > Pencerita), jadi ini episode template bawaan",
+   "check_crashed": "pengecekan {what} gagal tak terduga ({error})",
+   "none": "tanpa LLM: episode memakai template bawaan",
+   "needs_allow_cloud": "{provider} di {url} mengirim data episode keluar dari PC ini. Isi allow_cloud = true di [llm] pada pipestory.toml untuk memakainya (sampai saat itu episode memakai template).",
+   "ollama_ok": "Ollama jalan di {url} dan {model} sudah diunduh",
+   "http_key": "{url} menjawab {code}: cek kunci API di {env}",
+   "reachable_code": "{url} bisa dijangkau (GET /models menjawab {code})",
+   "model_missing": "{url} bisa dijangkau tapi tidak punya model '{model}'. Yang tersedia: {list}",
+   "reachable_lists": "{url} bisa dijangkau dan punya {model}",
+   "reachable": "{url} bisa dijangkau",
+   "key_found": "Kunci API Anthropic ditemukan di {env}",
+   "unknown_provider": "penyedia tidak dikenal",
+   "models_pulled": {
+    "other": "{count} model sudah diunduh di Ollama"
+   },
+   "no_models": "Ollama jalan tapi belum ada modelnya: jalankan  ollama pull llama3.1:8b",
+   "models_offered": {
+    "other": "{count} model tersedia di {url}"
+   }
+  }
+ },
+ "ui": {
+  "common": {
+   "cancel": "Batal",
+   "saving": "Menyimpan…",
+   "save": "Simpan",
+   "checking": "Mengecek…",
+   "check_again": "Cek lagi",
+   "loading": "Memuat…",
+   "delete": "Hapus",
+   "close": "Tutup",
+   "back": "Kembali",
+   "next": "Lanjut",
+   "finish": "Selesai",
+   "on": "nyala",
+   "off": "mati",
+   "never": "belum pernah"
+  },
+  "errors": {
+   "needs_app": "Ini butuh aplikasi PipeStory (yang menjalankan pipeline-nya).",
+   "no_episode": "tidak ada episode untuk {date}",
+   "stopped": "pipeline berhenti dengan kode {code}"
+  },
+  "voices": {
+   "roast": "Roast",
+   "coach": "Coach",
+   "noir": "Noir"
+  },
+  "app": {
+   "sections": "Bagian",
+   "episodes": "Episode",
+   "lookback": "Kilas balik",
+   "health": "Kesehatan",
+   "settings": "Pengaturan",
+   "episodes_newest": "Episode, terbaru dulu",
+   "ep_short": "Ep. {n} · {date}",
+   "theme_label": "Tema: {theme}. Ganti tema",
+   "theme_system": "Otomatis",
+   "theme_light": "Terang",
+   "theme_dark": "Gelap",
+   "note_title": "Catatan untuk hari ini",
+   "note_dek": "Hari cerita {date}. Catatan ini jadi bagian episode hari ini dan episode berikutnya.",
+   "loading": "Memuat episode…",
+   "no_episodes": "Belum ada episode.",
+   "open_before": "Buka ",
+   "open_after": " lalu tekan \"Buat episode hari ini\"."
+  },
+  "episode": {
+   "switch_failed": "Gagal ganti suara: {error}",
+   "quiet_day": "Hari yang sepi",
+   "unstar": "Hapus bintang episode ini",
+   "star_label": "Beri bintang episode ini",
+   "proud": "Bangga sama yang ini",
+   "star": "Bintang",
+   "on_this_day": "Di hari ini:",
+   "years_ago": {
+    "other": "{count} tahun lalu"
+   },
+   "told_by": "Diceritakan oleh {name}",
+   "narrated": "Dinarasikan PipeStory · {voice}",
+   "by_template": "Ditulis oleh template PipeStory",
+   "by_model": "Ditulis oleh {model}",
+   "voice_group": "Suara narator",
+   "rewriting": "Menulis ulang episode ini dengan suara {voice}… kalau pakai model lokal, bisa makan waktu satu-dua menit.",
+   "template_notice": "Episode template: {reason}",
+   "opening": "Pembuka",
+   "previously": "Sebelumnya di PipeStory",
+   "on_phone": "Di HP",
+   "acts": "Hari ini, babak demi babak",
+   "unstar_act": "Hapus bintang {heading}",
+   "star_act": "Beri bintang {heading}",
+   "next_label": "Episode berikutnya",
+   "other_episodes": "Episode lain",
+   "ep_date": "Episode {n} · {date}",
+   "soul_version": "pencerita v{version} ({hash})",
+   "saved_to": "Disimpan di {path}"
+  },
+  "strip": {
+   "aria": "Harimu dari {from} sampai {to}, diwarnai per aplikasi",
+   "away": "Pergi",
+   "locked": "Terkunci",
+   "state": {
+    "active": "aktif",
+    "passive": "menonton",
+    "idle": "diam",
+    "locked": "terkunci",
+    "paused": "dijeda",
+    "nodata": "tanpa data"
+   }
+  },
+  "polaroid": {
+   "missing": "foto tidak tersedia",
+   "confirm": "Hapus selamanya?",
+   "remove": "Hapus foto"
+  },
+  "notes": {
+   "prompt": "Kata-katamu sendiri yang bikin ceritanya benar. Apa yang terjadi di luar layar? Rasanya gimana? Ada yang mau dijanjikan buat besok?",
+   "prepare_failed": "Gagal menyiapkan catatan untuk ditranskripsi: {error}",
+   "listening": "Mendengarkan catatanmu…",
+   "transcribing": "Mentranskripsi di PC ini (prioritas rendah)…",
+   "transcribed": "Sudah ditranskripsi.",
+   "model_not_ready": "model suara belum siap",
+   "no_mic": "Mikrofon tidak tersedia: {error}. Cek Pengaturan Windows > Privasi & keamanan > Mikrofon.",
+   "save_failed": "Gagal menyimpan catatan: {error}",
+   "voice_note": "catatan suara",
+   "text_note": "catatan teks",
+   "from": "dari {source}",
+   "mood": {
+    "positive": "ceria",
+    "negative": "lagi turun",
+    "mixed": "campur aduk",
+    "neutral": "tenang"
+   },
+   "delete_confirm": "Hapus selamanya?",
+   "delete": "Hapus",
+   "audio_deleted": "Rekamannya sudah dihapus setelah masa simpan habis.",
+   "not_transcribed": "Belum ditranskripsi.",
+   "promised": "Janji:",
+   "for_the_record": "Sebagai catatan:",
+   "play": "Putar",
+   "recording": "Merekam {elapsed} / {max}",
+   "stop_save": "Berhenti dan simpan",
+   "your_note": "Catatanmu",
+   "placeholder": "Apa yang terjadi hari ini, dengan kata-katamu sendiri…",
+   "save": "Simpan catatan",
+   "record": "Rekam catatan suara",
+   "write": "Tulis catatan",
+   "mic_hint": "Maksimal 10 menit. Mikrofon hanya menyala saat kamu merekam; rekamannya tetap di PC ini dan ditranskripsi di sini.",
+   "need_model_1": "Untuk mengubah suaramu jadi teks, PipeStory butuh model suaranya sekali saja: ",
+   "need_model_2": ", sekitar ",
+   "need_model_3": " (bisa diganti di Pengaturan → Catatan suara). Diunduh, dicek dan disimpan di PC ini.",
+   "downloading": "Mengunduh",
+   "of_mb": "{done} dari {total} MB",
+   "download": "Unduh model suara ({mb} MB)"
+  },
+  "health": {
+   "title": "Cek kesehatan",
+   "morning_not_setup": "Selesaikan penyiapan dulu.",
+   "morning_not_due": "Episode kemarin ({date}) akan dibuat pukul {at}.",
+   "morning_exists": "Episode kemarin ({date}) sudah siap. Pembuatan berikutnya besok pukul {time}.",
+   "morning_no_data": "Tidak ada yang tercatat pada {date}, jadi tidak ada episodenya.",
+   "morning_built": "Episode kemarin ({date}) sudah dibuat: {title}",
+   "morning_failed": "Pembuatan {date} gagal; PipeStory akan coba lagi dalam 30 menit. {message}",
+   "morning_build": "Membuat episode kemarin ({date})…",
+   "paused_until": "Dijeda sampai {time}",
+   "paused_forever": "Dijeda sampai kamu lanjutkan",
+   "collector_not_started": "Perekam tidak mau jalan. Log-nya: {log}",
+   "collector": "Perekam",
+   "collector_running": "Jalan: aktivitas layarmu sedang dicatat.",
+   "collector_stopped": "Tidak jalan: saat ini tidak ada yang dicatat.",
+   "collector_fix": "Nyalakan untuk mencatat hari ini. PipeStory menjaganya tetap jalan (dan menyalakan ulang kalau berhenti) selama aplikasi ada di baki.",
+   "restarted": {
+    "other": "Dinyalakan ulang {count} kali sejak PipeStory mulai."
+   },
+   "stop": "Hentikan",
+   "start": "Nyalakan",
+   "tracking": "Pencatatan",
+   "paused_text": "{label}. Waktu jeda disimpan sebagai \"dijeda\", tanpa nama aplikasi atau judul.",
+   "tracking_on": "Nyala. Bisa dijeda di sini atau dari ikon baki.",
+   "resume": "Lanjutkan pencatatan",
+   "pause15": "Jeda 15 menit",
+   "pause60": "Jeda 1 jam",
+   "pause_forever": "Jeda sampai dilanjutkan",
+   "morning": "Episode pagi",
+   "morning_hint": "Setiap pagi PipeStory membuat episode kemarin dan menampilkan notifikasi (jamnya ada di Pengaturan). Kalau aplikasinya tidak jalan, tugas terjadwal Windows yang mengerjakannya.",
+   "morning_check": "Cek pembuatan pagi sekarang",
+   "build": "Buat episode",
+   "job_today": "Episode hari ini",
+   "job_yesterday": "Episode kemarin",
+   "build_today": "Buat episode hari ini",
+   "build_yesterday": "Buat episode kemarin",
+   "rewrite_label": "Tulis ulang episode terbaru ({date}) sebagai",
+   "job_rewrite": "Menulis ulang sebagai {voice}",
+   "rewrite": "Tulis ulang",
+   "local_hint": "Dengan model lokal, menulis butuh 1-3 menit.",
+   "job_done": "selesai",
+   "job_failed": "tidak selesai",
+   "job_working": "sedang jalan…"
+  },
+  "lookback": {
+   "export_failed": "ekspor gagal",
+   "week": "Minggu ke-{week}, {year}",
+   "proud": "Momen membanggakan",
+   "proud_empty": "Beri bintang (☆) pada episode atau salah satu babaknya, nanti muncul di sini.",
+   "episode": "Episode {n}",
+   "periods": "Minggu, bulan dan musim",
+   "season": "Musim {year}",
+   "writing": "Menulis rekapnya…",
+   "finale": "Final musim",
+   "episodes": {
+    "other": "{count} episode"
+   },
+   "on_screen": "{time} di depan layar",
+   "best_day": "Hari terbaik",
+   "of_focus": "{time} fokus",
+   "comeback": "Comeback terbesar",
+   "cast": "Pemain langganan",
+   "by_template": "Ditulis dari episode-episodemu oleh template bawaan.",
+   "by_writer": "Ditulis oleh {writer}, faktanya dicek dengan episode-episodemu.",
+   "export": "Ekspor",
+   "from": "Dari",
+   "to": "Sampai",
+   "as": "Sebagai",
+   "pdf": "buku yang bisa dicetak (PDF)",
+   "md": "arsip Markdown (zip, untuk Obsidian)",
+   "json": "arsip JSON (zip, semuanya)",
+   "exporting": "Mengekspor…",
+   "saved": {
+    "other": "{count} episode disimpan: {path}"
+   },
+   "pages": {
+    "other": "{count} halaman"
+   },
+   "reveal": "Tampilkan di folder"
+  },
+  "wizard": {
+   "step_storyteller": "Pencerita",
+   "step_you": "Tentang kamu",
+   "step_privacy": "Privasi",
+   "step_start": "Mulai merekam",
+   "fix_field": "Tolong perbaiki isian yang ditandai.",
+   "aria": "Penyiapan pertama",
+   "welcome": "Selamat datang di PipeStory · langkah {step} dari {total}",
+   "steps": "Langkah penyiapan",
+   "loading": "Memuat pengaturanmu…",
+   "who": "Siapa yang menulis episodemu? Bisa diganti kapan saja di Pengaturan.",
+   "records": "PipeStory mencatat aplikasi mana yang sedang di depan, tiap beberapa detik, dan tidak lebih: tanpa ketikan, tanpa tangkapan layar. Ia jalan di latar belakang, juga saat jendela ini ditutup.",
+   "running": "Perekaman sedang jalan.",
+   "checking": "Mengecek perekam…",
+   "tray_hint": "PipeStory ikut menyala bersama Windows dan tinggal di baki (menutup jendela tidak mematikannya). Tiap pagi pukul 08:30 ia menulis episode kemarin dan menampilkan notifikasi. Keduanya bisa diubah di Pengaturan.",
+   "sooner": "Mau lebih cepat? Setelah beberapa jam pemakaian biasa, buka Kesehatan lalu tekan \"Buat episode hari ini\"."
+  },
+  "settings": {
+   "saved": "Tersimpan.",
+   "fix_fields": "Ada isian yang perlu diperbaiki (ditandai merah).",
+   "save_failed": "Gagal menyimpan: {error}",
+   "reset_backup": "Dikembalikan ke bawaan. File lamamu disimpan sebagai {path}.",
+   "reset_done": "Dikembalikan ke bawaan.",
+   "broken": "File pengaturanmu tidak bisa dibaca.",
+   "broken_hint": "Perbaiki di Notepad, atau mulai lagi dari bawaan (file sekarang disimpan sebagai cadangan).",
+   "reset": "Kembalikan ke bawaan (simpan cadangan)",
+   "folders": "Folder",
+   "data": "Data dan pengaturanmu",
+   "open_data": "Buka folder data",
+   "stories_dir": "Folder episode Markdown (untuk Obsidian)",
+   "stories_dir_hint": "Kosongkan untuk memakai {path}.",
+   "save": "Simpan pengaturan",
+   "app": {
+    "legend": "Aplikasi",
+    "autostart": "Nyalakan PipeStory bersama Windows (di baki, tanpa jendela)",
+    "autostart_hint": "Perekaman dan episode pagi butuh PipeStory yang menyala. Menutup jendela tetap menyimpannya di baki; tombol Keluar ada di menu baki.",
+    "morning": "Buat episode kemarin pukul",
+    "morning_hint": "Atau begitu kamu login, membuka kunci atau membangunkan PC setelah jam itu. Kalau aplikasinya tidak jalan, tugas terjadwal Windows yang mengerjakannya."
+   },
+   "day": {
+    "legend": "Hari dan narator",
+    "start": "Hari dimulai pukul",
+    "start_hint": "Begadang sebelum jam ini masuk ke hari sebelumnya.",
+    "tz": "Zona waktu",
+    "tz_hint": "\"system\" mengikuti Windows; atau selisih seperti +07:00 (Jakarta).",
+    "voice": "Suara narator bawaan",
+    "voice_roast": "Roast (ngeledek dengan sayang)",
+    "voice_coach": "Coach (menyemangati)",
+    "voice_noir": "Noir (cerita detektif)"
+   },
+   "privacy": {
+    "legend": "Privasi",
+    "hint": "Yang disembunyikan tidak pernah dicatat atau disimpan. Satu per baris; * cocok dengan apa saja.",
+    "apps": "Aplikasi yang diabaikan sepenuhnya",
+    "titles": "Judul jendela yang disembunyikan (kata atau pola)",
+    "domains": "Situs web yang diabaikan",
+    "work": "Situs web untuk kerja (produkmu sendiri, dasbor, dokumentasi)",
+    "work_hint": "Situs kerja tidak pernah jadi \"sang penggoda\" dan tidak dihitung sebagai lubang kelinci.",
+    "internal": "Nama host internal yang disamarkan (server kantor)"
+   },
+   "profile": {
+    "legend": "Tentang kamu",
+    "hint": "Biar ceritanya terasa personal. Semua isian di sini tetap di file pengaturanmu.",
+    "name": "Nama",
+    "role": "Peran",
+    "role_ph": "data engineer",
+    "city": "Kota",
+    "goal": "Target minggu ini",
+    "goal_ph": "beresin perbaikan partisi",
+    "jokes": "Lelucon internal (satu per baris)",
+    "jokes_ph": "file bernama FINAL nggak pernah final",
+    "avoid": "Topik yang tidak boleh disebut sama sekali (satu per baris)",
+    "avoid_ph": "gaji"
+   },
+   "shots": {
+    "legend": "Tangkapan layar (opsional)",
+    "enable": "Ambil tangkapan layar jendela yang di depan pada momen-momen cerita",
+    "hint": "Mati secara bawaan. Hanya jendela yang aktif, hanya pada momen tertentu (file baru, lubang kelinci, di tengah fokus panjang, larut malam), paling banyak beberapa ratus sehari. Tidak pernah: pengelola kata sandi, perbankan, aplikasi pesan, jendela incognito/InPrivate, layar kunci, dan apa pun di bawah ini. Teks yang kelihatan pribadi (email, nomor telepon, kunci, kata sandi) diburamkan di PC ini sebelum disimpan; tangkapan yang kebanyakan isinya pribadi dibuang. 3–6 foto per episode disimpan, sisanya dihapus. Tangkapan layar tidak pernah keluar dari PC ini dan tidak pernah dikirim ke AI mana pun.",
+    "polaroid": "Tampilan polaroid (sedikit buram dan berbintik)",
+    "apps": "Jangan pernah tangkap aplikasi ini",
+    "titles": "Jangan pernah tangkap jendela yang judulnya mengandung",
+    "ocr": "Teks yang terbaca dari tangkapan layar boleh membantu pencerita menulis keterangan foto",
+    "ocr_local": "hanya dengan pencerita di PC ini (disarankan)",
+    "ocr_cloud": "juga dengan pencerita cloud (hanya teks yang sudah dibersihkan)",
+    "ocr_never": "tidak pernah",
+    "max": "Paling banyak per hari"
+   },
+   "voice": {
+    "legend": "Catatan suara",
+    "model": "Model suara (mentranskripsi di PC ini, bahasa Inggris dan Indonesia)",
+    "small": "small: 488 MB, disarankan",
+    "base": "base: 148 MB",
+    "tiny": "tiny: 78 MB, paling cepat, kasar",
+    "hint": "Diunduh sekali, saat pertama kali kamu merekam. Audio tidak pernah keluar dari PC ini.",
+    "keep": "Simpan rekaman selama (hari)",
+    "keep_hint": "Setelah itu audionya dihapus; transkripnya tetap di jurnalmu."
+   }
+  },
+  "language": {
+   "legend": "Bahasa",
+   "app": "Bahasa aplikasi",
+   "auto": "Otomatis (Windows: {name})",
+   "app_hint": "Menu, tombol, baki dan notifikasi. Otomatis mengikuti bahasa tampilan Windows.",
+   "stories": "Bahasa cerita",
+   "same": "Sama dengan aplikasi",
+   "stories_hint": "Bahasa yang dipakai pencerita. Berlaku untuk episode baru; tulis ulang episode lama dari Kesehatan untuk menggantinya."
+  },
+  "phone": {
+   "start_failed": "Pendamping HP gagal dinyalakan: {error}",
+   "stop_failed": "Pendamping HP gagal dimatikan: {error}",
+   "unpair_confirm": "Putuskan {name}? HP berhenti sinkron sampai kamu memasangkannya lagi.",
+   "legend": "Pendamping HP",
+   "enable": "Izinkan aplikasi PipeStory di HP Android-ku sinkron dengan PC ini",
+   "hint": "HP membaca episodemu, mengirim catatan suara dan teks serta waktu layarnya (hanya nama aplikasi dan waktu) langsung ke PC ini lewat Wi-Fi rumah. Tidak ada yang lewat internet. Mati secara bawaan; selama nyala, PipeStory hanya mendengarkan di jaringan lokalmu, dan Windows mengizinkan HP masuk di jaringan bertanda Pribadi (aturan firewall-nya ditambahkan installer).",
+   "qr": "Kode QR pemasangan",
+   "on_phone": "Di HP:",
+   "scan_before": "buka PipeStory, ketuk ",
+   "scan_after": " lalu arahkan ke sini.",
+   "cant_scan_before": "Tidak bisa memindai? Ketuk ",
+   "cant_scan_after": " di HP lalu ketik atau tempel:",
+   "expires": {
+    "other": "Kodenya hanya bisa dipakai sekali dan kedaluwarsa dalam {count} menit."
+   },
+   "pair": "Pasangkan HP",
+   "fingerprint": "Sidik jari sertifikat:",
+   "paired": "HP yang terpasang",
+   "device_line": "sinkron terakhir {when} · {sessions} sesi aplikasi · {notes} catatan",
+   "unpair": "Putuskan"
+  },
+  "reach": {
+   "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",
+   "title": "Jangkauan HP",
+   "repair": "Perbaiki Windows Firewall",
+   "repair_hint": "Windows akan minta izin sekali.",
+   "network": "Buka pengaturan jaringan",
+   "network_hint_1": "Pilih Wi-Fi-mu → Jenis profil jaringan → ",
+   "network_private": {
+    "title": "Jaringannya Pribadi",
+    "detail": "\"{alias}\" ({category})"
+   },
+   "network_hint_2": ", lalu Cek lagi.",
+   "listener_ok": {
+    "title": "PipeStory sedang mendengarkan",
+    "detail": "di {addr} (semua jaringan PC ini)"
+   },
+   "listener_off": {
+    "title": "Pendamping HP tidak jalan",
+    "detail": "Nyalakan di atas."
+   },
+   "address": {
+    "title": "Alamat di kode QR",
+    "detail": "HP akan mencoba {list}"
+   },
+   "network_public": {
+    "title": "Windows menganggap jaringan ini Publik",
+    "detail": "\"{alias}\" disetel Publik, jadi Windows memblokir HP yang mau menjangkau PipeStory. Kalau ini jaringan rumahmu, ubah jadi Pribadi: Pengaturan jaringan → {alias} → Jenis profil jaringan → Jaringan pribadi."
+   },
+   "network_domain": {
+    "title": "Ini jaringan kantor (domain)",
+    "detail": "\"{alias}\" adalah jaringan kantor yang dikelola; PipeStory hanya menerima HP di jaringan pribadi (rumah)."
+   },
+   "network_unknown": {
+    "title": "Profil jaringan tidak diketahui",
+    "detail": "tidak ada jaringan Windows untuk {ip}"
+   },
+   "firewall_block": {
+    "title": "Windows Firewall memblokir PipeStory",
+    "detail": "aturan \"{rule}\" memblokir HP (Windows membuatnya saat pertanyaan firewall-nya ditutup). Perbaiki menggantinya dengan aturan PipeStory."
+   },
+   "firewall_ok": {
+    "title": "Windows Firewall mengizinkan HP masuk",
+    "detail": "TCP {port} di jaringan {profile}"
+   },
+   "firewall_home_ok": {
+    "title": "Windows Firewall sudah siap untuk jaringan rumah",
+    "detail": "Aturan PipeStory mengizinkan HP masuk di jaringan Pribadi (TCP {port}). Masalahnya cuma satu: jaringan ini disetel Publik. Pakai Buka pengaturan jaringan di atas untuk mengubahnya jadi Pribadi."
+   },
+   "firewall_missing": {
+    "title": "Tidak ada aturan Windows Firewall untuk PipeStory",
+    "detail": "HP diblokir di jaringan {profile}. Perbaiki menambahkan aturan \"{rule}\" (TCP {port}, jaringan Pribadi; Windows akan minta izin)."
+   },
+   "seen_ok": {
+    "title": "Ada HP yang sampai ke PC ini",
+    "detail": "terakhir dari {from} pada {utc}: {outcome} ({count} koneksi sejak PipeStory mulai)"
+   },
+   "seen_none": {
+    "title": "Belum ada HP yang sampai ke PC ini",
+    "detail": "sejak Pendamping HP menyala, belum ada yang datang dari HP. Kalau HP bilang \"timed out\", koneksinya terhenti sebelum sampai sini: perbaiki yang merah di atas, pastikan HP di Wi-Fi yang sama (bukan jaringan tamu), dengan VPN mati."
+   }
+  },
+  "storyteller": {
+   "cost": "{cost} per sejuta token, sekitar {per} per episode (menulis ulang setelah cek fakta gagal biayanya sama lagi).",
+   "key_saved": "Tersimpan di Windows Credential Manager (bukan di file pengaturan).",
+   "key_failed": "Kuncinya gagal disimpan.",
+   "key_removed": "Kunci dihapus.",
+   "legend": "Pencerita",
+   "provider": {
+    "ollama": "Ollama (di PC ini)",
+    "ollama_hint": "Privat dan gratis. Butuh Ollama dari ollama.com dan sekitar 8 GB memori kosong.",
+    "openai_compatible": "9router / kompatibel OpenAI",
+    "openai_compatible_hint": "9router, OpenAI, Gemini, OpenRouter atau Groq. Ringkasan harimu dikirim ke layanan itu.",
+    "anthropic": "Claude (API Anthropic)",
+    "anthropic_hint": "Tulisan terbaik. Ringkasan harimu dikirim ke Anthropic; butuh kunci API.",
+    "none": "Tanpa LLM (episode template)",
+    "none_hint": "Tidak ada yang dikirim ke mana pun; episode memakai template bawaan yang sederhana."
+   },
+   "claude": {
+    "haiku": "Claude Haiku 5.5: paling murah, cocok buat coba-coba",
+    "sonnet": "Claude Sonnet 5.5: disarankan",
+    "opus": "Claude Opus 5.5: paling mumpuni"
+   },
+   "address": "Alamat",
+   "router_hint": "9router: http://localhost:20128/v1 (cek apakah jalan di http://localhost:20128/dashboard).",
+   "model": "Model",
+   "effort": "Usaha",
+   "effort_low": "Rendah: paling cepat, paling murah",
+   "effort_medium": "Sedang (bawaan)",
+   "effort_high": "Tinggi",
+   "effort_xhigh": "Sangat tinggi",
+   "effort_max": "Maksimal: paling lama, paling teliti",
+   "model_ph": "nama model",
+   "load_list": "Muat daftar",
+   "api_key": "Kunci API",
+   "key_stored": "Ada kunci tersimpan di Windows Credential Manager.",
+   "key_remove": "Hapus",
+   "key_replace_ph": "tempel kunci baru untuk menggantinya",
+   "key_optional_ph": "opsional untuk 9router",
+   "key_save": "Simpan kunci",
+   "env_instead": "Pakai variabel lingkungan saja",
+   "env_name": "Nama variabel lingkungan",
+   "allow_cloud": "Izinkan mengirim ringkasan hari ke layanan ini",
+   "allow_cloud_hint": "Hanya ringkasan yang sudah dibersihkan (aplikasi, nama situs, waktu, total) yang dikirim; tidak pernah tangkapan layar, URL mentah atau kata sandi. Pertama kali, kamu menyetujui data persisnya di bawah ini.",
+   "approved": "Sudah disetujui untuk layanan ini.",
+   "before_first": "Sebelum episode pertama dikirim, lihat dulu persis apa yang akan keluar dari PC ini.",
+   "preparing": "Menyiapkan…",
+   "show_payload": "Tampilkan yang akan dikirim",
+   "payload_for": "Data untuk {date} (simpan pengaturanmu dulu kalau kamu mengganti pencerita):",
+   "payload_aria": "Data persis yang akan dikirim",
+   "approve": "Aku setuju data seperti ini dikirim",
+   "testing": "Mengetes…",
+   "test": "Tes koneksi"
+  },
+  "souls": {
+   "deleted": "{name} dihapus.",
+   "imported": "{name} diimpor.",
+   "import_failed": "File ini bukan file pencerita.",
+   "saved": "{name} tersimpan.",
+   "legend": "Pencerita",
+   "hint": "Roast, Coach dan Noir sudah bawaan. Tulis pencerita versimu sendiri: kepribadiannya, apa yang selalu dan tidak pernah ia lakukan, beberapa contoh kalimat. Ini hanya mengubah gaya: faktanya tetap dicek dan hal pribadi tetap dibuang.",
+   "default": "bawaan",
+   "builtin": "sudah ada",
+   "edit": "Ubah",
+   "duplicate": "Duplikat",
+   "export": "Ekspor",
+   "delete_confirm": "Hapus selamanya?",
+   "new": "Pencerita baru",
+   "import": "Impor file pencerita…",
+   "folder": "Tiap pencerita adalah file yang juga bisa kamu ubah di Notepad: {path}",
+   "exported": "Diekspor ke {path}",
+   "editing": "Ubah {name}",
+   "new_title": "Pencerita baru",
+   "name": "Nama",
+   "name_ph": "Mbak Senja",
+   "language": "Menulis dalam",
+   "language_default": "Bahasa cerita dari Pengaturan",
+   "description": "Deskripsi singkat",
+   "description_ph": "Penyiar radio tengah malam yang mengubah hari jadi request lagu",
+   "personality": "Kepribadian dan gaya",
+   "personality_ph": "Hangat, sedikit nostalgia, ngobrol seperti teman lama di radio…",
+   "always": "Selalu (satu per baris)",
+   "always_ph": "tutup tiap babak dengan request lagu",
+   "never": "Jangan pernah (satu per baris)",
+   "never_ph": "ngeledek jam tidurku",
+   "avoid": "Topik yang tidak boleh disebut (satu per baris)",
+   "avoid_hint": "Dicek seperti topik di Tentang kamu: episode yang menyebutnya akan ditulis ulang.",
+   "examples": "Contoh kalimat (opsional, satu per baris)",
+   "examples_ph": "Lagu berikutnya buat kamu yang masih melek di depan layar…",
+   "emoji": "Boleh pakai emoji",
+   "safety": "Pencerita buatanmu hanya mengatur gaya. Ia tidak bisa mengubah fakta (semua angka dicek), apa yang dijaga privat, atau format episode.",
+   "save": "Simpan pencerita",
+   "previewing": "Menulis…",
+   "preview": "Tulis ulang episode kemarin dengan pencerita ini",
+   "preview_wait": "Menulis pratinjau dengan pencerita buatanmu (dengan model lokal butuh satu-dua menit). Tidak ada yang disimpan.",
+   "preview_of": "Pratinjau · {date}"
+  }
+ },
+ "souls": {
+  "builtin": {
+   "roast": "Ngeledek dengan sayang, komika roasting yang diam-diam fans beratmu.",
+   "coach": "Pelatih tenang yang meninjau rekaman pertandingan.",
+   "noir": "Berkas kasus seorang detektif keras kepala."
+  }
+ },
+ "phone": {
+  "synced_with": "tersinkron dengan",
+  "all_episodes": "Semua episode",
+  "add_note": "Tambah catatan ke episode ini",
+  "tab": {
+   "episodes": "Episode",
+   "note": "Catatan",
+   "sync": "Sinkron",
+   "settings": "Pengaturan"
+  },
+  "syncing": "Menyinkronkan…",
+  "refresh": "Segarkan",
+  "no_episodes": "Belum ada episode. PC-mu menulis satu tiap pagi; episodenya muncul di sini setelah sinkron.",
+  "notify": {
+   "title": "Episode {n} sudah siap",
+   "channel": "Episode baru"
+  },
+  "ago": {
+   "now": "barusan",
+   "min": {
+    "other": "{count} menit lalu"
+   },
+   "hours": {
+    "other": "{count} jam lalu"
+   },
+   "days": {
+    "other": "{count} hari lalu"
+   }
+  },
+  "usage": {
+   "title": "Masukkan waktu HP-mu ke cerita?",
+   "hint": "Nyalakan Akses Penggunaan untuk PipeStory. Ia melihat nama aplikasi dan berapa lama dibuka, tidak pernah isinya.",
+   "open": "Buka Akses Penggunaan"
+  },
+  "note": {
+   "saved_sync": "Tersimpan. Akan dikirim ke PC-mu saat sinkron berikutnya.",
+   "saved_local": "Tersimpan di HP. Akan dikirim ke PC-mu setelah dipasangkan.",
+   "aria": "Tambah catatan",
+   "title": "Suaramu melengkapi cerita",
+   "hint": "Catatan menempel ke harinya dan jadi bahan episode berikutnya. Catatan suara ditranskripsi di PC-mu sendiri.",
+   "day": "Catatan ini tentang hari apa?",
+   "voice": "Catatan suara",
+   "discard": "Buang",
+   "recorded": "Terekam {time}.",
+   "save_voice": "Simpan catatan suara",
+   "record": "Rekam",
+   "mic_hint": "Mikrofon hanya menyala saat kamu merekam (maksimal 10 menit).",
+   "text": "Catatan teks",
+   "text_label": "Apa yang perlu diketahui cerita ini?",
+   "text_ph": "Yang 95 menit itu makan siang bareng tim…",
+   "save_text": "Simpan catatan teks"
+  },
+  "pair": {
+   "title": "Pasangkan dengan PC-mu",
+   "intro": "PipeStory di PC-mu yang menulis episodenya. HP ini membacanya, mengirim catatanmu dan, kalau kamu izinkan, berapa lama kamu memakai tiap aplikasi.",
+   "step1_before": "Di PC: PipeStory → ",
+   "step1_after": " → nyalakan.",
+   "step2": "Pastikan HP ini di Wi-Fi yang sama dengan PC.",
+   "step3": "Pindai kode QR yang muncul di PC.",
+   "scan": "Pindai kode QR",
+   "camera": "Kamera hanya dipakai untuk membaca kodenya.",
+   "code_label": "Kode pemasangan (teks di bawah kode QR)",
+   "pairing": "Memasangkan…",
+   "pair": "Pasangkan",
+   "enter": "Ketik kode saja",
+   "connecting": "Menghubungkan ke PC-mu…",
+   "private": "Privat sejak awal.",
+   "private_hint": "HP hanya bicara dengan PC-mu, lewat jaringanmu sendiri, dan mengecek sidik jari sertifikat PC dari kodenya. Tanpa cloud, tanpa akun.",
+   "scan_prompt": "Arahkan ke kode QR di PipeStory pada PC-mu (Pengaturan → Pendamping HP)"
+  },
+  "settings": {
+   "unpair_confirm": "Putuskan dari {name}? HP ini berhenti sinkron sampai kamu memasangkannya lagi.",
+   "notif_off": "Notifikasi tetap mati. Bisa diubah di pengaturan Android.",
+   "language": "Bahasa",
+   "language_auto": "Otomatis (HP: {name})",
+   "language_hint": "Tombol dan pesan di HP ini. Episode ditulis dalam bahasa cerita yang dipilih di PC (Pengaturan di PC).",
+   "pause": "Jeda pencatatan HP",
+   "pause_hint": "Selama dijeda tidak ada yang dibaca, nanti pun tidak.",
+   "usage": "Akses Penggunaan",
+   "usage_hint": "Membuat PipeStory bisa melihat aplikasi mana yang terbuka dan berapa lama. Nyalakan atau matikan di pengaturan Android.",
+   "usage_open": "Buka pengaturan Akses Penggunaan",
+   "notifications": "Notifikasi",
+   "notifications_hint": "Opsional: hanya untuk memberi tahu episode baru sudah siap.",
+   "notifications_allow": "Izinkan notifikasi",
+   "name": "Nama HP ini di PC",
+   "collected_title": "Apa yang dikumpulkan",
+   "collected": "Dikumpulkan:",
+   "collected_text": "aplikasi mana yang di depan dan kapan (nama aplikasi dan waktunya), catatanmu saat kamu menyimpannya.",
+   "never": "Tidak pernah dikumpulkan:",
+   "never_text": "isi notifikasi atau pesan, apa yang kamu ketik, halaman web, lokasi, kontak, SMS, riwayat panggilan, foto.",
+   "mic_camera": "Mikrofon hanya menyala saat kamu merekam; kamera hanya saat kamu memindai kode pemasangan.",
+   "only_pc": "Semuanya hanya dikirim ke PC yang terpasang lewat jaringanmu sendiri. Sebelum pencerita mana pun melihatnya, PC membersihkannya seperti datanya sendiri.",
+   "paired_with": "Terpasang dengan",
+   "certificate": "Sertifikat",
+   "phone_id": "ID HP",
+   "app": "Aplikasi",
+   "debug": "debug",
+   "unpair": "Putuskan dari PC ini"
+  },
+  "reach": {
+   "title": "HP tidak bisa menjangkau PC-mu.",
+   "wifi_1": "HP dan PC di ",
+   "wifi_b": "Wi-Fi yang sama",
+   "wifi_2": ", dan bukan jaringan tamu (Wi-Fi tamu sering memisahkan perangkat).",
+   "vpn_1": "Di HP: ",
+   "vpn_b": "matikan VPN",
+   "vpn_2": ", dan pastikan tersambung ke Wi-Fi, bukan cuma data seluler.",
+   "pc_1": "Di PC: PipeStory → Pengaturan → Pendamping HP → ",
+   "pc_2": ". Perbaiki yang merah di sana: Windows harus menganggap Wi-Fi-mu jaringan ",
+   "private": "Pribadi",
+   "pc_3": ", dan tombol ",
+   "pc_4": " membuka jalan untuk HP.",
+   "none": "\"Belum ada HP yang sampai ke PC ini\" di PC artinya koneksinya terhenti di jalan: biasanya karena firewall atau profil jaringan.",
+   "retry": "Coba lagi"
+  },
+  "sync": {
+   "pc": "PC",
+   "address": "Alamat",
+   "last": "Sinkron terakhir",
+   "waiting": "Menunggu",
+   "sessions": {
+    "other": "{count} sesi aplikasi"
+   },
+   "notes": {
+    "other": "{count} catatan"
+   },
+   "phone_time": "Waktu HP",
+   "paused": "dijeda",
+   "counted": "dihitung",
+   "no_access": "mati (tanpa Akses Penggunaan)",
+   "now": "Sinkron sekarang",
+   "sent": "Terkirim {sessions} sesi aplikasi dan {notes} catatan; {episodes} episode diperbarui.",
+   "hint": "HP sinkron sendiri kira-kira tiap 30 menit saat tersambung Wi-Fi dan baterainya tidak lemah. Tidak ada yang hilang saat PC mati: semuanya menunggu di sini."
+  },
+  "err": {
+   "not_code": "Ini bukan kode pemasangan PipeStory.",
+   "no_address": "Kode pemasangan tidak berisi alamat PC.",
+   "incomplete": "Kode pemasangan tidak lengkap.",
+   "no_pin": "Kode pemasangan tidak berisi sidik jari sertifikat.",
+   "pc_answered": "PC menjawab {code}.",
+   "cert_changed": "Sertifikat PC berubah, jadi tidak ada yang dikirim. Kalau kamu memasang ulang PipeStory di PC, pasangkan lagi.",
+   "tls": "Koneksi aman ke PC gagal: {error}",
+   "unreachable_refused": "PC tidak terjangkau di {address}. PC-nya nyala, di Wi-Fi yang sama, dengan Pendamping HP dinyalakan?",
+   "unreachable_timeout": "PC tidak terjangkau di {address} (waktu habis). Koneksi HP tidak pernah sampai ke PipeStory di PC.",
+   "unreachable_network": "PC tidak terjangkau di {address} (tidak di jaringan ini).",
+   "no_host": "Alamat PC {host} tidak ditemukan.",
+   "not_paired": "Belum terpasang dengan PC.",
+   "unpaired_on_pc": "HP ini sudah diputus dari PC. Pasangkan lagi untuk lanjut sinkron (antrean tidak hilang).",
+   "sync_failed": "Sinkron gagal: {error}",
+   "local_network": "PipeStory perlu menjangkau PC-mu di jaringan rumah. Izinkan akses \"jaringan lokal\" lalu coba lagi.",
+   "scan_cancelled": "Pemindaian dibatalkan.",
+   "episode_missing": "Episode ini belum ada di HP. Sinkronkan saat kamu di Wi-Fi yang sama dengan PC-mu.",
+   "no_mic": "Mikrofon tidak diizinkan. Kamu tetap bisa mengetik catatan.",
+   "nothing_recorded": "Tidak ada yang terekam.",
+   "pick_day": "Pilih hari yang dimaksud catatan ini.",
+   "record_first": "Rekam catatan dulu.",
+   "empty_note": "Catatannya kosong.",
+   "no_camera": "Kamera hanya tersedia di aplikasi Android."
+  }
+ },
+ "tray": {
+  "open": "Buka episode hari ini",
+  "note": "Rekam catatan",
+  "pause": "Jeda pencatatan",
+  "pause15": "Selama 15 menit",
+  "pause60": "Selama 1 jam",
+  "pause_forever": "Sampai kulanjutkan",
+  "resume": "Lanjutkan pencatatan",
+  "resume_label": "Lanjutkan pencatatan ({label})",
+  "shots_on": "Tangkapan layar: nyala (matikan)",
+  "shots_off": "Tangkapan layar: mati (nyalakan)",
+  "run": "Buat episode sekarang",
+  "running": "Membuat episode hari ini…",
+  "settings": "Pengaturan",
+  "quit": "Keluar dari PipeStory (pencatatan berhenti)",
+  "tip_tracking": "PipeStory: mencatat",
+  "tip_shots": "PipeStory: mencatat, tangkapan layar nyala",
+  "tip_paused": "PipeStory: {label}",
+  "paused_until": "Dijeda sampai {time}",
+  "paused_forever": "Dijeda sampai kamu lanjutkan"
+ }
+}

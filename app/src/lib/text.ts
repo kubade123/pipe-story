@@ -1,4 +1,5 @@
 // Pure helpers shared by the components (unit-tested).
+import { fmtDate, t } from "./i18n.svelte";
 
 export interface Piece {
   text: string;
@@ -28,14 +29,12 @@ export function markPieces(text: string, highlights: string[]): Piece[] {
   return out;
 }
 
-export const ROLE_LABEL: Record<string, string> = {
-  hero: "The hero",
-  villain: "The villain",
-  temptation: "The temptation",
-  sidekick: "The sidekick",
-  place: "The place",
-  extra: "Also starring",
-};
+/** "The villain" in `lang` (the episode's own language). */
+export function roleLabel(role: string, lang?: string | null): string {
+  const k = `story.roles.${role}`;
+  const v = t(k, undefined, lang);
+  return v === k ? role : v;
+}
 
 const PALETTE = ["--a-1", "--a-2", "--a-3", "--a-4", "--a-5", "--a-6", "--a-7", "--a-8"];
 
@@ -64,11 +63,11 @@ export function monogram(name: string): string {
 }
 
 export function appLabel(app: string | null): string {
-  if (!app) return "Locked";
+  if (!app) return t("ui.strip.locked");
   return app.replace(/\.exe$/i, "");
 }
 
-export function shortDate(iso: string): string {
-  const d = new Date(iso + "T12:00:00");
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+/** "Fri 27 Nov" / "Jum, 27 Nov" in the app language. */
+export function shortDate(iso: string, lang?: string | null): string {
+  return fmtDate(iso, { weekday: "short", day: "numeric", month: "short" }, lang);
 }

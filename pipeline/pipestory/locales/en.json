@@ -1,0 +1,1111 @@
+{
+ "meta": {
+  "code": "en",
+  "name": "English",
+  "english_name": "English",
+  "plural": "one_other",
+  "duration": {
+   "short": {
+    "hm": "{h}h {m}m",
+    "h": "{h}h",
+    "m": "{m}m"
+   },
+   "long": {
+    "hm": "{h}h {m}m",
+    "h": "{h}h",
+    "m": "{m}m"
+   }
+  },
+  "weekdays": [
+   "Monday",
+   "Tuesday",
+   "Wednesday",
+   "Thursday",
+   "Friday",
+   "Saturday",
+   "Sunday"
+  ],
+  "months": [
+   "January",
+   "February",
+   "March",
+   "April",
+   "May",
+   "June",
+   "July",
+   "August",
+   "September",
+   "October",
+   "November",
+   "December"
+  ],
+  "date_day_month": "{day} {month}",
+  "date_full": "{weekday}, {date}",
+  "number": {
+   "thousands": ",",
+   "decimal": "."
+  },
+  "bcp47": "en-GB",
+  "same_ok": []
+ },
+ "narrator": {
+  "version": "en-1",
+  "rules": "LANGUAGE: write every text field in English."
+ },
+ "story": {
+  "date_label": "{weekday}, {date}",
+  "day_runs": "{start} to {end}",
+  "phone_suffix": "(phone)",
+  "stats": {
+   "screen": "on screen",
+   "focus": "longest focus",
+   "phone": "on the phone",
+   "pages": "pages visited",
+   "late": "after 23:00",
+   "switches": "app switches"
+  },
+  "roles": {
+   "hero": "The hero",
+   "villain": "The villain",
+   "temptation": "The temptation",
+   "sidekick": "The sidekick",
+   "place": "The place",
+   "extra": "Also starring"
+  },
+  "md": {
+   "episode": "Episode {n}",
+   "previously": "Previously on PipeStory.",
+   "starring": "Starring",
+   "appearances": {
+    "one": "{count} episode",
+    "other": "{count} episodes"
+   },
+   "day_numbers": "The day in numbers",
+   "receipts": "Receipts",
+   "commentary": "Director's commentary",
+   "note_kind": {
+    "voice": "voice note",
+    "text": "text note"
+   },
+   "next": "Next time, on PipeStory",
+   "learned": "What I've learned about you",
+   "footer": "Built from gold_daily_metrics for {date}",
+   "coverage": "coverage {pct}%",
+   "secrets": "{n} secrets sent",
+   "narrator": "narrator: {model} ({status})",
+   "told_by": "told by {name}",
+   "template_because": "template because: {reason}"
+  },
+  "cards": {
+   "pages_big": "{pages} pages",
+   "pages_caption": "{pages} pages, {sites} sites",
+   "switches_caption": "{n} app switches",
+   "away_big": "brb",
+   "last_seen": "last seen: {app}",
+   "away_caption": "{duration} away",
+   "new_file": "new: {file}",
+   "last_activity": "last activity {time}",
+   "late_caption": "{time} after 23:00",
+   "focus_caption": "{active} in {app}",
+   "shot_caption": "{app} at {time}"
+  },
+  "template": {
+   "the_computer": "the computer",
+   "window_called": " A window called \"{title}\" kept you company.",
+   "act": {
+    "setup_1": "The day started at {start} in {app}.",
+    "setup_2": "You stayed with it until {end}: {active} of focus before the world got a word in.",
+    "focus_hl": "{active} of focus",
+    "switches_chip": "{n} app switches",
+    "rabbit_1": "At {start} Chrome opened \"to look one thing up\". By {end} you had visited {pages} pages on {sites} sites",
+    "rabbit_including": ", including {list}.",
+    "rabbit_2": "Research, technically.",
+    "rabbit_hl": "{pages} pages on {sites} sites",
+    "rabbit_chip": "{pages} pages in {duration}",
+    "sites_chip": "{sites} sites",
+    "phone_1": "At {start} the phone came out \"for a minute\". By {end} it had taken {time}",
+    "phone_mostly": ", mostly {list}.",
+    "phone_2": "The computer was off duty. The thumb was not.",
+    "phone_chip": "phone {time}",
+    "switch_1": "From {start} to {end} the apps took turns: {n} switches across {apps} apps, and no stay longer than {longest}.",
+    "switch_2": "Busy is not the same as moving, but it does burn calories.",
+    "switch_hl": "{n} switches",
+    "switch_chip": "{n} switches in {duration}",
+    "away_1": "At {start} the screen went quiet. The last thing on it was {app}.",
+    "away_2": "You came back at {end}, {duration} later, and went straight to {app}. PipeStory does not know where you went. That part is yours.",
+    "away_hl": "{duration} later",
+    "away_chip": "away {duration}",
+    "away_phone": "Well, almost: the phone was busy for {time} of it ({apps}).",
+    "turn_1": "At {start} something changed. You opened {app} and did not let go until {end}.",
+    "turn_2": "{active} of focus in one arc, the longest of the day.",
+    "file_1": "At {start} a new name appeared on screen: \"{file}\" in {app}.",
+    "file_2": "You spent {time} with it. New files are how progress leaves fingerprints.",
+    "arc_1": "The long arc that started at {start} ended at {end}: {active} in {app}.",
+    "arc_2": "Whatever you were wrestling with, you wrestled it for real.",
+    "arc_hl": "{active} in {app}",
+    "late_1": "Most stories end at the victory. Yours had a post-credits scene: {time} after 23:00, from {start} until {last}.",
+    "late_2": "PipeStory files this under today, because your day ends at 04:00, not at midnight. Nice try.",
+    "late_hl": "{time} after 23:00",
+    "late_chip": "after 23:00 {time}",
+    "late_phone_chip": "phone after 23:00 {time}",
+    "other": "From {start} to {end}, the day carried on."
+   },
+   "kickers": {
+    "roast": {
+     "setup": "Act I · The plan",
+     "spiral": "Act II · The spiral",
+     "interlude": "Interlude · The disappearance",
+     "turn": "Act III · The turn",
+     "breakthrough": "Act IV · The breakthrough",
+     "post_credits": "Post-credits scene"
+    },
+    "coach": {
+     "setup": "Warm-up",
+     "spiral": "The detour",
+     "interlude": "The reset",
+     "turn": "Deep work",
+     "breakthrough": "The win",
+     "post_credits": "Overtime"
+    },
+    "noir": {
+     "setup": "Exhibit A · The plan",
+     "spiral": "Exhibit B · The lead that went nowhere",
+     "interlude": "The long silence",
+     "turn": "The break in the case",
+     "breakthrough": "The confession",
+     "post_credits": "After hours"
+    }
+   },
+   "headings": {
+    "setup": "A person with a plan",
+    "spiral": "Just one more tab",
+    "interlude": "Gone, not forgotten",
+    "turn": "The comeback",
+    "breakthrough": "Something new on screen",
+    "post_credits": "Just checking something"
+   },
+   "previously": "Last time, in \"{title}\": {dek}",
+   "story_went_on": "the story went on",
+   "and_you_promised": " And you promised: \"{promise}\"",
+   "pilot": "This is the pilot. Every story has to start somewhere, and yours starts here.",
+   "you": "You",
+   "main_character": "the main character",
+   "cast_lines": {
+    "villain": "kept pulling you back",
+    "temptation": "always one click away",
+    "sidekick": "there for you all day"
+   },
+   "quiet": {
+    "hook_seen": "At {time} the screen caught a glimpse of you, and then you were gone. The screen only saw the edges of today.",
+    "hook": "The screen only saw the edges of today. Whatever happened, it happened somewhere else.",
+    "title": "The Edges of Today",
+    "dek": "A quiet day on screen. The rest of the story is yours to tell.",
+    "next_heading": "What happened off screen?",
+    "next_body": "Add a voice or text note and tomorrow's episode will know what the screen missed.",
+    "prediction": "My prediction: the best part of today never touched a keyboard.",
+    "learned": "Some days belong to the world away from the screen, and that is a good thing.",
+    "feel": {
+     "positive": "and it sounded like a good one",
+     "negative": "and it sounded like a hard one",
+     "mixed": "and it sounded like a bit of everything"
+    },
+    "hook_note": "At {time} you told the story yourself, {feel}. The screen only saw the edges of today.",
+    "note_dek": "A quiet day on screen, told in your own words.",
+    "note_title": "In Your Own Words",
+    "promise_heading": "A promise on the record",
+    "promise_body": "You said: \"{promise}\" Tomorrow's episode will check.",
+    "promise_prediction": "My prediction: you keep it, and the screen gets to watch this time.",
+    "note_learned": "When the screen is quiet, your own words carry the story."
+   },
+   "moment": {
+    "setup": "At {start} you sat down with {app} and a plan.",
+    "a_plan": "a plan",
+    "phone": "At {start} the phone came out for a minute.",
+    "chrome": "At {start} you opened Chrome to look one thing up.",
+    "switch": "At {start} the apps started taking turns.",
+    "interlude": "At {start} the screen went quiet.",
+    "turn": "At {start} you opened {app} and the day turned.",
+    "your_editor": "your editor",
+    "breakthrough": "At {start} something new appeared on screen.",
+    "post_credits": "At {start} most people were winding down. You were not."
+   },
+   "hook_tail": "This is the story of how the day got there, and what happened next.",
+   "titles": {
+    "setup": "A Person With a Plan",
+    "spiral_morning": "The Tab That Ate the Morning",
+    "spiral_afternoon": "The Tab That Ate the Afternoon",
+    "interlude": "The Disappearance",
+    "turn": "The Comeback",
+    "breakthrough": "Something New on Screen",
+    "post_credits": "Just Checking Something"
+   },
+   "dek": "{time} on screen, and a story hiding in it.",
+   "dek_plain": "A day on screen, and a story hiding in it.",
+   "next_villain": "Will {villain} strike again?",
+   "next_plain": "What happens next?",
+   "goal": "Your goal this week: {goal}.",
+   "next_body": "The cast is assembled and the story continues tomorrow.",
+   "prediction": "My prediction: at least one tab you did not need, and one win you did.",
+   "learned_focus": "Your longest focus today was {time}.",
+   "learned_plain": "You keep coming back, which is most of the job."
+  },
+  "recap": {
+   "week_label": "Week of {day} {month} {year}",
+   "month_label": "{month} {year}",
+   "season_label": "Season {year}",
+   "nothing_title": "{label}: nothing recorded",
+   "nothing_arc": "No episodes in this stretch. The screen took a break, and so did the story.",
+   "count": "{n} episodes and {time} on screen.",
+   "deepest": "The deepest focus was {time} in \"{title}\".",
+   "comeback": "The comeback came in \"{title}\".",
+   "kept_coming_back": "{name} kept coming back.",
+   "starred": {
+    "one": "You starred {count} moment.",
+    "other": "You starred {count} moments."
+   },
+   "titles": {
+    "week": "The Week in Review",
+    "month": "The Month So Far",
+    "year": "The Season Finale"
+   },
+   "titles_focus": {
+    "week": "A Week of Deep Work",
+    "month": "The Long Focus Month",
+    "year": "The Season of Deep Work"
+   },
+   "language_rule": "Write `title` and `arc` in English."
+  },
+  "book": {
+   "contents": "Contents",
+   "episode_line": "Episode {n} - {date}: {title}",
+   "previously": "Previously on PipeStory: ",
+   "commentary": "Director's commentary",
+   "next": "Next time: ",
+   "learned": "What I've learned about you",
+   "range": "{from} to {to}",
+   "episodes": {
+    "one": "{count} episode",
+    "other": "{count} episodes"
+   },
+   "index_line": "{date} · Episode {n}: {title}",
+   "archive_readme": "PipeStory archive: one JSON file per episode (the app's own format), notes (scrubbed text, mood, promises) and stars."
+  }
+ },
+ "toast": {
+  "episode": "Episode {n}: {title}",
+  "failed_title": "The episode for {date} could not be built",
+  "failed_body": "PipeStory will try again in 30 minutes. Health in the app shows what went wrong."
+ },
+ "cli": {
+  "err": {
+   "timezone": "Use \"system\", \"UTC\" or an offset like +07:00.",
+   "time": "Use a time like {example} (24-hour clock).",
+   "domain": "Not a domain: {list}. Write it like github.com or *.example.com.",
+   "stories_dir": "Use a full folder path, like C:\\Users\\you\\Documents\\Obsidian\\PipeStory, or leave it empty.",
+   "max_chars": "Keep this under {n} characters.",
+   "voice": "Choose Roast, Coach, Noir or one of your storytellers.",
+   "whisper_model": "Choose tiny, base or small.",
+   "keep_days": "Use a number of days from 1 to 3650.",
+   "range": "Use a number from {lo} to {hi}.",
+   "choose_list": "Choose one of the options in the list.",
+   "provider": "Choose a storyteller from the list.",
+   "base_url": "Use an address like http://localhost:11434 (Ollama) or http://localhost:20128/v1 (9router).",
+   "model": "Choose or type a model name.",
+   "anthropic_url": "Leave empty for the official Claude API.",
+   "env_name": "An environment variable name has only letters, digits and _ (for example ANTHROPIC_API_KEY).",
+   "language": "Choose one of: {list}."
+  },
+  "health": {
+   "settings": "Settings file",
+   "settings_ok": "pipestory.toml is valid",
+   "settings_default": "defaults in use (no settings saved yet)",
+   "settings_fix": "Open Settings and fix the field, or use Reset to defaults (a backup is kept).",
+   "today": "Today's activity",
+   "today_segments": {
+    "one": "{count} segment recorded today",
+    "other": "{count} segments recorded today"
+   },
+   "last_change": ", last change {n} min ago",
+   "today_fix_stale": "Is the collector running? Start it above.",
+   "today_none": "nothing recorded yet today",
+   "today_fix": "Start the collector and use the PC for a few minutes.",
+   "chrome": "Chrome history",
+   "chrome_unreadable": "{count} profile(s), cannot open: {list}",
+   "chrome_fix": "Close and reopen Chrome, then check again.",
+   "chrome_ok": {
+    "one": "{count} Chrome profile found",
+    "other": "{count} Chrome profiles found"
+   },
+   "chrome_none": "no Chrome profile found",
+   "chrome_none_fix": "Only Chrome is supported in this version; other browsers are not counted.",
+   "llm": "Storyteller (LLM)",
+   "llm_fix_1": "Open Settings > Storyteller and use Test connection.",
+   "llm_fix_2": "Pull or choose the model (see the message).",
+   "llm_fix_3": "Turn on 'Allow cloud' in Settings > Storyteller, or choose Ollama.",
+   "llm_fix_settings": "Open Settings > Storyteller.",
+   "shots": "Screenshots",
+   "shots_on": {
+    "one": "on: {count} candidate today (blurred and filtered on this PC; 3-6 kept per episode)",
+    "other": "on: {count} candidates today (blurred and filtered on this PC; 3-6 kept per episode)"
+   },
+   "shots_off": "off (optional; Settings > Screenshots or the tray)",
+   "last": "Last episode build",
+   "last_none": "no day built yet",
+   "last_none_fix": "Use 'Build today's episode'.",
+   "last_busy": "a build is running right now",
+   "last_busy_fix": "Wait for it to finish, then check again.",
+   "last_unreadable": "cannot read the build history ({error})",
+   "newest": "; newest episode {n} ({date}): {title} [{status}]",
+   "last_failed": "day {date} built {when} with failed step(s): {steps}",
+   "last_failed_fix": "Build again; if it keeps failing, send logs\\pipeline.log.",
+   "last_ok": "day {date} built {when}"
+  },
+  "soul": {
+   "err_name": "Give the storyteller a name.",
+   "err_long": "Keep this under {n} characters.",
+   "err_items": "At most {n} lines.",
+   "err_item_long": "Each line under {n} characters.",
+   "err_total": "Altogether under {n} characters; shorten the longest parts.",
+   "err_language": "Choose a language from the list, or leave it empty.",
+   "err_slug": "Use a short file name: a-z, 0-9 and -.",
+   "err_builtin": "That name belongs to a built-in storyteller; choose another.",
+   "err_exists": "A storyteller with this file name already exists.",
+   "err_missing": "No storyteller called {slug}.",
+   "err_file": "This is not a storyteller file: {error}",
+   "err_no_day": "Build an episode first: the preview rewrites the newest day that has one.",
+   "copy": "{name} (copy)"
+  },
+  "llm": {
+   "not_ollama": "Something answered at {url} but it does not look like Ollama (HTTP {code}).",
+   "ollama_unreachable": "Ollama is not reachable at {url} ({why}). Install it from https://ollama.com and make sure it is running (Start menu > Ollama, or run `ollama serve`).",
+   "not_pulled": "Ollama is running but the model '{model}' is not pulled. Run: ollama pull {model}",
+   "env_not_set": "environment variable {env} is not set and ",
+   "no_key": "no API key is saved for {provider}. Add the key in Settings > Storyteller",
+   "unreachable": "{url} is not reachable ({why}). Is the service (for example 9router) running?",
+   "credit": "Anthropic says the account's credit balance is too low (Plans & Billing in the Anthropic Console)",
+   "bad_key": "Anthropic rejected the API key (check the key in Settings > Storyteller)",
+   "rate_limit": "Anthropic rate limit reached; try again later",
+   "refusal": "Claude declined to write this episode (stop_reason=refusal)",
+   "none_selected": "no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+   "check_crashed": "checking {what} failed unexpectedly ({error})",
+   "none": "no LLM selected: episodes use the built-in template",
+   "needs_allow_cloud": "{provider} at {url} sends episode data off this PC. Set allow_cloud = true in [llm] of pipestory.toml to use it (episodes fall back to the template until then).",
+   "ollama_ok": "Ollama is running at {url} and {model} is pulled",
+   "http_key": "{url} answered {code}: check the API key in {env}",
+   "reachable_code": "{url} is reachable (GET /models answered {code})",
+   "model_missing": "{url} is reachable but does not list the model '{model}'. Available: {list}",
+   "reachable_lists": "{url} is reachable and lists {model}",
+   "reachable": "{url} is reachable",
+   "key_found": "Anthropic API key found in {env}",
+   "unknown_provider": "unknown provider",
+   "models_pulled": {
+    "one": "{count} model pulled in Ollama",
+    "other": "{count} models pulled in Ollama"
+   },
+   "no_models": "Ollama runs but has no models yet: run  ollama pull llama3.1:8b",
+   "models_offered": {
+    "one": "{count} model offered by {url}",
+    "other": "{count} models offered by {url}"
+   }
+  }
+ },
+ "ui": {
+  "common": {
+   "cancel": "Cancel",
+   "saving": "Saving…",
+   "save": "Save",
+   "checking": "Checking…",
+   "check_again": "Check again",
+   "loading": "Loading…",
+   "delete": "Delete",
+   "close": "Close",
+   "back": "Back",
+   "next": "Next",
+   "finish": "Finish",
+   "on": "on",
+   "off": "off",
+   "never": "never"
+  },
+  "errors": {
+   "needs_app": "This needs the PipeStory app (it runs the pipeline).",
+   "no_episode": "no episode for {date}",
+   "stopped": "the pipeline stopped with code {code}"
+  },
+  "voices": {
+   "roast": "Roast",
+   "coach": "Coach",
+   "noir": "Noir"
+  },
+  "app": {
+   "sections": "Sections",
+   "episodes": "Episodes",
+   "lookback": "Looking back",
+   "health": "Health",
+   "settings": "Settings",
+   "episodes_newest": "Episodes, newest first",
+   "ep_short": "Ep. {n} · {date}",
+   "theme_label": "Theme: {theme}. Change theme",
+   "theme_system": "Auto",
+   "theme_light": "Light",
+   "theme_dark": "Dark",
+   "note_title": "A note for today",
+   "note_dek": "Story day {date}. It becomes part of today's episode and the next one.",
+   "loading": "Loading episodes…",
+   "no_episodes": "No episodes yet.",
+   "open_before": "Open ",
+   "open_after": " and press \"Build today's episode\"."
+  },
+  "episode": {
+   "switch_failed": "Could not switch voice: {error}",
+   "quiet_day": "Quiet day",
+   "unstar": "Unstar this episode",
+   "star_label": "Star this episode",
+   "proud": "Proud of this one",
+   "star": "Star",
+   "on_this_day": "On this day:",
+   "years_ago": {
+    "one": "a year ago",
+    "other": "{count} years ago"
+   },
+   "told_by": "Told by {name}",
+   "narrated": "Narrated by PipeStory · {voice}",
+   "by_template": "Written by the PipeStory template",
+   "by_model": "Written by {model}",
+   "voice_group": "Narrator voice",
+   "rewriting": "Rewriting this episode in the {voice} voice… with a local model this can take a minute or two.",
+   "template_notice": "Template episode: {reason}",
+   "opening": "Opening",
+   "previously": "Previously on PipeStory",
+   "on_phone": "On the phone",
+   "acts": "The day, act by act",
+   "unstar_act": "Unstar {heading}",
+   "star_act": "Star {heading}",
+   "next_label": "Next episode",
+   "other_episodes": "Other episodes",
+   "ep_date": "Episode {n} · {date}",
+   "soul_version": "storyteller v{version} ({hash})",
+   "saved_to": "Saved to {path}"
+  },
+  "strip": {
+   "aria": "Your day from {from} to {to}, colored by app",
+   "away": "Away",
+   "locked": "Locked",
+   "state": {
+    "active": "active",
+    "passive": "watching",
+    "idle": "idle",
+    "locked": "locked",
+    "paused": "paused",
+    "nodata": "no data"
+   }
+  },
+  "polaroid": {
+   "missing": "photo not available",
+   "confirm": "Remove for good?",
+   "remove": "Remove photo"
+  },
+  "notes": {
+   "prompt": "Your own words make the story true. What happened off screen? How did it feel? Anything to promise for tomorrow?",
+   "prepare_failed": "Could not prepare a note for transcription: {error}",
+   "listening": "Listening to your note…",
+   "transcribing": "Transcribing on this PC (low priority)…",
+   "transcribed": "Transcribed.",
+   "model_not_ready": "the speech model is not ready",
+   "no_mic": "The microphone is not available: {error}. Check Windows Settings > Privacy & security > Microphone.",
+   "save_failed": "Could not save the note: {error}",
+   "voice_note": "voice note",
+   "text_note": "text note",
+   "from": "from {source}",
+   "mood": {
+    "positive": "upbeat",
+    "negative": "low",
+    "mixed": "mixed",
+    "neutral": "calm"
+   },
+   "delete_confirm": "Delete for good?",
+   "delete": "Delete",
+   "audio_deleted": "The recording was deleted after the retention period.",
+   "not_transcribed": "Not transcribed yet.",
+   "promised": "Promised:",
+   "for_the_record": "For the record:",
+   "play": "Play",
+   "recording": "Recording {elapsed} / {max}",
+   "stop_save": "Stop and save",
+   "your_note": "Your note",
+   "placeholder": "What happened today, in your words…",
+   "save": "Save note",
+   "record": "Record a voice note",
+   "write": "Write a note",
+   "mic_hint": "Up to 10 minutes. The microphone is on only while you record; the recording stays on this PC and is transcribed here.",
+   "need_model_1": "To turn your voice into text, PipeStory needs its speech model once: ",
+   "need_model_2": ", about ",
+   "need_model_3": " (change it in Settings → Voice notes). It is downloaded, checked and kept on this PC.",
+   "downloading": "Downloading",
+   "of_mb": "{done} of {total} MB",
+   "download": "Download the speech model ({mb} MB)"
+  },
+  "health": {
+   "title": "Health check",
+   "morning_not_setup": "Finish the setup first.",
+   "morning_not_due": "Yesterday's episode ({date}) will be built at {at}.",
+   "morning_exists": "Yesterday's episode ({date}) is ready. Next build tomorrow at {time}.",
+   "morning_no_data": "Nothing was recorded on {date}, so there is no episode for it.",
+   "morning_built": "Built yesterday's episode ({date}): {title}",
+   "morning_failed": "Building {date} failed; PipeStory tries again in 30 minutes. {message}",
+   "morning_build": "Building yesterday's episode ({date})…",
+   "paused_until": "Paused until {time}",
+   "paused_forever": "Paused until you resume",
+   "collector_not_started": "The collector did not start. Its log: {log}",
+   "collector": "Collector",
+   "collector_running": "Running: your screen activity is being recorded.",
+   "collector_stopped": "Not running: nothing is recorded right now.",
+   "collector_fix": "Start it to record today. PipeStory keeps it running (and restarts it if it stops) while the app is in the tray.",
+   "restarted": {
+    "one": "Restarted {count} time since PipeStory started.",
+    "other": "Restarted {count} times since PipeStory started."
+   },
+   "stop": "Stop",
+   "start": "Start",
+   "tracking": "Tracking",
+   "paused_text": "{label}. Paused time is kept as \"paused\", without app names or titles.",
+   "tracking_on": "On. You can pause it here or from the tray icon.",
+   "resume": "Resume tracking",
+   "pause15": "Pause 15 min",
+   "pause60": "Pause 1 hour",
+   "pause_forever": "Pause until resumed",
+   "morning": "Morning episode",
+   "morning_hint": "Each morning PipeStory builds yesterday's episode and shows a notification (the time is in Settings). A Windows scheduled task does it if the app is not running.",
+   "morning_check": "Check the morning build now",
+   "build": "Build an episode",
+   "job_today": "Today's episode",
+   "job_yesterday": "Yesterday's episode",
+   "build_today": "Build today's episode",
+   "build_yesterday": "Build yesterday's episode",
+   "rewrite_label": "Rewrite the newest episode ({date}) as",
+   "job_rewrite": "Rewriting in {voice}",
+   "rewrite": "Rewrite",
+   "local_hint": "With a local model, writing takes 1-3 minutes.",
+   "job_done": "done",
+   "job_failed": "did not finish",
+   "job_working": "working…"
+  },
+  "lookback": {
+   "export_failed": "export failed",
+   "week": "Week {week}, {year}",
+   "proud": "Proud moments",
+   "proud_empty": "Star an episode or one of its acts (☆) and it lands here.",
+   "episode": "Episode {n}",
+   "periods": "Weeks, months and seasons",
+   "season": "Season {year}",
+   "writing": "Writing the recap…",
+   "finale": "Season finale",
+   "episodes": {
+    "one": "{count} episode",
+    "other": "{count} episodes"
+   },
+   "on_screen": "{time} on screen",
+   "best_day": "Best day",
+   "of_focus": "{time} of focus",
+   "comeback": "Biggest comeback",
+   "cast": "Recurring cast",
+   "by_template": "Written from your episodes by the built-in template.",
+   "by_writer": "Written by {writer}, fact-checked against your episodes.",
+   "export": "Export",
+   "from": "From",
+   "to": "To",
+   "as": "As",
+   "pdf": "a printable book (PDF)",
+   "md": "a Markdown archive (zip, for Obsidian)",
+   "json": "a JSON archive (zip, everything)",
+   "exporting": "Exporting…",
+   "saved": {
+    "one": "Saved {count} episode: {path}",
+    "other": "Saved {count} episodes: {path}"
+   },
+   "pages": {
+    "one": "{count} page",
+    "other": "{count} pages"
+   },
+   "reveal": "Show in folder"
+  },
+  "wizard": {
+   "step_storyteller": "Storyteller",
+   "step_you": "About you",
+   "step_privacy": "Privacy",
+   "step_start": "Start recording",
+   "fix_field": "Please fix the marked field.",
+   "aria": "First-time setup",
+   "welcome": "Welcome to PipeStory · step {step} of {total}",
+   "steps": "Setup steps",
+   "loading": "Loading your settings…",
+   "who": "Who writes your episodes? You can change this any time in Settings.",
+   "records": "PipeStory records which app is in front, every few seconds, and nothing else: no keystrokes, no screenshots. It runs in the background, also when this window is closed.",
+   "running": "Recording is running.",
+   "checking": "Checking the recorder…",
+   "tray_hint": "PipeStory starts with Windows and lives in the tray (closing the window keeps it there). Every morning at 08:30 it writes yesterday's episode and shows a notification. Both can be changed in Settings.",
+   "sooner": "Want one sooner? After a few hours of normal use, open Health and press \"Build today's episode\"."
+  },
+  "settings": {
+   "saved": "Saved.",
+   "fix_fields": "Some fields need a fix (marked in red).",
+   "save_failed": "Could not save: {error}",
+   "reset_backup": "Reset to defaults. Your old file is kept as {path}.",
+   "reset_done": "Reset to defaults.",
+   "broken": "Your settings file cannot be read.",
+   "broken_hint": "Fix it in Notepad, or start again with the defaults (your current file is kept as a backup).",
+   "reset": "Reset to defaults (keep a backup)",
+   "folders": "Folders",
+   "data": "Your data and settings",
+   "open_data": "Open data folder",
+   "stories_dir": "Markdown episodes folder (for Obsidian)",
+   "stories_dir_hint": "Leave empty to use {path}.",
+   "save": "Save settings",
+   "app": {
+    "legend": "App",
+    "autostart": "Start PipeStory with Windows (in the tray, no window)",
+    "autostart_hint": "Recording and the morning episode need PipeStory running. Closing the window keeps it in the tray; Quit is in the tray menu.",
+    "morning": "Build yesterday's episode at",
+    "morning_hint": "Or as soon as you log on, unlock or wake the PC after that time. A Windows scheduled task does it if the app is not running."
+   },
+   "day": {
+    "legend": "Day and narrator",
+    "start": "A day starts at",
+    "start_hint": "Late nights before this time belong to the day before.",
+    "tz": "Time zone",
+    "tz_hint": "\"system\" follows Windows; or an offset like +07:00 (Jakarta).",
+    "voice": "Default narrator voice",
+    "voice_roast": "Roast (affectionate teasing)",
+    "voice_coach": "Coach (encouraging)",
+    "voice_noir": "Noir (detective story)"
+   },
+   "privacy": {
+    "legend": "Privacy",
+    "hint": "Hidden things are never recorded or stored. One per line; * matches anything.",
+    "apps": "Apps to ignore completely",
+    "titles": "Window titles to hide (words or patterns)",
+    "domains": "Websites to ignore",
+    "work": "Websites that are work (your own products, dashboards, docs)",
+    "work_hint": "Work sites are never cast as \"the temptation\" and do not count towards rabbit holes.",
+    "internal": "Internal host names to mask (company servers)"
+   },
+   "profile": {
+    "legend": "About you",
+    "hint": "Makes the story personal. Everything here stays in your settings file.",
+    "name": "Name",
+    "role": "Role",
+    "role_ph": "data engineer",
+    "city": "City",
+    "goal": "This week's goal",
+    "goal_ph": "ship the partition fix",
+    "jokes": "Inside jokes (one per line)",
+    "jokes_ph": "nothing named FINAL is ever final",
+    "avoid": "Topics the story must never mention (one per line)",
+    "avoid_ph": "salary"
+   },
+   "shots": {
+    "legend": "Screenshots (optional)",
+    "enable": "Take screenshots of the window in front at story moments",
+    "hint": "Off by default. Only the active window, only at moments (a new file, a rabbit hole, the middle of a long focus, late nights), at most a few hundred a day. Never: password managers, banking, messaging, incognito/InPrivate windows, the lock screen, and anything below. Text that looks private (emails, phone numbers, keys, passwords) is blurred on this PC before saving; a shot that is mostly private is dropped. 3–6 photos per episode are kept, the rest deleted. Screenshots never leave this PC and are never sent to any AI.",
+    "polaroid": "Polaroid look (light blur and grain)",
+    "apps": "Never screenshot these apps",
+    "titles": "Never screenshot windows whose title contains",
+    "ocr": "Text read from screenshots may help the storyteller write captions",
+    "ocr_local": "only with a storyteller on this PC (recommended)",
+    "ocr_cloud": "also with a cloud storyteller (scrubbed text only)",
+    "ocr_never": "never",
+    "max": "At most per day"
+   },
+   "voice": {
+    "legend": "Voice notes",
+    "model": "Speech model (transcribes on this PC, English and Indonesian)",
+    "small": "small: 488 MB, recommended",
+    "base": "base: 148 MB",
+    "tiny": "tiny: 78 MB, fastest, rough",
+    "hint": "Downloaded once, the first time you record. Audio never leaves this PC.",
+    "keep": "Keep recordings for (days)",
+    "keep_hint": "After that the audio is deleted; the transcript stays in your journal."
+   }
+  },
+  "language": {
+   "legend": "Language",
+   "app": "Language of the app",
+   "auto": "Automatic (Windows: {name})",
+   "app_hint": "Menus, buttons, the tray and notifications. Automatic follows Windows' display language.",
+   "stories": "Language of the stories",
+   "same": "Same as the app",
+   "stories_hint": "What the storyteller writes in. Applies to new episodes; rewrite an old one from Health to change it."
+  },
+  "phone": {
+   "start_failed": "Could not start the phone companion: {error}",
+   "stop_failed": "Could not stop the phone companion: {error}",
+   "unpair_confirm": "Unpair {name}? The phone stops syncing until you pair it again.",
+   "legend": "Phone companion",
+   "enable": "Let the PipeStory app on my Android phone sync with this PC",
+   "hint": "The phone reads your episodes, sends voice and text notes and its screen time (app names and times only) straight to this PC over your home Wi-Fi. Nothing goes through the internet. Off by default; while it is on, PipeStory listens on your local network only, and Windows lets phones in on networks marked Private (the installer adds that firewall rule).",
+   "qr": "Pairing QR code",
+   "on_phone": "On the phone:",
+   "scan_before": "open PipeStory, tap ",
+   "scan_after": " and point it here.",
+   "cant_scan_before": "Can't scan? Tap ",
+   "cant_scan_after": " on the phone and type or paste:",
+   "expires": {
+    "one": "The code works once and expires in {count} minute.",
+    "other": "The code works once and expires in {count} minutes."
+   },
+   "pair": "Pair a phone",
+   "fingerprint": "Certificate fingerprint:",
+   "paired": "Paired phones",
+   "device_line": "last sync {when} · {sessions} app sessions · {notes} notes",
+   "unpair": "Unpair"
+  },
+  "reach": {
+   "repaired": "Windows Firewall now lets phones reach PipeStory on private networks.",
+   "title": "Phone reachability",
+   "repair": "Repair Windows Firewall",
+   "repair_hint": "Windows asks for permission once.",
+   "network": "Open network settings",
+   "network_hint_1": "Choose your Wi-Fi → Network profile type → ",
+   "network_private": {
+    "title": "Network is Private",
+    "detail": "\"{alias}\" ({category})"
+   },
+   "network_hint_2": ", then Check again.",
+   "listener_ok": {
+    "title": "PipeStory is listening",
+    "detail": "on {addr} (all networks of this PC)"
+   },
+   "listener_off": {
+    "title": "Phone companion is not running",
+    "detail": "Turn it on above."
+   },
+   "address": {
+    "title": "Address in the QR code",
+    "detail": "the phone tries {list}"
+   },
+   "network_public": {
+    "title": "Windows treats this network as Public",
+    "detail": "\"{alias}\" is set to Public, so Windows blocks phones from reaching PipeStory. If this is your home network, set it to Private: Network settings → {alias} → Network profile type → Private network."
+   },
+   "network_domain": {
+    "title": "This is a work (domain) network",
+    "detail": "\"{alias}\" is a managed work network; PipeStory accepts phones only on private (home) networks."
+   },
+   "network_unknown": {
+    "title": "Network profile unknown",
+    "detail": "no Windows network found for {ip}"
+   },
+   "firewall_block": {
+    "title": "Windows Firewall blocks PipeStory",
+    "detail": "the rule \"{rule}\" blocks phones (Windows creates it when its firewall question is dismissed). Repair replaces it with the PipeStory rule."
+   },
+   "firewall_ok": {
+    "title": "Windows Firewall lets phones in",
+    "detail": "TCP {port} on {profile} networks"
+   },
+   "firewall_home_ok": {
+    "title": "Windows Firewall is ready for home networks",
+    "detail": "The PipeStory rule lets phones in on Private networks (TCP {port}). The only problem is that this network is set to Public: use Open network settings above to make it Private."
+   },
+   "firewall_missing": {
+    "title": "No Windows Firewall rule for PipeStory",
+    "detail": "phones are blocked on {profile} networks. Repair adds the rule \"{rule}\" (TCP {port}, Private networks; Windows asks for permission)."
+   },
+   "seen_ok": {
+    "title": "A phone reached this PC",
+    "detail": "last from {from} at {utc}: {outcome} ({count} connection(s) since PipeStory started)"
+   },
+   "seen_none": {
+    "title": "No phone has reached this PC yet",
+    "detail": "since Phone companion started, nothing arrived from a phone. If the phone says \"timed out\", its connection is stopped before it gets here: fix anything red above, make sure the phone is on the same Wi-Fi (not a guest network), with VPN off."
+   }
+  },
+  "storyteller": {
+   "cost": "{cost} per million tokens, about {per} per episode (a rewrite after a failed fact check costs the same again).",
+   "key_saved": "Saved in Windows Credential Manager (not in the settings file).",
+   "key_failed": "Could not save the key.",
+   "key_removed": "Key removed.",
+   "legend": "Storyteller",
+   "provider": {
+    "ollama": "Ollama (on this PC)",
+    "ollama_hint": "Private and free. Needs Ollama from ollama.com and about 8 GB of free memory.",
+    "openai_compatible": "9router / OpenAI-compatible",
+    "openai_compatible_hint": "9router, OpenAI, Gemini, OpenRouter or Groq. Sends the day's summary to that service.",
+    "anthropic": "Claude (Anthropic API)",
+    "anthropic_hint": "Best prose. Sends the day's summary to Anthropic; needs an API key.",
+    "none": "No LLM (template episodes)",
+    "none_hint": "Nothing is sent anywhere; episodes use a simple built-in template."
+   },
+   "claude": {
+    "haiku": "Claude Haiku 5.5: cheapest, good for testing",
+    "sonnet": "Claude Sonnet 5.5: recommended",
+    "opus": "Claude Opus 5.5: most capable"
+   },
+   "address": "Address",
+   "router_hint": "9router: http://localhost:20128/v1 (check it runs at http://localhost:20128/dashboard).",
+   "model": "Model",
+   "effort": "Effort",
+   "effort_low": "Low: fastest, cheapest",
+   "effort_medium": "Medium (default)",
+   "effort_high": "High",
+   "effort_xhigh": "Extra high",
+   "effort_max": "Max: slowest, most thorough",
+   "model_ph": "model name",
+   "load_list": "Load list",
+   "api_key": "API key",
+   "key_stored": "A key is saved in Windows Credential Manager.",
+   "key_remove": "Remove it",
+   "key_replace_ph": "paste a new key to replace it",
+   "key_optional_ph": "optional for 9router",
+   "key_save": "Save key",
+   "env_instead": "Use an environment variable instead",
+   "env_name": "Environment variable name",
+   "allow_cloud": "Allow sending the day's summary to this service",
+   "allow_cloud_hint": "Only scrubbed summaries (apps, site names, times, totals) are sent; never screenshots, raw URLs or passwords. The first time, you approve the exact data below.",
+   "approved": "Approved for this service.",
+   "before_first": "Before the first episode is sent, look at exactly what would leave this PC.",
+   "preparing": "Preparing…",
+   "show_payload": "Show what would be sent",
+   "payload_for": "Data for {date} (save your settings first if you changed the storyteller):",
+   "payload_aria": "Exact data that would be sent",
+   "approve": "I approve sending this kind of data",
+   "testing": "Testing…",
+   "test": "Test connection"
+  },
+  "souls": {
+   "deleted": "Deleted {name}.",
+   "imported": "Imported {name}.",
+   "import_failed": "This file is not a storyteller.",
+   "saved": "Saved {name}.",
+   "legend": "Storytellers",
+   "hint": "Roast, Coach and Noir are built in. Write your own storyteller: its personality, what it always and never does, a few example lines. It changes only the tone: the facts are still checked and private things are still removed.",
+   "default": "default",
+   "builtin": "built in",
+   "edit": "Edit",
+   "duplicate": "Duplicate",
+   "export": "Export",
+   "delete_confirm": "Delete for good?",
+   "new": "New storyteller",
+   "import": "Import a storyteller file…",
+   "folder": "Each storyteller is a file you can also edit in Notepad: {path}",
+   "exported": "Exported to {path}",
+   "editing": "Edit {name}",
+   "new_title": "New storyteller",
+   "name": "Name",
+   "name_ph": "Mbak Senja",
+   "language": "Writes in",
+   "language_default": "The story language from Settings",
+   "description": "Short description",
+   "description_ph": "A late-night radio host who turns days into song requests",
+   "personality": "Personality and tone",
+   "personality_ph": "Warm, a little nostalgic, talks to me like an old friend on the radio…",
+   "always": "Always (one per line)",
+   "always_ph": "end each act with a song dedication",
+   "never": "Never (one per line)",
+   "never_ph": "make fun of my sleep",
+   "avoid": "Topics to never mention (one per line)",
+   "avoid_hint": "Checked like the topics in About you: an episode that mentions one is rewritten.",
+   "examples": "Example lines (optional, one per line)",
+   "examples_ph": "And this next one goes out to everyone still at their desk…",
+   "emoji": "Emoji allowed",
+   "safety": "Your storyteller sets the tone only. It cannot change the facts (every number is checked), what is kept private, or the episode format.",
+   "save": "Save storyteller",
+   "previewing": "Writing…",
+   "preview": "Rewrite yesterday with this storyteller",
+   "preview_wait": "Writing a preview with your storyteller (with a local model this takes a minute or two). Nothing is saved.",
+   "preview_of": "Preview · {date}"
+  }
+ },
+ "souls": {
+  "builtin": {
+   "roast": "Affectionate teasing, a roast comic who is secretly your biggest fan.",
+   "coach": "A calm coach reviewing the game tape.",
+   "noir": "A hard-boiled detective's case file."
+  }
+ },
+ "phone": {
+  "synced_with": "synced with",
+  "all_episodes": "All episodes",
+  "add_note": "Add a note to this episode",
+  "tab": {
+   "episodes": "Episodes",
+   "note": "Note",
+   "sync": "Sync",
+   "settings": "Settings"
+  },
+  "syncing": "Syncing…",
+  "refresh": "Refresh",
+  "no_episodes": "No episodes yet. Your PC writes one every morning; they appear here after a sync.",
+  "notify": {
+   "title": "Episode {n} is ready",
+   "channel": "New episodes"
+  },
+  "ago": {
+   "now": "just now",
+   "min": {
+    "one": "{count} min ago",
+    "other": "{count} min ago"
+   },
+   "hours": {
+    "one": "{count} h ago",
+    "other": "{count} h ago"
+   },
+   "days": {
+    "one": "{count} day ago",
+    "other": "{count} days ago"
+   }
+  },
+  "usage": {
+   "title": "Add your phone time to the story?",
+   "hint": "Turn on Usage Access for PipeStory. It sees app names and how long they were open, never what is inside them.",
+   "open": "Open Usage Access"
+  },
+  "note": {
+   "saved_sync": "Saved. It goes to your PC with the next sync.",
+   "saved_local": "Saved on the phone. It goes to your PC after pairing.",
+   "aria": "Add a note",
+   "title": "Your voice completes the story",
+   "hint": "A note is attached to its day and feeds the next episode. Your PC transcribes voice notes on the PC itself.",
+   "day": "Which day is this about?",
+   "voice": "Voice note",
+   "discard": "Discard",
+   "recorded": "Recorded {time}.",
+   "save_voice": "Save voice note",
+   "record": "Record",
+   "mic_hint": "The microphone is on only while you record (up to 10 minutes).",
+   "text": "Text note",
+   "text_label": "What should the story know?",
+   "text_ph": "The 95 minutes was lunch with the team…",
+   "save_text": "Save text note"
+  },
+  "pair": {
+   "title": "Pair with your PC",
+   "intro": "PipeStory on your PC writes the episodes. This phone reads them, sends your notes and, if you allow it, how long you used each app.",
+   "step1_before": "On the PC: PipeStory → ",
+   "step1_after": " → turn it on.",
+   "step2": "Keep this phone on the same Wi-Fi as the PC.",
+   "step3": "Scan the QR code the PC shows.",
+   "scan": "Scan the QR code",
+   "camera": "The camera is used only to read the code.",
+   "code_label": "Pairing code (the text under the QR code)",
+   "pairing": "Pairing…",
+   "pair": "Pair",
+   "enter": "Enter code instead",
+   "connecting": "Connecting to your PC…",
+   "private": "Private by design.",
+   "private_hint": "The phone talks only to your PC, over your own network, and checks the PC's certificate fingerprint from the code. No cloud, no account.",
+   "scan_prompt": "Point at the QR code in PipeStory on your PC (Settings → Phone companion)"
+  },
+  "settings": {
+   "unpair_confirm": "Unpair from {name}? This phone stops syncing until you pair again.",
+   "notif_off": "Notifications stay off. You can change this in Android settings.",
+   "language": "Language",
+   "language_auto": "Automatic (phone: {name})",
+   "language_hint": "Buttons and messages on this phone. Episodes are written in the PC's story language (Settings on the PC).",
+   "pause": "Pause phone tracking",
+   "pause_hint": "While paused nothing is read, not even later.",
+   "usage": "Usage Access",
+   "usage_hint": "Lets PipeStory see which app was open and for how long. Turn it on or off in Android settings.",
+   "usage_open": "Open Usage Access settings",
+   "notifications": "Notifications",
+   "notifications_hint": "Optional: only to tell you a new episode is ready.",
+   "notifications_allow": "Allow notifications",
+   "name": "This phone's name on the PC",
+   "collected_title": "What is collected",
+   "collected": "Collected:",
+   "collected_text": "which app was in front and when (app name and times), your notes when you save them.",
+   "never": "Never collected:",
+   "never_text": "notification or message content, what you type, web pages, location, contacts, SMS, call log, photos.",
+   "mic_camera": "The microphone is on only while you record; the camera only while you scan the pairing code.",
+   "only_pc": "Everything goes only to your paired PC over your own network. Before any storyteller sees it, the PC scrubs it like its own data.",
+   "paired_with": "Paired with",
+   "certificate": "Certificate",
+   "phone_id": "Phone id",
+   "app": "App",
+   "debug": "debug",
+   "unpair": "Unpair from this PC"
+  },
+  "reach": {
+   "title": "The phone could not reach your PC.",
+   "wifi_1": "Phone and PC on the ",
+   "wifi_b": "same Wi-Fi",
+   "wifi_2": ", and not a guest network (guest Wi-Fi often keeps devices apart).",
+   "vpn_1": "On the phone: turn ",
+   "vpn_b": "VPN off",
+   "vpn_2": ", and make sure it is on Wi-Fi, not only mobile data.",
+   "pc_1": "On the PC: PipeStory → Settings → Phone companion → ",
+   "pc_2": ". Fix anything red there: Windows must treat your Wi-Fi as a ",
+   "private": "Private",
+   "pc_3": " network, and the ",
+   "pc_4": " button lets phones in.",
+   "none": "\"No phone has reached this PC yet\" on the PC means the connection was stopped on the way: usually the firewall or the network profile.",
+   "retry": "Try again"
+  },
+  "sync": {
+   "pc": "PC",
+   "address": "Address",
+   "last": "Last sync",
+   "waiting": "Waiting",
+   "sessions": {
+    "one": "{count} app session",
+    "other": "{count} app sessions"
+   },
+   "notes": {
+    "one": "{count} note",
+    "other": "{count} notes"
+   },
+   "phone_time": "Phone time",
+   "paused": "paused",
+   "counted": "counted",
+   "no_access": "off (no Usage Access)",
+   "now": "Sync now",
+   "sent": "Sent {sessions} app sessions and {notes} notes; {episodes} episodes updated.",
+   "hint": "The phone syncs by itself about every 30 minutes when it is on Wi-Fi and the battery is not low. Nothing is lost while the PC is off: it waits here."
+  },
+  "err": {
+   "not_code": "This is not a PipeStory pairing code.",
+   "no_address": "The pairing code has no PC address.",
+   "incomplete": "The pairing code is incomplete.",
+   "no_pin": "The pairing code has no certificate fingerprint.",
+   "pc_answered": "The PC answered {code}.",
+   "cert_changed": "The PC's certificate changed, so nothing was sent. If you reinstalled PipeStory on the PC, pair again.",
+   "tls": "Secure connection to the PC failed: {error}",
+   "unreachable_refused": "PC not reachable at {address}. Is the PC on, on the same Wi-Fi, with Phone companion turned on?",
+   "unreachable_timeout": "PC not reachable at {address} (timed out). The phone's connection never reached PipeStory on the PC.",
+   "unreachable_network": "PC not reachable at {address} (not on this network).",
+   "no_host": "PC address {host} not found.",
+   "not_paired": "Not paired with a PC yet.",
+   "unpaired_on_pc": "This phone was unpaired on the PC. Pair again to keep syncing (nothing queued is lost).",
+   "sync_failed": "Sync failed: {error}",
+   "local_network": "PipeStory needs to reach your PC on your home network. Allow \"local network\" access and try again.",
+   "scan_cancelled": "Scan cancelled.",
+   "episode_missing": "This episode is not on the phone yet. Sync when you are on the same Wi-Fi as your PC.",
+   "no_mic": "Microphone not allowed. You can still type a note.",
+   "nothing_recorded": "Nothing was recorded.",
+   "pick_day": "Pick the day this note is about.",
+   "record_first": "Record a note first.",
+   "empty_note": "The note is empty.",
+   "no_camera": "The camera is only available in the Android app."
+  }
+ },
+ "tray": {
+  "open": "Open today's episode",
+  "note": "Record a note",
+  "pause": "Pause tracking",
+  "pause15": "For 15 minutes",
+  "pause60": "For 1 hour",
+  "pause_forever": "Until I resume",
+  "resume": "Resume tracking",
+  "resume_label": "Resume tracking ({label})",
+  "shots_on": "Screenshots: on (turn off)",
+  "shots_off": "Screenshots: off (turn on)",
+  "run": "Run episode now",
+  "running": "Building today's episode…",
+  "settings": "Settings",
+  "quit": "Quit PipeStory (stops tracking)",
+  "tip_tracking": "PipeStory: tracking",
+  "tip_shots": "PipeStory: tracking, screenshots on",
+  "tip_paused": "PipeStory: {label}",
+  "paused_until": "Paused until {time}",
+  "paused_forever": "Paused until you resume"
+ }
+}

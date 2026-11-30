@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { StripSegment } from "./types";
+  import { tl } from "./i18n.svelte";
   import { appColor, appLabel } from "./text";
 
-  let { strip, dayStart = "04:00" }: { strip: StripSegment[]; dayStart?: string } = $props();
+  let { strip, dayStart = "04:00", lang = "en" }: { strip: StripSegment[]; dayStart?: string; lang?: string } = $props();
+  const S = $derived(tl(lang));
 
   const W = 1440, Y = 8, H = 34;
   const startHour = $derived(parseInt(dayStart.slice(0, 2), 10) || 4);
@@ -34,12 +36,12 @@
 </script>
 
 <div class="band">
-  <svg viewBox="0 0 {W} 78" role="img" aria-label="Your day from {ticks[0].label} to {ticks[6].label}, colored by app">
+  <svg viewBox="0 0 {W} 78" role="img" aria-label={S("ui.strip.aria", { from: ticks[0].label, to: ticks[6].label })}>
     <rect x="0" y={Y} width={W} height={H} rx="6" fill="var(--rail-faint)" />
     {#each strip as s, i (i)}
       {@const r = seg(s)}
       <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill}>
-        <title>{hm(s[0])}–{hm(s[1])} · {appLabel(s[2])} · {s[3]}</title>
+        <title>{hm(s[0])}–{hm(s[1])} · {appLabel(s[2])} · {S(`ui.strip.state.${s[3]}`)}</title>
       </rect>
     {/each}
     {#each ticks as t (t.x)}
@@ -51,5 +53,5 @@
   {#each legend as app (app)}
     <span><i style="background:{appColor(app)}"></i>{appLabel(app)}</span>
   {/each}
-  <span><i style="background:var(--a-idle);outline:1px solid var(--rule)"></i>Away</span>
+  <span><i style="background:var(--a-idle);outline:1px solid var(--rule)"></i>{S("ui.strip.away")}</span>
 </div>

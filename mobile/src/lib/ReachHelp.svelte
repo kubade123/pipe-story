@@ -1,18 +1,20 @@
 <script lang="ts">
   // Shown when the phone's connection never reached the PC ("not reachable … timed out").
+  import { t } from "$shared/i18n.svelte";
+  import { unreachable } from "./phone";
+
   let { message, onretry }: { message: string; onretry?: () => void } = $props();
 </script>
 
-{#if /not reachable/i.test(message)}
+{#if unreachable(message)}
   <div class="card tint" data-testid="reach-help" role="note">
-    <b>The phone could not reach your PC.</b>
+    <b>{t("phone.reach.title")}</b>
     <ul class="hint">
-      <li>Phone and PC on the <b>same Wi-Fi</b>, and not a guest network (guest Wi-Fi often keeps devices apart).</li>
-      <li>On the phone: turn <b>VPN off</b>, and make sure it is on Wi-Fi, not only mobile data.</li>
-      <li>On the PC: PipeStory → Settings → Phone companion → <b>Phone reachability</b>. Fix anything red there: Windows must treat
-        your Wi-Fi as a <b>Private</b> network, and the <b>Repair Windows Firewall</b> button lets phones in.</li>
-      <li>"No phone has reached this PC yet" on the PC means the connection was stopped on the way: usually the firewall or the network profile.</li>
+      <li>{t("phone.reach.wifi_1")}<b>{t("phone.reach.wifi_b")}</b>{t("phone.reach.wifi_2")}</li>
+      <li>{t("phone.reach.vpn_1")}<b>{t("phone.reach.vpn_b")}</b>{t("phone.reach.vpn_2")}</li>
+      <li>{t("phone.reach.pc_1")}<b>{t("ui.reach.title")}</b>{t("phone.reach.pc_2")}<b>{t("phone.reach.private")}</b>{t("phone.reach.pc_3")}<b>{t("ui.reach.repair")}</b>{t("phone.reach.pc_4")}</li>
+      <li>{t("phone.reach.none")}</li>
     </ul>
-    {#if onretry}<button type="button" class="btn primary" onclick={onretry}>Try again</button>{/if}
+    {#if onretry}<button type="button" class="btn primary" onclick={onretry}>{t("phone.reach.retry")}</button>{/if}
   </div>
 {/if}

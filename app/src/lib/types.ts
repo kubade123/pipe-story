@@ -1,7 +1,34 @@
 // Shape of the episode JSON written by the pipeline (pipestory.episode/1):
 // episodes/YYYY-MM-DD.json and episodes/index.json under the data folder.
 
-export type Voice = "roast" | "coach" | "noir";
+/** "roast" | "coach" | "noir", or the file name (slug) of one of the owner's souls. */
+export type Voice = string;
+export const BUILTIN_VOICES = ["roast", "coach", "noir"] as const;
+
+/** A storyteller (`pipestory soul list|show`); built-ins have builtin: true. */
+export interface Soul {
+  slug: string;
+  name: string;
+  description: string;
+  personality: string;
+  always: string[];
+  never: string[];
+  avoid_topics: string[];
+  examples: string[];
+  emoji: boolean;
+  language: string;
+  version: number;
+  builtin: boolean;
+  hash?: string;
+  path?: string;
+  errors?: Record<string, string>;
+}
+export type SoulDraft = Omit<Soul, "builtin" | "hash" | "path" | "errors"> & { builtin?: boolean };
+export interface SoulSaveResult {
+  ok: boolean;
+  errors: Record<string, string>;
+  soul?: Soul;
+}
 export type Role = "hero" | "villain" | "temptation" | "sidekick" | "place" | "extra";
 
 export interface CastMember {
@@ -58,6 +85,11 @@ export interface Episode {
   weekday: string;
   mode: string;
   voice: Voice;
+  /** The story language (absent before 0.7: English). */
+  language?: string;
+  /** A custom storyteller: its name, and the hash/version of the soul text used. */
+  soul?: { slug: string; name: string; hash: string; version: number; emoji?: boolean } | null;
+  preview?: boolean;
   quiet_day: boolean;
   title: string;
   dek: string;
@@ -68,7 +100,7 @@ export interface Episode {
   acts: Act[];
   next_time: { heading: string; body: string; prediction: string };
   learned: string[];
-  stats: { label: string; value: string }[];
+  stats: { id?: string; label: string; value: string; min?: number }[];
   top_apps: { name: string; time: string }[];
   /** Android companion: the phone's top apps (absent when no phone is paired). */
   phone_top_apps?: { name: string; time: string }[];
@@ -95,6 +127,9 @@ export interface IndexEntry {
   validation_status: string;
   markdown_path: string;
   file: string;
+  language?: string;
+  /** a custom storyteller's name (the phone shows it in the list) */
+  soul_name?: string | null;
 }
 
 /** `pipestory notes list --date D --json` (scrubbed text only). */

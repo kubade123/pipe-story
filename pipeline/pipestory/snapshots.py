@@ -22,6 +22,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from . import i18n
 from .config import Config, Paths, chrome_user_data_dir
 from .images import data_uri, exe_icon_png, is_png
 from .ingest import find_profiles, now_utc
@@ -121,17 +122,20 @@ def _line(label: str, icon: str | None = None, value: str | None = None) -> dict
     return {"label": label, "icon": icon, "value": value}
 
 
-def card_for(beat: dict, icons: Icons) -> dict | None:
-    """The generated card for one beat; None when the beat has nothing to show."""
+def card_for(beat: dict, icons: Icons, lang: str = "en") -> dict | None:
+    """The generated card for one beat; None when the beat has nothing to show.
+    Words in the story language (`story.cards` of its translation file)."""
+    T = i18n.translator(lang)
+    dur = lambda v: i18n.short_duration(v, lang) if v else v  # noqa: E731
     r, t = beat["receipts"], beat["type"]
     base = {"beat_id": beat["beat_id"], "kind": "", "source": "card", "time": beat["start"]}
     if t == "spiral" and r.get("pages"):
         sites = r.get("top_sites") or []
         return base | {
             "kind": "tabs",
-            "big": f"{r['pages']} pages",
+            "big": T("story.cards.pages_big", pages=r["pages"]),
             "lines": [_line(h, icons.favicon(h)) for h in sites[:4]],
-            "caption": f"{r['pages']} pages, {r.get('sites', len(sites))} sites",
+            "caption": T("story.cards.pages_caption", pages=r["pages"], sites=r.get("sites", len(sites))),
         }
     if t == "spiral":
         apps = beat.get("apps") or []
@@ -139,50 +143,50 @@ def card_for(beat: dict, icons: Icons) -> dict | None:
             "kind": "switch",
             "big": f"⇄ {r.get('app_switches', 0)}",
             "lines": [_line(a, icons.app(a)) for a in apps[:4]],
-            "caption": f"{r.get('app_switches', 0)} app switches",
+            "caption": T("story.cards.switches_caption", n=r.get("app_switches", 0)),
         }
     if t == "interlude":
         last = r.get("last_app_before")
         return base | {
             "kind": "away",
-            "big": "brb",
-            "lines": [_line(f"last seen: {last}", icons.app(last) if last else None)] if last else [],
-            "caption": f"{r.get('duration', '')} away".strip(),
+            "big": T("story.cards.away_big"),
+            "lines": [_line(T("story.cards.last_seen", app=last), icons.app(last) if last else None) | {"app": last}] if last else [],
+            "caption": T("story.cards.away_caption", duration=dur(r.get("duration", ""))).strip(),
         }
     if t == "breakthrough" and r.get("new_file"):
         app = r.get("app")
         return base | {
             "kind": "file",
             "big": r["new_file"],
-            "lines": [_line(app, icons.app(app) if app else None, r.get("time_on_file"))] if app else [],
-            "caption": f"new: {r['new_file']}"[:60],
+            "lines": [_line(app, icons.app(app) if app else None, dur(r.get("time_on_file")))] if app else [],
+            "caption": T("story.cards.new_file", file=r["new_file"])[:60],
         }
     if t == "post_credits":
         return base | {
             "kind": "moon",
-            "big": r.get("after_23_time", ""),
-            "lines": [_line(f"last activity {r.get('last_activity', '')}")],
-            "caption": f"{r.get('after_23_time', '')} after 23:00",
+            "big": dur(r.get("after_23_time", "")),
+            "lines": [_line(T("story.cards.last_activity", time=r.get("last_activity", "")))],
+            "caption": T("story.cards.late_caption", time=dur(r.get("after_23_time", ""))),
         }
     if t in ("setup", "turn", "breakthrough"):
         primary = r.get("primary_app") or (beat.get("apps") or [None])[0]
-        active = r.get("active") or r.get("peak_arc_active") or r.get("duration", "")
+        active = dur(r.get("active") or r.get("peak_arc_active") or r.get("duration", ""))
         apps = beat.get("apps") or ([primary] if primary else [])
         return base | {
             "kind": "focus",
             "big": active,
             "lines": [_line(a, icons.app(a)) for a in apps[:3]],
-            "caption": f"{active} in {primary}" if primary else active,
+            "caption": T("story.cards.focus_caption", active=active, app=primary) if primary else active,
             "app": icons.app_key(primary) if primary else None,
         }
     return None
 
 
-def build_cards(con, cfg: Config, paths: Paths, d: date, beats: list[dict], chrome_dir: Path | None = None) -> list[dict]:
+def build_cards(con, cfg: Config, paths: Paths, d: date, beats: list[dict], chrome_dir: Path | None = None, lang: str = "en") -> list[dict]:
     """Cards for the day's beats, written to gold_story_photos (replacing D's
     generated cards; M5 screenshots are kept)."""
     icons = Icons(paths, con, d, chrome_dir)
-    cards = [c for c in (card_for(b, icons) for b in beats) if c]
+    cards = [c for c in (card_for(b, icons, lang) for b in beats) if c]
     con.execute("DELETE FROM gold_story_photos WHERE story_date = ? AND shot_id IS NULL", [d])
     for c in cards:
         con.execute(

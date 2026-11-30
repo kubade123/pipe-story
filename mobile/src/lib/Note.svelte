@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { defaultNoteDay, recordCancel, recordStart, recordStop, saveNote, type PhoneState } from "./phone";
+  import { defaultNoteDay, errText, recordCancel, recordStart, recordStop, saveNote, type PhoneState } from "./phone";
+  import { t } from "$shared/i18n.svelte";
 
   let { state: st, onstate, forDay = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null } = $props();
   // from an episode: that episode's day; else the current story day (docs/NOTES_FORMAT.md §3)
@@ -22,7 +23,7 @@
       seconds = 0;
       timer = setInterval(() => { seconds++; if (seconds >= 600) stop(); }, 1000);
     } catch (e) {
-      msg = String(e).replace(/^Error: /, "");
+      msg = errText(e);
     }
   }
 
@@ -32,7 +33,7 @@
     try {
       recorded = (await recordStop()).seconds;
     } catch (e) {
-      msg = String(e).replace(/^Error: /, "");
+      msg = errText(e);
     }
   }
 
@@ -48,11 +49,11 @@
     try {
       const r = await saveNote(kind, day, text);
       onstate?.(r.state);
-      ok = st.paired ? "Saved. It goes to your PC with the next sync." : "Saved on the phone. It goes to your PC after pairing.";
+      ok = st.paired ? t("phone.note.saved_sync") : t("phone.note.saved_local");
       text = "";
       recorded = null;
     } catch (e) {
-      msg = String(e).replace(/^Error: /, "");
+      msg = errText(e);
     }
   }
 
@@ -60,36 +61,36 @@
   onDestroy(() => { if (recording) cancel(); });
 </script>
 
-<section class="screen" data-screen="note" aria-label="Add a note">
-  <h1>Your voice completes the story</h1>
-  <p class="hint">A note is attached to its day and feeds the next episode. Your PC transcribes voice notes on the PC itself.</p>
-  <label class="field" for="noteday">Which day is this about?</label>
+<section class="screen" data-screen="note" aria-label={t("phone.note.aria")}>
+  <h1>{t("phone.note.title")}</h1>
+  <p class="hint">{t("phone.note.hint")}</p>
+  <label class="field" for="noteday">{t("phone.note.day")}</label>
   <input id="noteday" type="text" inputmode="numeric" bind:value={day} pattern="\d{4}-\d{2}-\d{2}" />
 
-  <h2>Voice note</h2>
+  <h2>{t("phone.note.voice")}</h2>
   <div class="card">
     {#if recording}
-      <p role="status"><span class="recdot" aria-hidden="true"></span>Recording {mmss(seconds)} / 10:00</p>
+      <p role="status"><span class="recdot" aria-hidden="true"></span>{t("ui.notes.recording", { elapsed: mmss(seconds), max: "10:00" })}</p>
       <div class="row">
-        <button type="button" class="btn primary" onclick={stop}>Stop</button>
-        <button type="button" class="btn" onclick={cancel}>Discard</button>
+        <button type="button" class="btn primary" onclick={stop}>{t("ui.health.stop")}</button>
+        <button type="button" class="btn" onclick={cancel}>{t("phone.note.discard")}</button>
       </div>
     {:else if recorded !== null}
-      <p>Recorded {mmss(recorded)}.</p>
+      <p>{t("phone.note.recorded", { time: mmss(recorded) })}</p>
       <div class="row">
-        <button type="button" class="btn primary" onclick={() => save("voice")}>Save voice note</button>
-        <button type="button" class="btn" onclick={cancel}>Discard</button>
+        <button type="button" class="btn primary" onclick={() => save("voice")}>{t("phone.note.save_voice")}</button>
+        <button type="button" class="btn" onclick={cancel}>{t("phone.note.discard")}</button>
       </div>
     {:else}
-      <button type="button" class="btn primary" onclick={start}>● Record</button>
-      <p class="hint">The microphone is on only while you record (up to 10 minutes).</p>
+      <button type="button" class="btn primary" data-action="record" onclick={start}>● {t("phone.note.record")}</button>
+      <p class="hint">{t("phone.note.mic_hint")}</p>
     {/if}
   </div>
 
-  <h2>Text note</h2>
-  <label class="field" for="notetext">What should the story know?</label>
-  <textarea id="notetext" bind:value={text} placeholder="The 95 minutes was lunch with the team…"></textarea>
-  <button type="button" class="btn primary block" disabled={!text.trim()} onclick={() => save("text")}>Save text note</button>
+  <h2>{t("phone.note.text")}</h2>
+  <label class="field" for="notetext">{t("phone.note.text_label")}</label>
+  <textarea id="notetext" bind:value={text} placeholder={t("phone.note.text_ph")}></textarea>
+  <button type="button" class="btn primary block" data-action="save-text" disabled={!text.trim()} onclick={() => save("text")}>{t("phone.note.save_text")}</button>
   {#if ok}<p class="ok" role="status">{ok}</p>{/if}
   {#if msg}<p class="err" role="alert">{msg}</p>{/if}
 </section>

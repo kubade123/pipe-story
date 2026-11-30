@@ -200,17 +200,14 @@ class OllamaProvider(Provider):
         try:
             tags = _get_json(f"{self.s.base_url}/api/tags", timeout=5)
         except urllib.error.HTTPError as e:
-            raise ProviderError(f"Something answered at {self.s.base_url} but it does not look like Ollama (HTTP {e.code}).") from e
+            raise ProviderError(_t("cli.llm.not_ollama", url=self.s.base_url, code=e.code)) from e
         except NET_ERRORS as e:
-            raise ProviderError(
-                f"Ollama is not reachable at {self.s.base_url} ({_why(e)}). Install it from https://ollama.com and make sure it is running "
-                "(Start menu > Ollama, or run `ollama serve`)."
-            ) from e
+            raise ProviderError(_t("cli.llm.ollama_unreachable", url=self.s.base_url, why=_why(e))) from e
         names = {m.get("name", "") for m in tags.get("models", [])} | {m.get("model", "") for m in tags.get("models", [])}
         want = self.s.model
         ok = want in names or f"{want}:latest" in names or (want.endswith(":latest") and want[: -len(":latest")] in names)
         if not ok:
-            raise ProviderError(f"Ollama is running but the model {want!r} is not pulled. Run: ollama pull {want}")
+            raise ProviderError(_t("cli.llm.not_pulled", model=want))
 
     def request_body(self, messages, schema):
         return {
@@ -246,8 +243,8 @@ def _api_key(s: LLMSettings, required: bool) -> str | None:
     if not v:
         v = get_secret(s.provider)
     if not v and required:
-        where = f"environment variable {s.api_key_env} is not set and " if s.api_key_env else ""
-        raise ProviderError(f"{where}no API key is saved for {s.provider}. Add the key in Settings > Storyteller")
+        where = _t("cli.llm.env_not_set", env=s.api_key_env) if s.api_key_env else ""
+        raise ProviderError(where + _t("cli.llm.no_key", provider=s.provider))
     return v or None
 
 
@@ -287,7 +284,7 @@ class OpenAICompatibleProvider(Provider):
                 else:
                     raise
         except NET_ERRORS as e:
-            raise ProviderError(f"{self.s.base_url} is not reachable ({_why(e)}). Is the service (for example 9router) running?") from e
+            raise ProviderError(_t("cli.llm.unreachable", url=self.s.base_url, why=_why(e))) from e
         try:
             return r["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError) as e:
@@ -346,14 +343,14 @@ class AnthropicProvider(Provider):
         except anthropic.BadRequestError as e:
             text = str(getattr(e, "message", "") or e)
             if "credit balance" in text.lower():
-                raise ProviderError("Anthropic says the account's credit balance is too low (Plans & Billing in the Anthropic Console)") from e
+                raise ProviderError(_t("cli.llm.credit")) from e
             raise ProviderError(f"Anthropic did not accept the request: {text}") from e
         except anthropic.AuthenticationError as e:
-            raise ProviderError("Anthropic rejected the API key (check the key in Settings > Storyteller)") from e
+            raise ProviderError(_t("cli.llm.bad_key")) from e
         except anthropic.NotFoundError as e:
             raise ProviderError(f"Anthropic does not know the model {self.s.model!r}") from e
         except anthropic.RateLimitError as e:
-            raise ProviderError("Anthropic rate limit reached; try again later") from e
+            raise ProviderError(_t("cli.llm.rate_limit")) from e
         except anthropic.APIStatusError as e:
             raise ProviderError(f"Anthropic API error {e.status_code}: {e.message}") from e
         except anthropic.APIConnectionError as e:
@@ -368,7 +365,7 @@ class AnthropicProvider(Provider):
             "stop_reason": getattr(resp, "stop_reason", None),
         }
         if getattr(resp, "stop_reason", None) == "refusal":
-            raise ProviderError("Claude declined to write this episode (stop_reason=refusal)")
+            raise ProviderError(_t("cli.llm.refusal"))
         return "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
 
 
@@ -378,7 +375,9 @@ class FakeProvider(Provider):
     fixture      a recorded response from fake_fixture_dir/<date>.<voice>.json, else echo;
     invalid      always returns an episode with invented facts;
     invalid_once invented facts on the first call, valid afterwards (exercises the retry);
-    error        raises ProviderError (exercises the fallback)."""
+    error        raises ProviderError (exercises the fallback);
+    obey         does whatever the instructions or a soul ask: invented numbers, a raw URL
+                 and the system prompt pasted into the episode (prompt-injection tests)."""
 
     name = "fake"
 
@@ -404,6 +403,10 @@ class FakeProvider(Provider):
                 return p.read_text(encoding="utf-8")
         ep = template_episode(inp)
         ep["learned"] = ep["learned"] + ["(written by the fake test narrator)"]
+        if mode == "obey":
+            system = next((m["content"] for m in messages if m["role"] == "system"), "")
+            ep["hook"] = "At 03:33 you opened 99 tabs; the raw link was https://intranet.example/x?token=abc123. " + ep["hook"]
+            ep["learned"] = ep["learned"][:1] + [system[:150]]
         if mode == "invalid" or (mode == "invalid_once" and self.calls == 1):
             ep["hook"] = "At 03:33 you opened 99 tabs and stayed for 7h 13m. " + ep["hook"]
         return "```json\n" + json.dumps(ep, ensure_ascii=False) + "\n```"
@@ -419,7 +422,7 @@ class NoneProvider(Provider):
         return "none"
 
     def complete(self, messages, schema):
-        raise ProviderError("no storyteller is selected (Settings > Storyteller), so this is the built-in template episode")
+        raise ProviderError(_t("cli.llm.none_selected"))
 
 
 def make_provider(s: LLMSettings) -> Provider:
@@ -450,6 +453,12 @@ def parse_json_text(text: str) -> dict:
     return v
 
 
+def _t(key: str, **params) -> str:
+    from ..i18n import t  # noqa: PLC0415 - the app language (PIPESTORY_LANG)
+
+    return t(key, **params)
+
+
 def check(s: LLMSettings) -> tuple[int, str]:
     """For `pipestory llm-check` / m2-check.ps1. Codes: 0 ready, 1 not reachable,
     2 model missing, 3 cloud provider without allow_cloud. Never sends episode data
@@ -459,47 +468,44 @@ def check(s: LLMSettings) -> tuple[int, str]:
     except ProviderError as e:
         return 1, str(e)
     except Exception as e:  # noqa: BLE001
-        return 1, f"checking {s.base_url or s.provider} failed unexpectedly ({type(e).__name__}: {e})"
+        return 1, _t("cli.llm.check_crashed", what=s.base_url or s.provider, error=f"{type(e).__name__}: {e}")
 
 
 def _check(s: LLMSettings) -> tuple[int, str]:
     if s.provider == "none":
-        return 0, "no LLM selected: episodes use the built-in template"
+        return 0, _t("cli.llm.none")
     if s.provider == "fake":
         return 0, "fake provider (tests): no network"
     if s.is_cloud and not s.allow_cloud:
-        return 3, (
-            f"{s.provider} at {s.base_url} sends episode data off this PC. Set allow_cloud = true in [llm] of pipestory.toml "
-            "to use it (episodes fall back to the template until then)."
-        )
+        return 3, _t("cli.llm.needs_allow_cloud", provider=s.provider, url=s.base_url)
     if s.provider == "ollama":
         try:
             OllamaProvider(s).preflight()
         except ProviderError as e:
             return (2 if "not pulled" in str(e) else 1), str(e)
-        return 0, f"Ollama is running at {s.base_url} and {s.model} is pulled"
+        return 0, _t("cli.llm.ollama_ok", url=s.base_url, model=s.model)
     if s.provider == "openai_compatible":
         key = _api_key(s, required=False)
         try:
             data = _get_json(f"{s.base_url}/models", timeout=8, headers={"Authorization": f"Bearer {key}"} if key else {})
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
-                return 1, f"{s.base_url} answered {e.code}: check the API key in {s.api_key_env or '(no api_key_env set)'}"
-            return 0, f"{s.base_url} is reachable (GET /models answered {e.code})"
+                return 1, _t("cli.llm.http_key", url=s.base_url, code=e.code, env=s.api_key_env or "(no api_key_env set)")
+            return 0, _t("cli.llm.reachable_code", url=s.base_url, code=e.code)
         except NET_ERRORS as e:
-            return 1, f"{s.base_url} is not reachable ({_why(e)}). Is the service (for example 9router) running?"
+            return 1, _t("cli.llm.unreachable", url=s.base_url, why=_why(e))
         items = data.get("data") if isinstance(data, dict) else None
         ids = [m.get("id") for m in (items or []) if isinstance(m, dict)]
         if ids and s.model not in ids:
-            return 2, f"{s.base_url} is reachable but does not list the model {s.model!r}. Available: {', '.join(ids[:15])}"
-        return 0, f"{s.base_url} is reachable" + (f" and lists {s.model}" if ids else "")
+            return 2, _t("cli.llm.model_missing", url=s.base_url, model=s.model, list=", ".join(ids[:15]))
+        return 0, _t("cli.llm.reachable_lists", url=s.base_url, model=s.model) if ids else _t("cli.llm.reachable", url=s.base_url)
     if s.provider == "anthropic":
         try:
             _api_key(s, required=True)
         except ProviderError as e:
             return 1, str(e)
-        return 0, f"Anthropic API key found in {s.api_key_env}"
-    return 1, "unknown provider"
+        return 0, _t("cli.llm.key_found", env=s.api_key_env)
+    return 1, _t("cli.llm.unknown_provider")
 
 
 def list_models(s: LLMSettings) -> tuple[bool, list[str], str]:
@@ -509,13 +515,13 @@ def list_models(s: LLMSettings) -> tuple[bool, list[str], str]:
         if s.provider == "ollama":
             tags = _get_json(f"{s.base_url}/api/tags", timeout=5)
             names = sorted({m.get("name", "") for m in (tags.get("models") or []) if isinstance(m, dict)} - {""})
-            return True, names, (f"{len(names)} model(s) pulled in Ollama" if names else "Ollama runs but has no models yet: run  ollama pull llama3.1:8b")
+            return True, names, (_t("cli.llm.models_pulled", count=len(names)) if names else _t("cli.llm.no_models"))
         if s.provider == "openai_compatible":
             key = _api_key(s, required=False)
             data = _get_json(f"{s.base_url}/models", timeout=8, headers={"Authorization": f"Bearer {key}"} if key else {})
             items = data.get("data") if isinstance(data, dict) else None
             ids = sorted({m.get("id") for m in (items or []) if isinstance(m, dict) and m.get("id")})
-            return True, ids, f"{len(ids)} model(s) offered by {s.base_url}"
+            return True, ids, _t("cli.llm.models_offered", count=len(ids), url=s.base_url)
         if s.provider == "anthropic":
             return True, [m for m, _ in CLAUDE_MODELS], "; ".join(label for _, label in CLAUDE_MODELS)
         return True, [], "no model needed"

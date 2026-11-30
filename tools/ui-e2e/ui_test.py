@@ -850,6 +850,155 @@ class UiTest:
         log = (DATA / "logs" / "sync.log").read_text(encoding="utf-8")
         assert "service started" in log and "service stopped" in log, log
 
+    # ------------------------------------------------------------ 0.7: souls --
+    def custom_soul(self, exe: str) -> None:
+        """Settings -> Storytellers: inline errors, a new soul, its preview (fake storyteller,
+        nothing saved), Save writes souls/<slug>.md, Duplicate of a built-in, Export; then the
+        episode's voice switcher offers the soul and rewrites today's episode with it."""
+        self.click(self.button("Settings", "//nav"))
+        box = self.one('[data-testid="souls"]', 30)
+        self.wait(lambda: len(self.css('[data-testid="souls"] li[data-soul]')) >= 3, 30, "the built-in storytellers")
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
+        self.shot("settings-storytellers")
+        # Duplicate a built-in voice as a starting point
+        self.click(self.css('[data-testid="souls"] li[data-soul="roast"] [data-action="duplicate"]')[0])
+        self.wait(lambda: self.one("#soul-name").get_attribute("value") == "Roast (copy)", 30, "a copy of Roast in the editor")
+        assert self.one("#soul-personality").get_attribute("value"), "the copy has Roast's personality"
+        self.click(self.button("Cancel", "//div[@data-testid='soul-editor']"))
+        # a new one: errors inline while typing
+        self.click(self.one('[data-action="new-soul"]'))
+        self.one('[data-testid="soul-editor"]')
+        save = self.one('[data-action="save-soul"]')
+        assert not save.is_enabled(), "Save must wait for a name"
+        self.wait(lambda: self.d.find_elements(By.ID, "err-name"), 10, "the inline name error")
+        self.type_into("#soul-desc", "x" * 170)
+        self.wait(lambda: self.d.find_elements(By.ID, "err-description"), 10, "the inline length error")
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", self.one('[data-testid="soul-editor"]'))
+        self.shot("soul-editor-errors")
+        self.type_into("#soul-name", "Mbak Senja")
+        self.type_into("#soul-desc", "Penyiar radio malam yang membacakan harimu seperti request lagu")
+        self.type_into("#soul-personality", "Hangat, pelan, sedikit nostalgia. Ngobrol seperti ke pendengar setia.")
+        self.type_into("#soul-always", "tutup tiap babak dengan dedikasi lagu")
+        self.type_into("#soul-never", "menyindir jam tidur")
+        self.type_into("#soul-avoid", "gaji")
+        self.wait(lambda: not self.css(".editor .field-error"), 10, "no errors left")
+        self.click(self.one('[data-action="preview-soul"]'))
+        self.wait(lambda: self.css('[data-testid="soul-preview"] h4') or self.css('[data-testid="soul-preview"] .notice'), 180, "the preview")
+        assert self.css('[data-testid="soul-preview"] h4'), self.text('[data-testid="soul-preview"]')
+        assert not (DATA / "souls" / "mbak-senja.md").exists(), "a preview saved the soul"
+        self.d.execute_script("document.querySelector('[data-testid=\"soul-preview\"]').scrollIntoView({block: 'center'})")
+        self.shot("soul-preview")
+        self.click(self.one('[data-action="save-soul"]'))
+        self.wait(lambda: (DATA / "souls" / "mbak-senja.md").exists() and self.css('[data-testid="souls"] li[data-soul="mbak-senja"]'), 30, "the soul saved")
+        text = (DATA / "souls" / "mbak-senja.md").read_text(encoding="utf-8")
+        assert text.startswith('---\nname: "Mbak Senja"') and "# Avoid topics" in text and "- gaji" in text, text[:300]
+        self.click(self.css('[data-testid="souls"] li[data-soul="mbak-senja"] [data-action="export"]')[0])
+        self.wait(lambda: "mbak-senja.md" in self.text('[data-testid="soul-exported"]'), 30, "the soul exported")
+        self.shot("settings-storytellers-saved")
+        # the episode: the soul is offered next to the built-ins and writes the episode
+        self.click(self.button("Episodes", "//nav"))
+        self.d.execute_script("location.reload()")
+        self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"]'), 60, "the soul in the voice switcher")
+        self.click(self.css('.persona button[data-voice="mbak-senja"]')[0])
+        self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"][aria-pressed="true"]'), 180, "the episode told by the soul")
+        self.wait(lambda: "Mbak Senja" in self.text('[data-testid="byline"]'), 30, "the soul in the byline")
+        today = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["today"]
+        doc = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
+        assert doc["voice"] == "mbak-senja" and doc["soul"]["name"] == "Mbak Senja" and doc["soul"]["hash"], doc.get("soul")
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.shot("episode-custom-soul")
+        print(f"  soul: {doc['title']!r} [{doc['validation_status']}], soul v{doc['soul']['version']} {doc['soul']['hash']}")
+
+    # --------------------------------------------------------- 0.7: Indonesian --
+    def indonesian(self, exe: str) -> None:
+        """Settings -> Language: the app and its stories in Indonesian; every main screen
+        in Indonesian with content checks: settings, health, a new Indonesian episode,
+        looking back, phone companion, and the first-run wizard."""
+        self.click(self.button("Settings", "//nav"))
+        self.one("#l-app", 30)
+        for sel, val in (("#l-app", "id"), ("#l-stories", "same")):
+            self.d.execute_script(f"const s = document.querySelector('{sel}'); s.value = '{val}'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        self.click(self.one('[data-action="save-settings"]'))
+        self.wait(lambda: self.h1() == "Pengaturan", 30, "the app in Indonesian")
+        assert '[language]\napp = "id"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
+        nav = [b.text for b in self.css('nav.tabs button')]
+        assert nav == ["Episode", "Kilas balik", "Kesehatan", "Pengaturan"], nav
+        assert "Simpan pengaturan" in self.text(".savebar") and "Bahasa aplikasi" in self.text('[data-testid="language"]')
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.shot("id-settings")
+        self.d.execute_script("document.querySelector('[data-testid=\"souls\"]').scrollIntoView({block: 'start'})")
+        assert "Pencerita" in self.text('[data-testid="souls"] legend') and "Pencerita baru" in self.text('[data-testid="souls"]')
+        self.shot("id-settings-storytellers")
+        # Phone companion and reachability in Indonesian
+        box = self.d.find_element(By.XPATH, "//fieldset[@aria-label='Pendamping HP']//input[@type='checkbox']")
+        self.click(box)
+        self.wait(lambda: "pipestory-pair:v1?h=" in self.text("code.paircode"), 30, "a pairing code")
+        self.wait(lambda: self.css("[data-check=listener].ok") and self.css("[data-check=firewall]"), 60, "the reachability checks")
+        reach = self.text("section.reach")
+        assert "Jangkauan HP" in reach and "PipeStory sedang mendengarkan" in reach, reach[:300]
+        assert "Di HP:" in self.text(".pairing")
+        self.d.execute_script("document.querySelector('.pairing').scrollIntoView({block: 'start'});")
+        self.shot("id-phone-companion")
+        self.click(self.d.find_element(By.XPATH, "//fieldset[@aria-label='Pendamping HP']//input[@type='checkbox']"))
+        self.wait(lambda: not self.css("code.paircode"), 30, "the pairing code gone")
+        # Health in Indonesian (the pipeline's checks too: PIPESTORY_LANG from the app)
+        self.click(self.button("Kesehatan", "//nav"))
+        self.wait(lambda: self.h1() == "Cek kesehatan", 30, "Health in Indonesian")
+        self.wait(lambda: len(self.css("ul.checks li.check")) >= 6 and "Mengecek" not in self.text("ul.checks"), 60, "health checks")
+        labels = [li.find_element(By.TAG_NAME, "b").text.strip() for li in self.css("ul.checks li.check")]
+        assert "Perekam" in labels and "File pengaturan" in labels and "Pencerita (LLM)" in labels, labels
+        self.shot("id-health")
+        # a new episode in Indonesian (story language = same as the app)
+        self.click(self.one('[data-action="build-today"]'))
+        self.wait(lambda: ("selesai" in self.text(".job p") or "tidak selesai" in self.text(".job p")) or self.css('[data-testid="episode"]'), 300, "the Indonesian build")
+        assert not self.css(".job .notice.err"), self.text(".job")
+        self.one('[data-testid="episode"]', 60)
+        today = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["today"]
+        doc = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
+        assert doc["language"] == "id" and doc["validation_status"] in ("passed", "retried"), (doc.get("language"), doc.get("validation_status"))
+        self.wait(lambda: "Sebelumnya di PipeStory" in self.text(".prev"), 30, "Indonesian episode labels")
+        ep = self.text('[data-testid="episode"]')
+        assert "Dibintangi" in ep and "Di episode berikutnya" in ep and "Komentar sutradara" in ep, ep[:400]
+        assert any(d in self.eyebrow() for d in ("senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu")), self.eyebrow()
+        assert "Pukul" in self.text("section.coldopen") or "pukul" in ep, self.text("section.coldopen")
+        stats = self.text(".strip .stats")
+        assert "di layar" in stats and (" j" in stats or " m" in stats), stats
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.shot("id-episode")
+        self.d.execute_script("document.querySelector('[data-testid=\"commentary\"]').scrollIntoView({block: 'center'})")
+        assert "Rekam catatan suara" in self.text('[data-testid="commentary"]')
+        self.shot("id-episode-commentary")
+        # Looking back
+        self.click(self.button("Kilas balik", "//nav"))
+        self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
+        lb = self.text("main")
+        assert "Momen membanggakan" in lb and "Ekspor" in lb and "Musim " in lb, lb[:300]
+        self.shot("id-looking-back")
+        # the first-run wizard, in Indonesian (no settings file -> wizard; nothing saved)
+        toml = DATA / "pipestory.toml"
+        keep = toml.read_bytes()
+        toml.rename(toml.with_name("pipestory.toml.e2e"))
+        try:
+            self.d.execute_script("location.reload()")
+            self.one('section.wizard', 30)
+            self.one("#l-app", 30)
+            self.d.execute_script("const s = document.querySelector('#l-app'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+            self.wait(lambda: self.h1() == "Pencerita", 30, "the wizard in Indonesian")
+            assert "Selamat datang di PipeStory" in self.text(".wizard .eyebrow") and "Lanjut" in self.text(".savebar")
+            self.shot("id-wizard-1")
+            self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
+            self.click(self.one('[data-action="next"]'))
+            self.wait(lambda: self.h1() == "Tentang kamu", 30, "wizard step 2 in Indonesian")
+            self.shot("id-wizard-2")
+        finally:
+            if toml.exists():
+                toml.unlink()
+            toml.with_name("pipestory.toml.e2e").rename(toml)
+            assert toml.read_bytes() == keep
+        self.d.execute_script("location.reload()")
+        self.wait(lambda: self.css('nav.tabs button'), 30, "the app back from the wizard")
+        print(f"  Indonesian: {doc['title']!r} [{doc['validation_status']}], prompt {doc['prompt_version']}")
+
     def close(self) -> None:
         try:
             self.d.quit()
@@ -890,6 +1039,8 @@ def main() -> int:
         t.looking_back(a.cli)
         t.data_folder_button()
         t.phone_companion()
+        t.custom_soul(a.cli)
+        t.indonesian(a.cli)
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot
         failure = f"{type(e).__name__}: {e}"
         traceback.print_exc()

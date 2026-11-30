@@ -17,7 +17,9 @@ from dataclasses import fields
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import i18n
 from .config import Config, ConfigError, Paths, chrome_user_data_dir, parse_toml
+from .i18n import t
 from .timeutil import Tz, parse_day_start
 
 LIST_KEYS = [
@@ -30,7 +32,7 @@ LIST_KEYS = [
     "internal_hostnames",
 ]
 PROFILE_KEYS = ["name", "role", "city", "weekly_goal", "inside_jokes", "avoid_topics"]
-VOICES = ["roast", "coach", "noir"]
+VOICES = ["roast", "coach", "noir"]  # plus the owner's souls (souls.py)
 PROVIDERS = ["ollama", "openai_compatible", "anthropic", "none", "fake"]
 R_ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 R_DOMAIN = re.compile(r"^[A-Za-z0-9*?._-]+$")
@@ -49,6 +51,7 @@ def defaults() -> dict:
     v["app"] = {"autostart": True, "morning_time": "08:30"}
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
     v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
+    v["language"] = {"app": "auto", "stories": "same"}
     return v
 
 
@@ -76,6 +79,8 @@ def show(home: Path) -> dict:
         "warnings": [],
         "values": defaults(),
         "provider_defaults": DEFAULTS,
+        "languages": i18n.languages(),
+        "system_language": i18n.system_language(),
     }
     try:
         raw = parse_toml(toml.read_bytes(), toml, out["warnings"]) if toml.exists() else {}
@@ -112,7 +117,7 @@ def _clean_domain(d: str) -> str:
     return d.split("/")[0]
 
 
-def validate(values: dict) -> tuple[dict, dict[str, str]]:
+def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, str]]:
     """UI values -> (clean values, {field: message}). Field names are dotted."""
     v = _merge(defaults(), values or {})
     err: dict[str, str] = {}
@@ -120,13 +125,13 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
     try:
         Tz.parse(tz)
     except ValueError:
-        err["timezone"] = 'Use "system", "UTC" or an offset like +07:00.'
+        err["timezone"] = t("cli.err.timezone")
     v["timezone"] = tz
     ds = str(v.get("day_start") or "04:00").strip()
     try:
         parse_day_start(ds)
     except ValueError:
-        err["day_start"] = "Use a time like 04:00 (24-hour clock)."
+        err["day_start"] = t("cli.err.time", example="04:00")
     v["day_start"] = ds
     for k in LIST_KEYS:
         v[k] = _clean_list(v.get(k))
@@ -134,42 +139,44 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
         v[k] = [_clean_domain(x) for x in v[k]]
         bad = [x for x in v[k] if not R_DOMAIN.match(x)]
         if bad:
-            err[k] = f"Not a domain: {', '.join(bad[:3])}. Write it like github.com or *.example.com."
+            err[k] = t("cli.err.domain", list=", ".join(bad[:3]))
     sd = str(v.get("stories_dir") or "").strip()
     if sd and not (re.match(r"^[A-Za-z]:[\\/]", sd) or sd.startswith(("/", "\\\\", "~", "%"))):
-        err["stories_dir"] = r"Use a full folder path, like C:\Users\you\Documents\Obsidian\PipeStory, or leave it empty."
+        err["stories_dir"] = t("cli.err.stories_dir")
     v["stories_dir"] = sd
     prof = v.get("profile") or {}
     for k in ("name", "role", "city", "weekly_goal"):
         prof[k] = str(prof.get(k) or "").strip()
         if len(prof[k]) > 200:
-            err[f"profile.{k}"] = "Keep this under 200 characters."
+            err[f"profile.{k}"] = t("cli.err.max_chars", n=200)
     for k in ("inside_jokes", "avoid_topics"):
         prof[k] = _clean_list(prof.get(k))
     v["profile"] = {k: prof[k] for k in PROFILE_KEYS} | {k: x for k, x in prof.items() if k not in PROFILE_KEYS}
     nar = v.get("narrator") or {}
-    if nar.get("default_voice") not in VOICES:
-        err["narrator.default_voice"] = "Choose Roast, Coach or Noir."
+    from .souls import exists as soul_exists  # noqa: PLC0415
+
+    if nar.get("default_voice") not in VOICES and not soul_exists(home, str(nar.get("default_voice") or "")):
+        err["narrator.default_voice"] = t("cli.err.voice")
     app = dict(v.get("app") or {})
     app["autostart"] = bool(app.get("autostart", True))
     mt = str(app.get("morning_time") or "08:30").strip()
     try:
         parse_day_start(mt)
     except ValueError:
-        err["app.morning_time"] = "Use a time like 08:30 (24-hour clock)."
+        err["app.morning_time"] = t("cli.err.time", example="08:30")
     app["morning_time"] = mt
     v["app"] = app
     vo = dict(v.get("voice") or {})
     vo["enabled"] = bool(vo.get("enabled", True))
     if vo.get("whisper_model") not in ("tiny", "base", "small"):
-        err["voice.whisper_model"] = "Choose tiny, base or small."
+        err["voice.whisper_model"] = t("cli.err.whisper_model")
     try:
         kd = int(vo.get("keep_audio_days", 30))
         if not 1 <= kd <= 3650:
             raise ValueError
         vo["keep_audio_days"] = kd
     except (TypeError, ValueError):
-        err["voice.keep_audio_days"] = "Use a number of days from 1 to 3650."
+        err["voice.keep_audio_days"] = t("cli.err.keep_days")
     try:
         vo["max_minutes"] = max(1, min(10, int(vo.get("max_minutes", 10))))
     except (TypeError, ValueError):
@@ -184,32 +191,41 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
             raise ValueError
         sh["max_per_day"] = mp
     except (TypeError, ValueError):
-        err["screenshots.max_per_day"] = "Use a number from 1 to 500."
+        err["screenshots.max_per_day"] = t("cli.err.range", lo=1, hi=500)
     sh["exclude_apps"] = _clean_list(sh.get("exclude_apps"))
     sh["exclude_title_patterns"] = _clean_list(sh.get("exclude_title_patterns"))
     if sh.get("ocr_to_storyteller", "local_only") not in ("local_only", "allowed", "never"):
-        err["screenshots.ocr_to_storyteller"] = "Choose local_only, allowed or never."
+        err["screenshots.ocr_to_storyteller"] = t("cli.err.choose_list")
     v["screenshots"] = sh
+    lg = dict(v.get("language") or {})
+    codes = i18n.available()
+    lg["app"] = str(lg.get("app") or "auto").strip().lower()
+    lg["stories"] = str(lg.get("stories") or "same").strip().lower()
+    if lg["app"] != "auto" and lg["app"] not in codes:
+        err["language.app"] = t("cli.err.language", list=", ".join(["auto", *codes]))
+    if lg["stories"] != "same" and lg["stories"] not in codes:
+        err["language.stories"] = t("cli.err.language", list=", ".join(["same", *codes]))
+    v["language"] = lg
     llm = dict(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
-        err["llm.provider"] = "Choose a storyteller from the list."
+        err["llm.provider"] = t("cli.err.provider")
     url = str(llm.get("base_url") or "").strip().rstrip("/")
     if prov in ("ollama", "openai_compatible"):
         if not re.match(r"^https?://[^\s/]+", url):
-            err["llm.base_url"] = "Use an address like http://localhost:11434 (Ollama) or http://localhost:20128/v1 (9router)."
+            err["llm.base_url"] = t("cli.err.base_url")
         if not str(llm.get("model") or "").strip():
-            err["llm.model"] = "Choose or type a model name."
+            err["llm.model"] = t("cli.err.model")
     if prov == "anthropic" and url and not url.startswith("https://"):
-        err["llm.base_url"] = "Leave empty for the official Claude API."
+        err["llm.base_url"] = t("cli.err.anthropic_url")
     env = str(llm.get("api_key_env") or "").strip()
     if env and not R_ENV.match(env):
-        err["llm.api_key_env"] = "An environment variable name has only letters, digits and _ (for example ANTHROPIC_API_KEY)."
+        err["llm.api_key_env"] = t("cli.err.env_name")
     llm.update({"provider": prov, "base_url": url, "model": str(llm.get("model") or "").strip(), "api_key_env": env})
     llm["allow_cloud"] = bool(llm.get("allow_cloud"))
     eff = str(llm.get("effort") or "").strip().lower()
     if eff and eff not in ("low", "medium", "high", "xhigh", "max"):
-        err["llm.effort"] = "Choose low, medium, high, xhigh or max."
+        err["llm.effort"] = t("cli.err.choose_list")
     llm["effort"] = eff
     for k in [k for k in llm if llm[k] in ("", None)]:
         del llm[k]
@@ -263,7 +279,7 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def save(home: Path, values: dict) -> dict:
-    clean, errors = validate(values)
+    clean, errors = validate(values, home)
     if errors:
         return {"ok": False, "errors": errors}
     toml = home / "pipestory.toml"
@@ -302,7 +318,7 @@ def reset(home: Path) -> dict:
         backup = toml.with_name(f"pipestory.toml.broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
         shutil.copy2(toml, backup)
     d = defaults()
-    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice", "screenshots")}))
+    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice", "screenshots", "language")}))
     return {"ok": True, "path": str(toml), "backup": str(backup) if backup else None}
 
 
@@ -321,9 +337,9 @@ def health(home: Path) -> dict:
     checks = []
     try:
         cfg = Config.load(home)
-        checks.append(_check("settings", "Settings file", "ok", "pipestory.toml is valid" if (home / "pipestory.toml").exists() else "defaults in use (no settings saved yet)"))
+        checks.append(_check("settings", t("cli.health.settings"), "ok", t("cli.health.settings_ok") if (home / "pipestory.toml").exists() else t("cli.health.settings_default")))
     except ConfigError as e:
-        checks.append(_check("settings", "Settings file", "fail", str(e), "Open Settings and fix the field, or use Reset to defaults (a backup is kept)."))
+        checks.append(_check("settings", t("cli.health.settings"), "fail", str(e), t("cli.health.settings_fix")))
         cfg = Config()
     # today's data from the collector
     today = cfg.clock.today()
@@ -345,15 +361,15 @@ def health(home: Path) -> dict:
         st = "ok"
         if last:
             try:
-                t = datetime.fromisoformat(last.replace("Z", "+00:00"))
-                mins = int((datetime.now(timezone.utc) - t).total_seconds() // 60)
-                age = f", last change {mins} min ago"
+                ts = datetime.fromisoformat(last.replace("Z", "+00:00"))
+                mins = int((datetime.now(timezone.utc) - ts).total_seconds() // 60)
+                age = t("cli.health.last_change", n=mins)
                 st = "ok" if mins <= 60 else "warn"
             except ValueError:
                 pass
-        checks.append(_check("today_data", "Today's activity", st, f"{n} segment(s) recorded today{age}", "" if st == "ok" else "Is the collector running? Start it above."))
+        checks.append(_check("today_data", t("cli.health.today"), st, t("cli.health.today_segments", count=n) + age, "" if st == "ok" else t("cli.health.today_fix_stale")))
     else:
-        checks.append(_check("today_data", "Today's activity", "fail", "nothing recorded yet today", "Start the collector and use the PC for a few minutes."))
+        checks.append(_check("today_data", t("cli.health.today"), "fail", t("cli.health.today_none"), t("cli.health.today_fix")))
     # chrome history
     ud = chrome_user_data_dir()
     profs = [p for p in ud.glob("*") if (p / "History").exists()] if ud.exists() else []
@@ -366,28 +382,28 @@ def health(home: Path) -> dict:
             except OSError:
                 unreadable.append(p.name)
         if unreadable:
-            checks.append(_check("chrome", "Chrome history", "warn", f"{len(profs)} profile(s), cannot open: {', '.join(unreadable)}", "Close and reopen Chrome, then check again."))
+            checks.append(_check("chrome", t("cli.health.chrome"), "warn", t("cli.health.chrome_unreadable", count=len(profs), list=", ".join(unreadable)), t("cli.health.chrome_fix")))
         else:
-            checks.append(_check("chrome", "Chrome history", "ok", f"{len(profs)} Chrome profile(s) found"))
+            checks.append(_check("chrome", t("cli.health.chrome"), "ok", t("cli.health.chrome_ok", count=len(profs))))
     else:
-        checks.append(_check("chrome", "Chrome history", "warn", "no Chrome profile found", "Only Chrome is supported in this version; other browsers are not counted."))
+        checks.append(_check("chrome", t("cli.health.chrome"), "warn", t("cli.health.chrome_none"), t("cli.health.chrome_none_fix")))
     # storyteller
     try:
         s = LLMSettings.from_config(cfg.llm)
         code, msg = check(s)
-        fix = {0: "", 1: "Open Settings > Storyteller and use Test connection.", 2: "Pull or choose the model (see the message).", 3: "Turn on 'Allow cloud' in Settings > Storyteller, or choose Ollama."}.get(code, "")
-        checks.append(_check("llm", "Storyteller (LLM)", "ok" if code == 0 else "warn" if code in (2, 3) else "fail", msg, fix))
+        fix = {0: "", 1: t("cli.health.llm_fix_1"), 2: t("cli.health.llm_fix_2"), 3: t("cli.health.llm_fix_3")}.get(code, "")
+        checks.append(_check("llm", t("cli.health.llm"), "ok" if code == 0 else "warn" if code in (2, 3) else "fail", msg, fix))
     except ProviderError as e:
-        checks.append(_check("llm", "Storyteller (LLM)", "fail", str(e), "Open Settings > Storyteller."))
+        checks.append(_check("llm", t("cli.health.llm"), "fail", str(e), t("cli.health.llm_fix_settings")))
     # screenshots (M5)
     from .photos import scan, shot_cfg  # noqa: PLC0415
 
     sc = shot_cfg(cfg)
     if sc.get("enabled"):
         n = len(scan(home, today))
-        checks.append(_check("screenshots", "Screenshots", "ok", f"on: {n} candidate(s) today (blurred and filtered on this PC; 3-6 kept per episode)"))
+        checks.append(_check("screenshots", t("cli.health.shots"), "ok", t("cli.health.shots_on", count=n)))
     else:
-        checks.append(_check("screenshots", "Screenshots", "ok", "off (optional; Settings > Screenshots or the tray)"))
+        checks.append(_check("screenshots", t("cli.health.shots"), "ok", t("cli.health.shots_off")))
     # last pipeline run and episodes
     checks.append(_last_run(paths))
     return {"data_home": str(home), "today": today.isoformat(), "checks": checks}
@@ -395,13 +411,13 @@ def health(home: Path) -> dict:
 
 def _last_run(paths: Paths) -> dict:
     if not paths.db.exists():
-        return _check("last_run", "Last episode build", "warn", "no day built yet", "Use 'Build today's episode'.")
+        return _check("last_run", t("cli.health.last"), "warn", t("cli.health.last_none"), t("cli.health.last_none_fix"))
     try:
         import duckdb  # noqa: PLC0415
 
         con = duckdb.connect(str(paths.db), read_only=True)
     except Exception:  # noqa: BLE001 - locked by a running build
-        return _check("last_run", "Last episode build", "warn", "a build is running right now", "Wait for it to finish, then check again.")
+        return _check("last_run", t("cli.health.last"), "warn", t("cli.health.last_busy"), t("cli.health.last_busy_fix"))
     try:
         r = con.execute(
             "SELECT story_date, run_id, max(ended_at), sum(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), "
@@ -414,14 +430,14 @@ def _last_run(paths: Paths) -> dict:
         except Exception:  # noqa: BLE001
             pass
     except Exception as e:  # noqa: BLE001
-        return _check("last_run", "Last episode build", "warn", f"cannot read the build history ({type(e).__name__})")
+        return _check("last_run", t("cli.health.last"), "warn", t("cli.health.last_unreadable", error=type(e).__name__))
     finally:
         con.close()
     if not r:
-        return _check("last_run", "Last episode build", "warn", "no day built yet", "Use 'Build today's episode'.")
+        return _check("last_run", t("cli.health.last"), "warn", t("cli.health.last_none"), t("cli.health.last_none_fix"))
     d, _, ended, failed, steps = r
     when = ended.strftime("%Y-%m-%d %H:%M UTC") if ended else "?"
-    epi = f"; newest episode {ep[1]} ({ep[0]}): {ep[2]} [{ep[3]}]" if ep else ""
+    epi = t("cli.health.newest", n=ep[1], date=ep[0], title=ep[2], status=ep[3]) if ep else ""
     if failed:
-        return _check("last_run", "Last episode build", "fail", f"day {d} built {when} with failed step(s): {steps}{epi}", "Build again; if it keeps failing, send logs\\pipeline.log.")
-    return _check("last_run", "Last episode build", "ok", f"day {d} built {when}{epi}")
+        return _check("last_run", t("cli.health.last"), "fail", t("cli.health.last_failed", date=d, when=when, steps=steps) + epi, t("cli.health.last_failed_fix"))
+    return _check("last_run", t("cli.health.last"), "ok", t("cli.health.last_ok", date=d, when=when) + epi)

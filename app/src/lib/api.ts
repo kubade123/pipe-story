@@ -2,7 +2,8 @@
 // the pipeline writes (never the DuckDB file) and runs the pipeline CLI (a
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
-import type { Episode, IndexEntry, Note, NotesProcessResult, Voice, VoiceStatus } from "./types";
+import type { Episode, IndexEntry, Note, NotesProcessResult, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
+import { t } from "./i18n.svelte";
 import type {
   CloudPreview,
   CollectorState,
@@ -36,7 +37,7 @@ async function cli<T>(args: string[], stdin?: string): Promise<{ code: number; d
   if (!inTauri()) return mock.cli<T>(args, stdin);
   const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null });
   if (r.json === null) {
-    const msg = (r.stderr || r.stdout || "").trim() || `the pipeline stopped with code ${r.code}`;
+    const msg = (r.stderr || r.stdout || "").trim() || t("ui.errors.stopped", { code: r.code });
     throw new Error(msg);
   }
   return { code: r.code, data: r.json };
@@ -53,15 +54,33 @@ export async function listEpisodes(): Promise<IndexEntry[]> {
 export async function getEpisode(date: string): Promise<Episode> {
   if (inTauri()) return invoke<Episode>("get_episode", { date });
   const r = await fetch(`demo/${date}.json`);
-  if (!r.ok) throw new Error(`no episode for ${date}`);
+  if (!r.ok) throw new Error(t("ui.errors.no_episode", { date }));
   return r.json();
 }
 
 /** Runs `pipestory episode --date D --voice V --json`; resolves with the new episode. */
 export async function regenerate(date: string, voice: Voice): Promise<Episode> {
   if (inTauri()) return invoke<Episode>("regenerate_episode", { date, voice });
-  throw new Error("Switching voices needs the PipeStory app (it runs the pipeline).");
+  throw new Error(t("ui.errors.needs_app"));
 }
+
+/** The app language changed: the tray menu, toasts and CLI messages follow (Rust side). */
+export async function setNativeLanguage(lang: string): Promise<void> {
+  if (inTauri()) await invoke("set_language", { lang }).catch(() => null);
+}
+
+// ------------------------------------------------------- storytellers (souls) --
+
+export const soulList = async () => (await cli<{ souls: Soul[]; folder: string }>(["soul", "list"])).data;
+export const soulShow = async (slug: string) => (await cli<{ ok: boolean; soul?: Soul; message?: string }>(["soul", "show", "--slug", slug])).data;
+export const soulDuplicate = async (slug: string) => (await cli<{ ok: boolean; soul?: Soul; message?: string }>(["soul", "duplicate", "--slug", slug])).data;
+export const soulSave = async (soul: SoulDraft, oldSlug: string | null) =>
+  (await cli<SoulSaveResult>(["soul", "save", ...(oldSlug ? ["--slug", oldSlug] : [])], JSON.stringify(soul))).data;
+export const soulDelete = async (slug: string) => (await cli<{ ok: boolean; message?: string }>(["soul", "delete", "--slug", slug])).data;
+export const soulImport = async (text: string) => (await cli<SoulSaveResult>(["soul", "import"], text)).data;
+export const soulExport = async (slug: string) => (await cli<{ ok: boolean; path?: string; message?: string }>(["soul", "export", "--slug", slug])).data;
+export const soulPreview = async (soul: SoulDraft) =>
+  (await cli<{ ok: boolean; date?: string; episode?: Episode; errors?: Record<string, string>; message?: string }>(["soul", "preview"], JSON.stringify(soul))).data;
 
 export async function initialDate(): Promise<string | null> {
   if (inTauri()) return invoke<string | null>("initial_date");
@@ -135,7 +154,7 @@ async function progressJob<T>(args: string[], onProgress: (e: Record<string, unk
       try { last = JSON.parse(line) as T; } catch { /* ignore */ }
     }
   });
-  if (last === null) throw new Error((r.stderr || "").trim() || `stopped with code ${r.code}`);
+  if (last === null) throw new Error((r.stderr || "").trim() || t("ui.errors.stopped", { code: r.code }));
   return last;
 }
 
@@ -150,14 +169,14 @@ export async function writeNoteAudio(date: string, stem: string, ext: string, da
 }
 
 export async function readNoteAudio(date: string, file: string): Promise<{ mime: string; data: string }> {
-  if (!inTauri()) throw new Error("Playing notes needs the PipeStory app.");
+  if (!inTauri()) throw new Error(t("ui.errors.needs_app"));
   return invoke("read_note_audio", { date, file });
 }
 
 // ------------------------------------------------------------------ photos --
 
 export async function readShot(date: string, image: string): Promise<string> {
-  if (!inTauri()) throw new Error("Screenshots need the PipeStory app.");
+  if (!inTauri()) throw new Error(t("ui.errors.needs_app"));
   return invoke<string>("read_shot", { date, file: image });
 }
 
@@ -189,7 +208,7 @@ export const exportRange = async (from: string, to: string, format: "pdf" | "md"
   (await cli<{ ok: boolean; path?: string; episodes?: number; pages?: number; message?: string }>(["export", "--from", from, "--to", to, "--format", format])).data;
 
 /** Events from the tray, a second launch and the morning trigger. */
-export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed", fn: (payload: T) => void): Promise<() => void> {
+export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed" | "souls-changed", fn: (payload: T) => void): Promise<() => void> {
   if (!inTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<T>(name, (e) => fn(e.payload));

@@ -44,7 +44,7 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Noir" }));
     expect(onvoice).toHaveBeenCalledWith("noir");
     await r.rerender({ episode: ep, onvoice, busyVoice: "noir" });
-    expect(screen.getByRole("status").textContent).toContain("noir");
+    expect(screen.getByRole("status").textContent).toContain("Noir");
     expect((screen.getByRole("button", { name: "Coach" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
