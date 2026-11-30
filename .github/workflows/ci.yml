@@ -189,6 +189,76 @@ jobs:
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
           Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m2-windows.zip -Force
           Get-ChildItem $pkg | Format-Table Name, Length
+      - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+          $pkg = (Resolve-Path 'pkg\pipestory-m2-windows').Path
+          $exe = Join-Path $pkg 'pipestory.exe'
+          function Run([string]$file, [string[]]$argList, [int[]]$expect) {
+            $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')
+            $p = Start-Process -FilePath $file -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError "$o.err"
+            $text = ((Get-Content $o -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content "$o.err" -Raw -ErrorAction SilentlyContinue))
+            Write-Host "---- $(Split-Path $file -Leaf) $($argList -join ' ') -> exit $($p.ExitCode)"
+            Write-Host $text
+            if ($text -match 'Traceback|NativeCommandError') { throw "a traceback or NativeCommandError reached the owner" }
+            if ($expect -notcontains $p.ExitCode) { throw "expected exit $($expect -join '/') but got $($p.ExitCode)" }
+            return $text
+          }
+          function Ps51([string]$script, [string[]]$more, [int[]]$expect) {
+            return Run 'powershell.exe' (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg $script)) + $more) $expect
+          }
+          function New-Home([string]$name) { $h = Join-Path $env:RUNNER_TEMP $name; New-Item -ItemType Directory -Force $h | Out-Null; $env:PIPESTORY_HOME = $h; return $h }
+
+          # 1. No settings yet: m2-check creates pipestory.toml (UTF-8 without BOM); Ollama is not running -> plain message, exit 1
+          $h = New-Home 'ps51-fresh'
+          $t = Ps51 'm2-check.ps1' @('-LlmOnly') @(1)
+          if ($t -notmatch 'Ollama is not reachable') { throw 'missing the plain Ollama message' }
+          $b = [IO.File]::ReadAllBytes((Join-Path $h 'pipestory.toml'))
+          if ($b[0] -eq 0xEF) { throw 'm2-check wrote a BOM' }
+
+          # 2. What the owner had: a file written by Windows PowerShell 5.1 Set-Content -Encoding UTF8 (BOM)
+          $h = New-Home 'ps51-bom'
+          Set-Content -Path (Join-Path $h 'pipestory.toml') -Encoding UTF8 -Value "[profile]`r`nname = `"Budi`"`r`n`r`n[llm]`r`nprovider = `"fake`"`r`n"
+          $null = Ps51 'm2-check.ps1' @('-LlmOnly') @(0)
+
+          # 3. UTF-16 (PowerShell 5.1 Out-File default) with a pasted ```toml fence and a Windows path
+          $h = New-Home 'ps51-utf16'
+          "``````toml`r`nstories_dir = `"C:\Users\runneradmin\Obsidian\PipeStory`"`r`n[llm]`r`nprovider = `"fake`"`r`n``````" | Out-File (Join-Path $h 'pipestory.toml')
+          $t = Run $exe @('config', 'check') @(0)
+          if ($t -notmatch 'C:\\Users\\runneradmin\\Obsidian\\PipeStory') { throw 'Windows path not read' }
+
+          # 4. A broken file: plain message naming the line, exit 3
+          $h = New-Home 'ps51-broken'
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = ollama`n")
+          $t = Run $exe @('llm-check') @(3)
+          if ($t -notmatch 'line 2') { throw 'error does not name the line' }
+          $t = Ps51 'm2-check.ps1' @('-LlmOnly') @(3)
+          if ($t -notmatch 'notepad') { throw 'm2-check gave no next step' }
+
+          # 5. pipestory.exe llm-check: nothing listening, then a tiny mock OpenAI-compatible server
+          $h = New-Home 'ps51-net'
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"openai_compatible`"`nbase_url = `"http://127.0.0.1:18089/v1`"`nmodel = `"mock-model`"`nallow_cloud = true`n")
+          $t = Run $exe @('llm-check') @(1)
+          if ($t -notmatch 'not reachable') { throw 'no plain unreachable message' }
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"ollama`"`nbase_url = `"http://127.0.0.1:18089`"`n")
+          $null = Run $exe @('llm-check') @(1)
+          $mock = Start-Process -FilePath python -ArgumentList @('pipeline\tests\mock_openai_server.py', '18089') -PassThru -NoNewWindow
+          Start-Sleep -Seconds 3
+          try {
+            [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"openai_compatible`"`nbase_url = `"http://127.0.0.1:18089/v1`"`nmodel = `"mock-model`"`nallow_cloud = true`n")
+            $t = Run $exe @('llm-check') @(0)
+            if ($t -notmatch 'lists mock-model') { throw 'mock server model not listed' }
+          } finally { Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue }
+
+          # 6. The owner scripts end to end on the smoke day (fake LLM), unattended, under 5.1
+          $env:PIPESTORY_HOME = Join-Path $env:RUNNER_TEMP 'pipestory-smoke'
+          $t = Ps51 'm2-check.ps1' @('-Day', 'today', '-Unattended') @(0)
+          if ($t -notmatch 'Episode 1') { throw 'm2-check did not show the episode' }
+          Copy-Item scripts\m1-check.ps1 $pkg
+          $null = Ps51 'm1-check.ps1' @('-Day', 'today', '-Unattended') @(0)
+          Remove-Item (Join-Path $pkg 'm1-check.ps1')
       - uses: actions/upload-artifact@v4
         with:
           name: pipestory-m2-windows

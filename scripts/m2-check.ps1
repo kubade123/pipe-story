@@ -9,7 +9,8 @@
     powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -Start          # start the collector and leave it running
     powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -Day yesterday  # episode for yesterday's full day
     powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -Stop           # stop a collector left running
-    powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -LlmOnly        # only check the LLM setup
+    powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -LlmOnly        # only check the settings and the LLM
+    powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -Day today -Unattended   # build + write the episode, no questions (CI)
 
   Everything stays in %LOCALAPPDATA%\PipeStory. With the default local LLM (Ollama) nothing leaves this PC.
 #>
@@ -20,7 +21,8 @@ param(
     [switch]$Start,
     [switch]$Stop,
     [switch]$LlmOnly,
-    [switch]$ApproveCloud
+    [switch]$ApproveCloud,
+    [switch]$Unattended
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +34,56 @@ $dataDir = if ($env:PIPESTORY_HOME) { $env:PIPESTORY_HOME } else { Join-Path $en
 $toml = Join-Path $dataDir 'pipestory.toml'
 
 function Say([string]$text, [string]$color = 'Gray') { Write-Host $text -ForegroundColor $color }
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
+# ---------------------------------------------------------------- helpers --
+# Native programs are run through System.Diagnostics.Process, not `& exe 2>&1`:
+# in Windows PowerShell 5.1 with $ErrorActionPreference = 'Stop', the first line
+# a program writes to stderr becomes a terminating NativeCommandError and hides
+# the real message. Here stdout and stderr are read as UTF-8, nothing throws,
+# and the exit code decides.
+
+function Invoke-Exe {
+    param([string]$Exe, [string[]]$ArgList = @(), [switch]$Live)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe
+    $psi.Arguments = (@($ArgList) | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+    $psi.EnvironmentVariables['PYTHONUNBUFFERED'] = '1'
+    try {
+        $p = [System.Diagnostics.Process]::Start($psi)
+    } catch {
+        return [pscustomobject]@{ Code = -1; Out = @(); Err = "Could not start ${Exe}: $($_.Exception.Message)" }
+    }
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $lines = New-Object System.Collections.Generic.List[string]
+    while ($null -ne ($line = $p.StandardOutput.ReadLine())) {
+        $lines.Add($line)
+        if ($Live) { Write-Host "  $line" }
+    }
+    $p.WaitForExit()
+    return [pscustomobject]@{ Code = $p.ExitCode; Out = $lines.ToArray(); Err = $errTask.Result }
+}
+
+function Show-Problem($res, [string]$what) {
+    Say "$what did not work (exit code $($res.Code))." Red
+    $text = (($res.Err -split "`r?`n") + ($(if ($res.Code -ne 0 -and -not $res.Err) { $res.Out } else { @() }))) | Where-Object { $_ -and $_.Trim() }
+    foreach ($l in $text) { Say "  $l" Red }
+    switch ($res.Code) {
+        3 {
+            Say "Next step: your settings file has a problem (see above). Open it with:  notepad `"$toml`"" Yellow
+            Say '  Fix the line it names, or rename the file to start again with the defaults, then run this script again.' Yellow
+        }
+        -1 { Say 'Next step: unzip the whole zip into one folder and run the script from there. If Windows blocked the program, see TESTING-M2.md section 2.' Yellow }
+        default {
+            Say "Next step: please send back this window's text and the file $dataDir\logs\pipeline.log (it holds the technical details)." Yellow
+        }
+    }
+}
 
 foreach ($f in @($collector, $pipeline)) {
     if (-not (Test-Path $f)) {
@@ -46,7 +98,7 @@ Get-ChildItem $here -File | ForEach-Object { try { Unblock-File $_.FullName } ca
 function Initialize-Config {
     if (Test-Path $toml) { return }
     New-Item -ItemType Directory -Force $dataDir | Out-Null
-    @'
+    $content = @'
 # PipeStory settings. Lines starting with # are comments. See TESTING-M2.md.
 
 [profile]
@@ -64,7 +116,9 @@ allow_cloud = false
 
 [narrator]
 default_voice = "roast"   # roast | coach | noir
-'@ | Set-Content -Path $toml -Encoding UTF8
+'@
+    # UTF-8 *without* BOM: Set-Content -Encoding UTF8 in Windows PowerShell 5.1 adds a BOM.
+    [System.IO.File]::WriteAllText($toml, $content, (New-Object System.Text.UTF8Encoding($false)))
     Say "Created your settings file: $toml" Green
     Say '  Open it in Notepad to fill in your name, weekly goal and inside jokes (optional).'
 }
@@ -73,11 +127,18 @@ default_voice = "roast"   # roast | coach | noir
 
 function Test-Llm {
     Say ''
+    Say 'Checking your settings file ...' Cyan
+    $cfg = Invoke-Exe $pipeline @('config', 'check')
+    if ($cfg.Code -ne 0) { Show-Problem $cfg 'Reading pipestory.toml'; return $cfg.Code }
+    $cfg.Err -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Say "  $_" Yellow }
+    Say '  Settings OK.' Green
+    Say ''
     Say 'Checking the storyteller (LLM) ...' Cyan
-    $out = & $pipeline llm-check 2>&1
-    $code = $LASTEXITCODE
-    $out | ForEach-Object { Say "  $_" }
-    $line = ($out | Select-Object -First 1) -as [string]
+    $res = Invoke-Exe $pipeline @('llm-check')
+    $code = $res.Code
+    $res.Out | ForEach-Object { Say "  $_" }
+    $line = ($res.Out | Select-Object -First 1) -as [string]
+    if ($code -notin 0, 1, 2, 3) { Show-Problem $res 'The LLM check'; return $code }
     switch ($code) {
         0 { Say '  The storyteller is ready.' Green }
         1 {
@@ -98,8 +159,10 @@ function Test-Llm {
             }
             Say '  Until then, episodes are written from a template.' Yellow
         }
-        3 { Say "  Cloud LLM configured but not allowed. Set allow_cloud = true in $toml if you want to use it." Yellow }
-        default { Say "  llm-check returned $code" Yellow }
+        3 {
+            if ($line -match 'provider=') { Say "  Cloud LLM configured but not allowed. Set allow_cloud = true in $toml if you want to use it." Yellow }
+            else { Show-Problem $res 'Reading pipestory.toml' }
+        }
     }
     return $code
 }
@@ -135,7 +198,7 @@ function Test-AppInstalled {
     return (Test-Path 'HKCU:\Software\Classes\pipestory') -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\pipestory')
 }
 function Install-App {
-    if (Test-AppInstalled) { return }
+    if ($Unattended -or (Test-AppInstalled)) { return }
     if (-not (Test-Path $installer)) { Say 'The app installer is missing; episodes will open as Markdown instead.' Yellow; return }
     Say ''
     $a = Read-Host 'The PipeStory app is not installed yet. Install it now? (Y/n)'
@@ -145,6 +208,7 @@ function Install-App {
     if (Test-AppInstalled) { Say 'App installed.' Green } else { Say 'The app does not seem to be installed; continuing with Markdown.' Yellow }
 }
 function Open-Episode($doc) {
+    if ($Unattended) { return }
     if (Test-AppInstalled) {
         Start-Process "pipestory://episode/$($doc.story_date)"
         Say "Opened episode $($doc.episode_no) in the PipeStory app." Green
@@ -158,9 +222,11 @@ function Get-Episode([string]$which, [string]$voice) {
     $argv = @('episode', '--date', $which, '--json', '--no-toast')
     if ($voice) { $argv += @('--voice', $voice) }
     if ($ApproveCloud) { $argv += '--approve-cloud' }
-    $json = & $pipeline @argv
-    if ($LASTEXITCODE -ne 0) { throw "pipestory episode failed ($LASTEXITCODE)" }
-    return ($json | ConvertFrom-Json)
+    $res = Invoke-Exe $pipeline $argv
+    $res.Err -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Say "  $_" DarkGray }
+    if ($res.Code -ne 0) { Show-Problem $res 'Writing the episode'; return $null }
+    try { return (($res.Out -join "`n") | ConvertFrom-Json) }
+    catch { Say "The episode came back in an unexpected form: $($_.Exception.Message)" Red; return $null }
 }
 
 function Show-Episode($doc) {
@@ -178,21 +244,28 @@ function Build-And-Open([string]$which) {
     Say "Building story day '$which' and writing its episode (a local LLM can take 1-3 minutes) ..." Cyan
     $runArgs = @('run', '--date', $which, '--force')
     if ($ApproveCloud) { $runArgs += '--approve-cloud' }
-    & $pipeline @runArgs
-    $runCode = $LASTEXITCODE
-    if ($runCode -ne 0) { Say 'Some pipeline steps failed (see "failed" above). Please send the text above back.' Yellow }
-    & $pipeline report --date $which --no-open | Out-Null
+    if ($Unattended) { $runArgs += '--no-toast' }
+    $run = Invoke-Exe $pipeline $runArgs -Live
+    if ($run.Code -eq 3 -or $run.Code -eq -1) { Show-Problem $run 'Building the day'; exit 1 }
+    if ($run.Code -ne 0) {
+        if ($run.Err) { $run.Err -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Say "  $_" Red } }
+        Say 'Some pipeline steps failed (see "failed" above). Please send the text above back.' Yellow
+    }
+    $rep = Invoke-Exe $pipeline @('report', '--date', $which, '--no-open')
+    if ($rep.Code -ne 0) { Show-Problem $rep 'Writing the report' }
     $doc = Get-Episode $which $null
+    if (-not $doc) { exit 1 }
     Show-Episode $doc
     Install-App
     Open-Episode $doc
+    if ($Unattended) { return }
     Say ''
     $a = Read-Host 'Regenerate this episode in the other voices too, to compare? (y/N)'
     if ($a -match '^[yY]') {
         foreach ($v in @('roast', 'coach', 'noir') | Where-Object { $_ -ne $doc.voice }) {
             Say "Writing the $v version ..." Cyan
             $d2 = Get-Episode $which $v
-            Show-Episode $d2
+            if ($d2) { Show-Episode $d2 }
         }
         Say 'The app now shows the last voice; use the Roast / Coach / Noir buttons to switch (instant, they are cached).' Green
         Open-Episode $doc
@@ -207,6 +280,11 @@ function Build-And-Open([string]$which) {
 if ($Stop) { Stop-Collector; exit 0 }
 Initialize-Config
 if ($LlmOnly) { $c = Test-Llm; exit $c }
+if ($Unattended) {
+    [void](Test-Llm)
+    Build-And-Open $Day
+    exit 0
+}
 
 if ($Start) {
     Start-Collector

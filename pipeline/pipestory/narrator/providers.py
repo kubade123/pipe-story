@@ -13,8 +13,10 @@ a message the owner can act on; the engine then falls back to the template."""
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -34,6 +36,15 @@ class ProviderError(Exception):
     pass
 
 
+# Everything a flaky, missing or non-HTTP endpoint can raise from urllib.
+NET_ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, socket.timeout, TimeoutError, ValueError)
+
+
+def _why(e: BaseException) -> str:
+    r = getattr(e, "reason", None)
+    return str(r or e) or type(e).__name__
+
+
 @dataclass
 class LLMSettings:
     provider: str = "ollama"
@@ -49,11 +60,21 @@ class LLMSettings:
 
     @classmethod
     def from_config(cls, d: dict | None) -> "LLMSettings":
+        try:
+            return cls._from_config(d)
+        except (TypeError, ValueError) as e:
+            raise ProviderError(f"the [llm] section of pipestory.toml has a value of the wrong kind ({e})") from e
+
+    @classmethod
+    def _from_config(cls, d: dict | None) -> "LLMSettings":
         d = dict(d or {})
         p = str(d.get("provider") or "ollama").strip().lower()
         if p not in DEFAULTS:
             raise ProviderError(f"[llm] provider must be one of {', '.join(DEFAULTS)} (got {p!r})")
         dflt = DEFAULTS[p]
+        url = str(d.get("base_url") or dflt["base_url"])
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise ProviderError(f"[llm] base_url must start with http:// or https:// (got {url!r})")
         return cls(
             provider=p,
             model=str(d.get("model") or dflt["model"]),
@@ -90,8 +111,13 @@ def _post_json(url: str, body: dict, headers: dict, timeout: float) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:500]
+        try:
+            detail = e.read().decode("utf-8", "replace")[:500]
+        except Exception:  # noqa: BLE001
+            detail = ""
         raise ProviderError(f"HTTP {e.code} from {url}: {detail}") from e
+    except json.JSONDecodeError as e:
+        raise ProviderError(f"{url} did not answer with JSON") from e
 
 
 def _get_json(url: str, timeout: float, headers: dict | None = None) -> dict:
@@ -128,9 +154,11 @@ class OllamaProvider(Provider):
     def preflight(self) -> None:
         try:
             tags = _get_json(f"{self.s.base_url}/api/tags", timeout=5)
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except urllib.error.HTTPError as e:
+            raise ProviderError(f"Something answered at {self.s.base_url} but it does not look like Ollama (HTTP {e.code}).") from e
+        except NET_ERRORS as e:
             raise ProviderError(
-                f"Ollama is not reachable at {self.s.base_url} ({e}). Install it from https://ollama.com and make sure it is running "
+                f"Ollama is not reachable at {self.s.base_url} ({_why(e)}). Install it from https://ollama.com and make sure it is running "
                 "(Start menu > Ollama, or run `ollama serve`)."
             ) from e
         names = {m.get("name", "") for m in tags.get("models", [])} | {m.get("model", "") for m in tags.get("models", [])}
@@ -159,8 +187,8 @@ class OllamaProvider(Provider):
                 r = _post_json(self.endpoint, body, {}, self.s.timeout_seconds)
             else:
                 raise
-        except (urllib.error.URLError, OSError, TimeoutError) as e:
-            raise ProviderError(f"Ollama did not answer within {self.s.timeout_seconds:.0f} s ({e}).") from e
+        except NET_ERRORS as e:
+            raise ProviderError(f"Ollama did not answer within {self.s.timeout_seconds:.0f} s ({_why(e)}).") from e
         return (r.get("message") or {}).get("content") or ""
 
 
@@ -205,8 +233,8 @@ class OpenAICompatibleProvider(Provider):
                     r = _post_json(self.endpoint, self.request_body(messages, schema, json_mode=False), headers, self.s.timeout_seconds)
                 else:
                     raise
-        except (urllib.error.URLError, OSError, TimeoutError) as e:
-            raise ProviderError(f"{self.s.base_url} is not reachable ({e}). Is the service (for example 9router) running?") from e
+        except NET_ERRORS as e:
+            raise ProviderError(f"{self.s.base_url} is not reachable ({_why(e)}). Is the service (for example 9router) running?") from e
         try:
             return r["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError) as e:
@@ -328,7 +356,17 @@ def parse_json_text(text: str) -> dict:
 
 def check(s: LLMSettings) -> tuple[int, str]:
     """For `pipestory llm-check` / m2-check.ps1. Codes: 0 ready, 1 not reachable,
-    2 model missing, 3 cloud provider without allow_cloud. Never sends episode data."""
+    2 model missing, 3 cloud provider without allow_cloud. Never sends episode data
+    and never raises: any surprise becomes code 1 with a plain sentence."""
+    try:
+        return _check(s)
+    except ProviderError as e:
+        return 1, str(e)
+    except Exception as e:  # noqa: BLE001
+        return 1, f"checking {s.base_url or s.provider} failed unexpectedly ({type(e).__name__}: {e})"
+
+
+def _check(s: LLMSettings) -> tuple[int, str]:
     if s.provider == "fake":
         return 0, "fake provider (tests): no network"
     if s.is_cloud and not s.allow_cloud:
@@ -350,9 +388,10 @@ def check(s: LLMSettings) -> tuple[int, str]:
             if e.code in (401, 403):
                 return 1, f"{s.base_url} answered {e.code}: check the API key in {s.api_key_env or '(no api_key_env set)'}"
             return 0, f"{s.base_url} is reachable (GET /models answered {e.code})"
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            return 1, f"{s.base_url} is not reachable ({e}). Is the service (for example 9router) running?"
-        ids = [m.get("id") for m in (data.get("data") or []) if isinstance(m, dict)]
+        except NET_ERRORS as e:
+            return 1, f"{s.base_url} is not reachable ({_why(e)}). Is the service (for example 9router) running?"
+        items = data.get("data") if isinstance(data, dict) else None
+        ids = [m.get("id") for m in (items or []) if isinstance(m, dict)]
         if ids and s.model not in ids:
             return 2, f"{s.base_url} is reachable but does not list the model {s.model!r}. Available: {', '.join(ids[:15])}"
         return 0, f"{s.base_url} is reachable" + (f" and lists {s.model}" if ids else "")

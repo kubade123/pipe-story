@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from datetime import date, timedelta
 
 from . import __version__, db
-from .config import Config, Paths, data_home
+from .config import Config, ConfigError, Paths, data_home
 
 
 def resolve_date(s: str, home) -> date:
@@ -75,7 +76,30 @@ def cmd_episode(home, d: date, a) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     if a.json:
-        sys.stdout.write(json.dumps(res.doc, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(res.doc) + "\n")  # ASCII-only: safe in any console code page
+    return 0
+
+
+def cmd_config_check(home, cfg: Config) -> int:
+    from .narrator.engine import default_voice
+    from .narrator.providers import LLMSettings, ProviderError
+
+    p = Paths(home)
+    toml = home / "pipestory.toml"
+    print(f"settings file: {toml}" + ("" if toml.exists() else " (not created yet: defaults in use)"))
+    print(f"  timezone={cfg.timezone} day_start={cfg.day_start} ({cfg.clock.tz.label()})")
+    prof = cfg.profile or {}
+    print(f"  profile: name={prof.get('name') or '-'} role={prof.get('role') or '-'} city={prof.get('city') or '-'} weekly_goal={prof.get('weekly_goal') or '-'}")
+    print(f"  narrator voice: {default_voice(cfg)}")
+    print(f"  stories folder: {p.stories(cfg)}")
+    print(f"  work domains: {', '.join(cfg.work_allowlist_domains)}")
+    try:
+        s = LLMSettings.from_config(cfg.llm)
+    except ProviderError as e:
+        print(f"problem: {e}")
+        return 3
+    print(f"  llm: provider={s.provider} model={s.model} base_url={s.base_url or '-'} allow_cloud={str(s.allow_cloud).lower()}")
+    print("ok: pipestory.toml is valid" + (f" ({len(cfg.load_warnings)} note(s) above)" if cfg.load_warnings else ""))
     return 0
 
 
@@ -89,7 +113,7 @@ def cmd_episodes(home, as_json: bool) -> int:
         con.close()
     data = json.loads(p.read_text(encoding="utf-8"))
     if as_json:
-        sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(data) + "\n")
     else:
         for e in data["episodes"]:
             print(f"  ep{e['episode_no']:<4} {e['story_date']}  {e['voice']:<6} {e['validation_status']:<9} {e['title']}")
@@ -98,7 +122,62 @@ def cmd_episodes(home, as_json: bool) -> int:
     return 0
 
 
+def _utf8_streams() -> None:
+    """Never crash on printing: Windows PowerShell 5.1 captures our output with a
+    legacy code page. Pipes get UTF-8; anything unencodable is replaced."""
+    for st in (sys.stdout, sys.stderr):
+        try:
+            if not st.isatty():
+                st.reconfigure(encoding="utf-8", errors="replace")
+            else:
+                st.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+def log_crash(home, argv) -> str:
+    """Full traceback to logs/pipeline.log; returns where it went."""
+    import traceback
+    from datetime import datetime
+
+    text = f"--- {datetime.now().isoformat(timespec='seconds')} pipestory {__version__} {' '.join(argv or sys.argv[1:])}\n{traceback.format_exc()}\n"
+    for d in ([home / "logs"] if home else []) + [Path.home()]:
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / "pipeline.log"
+            with p.open("a", encoding="utf-8") as f:
+                f.write(text)
+            return str(p)
+        except OSError:
+            continue
+    return "(could not write a log file)"
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Every command: no Python traceback for the owner. Known problems are
+    explained in one or two sentences; anything else is logged in full."""
+    _utf8_streams()
+    home = None
+    try:
+        home = data_home()
+        return _main(argv, home)
+    except SystemExit:
+        raise
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 130
+    except ConfigError as e:
+        print(f"Settings problem: {e}", file=sys.stderr)
+        print(f"Fix pipestory.toml in {home} (or delete it to use the defaults) and try again.", file=sys.stderr)
+        return 3
+    except Exception as e:  # noqa: BLE001 - last line of defence
+        where = log_crash(home, argv)
+        print(f"PipeStory hit an unexpected problem: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f"The technical details are in {where}. Please send that file back with what you were doing.", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None, home) -> int:
     p = argparse.ArgumentParser(prog="pipestory", description="PipeStory pipeline (M2)")
     p.add_argument("--version", action="version", version=f"pipestory {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -112,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--force", action="store_true", help="regenerate even if an episode for this voice is up to date")
     e.add_argument("--json", action="store_true", help="print the episode JSON to stdout (logs go to stderr)")
     _episode_args(e)
+    cf = sub.add_parser("config", help="check pipestory.toml and show the settings in use")
+    cf.add_argument("action", choices=["check"])
     sub.add_parser("llm-check", help="check that the configured LLM is reachable (sends no episode data)")
     ls = sub.add_parser("episodes", help="list episodes (and refresh episodes/index.json)")
     ls.add_argument("--json", action="store_true")
@@ -121,7 +202,11 @@ def main(argv: list[str] | None = None) -> int:
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
     a = p.parse_args(argv)
-    home = data_home()
+    cfg = Config.load(home)  # a settings problem stops here with a plain message
+    for w in cfg.load_warnings:
+        print(f"note: {w}", file=sys.stderr)
+    if a.cmd == "config":
+        return cmd_config_check(home, cfg)
     if a.cmd == "episodes":
         return cmd_episodes(home, a.json)
     if a.cmd == "llm-check":
