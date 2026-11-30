@@ -65,3 +65,38 @@ def test_title_similarity():
     assert same["jaccard"] == 1.0 and same["identical_pairs"] == 3
     diff = story_eval.title_similarity(["Ctrl+Tab Olympics", "Close the loop on report.sql", "The Case of the Missing Morning"])
     assert diff["jaccard"] < 0.2 and diff["identical_pairs"] == 0
+
+
+# --live must never pass without a live call (it used to report PASS with 0 calls)
+
+
+def test_live_fails_without_the_anthropic_package(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "anthropic", None)  # import anthropic -> ImportError
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    with pytest.raises(SystemExit, match="anthropic package is not installed"):
+        story_eval.main(["--scenarios", "quiet-day", "--out", str(tmp_path)])
+    assert not list(tmp_path.iterdir()), "nothing ran"
+
+
+def test_live_fails_without_a_readable_key(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "anthropic", type(sys)("anthropic"))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="LIVE EVALUATION NOT POSSIBLE: .*cannot be read"):
+        story_eval.main(["--scenarios", "quiet-day", "--key-file", str(tmp_path / "missing.env"), "--out", str(tmp_path)])
+    empty = tmp_path / "empty.env"
+    empty.write_text("OTHER=1\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="no ANTHROPIC_API_KEY= line"):
+        story_eval.main(["--scenarios", "quiet-day", "--key-file", str(empty), "--out", str(tmp_path)])
+
+
+def test_live_fails_when_no_call_succeeds(monkeypatch, tmp_path, capsys):
+    monkeypatch.setitem(sys.modules, "anthropic", type(sys)("anthropic"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+
+    def unreachable(self, messages, schema):
+        raise prov.ProviderError("anthropic: not reachable (test)")
+
+    monkeypatch.setattr(prov.AnthropicProvider, "complete", unreachable)
+    rc = story_eval.main(["--scenarios", "quiet-day", "--voices", "roast", "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert rc == 1 and "LIVE EVALUATION FAILED: 0 live calls were made" in out
