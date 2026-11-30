@@ -166,8 +166,9 @@ class Run:
         return msg
 
     def has(self, *needles: str) -> list[str]:
-        body = self.page.text()
-        return [self.expect(n in body, f"shows {n!r}") for n in needles]
+        # case-insensitive: innerText follows CSS text-transform (eyebrows are uppercase)
+        body = self.page.text().lower()
+        return [self.expect(n.lower() in body, f"shows {n!r}") for n in needles]
 
     def screen(self, name: str, timeout: float = 30) -> None:
         self.page.wait(f"!!document.querySelector('[data-screen=\"{name}\"]')", f"screen {name}", timeout)
@@ -270,7 +271,7 @@ class Run:
         p.click("Episodes")
         self.screen("episodes")
         p.click("Refresh")
-        p.wait("document.body.innerText.includes('Episode 1')", "the episode in the list", 90)
+        p.wait("document.body.textContent.includes('Episode 1')", "the episode in the list", 90)
         self.shot("episodes", self.has("Episode 1", ep["title"]))
         p.eval("[...document.querySelectorAll('.eplist button')][0].click()")
         self.screen("reader")

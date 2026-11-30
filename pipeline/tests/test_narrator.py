@@ -315,3 +315,14 @@ def test_cli_episode_json(home, capsys):
     idx = json.loads(capsys.readouterr().out)
     assert idx["episodes"][0]["title"] == doc["title"]
     assert main(["episode", "--date", "2026-11-20"]) == 2  # no data built for that day
+
+
+def test_compound_number_words():
+    """Live eval (fragmented day): "Forty-eight app switches" was read as "eight app switches"
+    and the episode fell back to the template although 48 was in the data."""
+    a = facts.Allowed(counts={48}, minutes={45.0})
+    assert facts.check_text("t", "Forty-eight app switches later, the plan stood.", a) == []
+    assert facts.check_text("t", "forty eight switches", a) == []
+    assert facts.check_text("t", "forty-five minutes of hopping", a) == []
+    assert facts.check_text("t", "Forty-nine app switches", a) != []
+    assert facts.check_text("t", "eight app switches", a) != []

@@ -18,9 +18,12 @@ WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
     "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
     "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "ninety": 90,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
 }  # fmt: skip
-NUMW = "|".join(sorted(WORDS, key=len, reverse=True))
+TENS = "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+ONES = "one|two|three|four|five|six|seven|eight|nine"
+# "forty-eight" / "forty eight" first, so the checker never reads just the "eight" of it
+NUMW = rf"(?:(?:{TENS})[- ](?:{ONES})|" + "|".join(sorted(WORDS, key=len, reverse=True)) + ")"
 NUM = rf"(?:\d+(?:\.\d+)?|{NUMW})"
 H = r"(?:h|hr|hrs|hours?)"
 M = r"(?:m|min|mins|minutes?)"
@@ -35,13 +38,16 @@ R_HM = re.compile(rf"(?<![\w.])({NUM})\s*{H}\.?(?:,?\s*(?:and\s+)?({NUM})\s*{M})
 R_MIN = re.compile(rf"(?<![\w.])({NUM})\s*{M}(?![\w])", re.I)
 R_SEC = re.compile(rf"(?<![\w.])({NUM})\s*{S}(?![\w])", re.I)
 R_PCT = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:%|percent\b)", re.I)
-R_WORD_COUNT = re.compile(rf"\b({NUMW})\s+(?:[a-z-]+\s+)?(?:{COUNT_NOUNS})\b", re.I)
+R_WORD_COUNT = re.compile(rf"(?<![\w-])({NUMW})\s+(?:[a-z-]+\s+)?(?:{COUNT_NOUNS})\b", re.I)
 R_NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\w]|\.\d|,\d{3})")
 R_DUR_STR = re.compile(r"^\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*$")
 
 
 def _num(s: str) -> float:
     s = s.lower().replace(",", "")
+    parts = re.split(r"[- ]", s)
+    if len(parts) == 2 and all(x in WORDS for x in parts):  # forty-eight
+        return float(WORDS[parts[0]] + WORDS[parts[1]])
     return float(WORDS[s]) if s in WORDS else float(s)
 
 
@@ -139,7 +145,7 @@ def extract(text: str):
     durs += eat(R_MIN, lambda m: (_num(m.group(1)), 1.0, m.group(0).strip()))
     durs += eat(R_SEC, lambda m: (_num(m.group(1)) / 60.0, 1.0, m.group(0).strip()))
     pcts = eat(R_PCT, lambda m: (float(m.group(1)), m.group(0).strip()))
-    counts = eat(R_WORD_COUNT, lambda m: (int(WORDS[m.group(1).lower()]), m.group(0).strip()))
+    counts = eat(R_WORD_COUNT, lambda m: (int(_num(m.group(1))), m.group(0).strip()))
     for m in R_NUMBER.finditer(t):
         x = _num(m.group(1))
         counts.append((x, m.group(0)))
