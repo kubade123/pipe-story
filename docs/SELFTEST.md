@@ -133,6 +133,9 @@ manual runs (not on pushes to main, to keep CI time down):
      has acts; Build today's episode → episode view with title, hook and acts; switch the voice
      to Coach;
    - Settings: the Open data folder button and the data folder path;
+   - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
+     code, and the in-app sync service answers TLS on the LAN address with the certificate the
+     code pins; off stops it (`sync/state.json`, `logs/sync.log`);
 3. silent uninstall: the program is gone, `pipestory.toml`, the DuckDB file and the episodes
    are kept.
 
@@ -146,3 +149,16 @@ To run it on a Windows PC: install the app, download the msedgedriver matching
 (`pv`), `pip install selenium`, then
 `python tools\ui-e2e\ui_test.py --attach-port 9223 --edgedriver C:\path\msedgedriver.exe`.
 It uses your real `%LOCALAPPDATA%\PipeStory`, so only on a test machine.
+
+## 4. Android companion (CI)
+
+Workflow `.github/workflows/android.yml`, on every pull request ([TESTING-ANDROID.md](TESTING-ANDROID.md#for-developers)):
+
+| job | what |
+|---|---|
+| `sync` | `mobile/pc-sync`: cargo fmt, clippy, tests of the sync module over real TLS with a pinning client (pairing, one-time secret, wrong secrets, rate limit, inbox files, batch dedupe, notes, episodes, unpair, public-bind refusal); phone UI svelte-check + vitest |
+| `apk` | debug APK (x86_64 + arm64) and the release APK (arm64, armv7, x86_64) signed with the key from Actions secrets; `apksigner verify`, a check that no forbidden permission (location, contacts, SMS, call log, photos, all-packages) is in the manifest, SHA-256 |
+| `emulator` | API 34 emulator: `pipestory-sync` on the runner, the debug APK paired with its code, Usage Access granted, a simulated phone evening + real Settings-app usage + a text note synced, the day built with the fake LLM (`phone-evening-scroll --no-phone` on the PC side), the episode opened on the phone, unpaired from the PC. Artifact **`android-screenshots`**: a PNG per screen, `steps.json` (what was asserted on each), `logcat.txt`, `sync.log` |
+
+The phone pipeline itself is covered by `pipeline/tests/test_android.py` and the `phone-evening-scroll`
+scenario (simulated days, story-eval).

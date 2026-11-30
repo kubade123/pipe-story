@@ -332,6 +332,40 @@ class UiTest:
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", b)
         self.shot("settings-open-data-folder")
 
+    def phone_companion(self) -> None:
+        """Settings -> Phone companion: off by default; on starts the LAN sync service in
+        the app and shows a one-time pairing code whose certificate pin matches the
+        service's TLS certificate; off stops it (docs/ANDROID_COMPANION.md)."""
+        import hashlib  # noqa: PLC0415
+        import socket  # noqa: PLC0415
+        import ssl  # noqa: PLC0415
+        from urllib.parse import parse_qs  # noqa: PLC0415
+
+        box = self.d.find_element(By.XPATH, "//fieldset[@aria-label='Phone companion']//input[@type='checkbox']")
+        assert not box.is_selected(), "Phone companion must be off by default"
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
+        self.click(box)
+        self.wait(lambda: "pipestory-pair:v1?h=" in self.text("code.paircode"), 30, "a pairing code")
+        code = self.text("code.paircode").strip()
+        q = {k: v[0] for k, v in parse_qs(code.split("?", 1)[1]).items()}
+        assert self.css(".qr svg"), "no QR code"
+        assert (DATA / "sync" / "cert.der").exists(), "no certificate in sync/"
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # the pin is the trust, as on the phone
+        with socket.create_connection((q["h"], int(q["p"])), timeout=10) as raw, ctx.wrap_socket(raw) as tls:
+            fp = hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest().upper()
+        assert fp == q["f"], f"certificate {fp} does not match the pin {q['f']}"
+        print(f"  phone companion on {q['h']}:{q['p']}, TLS certificate matches the pin")
+        self.d.execute_script("document.querySelector('.pairing').scrollIntoView({block: 'center'});")
+        self.shot("settings-phone-companion")
+        self.click(self.d.find_element(By.XPATH, "//fieldset[@aria-label='Phone companion']//input[@type='checkbox']"))
+        self.wait(lambda: not self.css("code.paircode"), 30, "the pairing code gone")
+        state = json.loads((DATA / "sync" / "state.json").read_text(encoding="utf-8"))
+        assert state.get("enabled") is False, state
+        log = (DATA / "logs" / "sync.log").read_text(encoding="utf-8")
+        assert "service started" in log and "service stopped" in log, log
+
     def close(self) -> None:
         try:
             self.d.quit()
@@ -361,6 +395,7 @@ def main() -> int:
         t.add_simulated_morning(a.cli)
         t.build_episode()
         t.data_folder_button()
+        t.phone_companion()
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot
         failure = f"{type(e).__name__}: {e}"
         traceback.print_exc()
