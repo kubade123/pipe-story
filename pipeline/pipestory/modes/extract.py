@@ -59,6 +59,24 @@ R_TUTORIAL = re.compile(r"\b(tutorial|course|lecture|talk|explained|how to|intro
 PHONE_LEARNING = {"com.duolingo": "Duolingo", "com.amazon.kindle": "Kindle", "org.coursera.android": "Coursera", "com.udemy.android": "Udemy",
                   "com.medium.reader": "Medium", "org.wikipedia": "Wikipedia", "com.ichi2.anki": "Anki", "org.khanacademy.android": "Khan Academy"}
 R_LEARNED = re.compile(r"\b(learned|learnt|today i learned|til|figured out|found out|realized|realised|belajar|baru tahu|ternyata)\b", re.I)
+# "Today I learned that X." / "TIL: X" / "Hari ini aku belajar bahwa X." -> "X"
+R_TIL_LEAD = re.compile(
+    r"^(?:(?:so|and|finally|anyway|jadi|akhirnya)[,\s]+)?(?:"
+    r"til\b[:,]?|today\s+i\s+learn(?:ed|t)|i\s+(?:just\s+)?(?:learn(?:ed|t)|found\s+out|figured\s+out|reali[sz]ed)|"
+    r"(?:hari\s+ini\s+)?(?:aku|saya|gue|gw)\s+(?:baru\s+)?(?:belajar|tahu)|baru\s+tahu|ternyata)"
+    r"\s*(?:that|about|bahwa|kalau|kalo|tentang|soal)?\s*[:,]?\s*", re.I)
+
+
+def til_statement(sentence: str) -> str:
+    """What was learned, without the "Today I learned (that)" lead-in and the final dot."""
+    s = sentence.strip()
+    m = R_TIL_LEAD.search(s)
+    if m and m.start() <= 40 and len(s[m.end():].split()) >= 3:
+        s = s[m.end():]
+    s = s.strip().rstrip(".!;:,").strip()
+    return s or sentence.strip()
+
+
 GENERIC_TITLES = re.compile(r"^(new tab|stack overflow|google search|youtube|wikipedia|search|home|untitled|loading.*|\W*)$", re.I)
 SITE_SUFFIX = re.compile(r"\s+[-–—|·:]\s+[^-–—|·]{2,40}$")
 MIN_TOPIC_SEC = 60
@@ -224,7 +242,7 @@ def build_learning_topics(con, cfg: Config, d: date, learning_domains: list[str]
     for rec, text in con.execute("SELECT recorded_utc, transcript_scrubbed FROM silver_voice_insights WHERE story_date = ? ORDER BY recorded_utc", [d]).fetchall():
         for snt in sentences(text or ""):
             if R_LEARNED.search(snt) and 12 <= len(snt) <= 400:
-                topic = snt.strip()[:160]
+                topic = til_statement(snt)[:160]
                 out.append((d, "note:" + hid(topic.lower()), topic, "note", "note", 0, 1, _local(cfg, rec), json.dumps(skills_for(topic))))
     # learning apps on the phone
     for app, sec, first in con.execute(

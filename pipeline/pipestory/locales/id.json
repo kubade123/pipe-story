@@ -362,12 +362,14 @@
    "l": {
     "til": "Kamu membaca tentang {topic} di {source} selama {time}.",
     "til_file": "File {ext} pertamamu: {file}.",
-    "til_note": "Dengan kata-katamu: {text}",
+    "til_note": "Dengan kata-katamu: {text}.",
     "q": "Apa ide utama dari “{topic}”?",
     "a": "Dari {source} pada {date}.",
     "q_note": "Kamu mencatat: “{text}”. Bisakah kamu menjelaskannya dengan kata-katamu sendiri?",
     "q_file": "Untuk apa file {ext} di {project}?",
-    "none": "Tidak ada yang dipelajari hari ini. Hari mengerjakan juga berarti."
+    "none": "Tidak ada yang dipelajari hari ini. Hari mengerjakan juga berarti.",
+    "q_cloze": "Isi bagian yang kosong: {cloze}",
+    "til_notime": "Kamu membaca tentang {topic} di {source}."
    },
    "b": {
     "long_stretch": "Rentang terlamamu tanpa jeda adalah {stretch}. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan.",
@@ -1152,7 +1154,12 @@
      "note": "catatanmu",
      "phone": "ponsel"
     },
-    "error": "Jawaban tidak bisa disimpan: {error}"
+    "error": "Jawaban tidak bisa disimpan: {error}",
+    "topics": {
+     "one": "{count} topik",
+     "other": "{count} topik"
+    },
+    "streak_none": "tidak ada belajar hari ini"
    },
    "settings": {
     "legend": "Cara membaca hari",

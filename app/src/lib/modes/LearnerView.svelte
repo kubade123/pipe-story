@@ -32,9 +32,9 @@
 </script>
 
 <div class="tiles" data-testid="learner-tiles">
-  <div><b>{page.learning.learning}</b>{t("ui.modes.learner.learning")}</div>
+  <div data-testid="learning-tile"><b>{page.learning.learning}</b>{t("ui.modes.learner.learning")}<small>{t("ui.modes.learner.topics", { count: page.topics.length })}</small></div>
   <div><b>{page.learning.doing}</b>{t("ui.modes.learner.doing")}</div>
-  <div><b>{page.streak.days}</b>{t("ui.modes.learner.streak", { count: page.streak.days })}<small>{t("ui.modes.learner.longest", { n: page.streak.longest })}</small></div>
+  <div data-testid="streak-tile"><b>{page.streak.days}</b>{page.streak.days ? t("ui.modes.learner.streak", { count: page.streak.days }) : t("ui.modes.learner.streak_none")}<small>{t("ui.modes.learner.longest", { n: page.streak.longest })}</small></div>
 </div>
 <div class="ratio" role="img" aria-label={t("ui.modes.learner.ratio", { pct: page.learning.learning_pct })}>
   <i style="width: {page.learning.learning_pct}%"></i><span>{t("ui.modes.learner.ratio", { pct: page.learning.learning_pct })}</span>
@@ -48,7 +48,8 @@
   {#if !due.length && !answered.length}<p class="empty">{t("ui.modes.learner.no_review")}</p>{/if}
   {#each due as c (c.card_id)}
     <div class="qcard" data-testid="review-card">
-      <div class="eyebrow">{c.topic} · {t("ui.modes.learner.from_day", { date: c.from_date })}</div>
+      <div class="eyebrow">{t("ui.modes.learner.from_day", { date: c.from_date })}</div>
+      <div class="qtopic">{c.topic}</div>
       <p class="q">{c.question}</p>
       {#if open[c.card_id]}<p class="a" data-testid="review-answer">{c.answer}</p>{/if}
       <div class="actions">
@@ -80,7 +81,7 @@
     <div class="tilgrid">
       {#each page.topics as x (x.topic_id)}
         <article class="til" data-testid="til-card" data-kind={x.kind}>
-          <div class="eyebrow">{t(`ui.modes.learner.kinds.${x.kind}`)}{#if x.first} · {x.first}{/if}{#if x.active_sec} · {fmt(x.active_sec)}{/if}</div>
+          <div class="eyebrow">{t(`ui.modes.learner.kinds.${x.kind}`)}{#if x.first}{" · "}{x.first}{/if}{#if x.active_sec}{" · "}{fmt(x.active_sec)}{/if}</div>
           <h3>{x.topic}</h3>
           {#if x.til}<p>{x.til}</p>{/if}
           <div class="receipts"><span class="chip src">{x.source}</span>{#each x.skills as k (k)}<span class="chip">{k}</span>{/each}</div>

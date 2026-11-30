@@ -175,8 +175,9 @@ def build(con, cfg: Config, d: date, notes_today: list[dict], lang: str) -> dict
             continue
         if v is None and not p30:
             continue
-        a7, _ = _stats(p7)
-        a30, _ = _stats(p30)
+        # an average needs MIN_7 earlier days with data: before that there is no baseline to show
+        a7, _ = _stats(p7) if len(p7) >= MIN_7 else (None, None)
+        a30, _ = _stats(p30) if len(p30) >= MIN_7 else (None, None)
         an = anomaly(kind, floor, v, p7, p30)
         item = {
             "key": key,
@@ -263,4 +264,4 @@ def fake(inp: dict) -> dict:
     x = next((m for m in inp["metrics"] if m.get("anomaly")), None) or (inp["metrics"] or [{}])[0]
     if not x:
         return {"commentary": "A quiet page of numbers (fake storyteller)."}
-    return {"commentary": f"{x['label']}: {x.get('today')} today (fake storyteller)."}
+    return {"commentary": f"{x['label']}: {x.get('today')} (fake storyteller)."}

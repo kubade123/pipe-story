@@ -230,11 +230,14 @@ def _write_gold(con, doc: dict) -> None:
 
 
 def mark_stale(home: Path, d: date) -> int:
-    """After D was rebuilt: its cached pages are checked again on the next open
-    (rebuilt only if their input really changed)."""
+    """After D was rebuilt: its cached pages, and those of later days (their baselines,
+    streaks and skill maps include D), are checked again on the next open (rebuilt
+    only if their input really changed)."""
     n = 0
-    for m in MODES:
-        p = mode_file(home, d, m)
+    folder = Paths(home).episodes / "modes"
+    for p in sorted(folder.glob("????-??-??.*.json")) if folder.exists() else []:
+        if p.name[:10] < d.isoformat() or p.name.split(".")[1] not in MODES:
+            continue
         doc = read_json(p, None)
         if doc and not doc.get("stale"):
             doc["stale"] = True

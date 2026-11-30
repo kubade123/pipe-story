@@ -16,7 +16,7 @@
 
 <article class="col modepage" data-testid="mode-page-{page.mode}" lang={page.language}>
   <header class="hero mode-hero">
-    <div class="eyebrow">{#if page.episode_no}<b>{t("story.md.episode", { n: page.episode_no })}</b> · {/if}{page.date_label}</div>
+    <div class="eyebrow">{#if page.episode_no}<b>{t("story.md.episode", { n: page.episode_no })}</b>{" · "}{/if}{page.date_label}</div>
     <h1>{t(`ui.modes.${page.mode}.title`)}</h1>
     <p class="dek">{t(`ui.modes.${page.mode}.dek`)}</p>
     {#if page.notes_used || page.softened}

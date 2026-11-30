@@ -862,6 +862,13 @@ class UiTest:
         self.expect({'[data-testid="data-metrics"] tbody tr': 5, '[data-testid="data-commentary"]': 1, '[data-testid="chart-hourly"]': 1,
                      '[data-testid="chart-trend"]': 1, '[data-testid="chart-apps"] li': 1}, 10, "the Data page")
         assert len(self.text('[data-testid="data-commentary"]')) > 10
+        # no averages without a baseline, and no baseline message next to averages
+        meta = self.text(".modepage .mode-meta")
+        avgs = [td.text for td in self.css('[data-testid="data-metrics"] tbody td:nth-child(3)')]
+        if "Baselines appear" in meta:
+            assert all(a in ("–", "") for a in avgs), avgs
+        else:
+            assert any(a not in ("–", "") for a in avgs), (meta, avgs)
         assert (DATA / "episodes" / "modes" / f"{today}.data.json").exists()
         self.shot("mode-data")
         self.d.execute_script("document.documentElement.dataset.theme = 'dark'")
@@ -895,10 +902,18 @@ class UiTest:
         subprocess.run([exe, "run", "--date", yday, "--force", "--no-toast"], check=True, capture_output=True, timeout=300)
         self.open_day(yday)
         self.wait(lambda: self.css('[data-testid="til-card"]'), 240, "yesterday's today-I-learned cards")
+        assert re.search(r"[1-9]\d* topics?", self.text('[data-testid="learning-tile"]')), self.text('[data-testid="learning-tile"]')
+        assert self.text('[data-testid="streak-tile"] b').strip() != "0", "a day with a TIL note is a learning day"
         self.shot("mode-learner-yesterday")
         self.open_day(today)
         self.wait(lambda: self.css('[data-testid="review-card"]'), 240, "yesterday's question, due today")
         q = self.css('[data-testid="review-card"] .q')[0].text
+        topic = self.css('[data-testid="review-card"] .qtopic')[0].text
+        assert not q.endswith(". about?") and "today i learned" not in (q + topic).lower() and not topic.endswith("."), (q, topic)
+        # the learning bar's label is fully inside the bar
+        box = self.d.execute_script("const r = document.querySelector('.ratio').getBoundingClientRect(), s = document.querySelector('.ratio span').getBoundingClientRect();"
+                                    "return [r.top, r.bottom, s.top, s.bottom];")
+        assert box[2] >= box[0] - 0.5 and box[3] <= box[1] + 0.5, f"learning label clipped: {box}"
         self.shot("mode-learner-review-due")
         self.click(self.button("Show answer"))
         self.click(self.css('[data-testid="review-remembered"]')[0])

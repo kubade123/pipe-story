@@ -336,12 +336,14 @@
    "l": {
     "til": "You read about {topic} on {source} for {time}.",
     "til_file": "Your first {ext} file: {file}.",
-    "til_note": "In your words: {text}",
+    "til_note": "In your words: {text}.",
     "q": "What was the key idea of “{topic}”?",
     "a": "From {source} on {date}.",
     "q_note": "You noted: “{text}”. Can you explain it in your own words?",
     "q_file": "What is a {ext} file used for in {project}?",
-    "none": "No learning recorded today. Doing days count too."
+    "none": "No learning recorded today. Doing days count too.",
+    "q_cloze": "Fill the gap: {cloze}",
+    "til_notime": "You read about {topic} on {source}."
    },
    "b": {
     "long_stretch": "Your longest run without a break was {stretch}. A short walk around the 90-minute mark is a nice reset.",
@@ -1138,7 +1140,12 @@
      "note": "your note",
      "phone": "phone"
     },
-    "error": "Could not save the answer: {error}"
+    "error": "Could not save the answer: {error}",
+    "topics": {
+     "one": "{count} topic",
+     "other": "{count} topics"
+    },
+    "streak_none": "no learning on this day"
    },
    "settings": {
     "legend": "Ways to read a day",

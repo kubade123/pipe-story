@@ -507,3 +507,104 @@ def test_modes_follow_a_custom_soul_and_its_language(home):
     assert modes.build_mode(home, LATE, "data", voice="mbak-senja", log=lambda *a: None)["action"] == "generated"
     # an unknown storyteller falls back to the default voice instead of failing the page
     assert modes.build_mode(home, LATE, "balance", voice="nobody-here", log=lambda *a: None)["voice"] == "roast"
+
+
+# ------------------------------------------- review questions from notes --
+
+
+@pytest.mark.parametrize("sentence,topic,question,answer", [
+    ("Today I learned that QUALIFY filters window results in DuckDB.", "QUALIFY filters window results in DuckDB",
+     "Fill the gap: QUALIFY filters ___ in DuckDB", "window results"),
+    ("TIL: dbt snapshots keep history.", "dbt snapshots keep history", "Fill the gap: dbt snapshots ___", "keep history"),
+    ("Finally I figured out how partition pruning works.", "how partition pruning works",
+     "You noted: “how partition pruning works”. Can you explain it in your own words?", "how partition pruning works"),
+])
+def test_til_notes_become_proper_questions_en(sentence, topic, question, answer):
+    assert extract.til_statement(sentence) == topic
+    card = learner.template_card({"kind": "note", "topic": topic, "source": "note"}, SHIP, "en")
+    assert card == {"til": f"In your words: {topic}.", "question": question, "answer": answer}
+    assert not card["question"].endswith(". about?") and "Today I learned" not in card["question"]
+
+
+def test_til_notes_become_proper_questions_id():
+    topic = extract.til_statement("Hari ini aku belajar bahwa QUALIFY menyaring hasil window di DuckDB.")
+    assert topic == "QUALIFY menyaring hasil window di DuckDB"
+    assert extract.til_statement("Baru tahu kalau DuckDB bisa baca parquet langsung.") == "DuckDB bisa baca parquet langsung"
+    card = learner.template_card({"kind": "note", "topic": topic, "source": "note"}, SHIP, "id")
+    assert card["question"] == "Isi bagian yang kosong: QUALIFY menyaring ___ di DuckDB" and card["answer"] == "hasil window"
+    assert card["til"] == "Dengan kata-katamu: QUALIFY menyaring hasil window di DuckDB."
+
+
+def test_review_card_from_a_til_note_without_llm(home):
+    """Template fallback (no storyteller): the note's card and tomorrow's question read properly."""
+    set_llm(home, 'provider = "none"')
+    doc = modes.build_mode(home, SHIP, "learner", log=lambda *a: None)
+    note = next(x for x in doc["topics"] if x["kind"] == "note")
+    assert (note["topic"], note["question"], note["answer"]) == ("QUALIFY filters window results", "Fill the gap: QUALIFY filters ___", "window results")
+    for c in learner.due(home, SHIP + timedelta(days=1)):
+        assert not c["question"].endswith(". about?") and "Today I learned" not in c["question"] and "Today I learned" not in c["topic"]
+    # a storyteller that wraps the note's sentence into a question is rejected
+    errs = learner.check({"cards": [{"topic_id": note["topic_id"], "til": "x" * 10, "question": "What is Today I learned that X. about?", "answer": "y"}]},
+                         {"topics": [{"topic_id": note["topic_id"]}]})
+    assert any("ask about the idea" in e for e in errs)
+
+
+def test_a_til_note_counts_for_the_streak_and_later_pages_follow(home):
+    """A day whose only learning is a 'Today I learned' note is a learning day (0 minutes,
+    1 topic); rebuilding it refreshes the cached pages of the days after it."""
+    modes.build_mode(home, FRAG, "learner", log=lambda *a: None)
+    from pipestory import notes as notes_mod
+
+    con = db.connect(Paths(home).db)
+    try:
+        con.execute("DELETE FROM silver_learning_topics")
+    finally:
+        con.close()
+    simulate(home, "quiet-day", FRAG + timedelta(days=1), seed=7)
+    nd = FRAG + timedelta(days=1)
+    notes_mod.add(home, nd, "text", text="Today I learned that window functions run after WHERE.")
+    assert run(home, nd, force=True, log=lambda *a: None, chrome_dir=chrome_dir(home), ep_opts={"toast": False}) == 0
+    page = modes.show(home, nd, "learner", log=lambda *a: None)
+    assert page["learning"]["learning_sec"] == 0 and [x["kind"] for x in page["topics"]] == ["note"]
+    assert page["streak"]["days"] >= 1
+    # an earlier day rebuilt -> later pages are stale and recomputed on open
+    assert run(home, FRAG, force=True, log=lambda *a: None, chrome_dir=chrome_dir(home), ep_opts={"toast": False}) == 0
+    assert json.loads(modes.mode_file(home, nd, "learner").read_text(encoding="utf-8")).get("stale") is True
+
+
+def test_data_shows_no_average_before_three_days(tmp_path, monkeypatch):
+    h = tmp_path / "PS"
+    monkeypatch.setenv("PIPESTORY_HOME", str(h))
+    for i, sc in enumerate(["normal-workday", "normal-workday", "late-night"]):
+        d = D0 + timedelta(days=i)
+        simulate(h, sc, d, seed=i + 1)
+        _set_home(h)
+        assert run(h, d, force=True, log=lambda *a: None, chrome_dir=chrome_dir(h), ep_opts={"toast": False}) == 0
+    doc = modes.build_mode(h, D0 + timedelta(days=2), "data", log=lambda *a: None)
+    assert all(m["avg_7d"] is None and m["avg_30d"] is None and m.get("change_7d_pct") is None for m in doc["metrics"])
+    assert doc["baseline_days"]["7d"] == 2 and not doc["anomalies"]
+
+
+ENGLISH = {"today", "well", "usual", "your", "you", "was", "while", "about", "the", "longest", "breaks"}
+
+
+def test_indonesian_template_words_have_no_english(home):
+    with (home / "pipestory.toml").open("a", encoding="utf-8") as f:
+        f.write('\n[language]\nstories = "id"\n')
+    set_llm(home, 'provider = "none"')
+    import re as _re
+
+    for d in (LATE, PHONE, NOTED, FRAG):
+        texts = []
+        for m in modes.MODES:
+            doc = modes.build_mode(home, d, m, log=lambda *a: None)
+            assert doc["language"] == "id" and doc["validation_status"] == "template"
+            if m == "data":
+                texts.append(doc["commentary"])
+            elif m == "balance":
+                texts += [doc["reflection"]] + [s["text"] for s in doc["suggestions"]]
+            elif m == "portfolio":
+                texts += [e["summary"] for e in doc["entries"] if e["kind"] != "note"]
+        for text in texts:
+            hits = {w for w in _re.findall(r"[a-z]+", text.lower()) if w in ENGLISH}
+            assert not hits, (d, text, hits)

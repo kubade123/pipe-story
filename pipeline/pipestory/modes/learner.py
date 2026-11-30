@@ -10,6 +10,7 @@ day; after the last box it is retired as learned. Cards and answers live in
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -49,17 +50,41 @@ def check(words: dict, inp: dict) -> list[str]:
     missing = ids - {c.get("topic_id") for c in words.get("cards", [])}
     if missing:
         errs.append(f"cards: every topic needs a card; missing {sorted(missing)}")
+    for i, c in enumerate(words.get("cards", [])):
+        if R_BAD_QUESTION.search(c.get("question", "")):
+            errs.append(f"cards[{i}].question: ask about the idea itself, not about the note's sentence")
     return errs
+
+
+GAP_STOP = {"in", "on", "with", "at", "for", "by", "from", "into", "when", "because", "di", "dengan", "untuk", "pada", "dari", "ke", "saat", "karena"}
+
+
+def cloze(statement: str) -> tuple[str, str] | None:
+    """'QUALIFY filters window results in DuckDB' -> ('QUALIFY filters ___ in DuckDB', 'window results'):
+    the words after the subject and verb, up to a preposition, become the gap."""
+    w = statement.rstrip(".!? ").split()
+    if len(w) < 4 or w[0].lower() in {"how", "what", "why", "when", "where", "i", "we", "bagaimana", "kenapa", "mengapa", "apa", "aku", "saya"}:
+        return None
+    end = next((i for i in range(3, len(w)) if w[i].lower() in GAP_STOP), len(w))
+    gap = w[2:end]
+    if not 1 <= len(gap) <= 5:
+        return None
+    return " ".join(w[:2] + ["___"] + w[end:]), " ".join(gap)
 
 
 def template_card(x: dict, d: date, lang: str) -> dict:
     if x["kind"] == "note":
-        return {"til": t("l.til_note", lang, text=x["topic"]), "question": t("l.q_note", lang, text=x["topic"][:120].rstrip(". ")), "answer": x["topic"]}
+        stmt = x["topic"].rstrip(". ")
+        c = cloze(stmt)
+        if c:
+            return {"til": t("l.til_note", lang, text=stmt), "question": t("l.q_cloze", lang, cloze=c[0]), "answer": c[1]}
+        return {"til": t("l.til_note", lang, text=stmt), "question": t("l.q_note", lang, text=stmt[:120]), "answer": stmt}
     if x["kind"] == "file_type":
         ext = x["topic"].split(" ", 1)[0]
         return {"til": t("l.til_file", lang, ext=ext, file=x["source"]), "question": t("l.q_file", lang, ext=ext, project=x["source"]),
                 "answer": x["topic"]}
-    return {"til": t("l.til", lang, topic=x["topic"], source=x["source"], time=x.get("time") or "a while"),
+    til = t("l.til", lang, topic=x["topic"], source=x["source"], time=x["time"]) if x.get("time") else t("l.til_notime", lang, topic=x["topic"], source=x["source"])
+    return {"til": til,
             "question": t("l.q", lang, topic=x["topic"]), "answer": t("l.a", lang, source=x["source"], date=d.isoformat())}
 
 
@@ -68,8 +93,13 @@ def template(topics: list[dict], d: date, lang: str) -> dict:
 
 
 def fake(inp: dict) -> dict:
-    return {"cards": [{"topic_id": x["topic_id"], "til": f"You looked into {x['topic']} (fake storyteller).",
-                       "question": f"What is {x['topic']} about?", "answer": "The fake storyteller's answer."} for x in inp["topics"]]}
+    """The fake test storyteller: the built-in card, marked as fake in the TIL line."""
+    lang = inp.get("language", "en")
+    return {"cards": [{"topic_id": x["topic_id"]} | template_card(x, date.fromisoformat(inp["story_date"]), lang)
+                      | {"til": f"{x['topic']} (fake storyteller)."} for x in inp["topics"]]}
+
+
+R_BAD_QUESTION = re.compile(r"[.!]\s+\w+\?$|\b(today i learned|hari ini aku belajar)\b", re.I)
 
 
 def streak(con, d: date) -> dict:
