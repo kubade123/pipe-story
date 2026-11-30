@@ -25,13 +25,14 @@
   let previewing = $state(false);
   let preview: { episode?: Episode; message?: string } | null = $state(null);
 
+  // i18n: derived (the lines below are recomputed when the language changes)
   const local = $derived.by(() => {
     const e: Record<string, string> = {};
-    if (!s.name.trim()) e.name = t("cli.soul.err_name");
-    for (const k of ["name", "description", "personality"] as const) if (s[k].length > LIMITS[k]) e[k] = t("cli.soul.err_long", { n: LIMITS[k] });
+    if (!s.name.trim()) e.name = t("cli.soul.err_name"); // i18n: derived
+    for (const k of ["name", "description", "personality"] as const) if (s[k].length > LIMITS[k]) e[k] = t("cli.soul.err_long", { n: LIMITS[k] }); // i18n: derived
     for (const k of LISTS) {
-      if (s[k].length > LIMITS[k]) e[k] = t("cli.soul.err_items", { n: LIMITS[k] });
-      else if (s[k].some((x) => x.length > LIMITS.item)) e[k] = t("cli.soul.err_item_long", { n: LIMITS.item });
+      if (s[k].length > LIMITS[k]) e[k] = t("cli.soul.err_items", { n: LIMITS[k] }); // i18n: derived
+      else if (s[k].some((x) => x.length > LIMITS.item)) e[k] = t("cli.soul.err_item_long", { n: LIMITS.item }); // i18n: derived
     }
     return e;
   });
@@ -72,7 +73,7 @@
   <h3 class="sub">{oldSlug ? t("ui.souls.editing", { name: s.name || oldSlug }) : t("ui.souls.new_title")}</h3>
   <div class="grid2">
     <div>
-      <label for="soul-name">{t("ui.souls.name")} <small>{s.name.length}/{LIMITS.name}</small></label>
+      <label for="soul-name">{t("ui.souls.name")}<span class="req" data-required="soul-name">{t("ui.settings.required")}</span> <small>{s.name.length}/{LIMITS.name}</small></label>
       <input id="soul-name" bind:value={s.name} maxlength={LIMITS.name + 20} placeholder={eg(t("ui.souls.name_ph"))} aria-invalid={!!errors.name} />
       <FieldError {errors} name="name" />
     </div>

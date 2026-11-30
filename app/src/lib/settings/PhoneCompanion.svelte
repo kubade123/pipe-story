@@ -3,31 +3,31 @@
   import { companionEnable, companionPair, companionStatus, companionUnpair } from "../companion";
   import type { CompanionStatus, PairingOffer } from "../companion";
   import Reachability from "./Reachability.svelte";
-  import { fmtDateTime, t } from "../i18n.svelte";
+  import { fmtDateTime, msg, t, tm, type Msg } from "../i18n.svelte";
 
   let st: CompanionStatus | null = $state(null);
   let offer: PairingOffer | null = $state(null);
   let busy = $state(false);
-  let msg = $state("");
+  let note: Msg | string = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function refresh() {
     try {
       st = await companionStatus();
     } catch (e) {
-      msg = String(e);
+      note = String(e);
     }
   }
 
   async function toggle(on: boolean) {
     busy = true;
-    msg = "";
+    note = "";
     try {
       st = await companionEnable(on);
       offer = null;
       if (on && st.running) offer = await companionPair();
     } catch (e) {
-      msg = t(on ? "ui.phone.start_failed" : "ui.phone.stop_failed", { error: String(e) });
+      note = msg(on ? "ui.phone.start_failed" : "ui.phone.stop_failed", { error: String(e) });
       await refresh();
     } finally {
       busy = false;
@@ -35,11 +35,11 @@
   }
 
   async function pair() {
-    msg = "";
+    note = "";
     try {
       offer = await companionPair();
     } catch (e) {
-      msg = String(e);
+      note = String(e);
     }
   }
 
@@ -66,7 +66,7 @@
   </label>
   <p class="hint">{t("ui.phone.hint")}</p>
   {#if st?.error}<p class="notice err" role="alert">{st.error}</p>{/if}
-  {#if msg}<p class="notice err" role="alert">{msg}</p>{/if}
+  {#if note}<p class="notice err" role="alert">{tm(note)}</p>{/if}
 
   {#if st?.running}
     {#if offer}

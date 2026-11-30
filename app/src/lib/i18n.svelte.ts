@@ -165,3 +165,22 @@ export function tmsg(message: unknown): string {
   }
   return t(m[1], params);
 }
+
+/** A message to show later (status lines, toasts, live regions): stored as key + params
+ *  and translated when shown, so it follows a language switch. tools/i18n_check.py
+ *  rejects `status = t(...)` (a string frozen in the language of that moment). */
+export interface Msg {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+export function msg(key: string, params?: Record<string, unknown>): Msg {
+  return { key, params };
+}
+
+/** Show a stored message: Msg -> text in the current language; plain text (an error from
+ *  the pipeline, already in the app language) as it is. */
+export function tm(m: Msg | string | null | undefined): string {
+  if (!m) return "";
+  return typeof m === "string" ? m : t(m.key, m.params);
+}

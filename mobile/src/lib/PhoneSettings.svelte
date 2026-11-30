@@ -1,10 +1,10 @@
 <script lang="ts">
   import { applyLanguage, languagePref, openUsageAccess, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
-  import { LANGS, detect, t } from "$shared/i18n.svelte";
+  import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let name = $state("");
-  let msg = $state("");
+  let note: Msg | string = $state("");
   let lang = $state(languagePref());
   const phoneLang = LANGS.find((l) => l.code === detect())?.name ?? "";
   $effect(() => { name = st.device_name; });
@@ -15,7 +15,7 @@
   }
   async function notif() {
     const r = await requestNotifications();
-    msg = r.notifications ? "" : t("phone.settings.notif_off");
+    note = r.notifications ? "" : msg("phone.settings.notif_off");
     onstate(await getState());
   }
 </script>
@@ -47,7 +47,7 @@
     <b>{t("phone.settings.notifications")}</b> <span class={st.notifications ? "ok" : "hint"}>{st.notifications ? t("ui.common.on") : t("ui.common.off")}</span>
     <p class="hint">{t("phone.settings.notifications_hint")}</p>
     {#if !st.notifications}<button type="button" class="btn" onclick={notif}>{t("phone.settings.notifications_allow")}</button>{/if}
-    {#if msg}<p class="hint">{msg}</p>{/if}
+    {#if note}<p class="hint">{tm(note)}</p>{/if}
   </div>
 
   <div class="card">

@@ -1,0 +1,175 @@
+<script lang="ts">
+  // 0.9 Home: the episodes as a reading feed (Latest / Starred / Saved) with a right
+  // rail (today's note, proud moments, this week, on this day). The same page lists
+  // the Library (starred + saved), one cast member's episodes, or search results.
+    import FeedCard from "./FeedCard.svelte";
+  import Icon from "./Icon.svelte";
+  import { onThisDay, type Brief } from "./api";
+  import { episodesWith, searchEpisodes, weekBars } from "./feed";
+  import { fmtDate, t } from "./i18n.svelte";
+  import { episodeStarred, library, saveEpisode, starEpisode, starredDates } from "./library.svelte";
+  import { roleLabel, shortDate } from "./text";
+  import type { IndexEntry } from "./types";
+
+  type Kind = "home" | "library" | "cast" | "search";
+  let {
+    index,
+    kind = "home",
+    castId = "",
+    query = $bindable(""),
+    loading = false,
+    onopen,
+    onrecord,
+    onlookback,
+  }: {
+    index: IndexEntry[];
+    kind?: Kind;
+    castId?: string;
+    query?: string;
+    loading?: boolean;
+    onopen: (date: string) => void;
+    onrecord?: () => void;
+    onlookback?: () => void;
+  } = $props();
+
+  let tab: "latest" | "starred" | "saved" = $state("latest");
+  let earlier: Brief[] = $state([]);
+
+  const starred = $derived(starredDates());
+  const castName = $derived(index.flatMap((e) => e.cast ?? []).find((c) => c.cast_id === castId));
+  const rows = $derived.by(() => {
+    if (kind === "search") return searchEpisodes(index, query);
+    if (kind === "cast") return episodesWith(index, castId);
+    if (kind === "library") return index.filter((e) => (tab === "saved" ? library.saved.includes(e.story_date) : starred.has(e.story_date)));
+    if (tab === "starred") return index.filter((e) => starred.has(e.story_date));
+    if (tab === "saved") return index.filter((e) => library.saved.includes(e.story_date));
+    return index;
+  });
+  const week = $derived(index[0] ? weekBars(index, index[0].story_date) : []);
+  const maxMin = $derived(Math.max(60, ...week.map((d) => d.min ?? 0)));
+  const weekMin = $derived(week.reduce((a, d) => a + (d.min ?? 0), 0));
+  const proud = $derived(library.shelf.slice(0, 3));
+
+  $effect(() => {
+    if (kind === "library" && tab === "latest") tab = "starred";
+  });
+
+  // "On this day" for the newest episode (the index may still be loading at first)
+  let otdFor = "";
+  $effect(() => {
+    const d = index[0]?.story_date;
+    if (kind !== "home" || !d || d === otdFor) return;
+    otdFor = d;
+    onThisDay(d).then((r) => (earlier = r.episodes)).catch(() => null);
+  });
+
+  const hm = (m: number) => (m >= 60 ? t("ui.feed.hours", { h: Math.floor(m / 60), m: m % 60 }) : t("ui.feed.minutes", { m }));
+</script>
+
+<div class="feedwrap" data-testid="feed" data-kind={kind}>
+  <div class="feed">
+    {#if kind === "home"}
+      <h1 class="sr-only">{t("ui.nav.home")}</h1>
+    {:else if kind === "library"}
+      <h1 class="page-title top">{t("ui.nav.library")}</h1>
+      <p class="lede">{t("ui.feed.library_lede")}</p>
+    {:else if kind === "cast"}
+      <h1 class="page-title top">{castName?.name ?? castId}</h1>
+      <p class="lede">{castName ? roleLabel(castName.role) + " · " : ""}{t("ui.feed.in_episodes", { count: rows.length })}</p>
+    {:else}
+      <h1 class="page-title top">{t("ui.nav.search")}</h1>
+      <input type="search" class="bigsearch" bind:value={query} aria-label={t("ui.nav.search")} placeholder={t("ui.nav.search")} data-testid="search-page" />
+      {#if query.trim()}<p class="lede">{t("ui.feed.found", { count: rows.length })}</p>{/if}
+    {/if}
+
+    {#if kind === "home" || kind === "library"}
+      <div class="tabs" role="tablist" aria-label={t("ui.feed.tabs")}>
+        {#if kind === "home"}<button role="tab" type="button" aria-selected={tab === "latest"} data-feed-tab="latest" onclick={() => (tab = "latest")}>{t("ui.feed.latest")}</button>{/if}
+        <button role="tab" type="button" aria-selected={tab === "starred"} data-feed-tab="starred" onclick={() => (tab = "starred")}>{t("ui.feed.starred")}</button>
+        <button role="tab" type="button" aria-selected={tab === "saved"} data-feed-tab="saved" onclick={() => (tab = "saved")}>{t("ui.feed.saved")}</button>
+      </div>
+    {/if}
+
+    {#each rows as e, i (e.story_date)}
+      <FeedCard {e} fresh={kind === "home" && tab === "latest" && i === 0} starred={episodeStarred(e.story_date) || starred.has(e.story_date)}
+        saved={library.saved.includes(e.story_date)} notes={library.notes[e.story_date] ?? 0} {onopen} onstar={starEpisode} onsave={saveEpisode} />
+    {:else}
+      {#if loading}
+        <p class="empty" role="status">{t("ui.app.loading")}</p>
+      {:else}
+        <p class="empty" data-testid="feed-empty">{tab === "starred" ? t("ui.lookback.proud_empty") : tab === "saved" ? t("ui.feed.saved_empty") : kind === "search" ? (query.trim() ? t("ui.feed.no_results") : "")  : t("ui.app.no_episodes")}</p>
+      {/if}
+    {/each}
+  </div>
+
+  {#if kind === "home"}
+    <aside class="siderail" aria-label={t("ui.feed.rail")}>
+      <section class="startnote">
+        <h2>{t("ui.feed.note_title")}</h2>
+        <p>{t("ui.feed.note_text")}</p>
+        <button type="button" class="btn dark small" data-action="rail-note" onclick={() => onrecord?.()}><Icon name="mic" size="xs" />{t("ui.feed.note_button")}</button>
+      </section>
+      <section>
+        <h2>{t("ui.lookback.proud")}</h2>
+        {#if proud.length}
+          <div class="pick">
+            {#each proud as p (p.date + (p.beat_id ?? ""))}
+              <button type="button" onclick={() => onopen(p.date)}><span class="k">{t("ui.lookback.episode", { n: p.episode_no })} · {shortDate(p.date)}</span><b>{p.heading ?? p.title}</b></button>
+            {/each}
+          </div>
+        {:else}
+          <p class="muted">{t("ui.lookback.proud_empty")}</p>
+        {/if}
+        <button type="button" class="seeall" onclick={() => onlookback?.()}>{t("ui.feed.see_lookback")}</button>
+      </section>
+      {#if week.length}
+        <section>
+          <h2>{t("ui.feed.this_week")}</h2>
+          <div class="week" role="img" aria-label={t("ui.feed.week_label", { time: hm(weekMin) })}>
+            {#each week as d (d.date)}<i class:q={d.quiet} class:today={d.date === index[0]?.story_date} style="height:{d.min == null ? 0 : Math.max(6, (d.min / maxMin) * 100)}%"></i>{/each}
+          </div>
+          <div class="weekl">{#each week as d (d.date)}<span>{fmtDate(d.date, { weekday: "narrow" })}</span>{/each}</div>
+          <p class="muted">{t("ui.feed.week_total", { time: hm(weekMin), count: week.filter((d) => d.min != null).length })}</p>
+        </section>
+      {/if}
+      {#if earlier.length}
+        <section data-testid="rail-onthisday">
+          <h2>{t("ui.feed.on_this_day")}</h2>
+          <div class="pick">
+            {#each earlier as e (e.date)}
+              <button type="button" onclick={() => onopen(e.date)}><span class="k">{t("ui.episode.years_ago", { count: e.years_ago ?? 1 })}</span><b>{e.title}</b></button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .feedwrap { display: flex; justify-content: center; gap: 56px; padding: 0 24px 80px; }
+  .feed { width: 100%; max-width: 680px; min-width: 0; }
+  .feed .tabs { margin-top: 18px; position: sticky; top: var(--top); background: var(--paper); z-index: 5; }
+  .top { margin-top: 36px; }
+  .bigsearch { margin: 0 0 14px; font-size: 16px !important; padding: 10px 14px !important; border-radius: 10px !important; }
+  .siderail { width: 300px; flex: none; border-left: 1px solid var(--rule); padding: 32px 0 32px 32px; position: sticky; top: var(--top); align-self: flex-start; }
+  .siderail h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+  .siderail section { margin-bottom: 32px; }
+  .startnote { background: var(--accent-soft); border-radius: 10px; padding: 18px; }
+  .startnote p { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; }
+  .pick { display: grid; gap: 14px; }
+  .pick button { display: grid; gap: 3px; text-align: left; background: none; border: 0; padding: 0; color: var(--ink); cursor: pointer; }
+  .pick button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .pick .k { font-size: 12px; color: var(--ink-2); }
+  .pick b { font-size: 15px; line-height: 1.3; }
+  .muted { color: var(--ink-2); font-size: 13.5px; margin: 10px 0 0; }
+  .seeall { background: none; border: 0; padding: 0; margin-top: 12px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .seeall:hover { color: var(--ink); }
+  .week { display: flex; gap: 6px; align-items: flex-end; height: 64px; }
+  .week i { display: block; flex: 1; border-radius: 3px; background: var(--a-1); opacity: .75; }
+  .week i.q { background: var(--a-idle); opacity: 1; }
+  .week i.today { background: var(--rail); opacity: 1; }
+  .weekl { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 11px; color: var(--ink-3); text-align: center; margin-top: 6px; }
+  @media (max-width: 1199px) { .siderail { display: none; } }
+  @media (max-width: 560px) { .feedwrap { padding: 0 16px 60px; } }
+</style>

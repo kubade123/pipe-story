@@ -154,6 +154,7 @@ describe("Settings", () => {
     api.cloudApprove.mockResolvedValue({ ok: true });
     render(Settings);
     await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByRole("tab", { name: "AI" }));
     await fireEvent.click(screen.getByLabelText(/9router \/ OpenAI-compatible/));
     expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe("http://localhost:20128/v1");
     await waitFor(() => expect(api.llmModels).toHaveBeenCalled());
@@ -171,6 +172,7 @@ describe("Settings", () => {
     api.configSave.mockResolvedValue({ ok: true, errors: {} });
     render(Settings);
     await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByRole("tab", { name: "AI" }));
     await fireEvent.click(screen.getByLabelText(/Claude \(Anthropic API\)/));
     const model = screen.getByLabelText("Model") as HTMLSelectElement;
     expect(model.value).toBe("claude-haiku-5-5");
@@ -184,6 +186,91 @@ describe("Settings", () => {
     await waitFor(() => expect(api.configSave).toHaveBeenCalled());
     expect(JSON.stringify(api.configSave.mock.calls[0][0])).not.toContain("sk-ant");
     expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" });
+  });
+});
+
+describe("Settings 0.9: tabs, autosave, search, jump to a field", () => {
+  it("saves a change by itself and says Saved.", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    const city = (await screen.findByLabelText("City")) as HTMLInputElement;
+    await fireEvent.input(city, { target: { value: "Bandung" } });
+    await fireEvent.change(city);
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled(), { timeout: 2000 });
+    expect(api.configSave.mock.calls.at(-1)![0].profile.city).toBe("Bandung");
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("names a failing field with its tab and jumps there", async () => {
+    api.configSave.mockResolvedValue({ ok: false, errors: { timezone: "Use \"system\"", denylist_domains: "not a domain" } });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    expect(screen.getByRole("tab", { name: "Profile" }).getAttribute("aria-selected")).toBe("true");
+    await fireEvent.change(screen.getByLabelText("City"));
+    const summary = await screen.findByTestId("save-errors", {}, { timeout: 2000 });
+    expect(summary.textContent).toContain("Capture › Time zone");
+    expect(summary.textContent).toContain("Privacy › Websites to ignore");
+    // autosave does not move you; the tabs show how many problems each has
+    expect(screen.getByRole("tab", { name: /Profile/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /Capture/ }).textContent).toContain("1");
+    await fireEvent.click(screen.getByRole("button", { name: "Time zone" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Capture/ }).getAttribute("aria-selected")).toBe("true"));
+    expect(document.activeElement?.id).toBe("d-tz");
+    // a field inside a sub-page: the link opens the side panel
+    const details = document.getElementById("pv-doms")!.closest("details")!;
+    expect(details.open).toBe(false);
+    await fireEvent.click(screen.getByRole("button", { name: "Websites to ignore" }));
+    await waitFor(() => expect(details.open).toBe(true));
+    expect(screen.getByRole("tab", { name: /Privacy/ }).getAttribute("aria-selected")).toBe("true");
+    expect(document.getElementById("pv-doms")?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("Save now pressed during an autosave still jumps to the problem", async () => {
+    let release: (v: unknown) => void = () => {};
+    api.configSave.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    api.configSave.mockResolvedValue({ ok: false, errors: { timezone: "Use \"system\"" } });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.change(screen.getByLabelText("City"));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    await fireEvent.click(document.querySelector('[data-action="save-settings"]')!);
+    release({ ok: false, errors: { timezone: "Use \"system\"" } });
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Capture/ }).getAttribute("aria-selected")).toBe("true"), { timeout: 2000 });
+    expect(document.activeElement?.id).toBe("d-tz");
+  });
+
+  it("the status line follows a language switch (owner's report: 'Saved.' in the Indonesian app)", async () => {
+    const { setLang } = await import("../lib/i18n.svelte");
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    await fireEvent.change(await screen.findByLabelText("City"));
+    expect(await screen.findByText("Saved.", {}, { timeout: 2000 })).toBeTruthy();
+    setLang("id");
+    try {
+      expect(await screen.findByText("Tersimpan.")).toBeTruthy();
+      expect(screen.queryByText("Saved.")).toBeNull();
+    } finally {
+      setLang("en");
+    }
+  });
+
+  it("search finds a setting in any tab", async () => {
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.input(screen.getByTestId("settings-search"), { target: { value: "morning" } });
+    await waitFor(() => {
+      const row = document.getElementById("a-morning")!.closest(".srow") as HTMLElement;
+      expect(row.hidden).toBe(false);
+      expect((row.closest("[data-tab]") as HTMLElement).hidden).toBe(false);
+      expect((document.getElementById("p-name")!.closest(".srow") as HTMLElement).hidden).toBe(true);
+    });
+  });
+
+  it("labels required fields", async () => {
+    render(Settings);
+    await screen.findByLabelText("Name");
+    expect(document.querySelector('[data-required="day_start"]')?.textContent).toBe("Required");
+    expect(document.querySelector('[data-required="app.morning_time"]')).toBeTruthy();
   });
 });
 

@@ -151,6 +151,8 @@ export async function morningCheck(): Promise<MorningAnswer> {
 // ------------------------------------------------------------------- notes --
 
 export const notesList = async (date: string) => (await cli<{ date: string; notes: Note[] }>(["notes", "list", "--date", date, "--json"])).data;
+/** 0.9 Notes page and feed counts: every note of the last `days` story days. */
+export const notesListDays = async (days: number) => (await cli<{ date: string; days: number; notes: Note[] }>(["notes", "list", "--days", String(days), "--json"])).data;
 export const notesAddText = async (date: string, text: string) =>
   (await cli<{ ok: boolean; note_id?: string; message?: string }>(["notes", "add", "--date", date, "--kind", "text", "--json"], text)).data;
 export const notesAddVoice = async (date: string, stem: string, audio: string, seconds: number) =>

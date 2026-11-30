@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { learnerAnswer } from "./api";
-  import { t } from "../i18n.svelte";
+  import { msg, t, tm, type Msg } from "../i18n.svelte";
   import type { LearnerPage, ReviewCard } from "./types";
 
   let { page, readonly = false }: { page: LearnerPage; readonly?: boolean; onchanged?: () => void } = $props();
@@ -11,7 +11,7 @@
   let answered: ReviewCard[] = $state(untrack(() => $state.snapshot(page.review?.answered ?? []) as ReviewCard[]));
   let open: Record<string, boolean> = $state({});
   let busy: string | null = $state(null);
-  let error: string | null = $state(null);
+  let error: Msg | string | null = $state(null);
 
   const sMax = $derived(Math.max(1, ...page.skills.map((s) => s.learning_min + s.doing_min)));
   const fmt = (sec: number) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
@@ -24,7 +24,7 @@
       due = due.filter((x) => x.card_id !== c.card_id);
       answered = [...answered, { ...c, ...r.card, result }];
     } catch (e) {
-      error = t("ui.modes.learner.error", { error: e instanceof Error ? e.message : String(e) });
+      error = msg("ui.modes.learner.error", { error: e instanceof Error ? e.message : String(e) });
     } finally {
       busy = null;
     }
@@ -40,7 +40,7 @@
   <i style="width: {page.learning.learning_pct}%"></i><span>{t("ui.modes.learner.ratio", { pct: page.learning.learning_pct })}</span>
 </div>
 
-{#if error}<p class="notice err" role="alert">{error}</p>{/if}
+{#if error}<p class="notice err" role="alert">{tm(error)}</p>{/if}
 
 <section class="review" aria-labelledby="review-h" data-testid="learner-review">
   <h2 id="review-h" class="mode-h">{t("ui.modes.learner.review")}</h2>

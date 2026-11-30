@@ -1,14 +1,20 @@
 {
- "episode_no": 2,
- "dek": "A quiet day on screen. The rest of the story is yours to tell.",
- "hook": "At 10:00 the screen caught a glimpse of you, and then you were gone. The screen only saw the edges of today.",
- "previously_on": "Last time, in \"The Byzantine Morning\": In which our data engineer loses a morning to Reddit, wins the afternoon in VS Code, and refuses to let the day end.",
+ "episode_no": 6,
+ "dek": "One link led to twelve, and the morning went with them. The afternoon took it back.",
+ "hook": "At 10:33 the apps started taking turns. This is the story of how the day got there, and what happened next.",
+ "previously_on": "Last time, in \"Something New on Screen\": 6h 10m on screen, and a story hiding in it.",
  "cast": [
   {
    "cast_id": "you",
    "name": "You",
    "role": "hero",
    "line": "data engineer"
+  },
+  {
+   "cast_id": "file:partition.py",
+   "name": "partition.py",
+   "role": "villain",
+   "line": "kept pulling you back"
   },
   {
    "cast_id": "app:code.exe",
@@ -23,116 +29,637 @@
    "kicker": "Act I · The plan",
    "heading": "A person with a plan",
    "paragraphs": [
-    "The day started at 10:00 in VS Code. A window called \"notes.md - pipe-story\" kept you company.",
-    "You stayed with it until 10:25: 25m of focus before the world got a word in."
+    "The day started at 10:00 in VS Code. A window called \"partition.py - billing-dash\" kept you company.",
+    "You stayed with it until 13:44: 3h 44m of focus before the world got a word in."
    ],
    "highlights": [
-    "25m of focus"
+    "3h 44m of focus"
    ],
    "receipts": [
-    "VS Code 25m"
+    "VS Code 3h 44m",
+    "54 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-28-spiral",
+   "kicker": "Act II · The spiral",
+   "heading": "Just one more tab",
+   "paragraphs": [
+    "From 10:33 to 11:11 the apps took turns: 17 switches across 6 apps, and no stay longer than 3m.",
+    "Busy is not the same as moving, but it does burn calories."
+   ],
+   "highlights": [
+    "17 switches"
+   ],
+   "receipts": [
+    "17 switches in 38m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-28-breakthrough",
+   "kicker": "Act IV · The breakthrough",
+   "heading": "Something new on screen",
+   "paragraphs": [
+    "The long arc that started at 10:00 ended at 13:44: 3h 44m in VS Code.",
+    "Whatever you were wrestling with, you wrestled it for real."
+   ],
+   "highlights": [
+    "3h 44m in VS Code"
+   ],
+   "receipts": [
+    "VS Code 3h 44m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-28-interlude",
+   "kicker": "Interlude · The disappearance",
+   "heading": "Gone, not forgotten",
+   "paragraphs": [
+    "At 13:44 the screen went quiet. The last thing on it was VS Code.",
+    "You came back at 14:34, 50m later, and went straight to Windows Terminal. PipeStory does not know where you went. That part is yours."
+   ],
+   "highlights": [
+    "50m later"
+   ],
+   "receipts": [
+    "away 50m"
    ]
   }
  ],
  "next_time": {
-  "heading": "What happened off screen?",
-  "body": "Add a voice or text note and tomorrow's episode will know what the screen missed.",
-  "prediction": "My prediction: the best part of today never touched a keyboard."
+  "heading": "Will partition.py strike again?",
+  "body": "Your goal this week: ship the partition fix. The cast is assembled and the story continues tomorrow.",
+  "prediction": "My prediction: at least one tab you did not need, and one win you did."
  },
  "learned": [
-  "Some days belong to the world away from the screen, and that is a good thing.",
-  "(written by the fake test narrator)"
+  "Your longest focus today was 3h 44m."
  ],
- "title": "The Edges of Today",
+ "title": "The Tab That Ate the Morning",
  "schema": "pipestory.episode/1",
  "story_date": "2026-11-28",
  "weekday": "Saturday",
  "date_label": "Saturday, 28 November",
  "mode": "story",
- "voice": "roast",
- "quiet_day": true,
+ "voice": "coach",
+ "language": "en",
+ "soul": null,
+ "quiet_day": false,
  "validation_status": "passed",
  "validation_notes": [],
- "fallback_reason": null,
- "provider": "fake",
- "model": "fake-1",
- "prompt_version": "base-3+roast-2",
- "input_hash": "9ba562bcced7901b",
- "generated_at": "2026-11-29T19:26:48Z",
+ "fallback_reason": "none: no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+ "provider": "ollama",
+ "model": "llama3.1:8b",
+ "prompt_version": "base-9+roast-4+en-1",
+ "input_hash": "d74da2b52ab54185",
+ "generated_at": "2026-11-30T18:42:10Z",
  "stats": [
   {
+   "id": "screen",
    "label": "on screen",
-   "value": "25m"
+   "value": "4h 22m",
+   "min": 262
   },
   {
+   "id": "focus",
    "label": "longest focus",
-   "value": "25m"
+   "value": "3h 44m",
+   "min": 224
   },
   {
-   "label": "pages visited",
-   "value": "1"
+   "id": "switches",
+   "label": "app switches",
+   "value": "63"
   }
  ],
  "top_apps": [
   {
    "name": "VS Code",
-   "time": "25m"
+   "time": "2h 20m"
+  },
+  {
+   "name": "Outlook",
+   "time": "35m"
+  },
+  {
+   "name": "Slack",
+   "time": "28m"
+  },
+  {
+   "name": "Teams",
+   "time": "26m"
+  },
+  {
+   "name": "Chrome",
+   "time": "17m"
   }
  ],
+ "phone_top_apps": [],
+ "phone_strip": [],
  "beats": [
   {
    "beat_id": "2026-11-28-setup",
    "type": "setup",
    "start": "10:00",
-   "end": "10:25"
+   "end": "13:44"
+  },
+  {
+   "beat_id": "2026-11-28-spiral",
+   "type": "spiral",
+   "start": "10:33",
+   "end": "11:11"
   },
   {
    "beat_id": "2026-11-28-breakthrough",
    "type": "breakthrough",
-   "start": "10:25",
-   "end": "10:25"
+   "start": "13:44",
+   "end": "13:44"
+  },
+  {
+   "beat_id": "2026-11-28-interlude",
+   "type": "interlude",
+   "start": "13:44",
+   "end": "14:34"
   }
  ],
  "cast_details": {
-  "app:code.exe": {
-   "kind": "app",
-   "appearances": 2,
-   "first_seen": "2026-11-27",
+  "file:partition.py": {
+   "kind": "file",
+   "appearances": 3,
+   "first_seen": "2026-11-24",
    "episodes_in_this_role": 2,
    "today": {
-    "time": "25m"
+    "time": "2h 20m",
+    "returns": 16
+   }
+  },
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 6,
+   "first_seen": "2026-11-23",
+   "episodes_in_this_role": 5,
+   "today": {
+    "time": "2h 20m"
    }
   }
  },
  "strip": [
   [
    360.0,
-   385.0,
+   393.0,
    "Code.exe",
    "active"
   ],
   [
-   385.0,
-   400.0,
+   393.0,
+   395.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   395.0,
+   398.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   398.0,
+   399.0,
    "Code.exe",
-   "idle"
+   "active"
+  ],
+  [
+   399.0,
+   401.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   401.0,
+   403.5,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   403.5,
+   405.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   405.0,
+   408.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   408.0,
+   409.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   409.0,
+   412.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   412.0,
+   415.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   415.0,
+   416.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   416.0,
+   418.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   418.0,
+   419.5,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   419.5,
+   421.5,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   421.5,
+   424.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   424.0,
+   427.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   427.0,
+   429.5,
+   "slack.exe",
+   "active"
+  ],
+  [
+   429.5,
+   431.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   431.5,
+   457.5,
+   "Code.exe",
+   "active"
+  ],
+  [
+   457.5,
+   459.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   459.0,
+   462.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   462.0,
+   465.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   465.0,
+   467.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   467.0,
+   468.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   468.0,
+   471.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   471.0,
+   472.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   472.0,
+   474.5,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   474.5,
+   476.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   476.0,
+   478.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   478.5,
+   481.5,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   481.5,
+   483.5,
+   "Code.exe",
+   "active"
+  ],
+  [
+   483.5,
+   486.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   486.0,
+   488.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   488.5,
+   489.5,
+   "slack.exe",
+   "active"
+  ],
+  [
+   489.5,
+   491.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   491.5,
+   516.5,
+   "Code.exe",
+   "active"
+  ],
+  [
+   516.5,
+   518.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   518.5,
+   521.5,
+   "Code.exe",
+   "active"
+  ],
+  [
+   521.5,
+   524.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   524.0,
+   526.5,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   526.5,
+   529.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   529.0,
+   531.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   531.0,
+   533.5,
+   "Code.exe",
+   "active"
+  ],
+  [
+   533.5,
+   536.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   536.0,
+   539.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   539.0,
+   541.5,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   541.5,
+   542.5,
+   "slack.exe",
+   "active"
+  ],
+  [
+   542.5,
+   544.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   544.0,
+   546.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   546.0,
+   548.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   548.0,
+   551.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   551.0,
+   553.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   553.0,
+   555.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   555.0,
+   584.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   584.0,
+   634.0,
+   null,
+   "locked"
+  ],
+  [
+   634.0,
+   638.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   638.0,
+   639.0,
+   "Teams.exe",
+   "active"
+  ],
+  [
+   639.0,
+   642.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   642.0,
+   648.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   648.0,
+   655.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   655.0,
+   659.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   659.0,
+   663.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   663.0,
+   670.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   670.0,
+   672.0,
+   "OUTLOOK.EXE",
+   "active"
   ]
  ],
  "key_facts": [
-  "screen time 25m",
-  "longest focus 25m in VS Code from 10:00",
-  "strongest beat: breakthrough at 10:25"
+  "screen time 4h 22m",
+  "longest focus 3h 44m in VS Code from 10:00",
+  "strongest beat: spiral at 10:33"
  ],
  "coverage_pct": 100.0,
+ "commentary": [],
  "secrets_sent": 0,
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep02.md",
  "photos": [
   {
    "beat_id": "2026-11-28-setup",
    "kind": "focus",
    "source": "card",
    "time": "10:00",
-   "big": "25m",
+   "big": "3h 44m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Outlook",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Teams",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "3h 44m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-28-spiral",
+   "kind": "switch",
+   "source": "card",
+   "time": "10:33",
+   "big": "⇄ 17",
+   "lines": [
+    {
+     "label": "Windows Terminal",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Outlook",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "17 app switches"
+  },
+  {
+   "beat_id": "2026-11-28-breakthrough",
+   "kind": "focus",
+   "source": "card",
+   "time": "13:44",
+   "big": "3h 44m",
    "lines": [
     {
      "label": "VS Code",
@@ -140,8 +667,25 @@
      "value": null
     }
    ],
-   "caption": "25m in VS Code",
+   "caption": "3h 44m in VS Code",
    "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-28-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "13:44",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: VS Code",
+     "icon": null,
+     "value": null,
+     "app": "VS Code"
+    }
+   ],
+   "caption": "50m away"
   }
- ]
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep06.md"
 }

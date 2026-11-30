@@ -476,9 +476,29 @@ fn clean_text_keep_lines(s: &str, max: usize) -> String {
 }
 
 fn episodes(home: &Path) -> (u16, Value) {
-    let list = store::read_json(&home.join("episodes").join("index.json"))
+    let mut list = store::read_json(&home.join("episodes").join("index.json"))
         .and_then(|v| v.get("episodes").cloned())
         .unwrap_or_else(|| json!([]));
+    // 0.9: the phone's Library lists episodes starred on the PC (stars.json: the episode
+    // or one of its acts)
+    let starred: std::collections::HashSet<String> = store::read_json(&home.join("stars.json"))
+        .and_then(|v| v.get("stars").and_then(|s| s.as_array().cloned()))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|s| s.get("date").and_then(|d| d.as_str()).map(str::to_string))
+        .collect();
+    if let Some(items) = list.as_array_mut() {
+        for e in items.iter_mut() {
+            let d = e
+                .get("story_date")
+                .and_then(|d| d.as_str())
+                .unwrap_or("")
+                .to_string();
+            if let Some(o) = e.as_object_mut() {
+                o.insert("starred".into(), Value::Bool(starred.contains(&d)));
+            }
+        }
+    }
     (200, json!({ "episodes": list }))
 }
 
@@ -513,6 +533,28 @@ fn modes(home: &Path, date: &str) -> (u16, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn episodes_carry_stars() {
+        let home = std::env::temp_dir().join(format!("pipestory-stars-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("episodes")).unwrap();
+        std::fs::write(
+            home.join("episodes").join("index.json"),
+            r#"{"episodes":[{"story_date":"2026-11-28"},{"story_date":"2026-11-27"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            home.join("stars.json"),
+            r#"{"stars":[{"date":"2026-11-27","beat_id":"b1"}]}"#,
+        )
+        .unwrap();
+        let (code, v) = episodes(&home);
+        let e = v["episodes"].as_array().unwrap();
+        assert_eq!(code, 200);
+        assert_eq!(e[0]["starred"], Value::Bool(false));
+        assert_eq!(e[1]["starred"], Value::Bool(true));
+        let _ = std::fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn validators() {

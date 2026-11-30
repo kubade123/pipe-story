@@ -648,6 +648,29 @@ def renumber(con, paths: Paths, cfg: Config, log) -> int:
     return changed
 
 
+def index_extras(e: dict) -> dict:
+    """0.9 feed: what an episode row shows without opening the episode (the screen
+    time, a thumbnail and the cast). Small on purpose: no icons (data URLs), no text
+    beyond the caption; the phone receives the same index."""
+    stats = e.get("stats") or []
+    screen = next((s for s in stats if s.get("id") == "screen"), stats[0] if stats else None)
+    photos = e.get("photos") or []
+    best = next((p for p in photos if p.get("kind") == "shot" and p.get("image")), photos[0] if photos else None)
+    photo = None
+    if best:
+        photo = {k: best.get(k) for k in ("kind", "source", "big", "caption", "app", "image", "beat_id") if best.get(k) is not None}
+        photo["lines"] = [{"label": ln.get("label", "")} for ln in (best.get("lines") or [])[:4]]
+    cast = [{"cast_id": c.get("cast_id"), "name": c.get("name"), "role": c.get("role")} for c in e.get("cast") or [] if c.get("role") != "hero"]
+    return {
+        "quiet_day": bool(e.get("quiet_day")),
+        "screen": screen.get("value") if screen else None,
+        "screen_min": screen.get("min") if screen else None,
+        "photo": photo,
+        "cast": cast,
+        "acts": len(e.get("acts") or []),
+    }
+
+
 def write_index(con, paths: Paths) -> Path:
     rows = con.execute(
         "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC"
@@ -668,6 +691,7 @@ def write_index(con, paths: Paths) -> Path:
                 "file": f"{d.isoformat()}.json",
                 "language": e.get("language") or "en",
                 "soul_name": (e.get("soul") or {}).get("name"),
+                **index_extras(e),
             }
         )
     p = paths.episodes / "index.json"

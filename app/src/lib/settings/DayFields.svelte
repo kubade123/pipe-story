@@ -8,7 +8,7 @@
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
   let souls: Soul[] = $state([]);
-  $effect(() => { soulList().then((r) => (souls = r.souls.filter((s) => !s.builtin && !s.errors?.name))).catch(() => null); });
+  $effect(() => { soulList().then((r) => (souls = (r.souls ?? []).filter((s) => !s.builtin && !s.errors?.name))).catch(() => null); });
 </script>
 
 <fieldset class="group">

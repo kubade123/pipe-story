@@ -23,10 +23,21 @@ const defaults: SettingsValues = {
   modes: { show_balance: true, learning_domains: [] },
 };
 const notes: Record<string, unknown>[] = [];
+const DEMO_TITLES: Record<string, string> = { "2026-11-28": "The Tab That Ate the Morning", "2026-11-25": "Hello, main.rs", "2026-11-29": "The Model That Finally Trained" };
 const stars = new Set<string>();
 
-// `?configured` skips the first-run wizard in the browser preview (screenshots)
+// `?configured` skips the first-run wizard in the browser preview (screenshots) and
+// adds a few stars and notes to the demo week (app/public/demo)
 const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
+if (configured) {
+  stars.add("2026-11-28").add("2026-11-25");
+  const note = (d: string, kind: string, time: string, text: string, mood: string) =>
+    notes.push({ note_id: `demo-${d}-${time}`, kind, source: kind === "voice" ? "android" : "windows", story_date: d, recorded_utc: `${d}T11:00:00Z`, time,
+      duration_sec: kind === "voice" ? 102 : null, audio: null, text, mood, promises: [], corrections: [], language: "en", state: "ready" });
+  note("2026-11-29", "voice", "18:02", "The loss curve finally bent. Also the 40 minutes of YouTube was lunch, okay.", "positive");
+  note("2026-11-29", "text", "21:40", "Tomorrow I will write the runbook.", "neutral");
+  note("2026-11-26", "text", "01:10", "Masih melek, tapi dashboard-nya jadi. Besok tidur siang.", "mixed");
+}
 const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null };
 
 function show(): ConfigShow {
@@ -57,9 +68,17 @@ export const mock = {
     let data: unknown = {};
     if (cmd === "config" && sub === "show") data = show();
     else if (cmd === "config" && sub === "save") {
-      state.values = JSON.parse(stdin || "{}");
-      state.exists = true;
-      data = { ok: true, errors: {} };
+      const v = JSON.parse(stdin || "{}") as SettingsValues;
+      // the few checks the browser preview can show (the real ones are in the pipeline)
+      const errors: Record<string, string> = {};
+      if (!/^(system|UTC|[+-]\d\d:\d\d)$/.test(v.timezone ?? "")) errors.timezone = 'Use "system", "UTC" or an offset like +07:00.';
+      if ((v.profile?.name ?? "").length > 200) errors["profile.name"] = "At most 200 characters.";
+      if ((v.denylist_domains ?? []).some((d) => !/^[\w*.-]+\.[a-z*]{2,}$/i.test(d))) errors.denylist_domains = "One website per line, like mybank.example.";
+      if (!Object.keys(errors).length) {
+        state.values = v;
+        state.exists = true;
+      }
+      data = { ok: !Object.keys(errors).length, errors };
     } else if (cmd === "config" && sub === "reset") {
       state.values = structuredClone(defaults);
       data = { ok: true, backup: null };
@@ -74,6 +93,7 @@ export const mock = {
           { id: "today_data", label: "Today's activity", status: "warn", detail: "demo mode", fix: "Open the PipeStory app." },
         ],
       };
+    else if (cmd === "notes" && sub === "list" && args[2] === "--days") data = { date: "", days: Number(args[3]), notes: [...notes] };
     else if (cmd === "notes" && sub === "list") data = { date: args[3], notes: notes.filter((n) => n.story_date === args[3]) };
     else if (cmd === "notes" && sub === "add") {
       const text = (stdin || "").trim();
@@ -89,15 +109,22 @@ export const mock = {
       if (i >= 0) notes.splice(i, 1);
       data = { ok: i >= 0 };
     } else if (cmd === "notes" && sub === "process") data = { notes: notes.length, transcribed: 0, insights: 0, needs_conversion: [], needs_model: false, errors: [] };
-    else if (cmd === "lookback" && sub === "onthisday") data = { date: args[3], episodes: [], stars: { episode: stars.has(args[3]), acts: [] } };
+    else if (cmd === "lookback" && sub === "onthisday")
+      data = { date: args[3], episodes: configured && args[3] === "2026-11-29" ? [{ date: "2025-11-29", episode_no: 1, title: "The Day Airflow Learned Your Name", dek: "", voice: "noir", years_ago: 1 }] : [],
+        stars: { episode: stars.has(args[3]), acts: [] } };
     else if (cmd === "lookback" && sub === "periods") data = { weeks: [{ key: "2026-W48", episodes: 2 }], months: [{ key: "2026-11", episodes: 2 }], years: [{ key: "2026", episodes: 2 }] };
-    else if (cmd === "lookback" && sub === "shelf") data = { shelf: [...stars].map((d) => ({ date: d, episode_no: 1, title: "A starred day", dek: "demo", voice: "roast", beat_id: null, starred_at: "" })) };
+    else if (cmd === "lookback" && sub === "shelf")
+      data = { shelf: [...stars].map((d) => ({ date: d, episode_no: Number(d.slice(8)) - 22, title: DEMO_TITLES[d] ?? "A starred day", dek: "A day worth keeping.", voice: "roast", beat_id: null, starred_at: "" })) };
     else if (cmd === "lookback" && sub === "summary")
       data = { kind: args[2].slice(2), key: args[3], label: args[3], from: "", to: "", title: "The Week the Tabs Lost", arc: "A demo recap.", writer: "template",
         episode_count: 2, screen_time: "9h", episodes: [], best_focus: null, biggest_comeback: null, recurring_cast: [], proud_moments: [] };
     else if (cmd === "star") {
       if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
       data = { ok: true };
+    } else if (cmd === "soul" && sub === "list") {
+      const b = (slug: string, description: string) => ({ slug, name: slug, description, personality: "", always: [], never: [], avoid_topics: [], examples: [], emoji: false, language: "", version: 1, builtin: true });
+      data = { folder: "C:\\Users\\you\\AppData\\Local\\PipeStory\\souls", souls: [b("roast", "Affectionate teasing"), b("coach", "Encouraging"), b("noir", "A detective story"),
+        { ...b("mbak-senja", "Penyiar radio malam yang membacakan harimu seperti request lagu"), name: "Mbak Senja", language: "id", version: 3, builtin: false }] };
     } else if (cmd === "export") data = { ok: true, path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\pipestory.pdf", episodes: 2, pages: 6 };
     else if (cmd === "voice") data = { ready: true, model: "small", model_label: "small (488 MB, recommended)", download_mb: 0, models: {}, installed_models: ["small"] };
     else data = { ok: true, message: "demo" };

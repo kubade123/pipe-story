@@ -104,20 +104,28 @@ export function ago(iso: string | null, now = Date.now()): string {
 
 // ------------------------------------------------------------ stand-in --
 
+// `?paired` starts the browser preview paired, with the desktop's demo week (screenshots)
+const previewPaired = typeof location !== "undefined" && new URLSearchParams(location.search).has("paired");
+const DEMO = import.meta.glob<{ default: unknown }>("../../../app/public/demo/*.json");
+async function demoFile<T>(name: string): Promise<T | null> {
+  const f = DEMO[`../../../app/public/demo/${name}.json`];
+  return f ? ((await f()).default as T) : null;
+}
+
 const mock: PhoneState & { notes: unknown[] } = {
-  paired: false,
-  pc_name: null,
-  pc_address: null,
-  pin: null,
+  paired: previewPaired,
+  pc_name: previewPaired ? "DESKTOP-PS" : null,
+  pc_address: previewPaired ? "192.168.1.20:47823" : null,
+  pin: previewPaired ? "3F".repeat(32) : null,
   device_id: "android-0000000000000000",
   device_name: "Pixel 8",
   paused: false,
-  usage_access: false,
+  usage_access: previewPaired,
   notifications: false,
   microphone: "prompt",
   queued_usage: 0,
   queued_notes: 0,
-  last_sync_utc: null,
+  last_sync_utc: previewPaired ? new Date(Date.now() - 12 * 60000).toISOString() : null,
   last_error: null,
   recording: false,
   debug: true,
@@ -152,11 +160,13 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return { result: { sent_sessions: 0, sent_notes: 0, episodes: 1 }, state: st() } as T;
     case "episodes": {
       if (!mock.paired) return { episodes: [] } as T;
+      const idx = previewPaired ? await demoFile<{ episodes: IndexEntry[] }>("index") : null;
+      if (idx) return { episodes: idx.episodes.map((e) => ({ ...e, starred: ["2026-11-28", "2026-11-25"].includes(e.story_date) })) } as T;
       const e = await demo();
       return { episodes: [{ story_date: e.story_date, episode_no: e.episode_no, title: e.title, dek: e.dek, date_label: e.date_label, voice: e.voice, validation_status: e.validation_status, markdown_path: "", file: "" }] } as T;
     }
     case "episode":
-      return (await demo()) as T;
+      return ((previewPaired && (await demoFile<Episode>(String(args.date)))) || (await demo())) as T;
     case "modes": {
       // the demo day's pages as the PC builds them (app/public/demo/modes)
       const files = import.meta.glob("../../../app/public/demo/modes/*.json", { eager: true, import: "default" });

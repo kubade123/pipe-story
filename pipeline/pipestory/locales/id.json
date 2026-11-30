@@ -75,7 +75,8 @@
    "ui.style.placeholder",
    "ui.voices.coach",
    "ui.voices.noir",
-   "ui.voices.roast"
+   "ui.voices.roast",
+   "ui.nav.menu"
   ]
  },
  "narrator": {
@@ -550,7 +551,8 @@
    "loading": "Memuat episode…",
    "no_episodes": "Belum ada episode.",
    "open_before": "Buka ",
-   "open_after": " lalu tekan \"Buat episode hari ini\"."
+   "open_after": " lalu tekan \"Buat episode hari ini\".",
+   "record": "Rekam catatan"
   },
   "episode": {
    "switch_failed": "Gagal ganti suara: {error}",
@@ -580,7 +582,11 @@
    "other_episodes": "Episode lain",
    "ep_date": "Episode {n} · {date}",
    "soul_version": "pencerita v{version} ({hash})",
-   "saved_to": "Disimpan di {path}"
+   "saved_to": "Disimpan di {path}",
+   "read_time": {
+    "other": "{count} menit baca"
+   },
+   "notes_link": "Catatan"
   },
   "strip": {
    "aria": "Harimu dari {from} sampai {to}, diwarnai per aplikasi",
@@ -718,7 +724,8 @@
    "pages": {
     "other": ", {count} halaman"
    },
-   "reveal": "Tampilkan di folder"
+   "reveal": "Tampilkan di folder",
+   "lede": "Momen membanggakan, rekap minggu, bulan dan musim, serta jurnalmu sebagai buku atau arsip."
   },
   "wizard": {
    "step_storyteller": "Pencerita",
@@ -826,7 +833,103 @@
    },
    "required": "Wajib",
    "required_note": "Isian bertanda Wajib harus diisi untuk pilihanmu saat ini; sisanya opsional.",
-   "file_problem": "File pengaturan"
+   "file_problem": "File pengaturan",
+   "tab": {
+    "profile": "Profil",
+    "storytellers": "Pencerita",
+    "privacy": "Privasi",
+    "capture": "Perekaman",
+    "phone": "HP",
+    "ai": "Model AI",
+    "app": "Aplikasi",
+    "advanced": "Lanjutan"
+   },
+   "tabs": "Bagian pengaturan",
+   "autosave": "Perubahan langsung tersimpan. Baris bertanda › membuka halamannya sendiri.",
+   "autosave_short": "Perubahan tersimpan sendiri.",
+   "save_now": "Simpan sekarang",
+   "find": "Cari pengaturan",
+   "find_ph": "Cari pengaturan (mis. pagi)",
+   "help": "Bantuan untuk tab ini",
+   "how_title": "Cara menyimpan",
+   "how_text": "Setiap perubahan dicek dan disimpan sendiri. Nilai yang tidak valid tidak disimpan: isiannya menjelaskan alasannya, dan nilai lama tetap berlaku. Halaman di balik › tersimpan saat kamu menekan Selesai.",
+   "done": "Selesai",
+   "items": {
+    "other": "{count} isian"
+   },
+   "helpdoc": {
+    "profile": "Cara profil membentuk cerita",
+    "episodes": "Menguji episode",
+    "souls": "Menulis pencerita sendiri",
+    "modes": "Cara membaca hari",
+    "narrator": "Suara dan pemeriksa fakta",
+    "languages": "Bahasa dan pencerita",
+    "privacy": "Privasi dan keamanan",
+    "scrubber": "Pembersih dan daftar sembunyi",
+    "data": "Apa disimpan di mana",
+    "voice": "Catatan suara",
+    "photos": "Tangkapan layar dan polaroid",
+    "day": "Hari yang mulai 04:00",
+    "phone": "Pendamping Android",
+    "android": "Menguji di Android",
+    "tray": "Baki, autostart, jadwal pagi",
+    "i18n": "Bahasa",
+    "selftest": "Uji mandiri",
+    "lookback": "Kilas balik dan ekspor"
+   },
+   "row": {
+    "goal_hint": "“Episode berikutnya” dan rekap mingguan mengikutinya.",
+    "jokes": "Lelucon internal",
+    "jokes_hint": "Lelucon langganan yang boleh dipakai lagi oleh pencerita.",
+    "avoid": "Topik yang tidak boleh disebut",
+    "avoid_hint": "Dicek oleh pemeriksa fakta: episode yang menyebutnya akan ditulis ulang.",
+    "who_tells": "Siapa yang menceritakan harimu",
+    "voice_hint": "Menceritakan episode tiap pagi. Bisa diganti di episode mana pun.",
+    "never_recorded": "Tidak pernah dicatat",
+    "apps_hint": "Jendelanya sama sekali tidak meninggalkan jejak.",
+    "titles_hint": "Kata atau pola, misalnya bank atau gaji.",
+    "titles_ph": "mis. bank",
+    "domains_hint": "Kunjungannya dibuang saat riwayat Chrome dibaca.",
+    "understood": "Supaya dipahami dengan benar",
+    "internal_hint": "Server kantor disamarkan sebelum pencerita mana pun melihatnya.",
+    "leaves": "Apa yang keluar dari PC ini",
+    "cloud": "Pencerita cloud",
+    "cloud_off": "Mati: semua episode ditulis di PC ini.",
+    "cloud_on": "Nyala: ringkasan yang sudah dibersihkan dikirim ke layanan yang kamu pilih di Model AI.",
+    "your_day": "Harimu",
+    "shots_hint": "Opsional. Hanya jendela yang di depan, hanya pada momen cerita. Tidak pernah keluar dari PC ini dan tidak pernah dikirim ke AI mana pun.",
+    "shots_enable_hint": "File baru, lubang kelinci, di tengah fokus panjang, larut malam. Teks pribadi diburamkan sebelum disimpan.",
+    "never_shot": "Jangan pernah ditangkap",
+    "never_shot_hint": "Pengelola kata sandi, perbankan, aplikasi pesan dan jendela privat selalu dilewati. Tambahkan aplikasi dan judulmu sendiri.",
+    "apps_titles": "{apps} aplikasi · {titles} judul",
+    "max_hint": "3–6 foto disimpan per episode; sisanya dihapus.",
+    "meetings": "Rapat dan video",
+    "passive": "Menonton, bukan diam",
+    "passive_hint": "Waktu di aplikasi atau jendela ini dihitung sebagai rapat atau video, meski tanpa mengetik.",
+    "passive_apps": "Aplikasi (satu per baris)",
+    "passive_titles": "Judul jendela yang mengandung (satu per baris)",
+    "writes": "Siapa yang menulis kata-katanya",
+    "writes_hint": "Pencerita hanya melihat fakta yang sudah dibersihkan, dan setiap angka yang ditulisnya dicek. Sekarang:",
+    "look": "Bahasa dan tampilan",
+    "theme": "Tema",
+    "theme_hint": "Otomatis mengikuti Windows.",
+    "mornings": "Setiap pagi",
+    "toast": "Kabari aku kalau sudah siap",
+    "toast_hint": "Notifikasi Windows berisi judul episodenya.",
+    "repair": "Kesehatan dan perbaikan",
+    "health_hint": "Perekam, pipeline, pencerita, model suara dan HP, lengkap dengan cara memperbaikinya. Dibuka di halamannya sendiri.",
+    "open": "Buka",
+    "file": "File pengaturan (bisa dibaca di Notepad)",
+    "reset_hint": "File sekarang disimpan sebagai cadangan.",
+    "reset": "Kembalikan",
+    "reset_confirm": "Kembalikan semuanya?",
+    "toml_only": "Hanya di pipestory.toml",
+    "toml_hint": "Jarang diubah. Ubah file-nya di Notepad; Pengaturan membacanya lagi saat dibuka.",
+    "toml_poll": "Seberapa sering perekam melihat (detik)",
+    "toml_idle": "Dianggap diam setelah (detik tanpa input)",
+    "toml_retention": "Data mentah disimpan selama (hari)",
+    "toml_max_minutes": "Catatan suara terpanjang (menit)"
+   }
   },
   "language": {
    "legend": "Bahasa",
@@ -1223,6 +1326,75 @@
    "use_for": "Pakai gayaku untuk",
    "preview_voice": "Pencerita untuk pratinjau",
    "preview": "Pratinjau dengan gayaku"
+  },
+  "nav": {
+   "menu": "Menu",
+   "search": "Cari episode dan pemain",
+   "notifications": "Notifikasi",
+   "your_menu": "Menu kamu",
+   "home": "Beranda",
+   "library": "Pustaka",
+   "stats": "Statistik",
+   "notes": "Catatan",
+   "cast": "Pemain",
+   "cast_more": {
+    "other": "dan {count} lagi di episode-episodemu"
+   },
+   "in_latest": "ada di episode terbaru",
+   "phone": "HP",
+   "phone_synced": "Sinkron terakhir {when}",
+   "phone_unpaired": "Belum ada HP yang dipasangkan",
+   "alert_ready": "Episode {n} sudah siap: “{title}”",
+   "alert_template": "{date} ditulis oleh template (tidak ada pencerita yang menjawab). Buka untuk menulis ulang.",
+   "no_alerts": "Belum ada yang baru."
+  },
+  "feed": {
+   "tabs": "Episode",
+   "latest": "Terbaru",
+   "starred": "Berbintang",
+   "saved": "Disimpan",
+   "new": "Baru",
+   "on_screen": "Di depan layar",
+   "notes": {
+    "other": "{count} catatan"
+   },
+   "template": "Template, tulis ulang?",
+   "save": "Simpan untuk dibaca lagi",
+   "unsave": "Hapus dari simpanan",
+   "saved_empty": "Simpan episode dengan tanda buku untuk dibaca lagi nanti.",
+   "library_lede": "Momen membanggakan dan episode yang kamu simpan.",
+   "in_episodes": {
+    "other": "ada di {count} episode"
+   },
+   "found": {
+    "other": "{count} episode ditemukan"
+   },
+   "no_results": "Tidak ada episode yang cocok.",
+   "rail": "Hari ini",
+   "note_title": "Tulis catatan hari ini",
+   "note_text": "Kata-katamu yang bikin ceritanya benar. Apa yang terjadi di luar layar hari ini? Itu jadi bagian episode berikutnya.",
+   "note_button": "Rekam atau ketik catatan",
+   "see_lookback": "Lihat semua di Kilas balik",
+   "this_week": "Minggu ini",
+   "week_label": "Waktu layar minggu ini, Senin sampai Minggu: {time}",
+   "week_total": {
+    "other": "{time} di depan layar selama {count} hari"
+   },
+   "on_this_day": "Di hari ini",
+   "hours": "{h} j {m} mnt",
+   "minutes": "{m} mnt"
+  },
+  "reader": {
+   "season_label": "Musim ini",
+   "week": "Minggu ke-{week}",
+   "in_this_episode": "Di episode ini",
+   "appearances": {
+    "other": "{count} episode"
+   }
+  },
+  "notespage": {
+   "lede": "Semua catatan suara dan teks 60 hari terakhir, beserta episodenya.",
+   "empty": "Belum ada catatan. Rekam satu: itu jadi bagian episode berikutnya."
   }
  },
  "souls": {
@@ -1390,6 +1562,10 @@
    "record_first": "Rekam catatan dulu.",
    "empty_note": "Catatannya kosong.",
    "no_camera": "Kamera hanya tersedia di aplikasi Android."
+  },
+  "library_hint": "Episode yang kamu beri bintang di PC (episodenya atau salah satu babaknya).",
+  "drawer": {
+   "last_sync": "Sinkron terakhir {when}"
   }
  },
  "tray": {

@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { collector, configSave, configShow } from "./api";
   import type { CollectorState, ConfigShow, SettingsValues } from "./settings-types";
-  import { t } from "./i18n.svelte";
+  import { msg, t, tm, type Msg } from "./i18n.svelte";
   import LanguageFields from "./settings/LanguageFields.svelte";
   import PrivacyFields from "./settings/PrivacyFields.svelte";
   import ProfileFields from "./settings/ProfileFields.svelte";
@@ -23,7 +23,7 @@
   let values: SettingsValues | null = $state(first ? ($state.snapshot(first.values) as SettingsValues) : null);
   let errors: Record<string, string> = $state({});
   let col: CollectorState | null = $state(null);
-  let msg = $state("");
+  let note: Msg | string = $state("");
 
   onMount(async () => {
     try {
@@ -32,7 +32,7 @@
         values = $state.snapshot(info.values) as SettingsValues;
       }
     } catch (e) {
-      msg = String(e);
+      note = String(e);
     }
     // only step 4 needs the recorder state; it shows "checking" until this answers
     col = await collector("status").catch(() => null);
@@ -44,13 +44,13 @@
     errors = r.errors ?? {};
     if (!r.ok) {
       step = Math.min(...Object.keys(errors).map(FIELD_STEP));
-      msg = t("ui.wizard.fix_field");
+      note = msg("ui.wizard.fix_field");
     }
     return r.ok;
   }
 
   async function next() {
-    msg = "";
+    note = "";
     if (step < STEP_COUNT - 1) {
       if (step === STEP_COUNT - 2 && !(await save())) return;
       step += 1;
@@ -59,7 +59,7 @@
 
   async function start() {
     col = await collector("start");
-    if (!col.running) msg = t("ui.health.collector_not_started", { log: col.log });
+    if (!col.running) note = msg("ui.health.collector_not_started", { log: col.log });
   }
 
   async function finish() {
@@ -100,7 +100,7 @@
       <p class="hint">{t("ui.wizard.sooner")}</p>
     {/if}
   {/if}
-  {#if msg}<p class="notice err" role="alert">{msg}</p>{/if}
+  {#if note}<p class="notice err" role="alert">{tm(note)}</p>{/if}
 
   <div class="savebar">
     {#if step > 0}<button type="button" class="btn" data-action="back" onclick={() => (step -= 1)}>{t("ui.common.back")}</button>{/if}

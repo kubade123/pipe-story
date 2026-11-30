@@ -1,0 +1,8 @@
+{
+  "name": "pipestory-web-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Every screen of the desktop and phone UI in a real browser (demo data, both languages): screenshots and content checks",
+  "scripts": { "test": "node web_test.mjs" },
+  "devDependencies": { "playwright": "1.57.0" }
+}

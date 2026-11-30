@@ -4,7 +4,7 @@
   import FieldError from "./FieldError.svelte";
   import Required from "./Required.svelte";
   import type { SettingsValues } from "../settings-types";
-  import { t } from "../i18n.svelte";
+  import { msg, t, tm, type Msg } from "../i18n.svelte";
 
   let {
     llm = $bindable(),
@@ -31,7 +31,7 @@
   let test: LlmCheck | null = $state(null);
   let testing = $state(false);
   let key = $state("");
-  let keyMsg = $state("");
+  let keyMsg: Msg | string = $state("");
   let keyStored = $state(false);
   let preview: CloudPreview | null = $state(null);
   let approved = $state(false);
@@ -85,7 +85,7 @@
   async function saveKey() {
     if (!keyProvider || !key.trim()) return;
     const r = await secretSet(keyProvider, key.trim()).catch((e) => ({ ok: false, message: String(e) }));
-    keyMsg = r.ok ? t("ui.storyteller.key_saved") : r.message ?? t("ui.storyteller.key_failed");
+    keyMsg = r.ok ? msg("ui.storyteller.key_saved") : r.message ?? msg("ui.storyteller.key_failed");
     if (r.ok) {
       keyStored = true;
       key = "";
@@ -96,7 +96,7 @@
     if (!keyProvider) return;
     await secretDelete(keyProvider).catch(() => null);
     keyStored = false;
-    keyMsg = t("ui.storyteller.key_removed");
+    keyMsg = msg("ui.storyteller.key_removed");
   }
 
   async function showPreview() {
@@ -166,7 +166,7 @@
       <input id="llm-key" type="password" autocomplete="off" bind:value={key} placeholder={keyStored ? t("ui.storyteller.key_replace_ph") : llm.provider === "openai_compatible" ? t("ui.storyteller.key_optional_ph") : "sk-ant-…"} />
       <button type="button" class="btn" onclick={saveKey} disabled={!key.trim()}>{t("ui.storyteller.key_save")}</button>
     </div>
-    {#if keyMsg}<p class="hint">{keyMsg}</p>{/if}
+    {#if keyMsg}<p class="hint">{tm(keyMsg)}</p>{/if}
     <details>
       <summary>{t("ui.storyteller.env_instead")}</summary>
       <label for="llm-env">{t("ui.storyteller.env_name")}</label>

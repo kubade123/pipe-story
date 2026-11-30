@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { portfolioDecide, portfolioRollup } from "./api";
-  import { t } from "../i18n.svelte";
+  import { msg, t, tm, type Msg } from "../i18n.svelte";
   import type { PortfolioEntry, PortfolioPage, Rollup } from "./types";
 
   let { page, readonly = false }: { page: PortfolioPage; readonly?: boolean; onchanged?: () => void } = $props();
@@ -11,7 +11,7 @@
   let editing: string | null = $state(null);
   let form = $state({ title: "", summary: "", skills: "" });
   let saving: string | null = $state(null);
-  let error: string | null = $state(null);
+  let error: Msg | string | null = $state(null);
   let rollup: Rollup | null = $state(null);
   let rollupKind: "week" | "month" | null = $state(null);
   let rollupBusy = $state(false);
@@ -39,7 +39,7 @@
       editing = null;
       rollup = null;
     } catch (err) {
-      error = t("ui.modes.portfolio.error", { error: err instanceof Error ? err.message : String(err) });
+      error = msg("ui.modes.portfolio.error", { error: err instanceof Error ? err.message : String(err) });
     } finally {
       saving = null;
     }
@@ -63,7 +63,7 @@
     try {
       rollup = await portfolioRollup(kind, kind === "week" ? page.periods.week : page.periods.month);
     } catch (err) {
-      error = t("ui.modes.portfolio.error", { error: err instanceof Error ? err.message : String(err) });
+      error = msg("ui.modes.portfolio.error", { error: err instanceof Error ? err.message : String(err) });
     } finally {
       rollupBusy = false;
     }
@@ -94,7 +94,7 @@
   {t("ui.modes.portfolio.pending", { count: counts.pending })} · {t("ui.modes.portfolio.confirmed_n", { count: counts.confirmed })}
   {#if page.context.phone_work_time} · {t("ui.modes.portfolio.phone_work", { time: page.context.phone_work_time })}{/if}
 </p>
-{#if error}<p class="notice err" role="alert">{error}</p>{/if}
+{#if error}<p class="notice err" role="alert">{tm(error)}</p>{/if}
 
 {#if !entries.length}
   <p class="empty">{t("ui.modes.portfolio.none")}</p>
