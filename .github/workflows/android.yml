@@ -52,10 +52,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            mobile/package-lock.json
+            app/package-lock.json
       - name: phone UI (npm ci, svelte-check, vitest, vite build)
         working-directory: mobile
-        run: npm ci && npm run check && npm test && npm run build
+        # the shared journal components in app/src/lib compile with app/tsconfig.json
+        run: npm ci --prefix ../app && npm ci && npm run check && npm test && npm run build
 
   apk:
     name: android APKs (debug, signed release)
@@ -72,7 +75,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            mobile/package-lock.json
+            app/package-lock.json
       - name: Rust toolchain + Android targets
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable
@@ -85,9 +90,9 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-      - name: npm ci
+      - name: npm ci (phone app + the shared journal components' app/ config)
         working-directory: mobile
-        run: npm ci
+        run: npm ci --prefix ../app && npm ci
       - name: Debug APK (x86_64 for the emulator, arm64 for phones)
         working-directory: mobile
         run: npx tauri android build --debug --apk --target x86_64 --target aarch64
