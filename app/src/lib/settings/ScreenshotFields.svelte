@@ -2,6 +2,7 @@
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
   import ListArea from "./ListArea.svelte";
+  import Required from "./Required.svelte";
   import { t } from "../i18n.svelte";
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
@@ -29,7 +30,7 @@
     <option value="never">{t("ui.settings.shots.ocr_never")}</option>
   </select>
   <FieldError {errors} name="screenshots.ocr_to_storyteller" />
-  <label for="s-max">{t("ui.settings.shots.max")}</label>
+  <label for="s-max">{t("ui.settings.shots.max")}<Required field="screenshots.max_per_day" {values} /></label>
   <input id="s-max" type="number" min="1" max="500" bind:value={values.screenshots!.max_per_day} />
   <FieldError {errors} name="screenshots.max_per_day" />
 </fieldset>

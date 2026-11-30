@@ -145,6 +145,10 @@ manual runs (not on pushes to main, to keep CI time down):
    - Settings: invalid time zone, stories folder, website and a 205-character name → the four
      inline errors; then valid values → "Saved."; `pipestory.toml` must be UTF-8 without BOM
      and contain the values;
+   - 0.7: a hidden field (the environment variable name inside the closed "Use an environment
+     variable instead" section of 9router) is made invalid: the save summary names it ("Fix 1 field:
+     Environment variable name"), its link opens the section and focuses the field (aria-invalid,
+     red border, ⚠ message); back to "No LLM", saved (`settings-hidden-field-error`);
    - `[llm]` is switched to the `fake` provider in `pipestory.toml` (the UI does not offer it);
    - Health: collector not running, settings and storyteller ok, all checks rendered; start the
      collector, record 30 s, stop it, check again (today's activity recorded);

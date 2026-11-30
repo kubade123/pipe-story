@@ -10,6 +10,8 @@
   import LanguageFields from "./settings/LanguageFields.svelte";
   import Souls from "./settings/Souls.svelte";
   import { t } from "./i18n.svelte";
+  import { markInvalid, reveal, summarize, type Problem } from "./settings/validation";
+  import { tick } from "svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
   import PrivacyFields from "./settings/PrivacyFields.svelte";
   import ProfileFields from "./settings/ProfileFields.svelte";
@@ -23,6 +25,13 @@
   let status = $state("");
   let loadError = $state("");
   let saving = $state(false);
+  let problems: Problem[] = $state([]);
+
+  // red fields: aria-invalid + aria-describedby on every input with an error (after render)
+  $effect(() => {
+    const e = errors;
+    tick().then(() => markInvalid(e));
+  });
 
   async function load() {
     try {
@@ -46,14 +55,15 @@
     try {
       const r = await configSave($state.snapshot(values) as SettingsValues);
       errors = r.errors ?? {};
+      problems = r.ok ? [] : summarize(errors, values);
       if (r.ok) {
         status = t("ui.settings.saved");
         await load();
         onsaved?.();
       } else {
-        status = t("ui.settings.fix_fields");
-        const first = Object.keys(errors)[0];
-        if (first) document.getElementById(`err-${first}`)?.scrollIntoView({ block: "center" });
+        status = t("ui.settings.fix_fields", { count: problems.length, list: problems.map((p) => p.label).join(", ") });
+        await tick();
+        if (problems[0]) reveal(problems[0].input);
       }
     } catch (e) {
       status = t("ui.settings.save_failed", { error: String(e) });
@@ -89,6 +99,7 @@
   {/if}
 
   {#if values && info}
+    <p class="hint" data-testid="required-note">{t("ui.settings.required_note")}</p>
     <form onsubmit={(e) => { e.preventDefault(); save(); }} novalidate>
       <LanguageFields bind:values {info} {errors} />
       <StorytellerFields bind:llm={values.llm} {info} {errors} />
@@ -114,6 +125,18 @@
         <button type="submit" class="btn primary" data-action="save-settings" disabled={saving}>{saving ? t("ui.common.saving") : t("ui.settings.save")}</button>
         {#if status}<p role="status" class:bad={Object.keys(errors).length > 0}>{status}</p>{/if}
       </div>
+      {#if problems.length}
+        <div class="notice err save-errors" role="alert" data-testid="save-errors">
+          <b>{t("ui.settings.fix_fields", { count: problems.length, list: problems.map((p) => p.label).join(", ") })}</b>
+          <ul>
+            {#each problems as p (p.field)}
+              <li data-field={p.field}>
+                {#if p.input}<button type="button" onclick={() => reveal(p.input)}>{p.label}</button>{:else}<b>{p.label}</b>{/if}: {p.message}
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </form>
   {/if}
   <Souls defaultVoice={values?.narrator.default_voice ?? "roast"} onchanged={onsaved} />

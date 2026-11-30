@@ -2,6 +2,8 @@
   import { cloudApprove, cloudPreview, llmCheck, llmModels, secretDelete, secretSet } from "../api";
   import type { CloudPreview, ConfigShow, LlmCheck, LlmValues, Provider } from "../settings-types";
   import FieldError from "./FieldError.svelte";
+  import Required from "./Required.svelte";
+  import type { SettingsValues } from "../settings-types";
   import { t } from "../i18n.svelte";
 
   let {
@@ -116,7 +118,7 @@
 
 <fieldset class="group">
   <legend>{t("ui.storyteller.legend")}</legend>
-  <div class="choices" role="radiogroup" aria-label={t("ui.storyteller.legend")}>
+  <div class="choices" id="llm-provider" tabindex="-1" role="radiogroup" aria-label={t("ui.storyteller.legend")}>
     {#each PROVIDERS as p (p)}
       <label class="choice" class:on={llm.provider === p}>
         <input type="radio" name="provider" value={p} checked={llm.provider === p} onchange={() => choose(p)} />
@@ -126,8 +128,8 @@
   </div>
   <FieldError {errors} name="llm.provider" />
 
-  {#if needsUrl}
-    <label for="llm-url">{t("ui.storyteller.address")}</label>
+  {#if needsUrl || (llm.provider === "anthropic" && (llm.base_url || errors["llm.base_url"]))}
+    <label for="llm-url">{t("ui.storyteller.address")}<Required field="llm.base_url" values={{ llm } as unknown as SettingsValues} /></label>
     <input id="llm-url" type="url" bind:value={llm.base_url} onchange={refreshModels} placeholder={llm.provider === "ollama" ? "http://localhost:11434" : "http://localhost:20128/v1"} />
     {#if llm.provider === "openai_compatible"}<p class="hint">{t("ui.storyteller.router_hint")}</p>{/if}
     <FieldError {errors} name="llm.base_url" />
@@ -147,7 +149,7 @@
     </select>
     <FieldError {errors} name="llm.effort" />
   {:else if llm.provider !== "none"}
-    <label for="llm-model">{t("ui.storyteller.model")}</label>
+    <label for="llm-model">{t("ui.storyteller.model")}<Required field="llm.model" values={{ llm } as unknown as SettingsValues} /></label>
     <div class="row">
       <input id="llm-model" list="llm-model-list" bind:value={llm.model} placeholder={t("ui.storyteller.model_ph")} />
       <datalist id="llm-model-list">{#each models as m (m)}<option value={m}></option>{/each}</datalist>

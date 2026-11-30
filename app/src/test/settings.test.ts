@@ -96,7 +96,46 @@ describe("Settings", () => {
     await screen.findByLabelText("Name");
     await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     expect(await screen.findByText("Use an address like http://localhost:11434")).toBeTruthy();
-    expect(screen.getByText("Some fields need a fix (marked in red).")).toBeTruthy();
+    // the summary names every field (in page order) and links to it; the inputs are marked invalid
+    const summary = await screen.findByTestId("save-errors");
+    expect(summary.textContent).toContain("Fix 2 fields (marked in red): Address, Time zone");
+    const link = screen.getByRole("button", { name: "Address" });
+    await fireEvent.click(link);
+    await waitFor(() => expect(document.getElementById("llm-url")?.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById("llm-url")?.getAttribute("aria-describedby")).toContain("err-llm.base_url");
+    expect(document.activeElement?.id).toBe("llm-url");
+    // what is mandatory for these choices (Ollama) is labelled, with a note at the top
+    expect(screen.getByTestId("required-note")).toBeTruthy();
+    expect(document.querySelector('[data-required="llm.base_url"]')).toBeTruthy();
+    expect(document.querySelector('[data-required="timezone"]')).toBeTruthy();
+    expect(document.querySelector('[data-required="profile.name"]')).toBeNull();
+  });
+
+  it("names a field hidden in a closed section and opens it", async () => {
+    const cloud = structuredClone(base);
+    cloud.values.llm = { provider: "openai_compatible", base_url: "http://localhost:20128/v1", model: "x", api_key_env: "BAD NAME" };
+    api.configShow.mockResolvedValue(cloud);
+    api.configSave.mockResolvedValue({ ok: false, errors: { "llm.api_key_env": "An environment variable name has only letters" } });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    const details = document.getElementById("llm-env")!.closest("details")!;
+    expect(details.open).toBe(false);
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    const summary = await screen.findByTestId("save-errors");
+    expect(summary.textContent).toContain("Environment variable name");
+    await waitFor(() => expect(details.open).toBe(true)); // the first problem is revealed at once
+    expect(document.getElementById("llm-env")?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("summarize() maps errors to fields, sections and visibility", async () => {
+    const { summarize, isRequired, isShown } = await import("../lib/settings/validation");
+    const v = structuredClone(base.values);
+    const p = summarize({ "llm.effort": "x", timezone: "y", _file: "z" }, v);
+    expect(p.map((x) => [x.field, x.section, x.input])).toEqual([["llm.effort", "storyteller", null], ["timezone", "day", "d-tz"], ["_file", "file", null]]);
+    expect(isShown("llm.effort", v)).toBe(false);
+    expect(isRequired("llm.model", v)).toBe(true);
+    v.llm.provider = "none";
+    expect(isRequired("llm.model", v)).toBe(false);
   });
 
   it("offers a reset when the file is broken", async () => {
@@ -116,7 +155,7 @@ describe("Settings", () => {
     render(Settings);
     await screen.findByLabelText("Name");
     await fireEvent.click(screen.getByLabelText(/9router \/ OpenAI-compatible/));
-    expect((screen.getByLabelText("Address") as HTMLInputElement).value).toBe("http://localhost:20128/v1");
+    expect((screen.getByLabelText(/^Address/) as HTMLInputElement).value).toBe("http://localhost:20128/v1");
     await waitFor(() => expect(api.llmModels).toHaveBeenCalled());
     await fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
     expect(await screen.findByText(/needs allow_cloud/)).toBeTruthy();
@@ -154,7 +193,7 @@ describe("Settings: App (M3)", () => {
     render(Settings);
     const auto = (await screen.findByLabelText(/Start PipeStory with Windows/)) as HTMLInputElement;
     expect(auto.checked).toBe(true);
-    const time = screen.getByLabelText("Build yesterday's episode at") as HTMLInputElement;
+    const time = screen.getByLabelText(/^Build yesterday's episode at/) as HTMLInputElement;
     expect(time.value).toBe("08:30");
     await fireEvent.click(auto);
     await fireEvent.input(time, { target: { value: "07:15" } });

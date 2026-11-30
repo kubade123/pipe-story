@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
+  import Required from "./Required.svelte";
   import { t } from "../i18n.svelte";
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
@@ -16,7 +17,7 @@
   </select>
   <p class="hint">{t("ui.settings.voice.hint")}</p>
   <FieldError {errors} name="voice.whisper_model" />
-  <label for="v-keep">{t("ui.settings.voice.keep")}</label>
+  <label for="v-keep">{t("ui.settings.voice.keep")}<Required field="voice.keep_audio_days" {values} /></label>
   <input id="v-keep" type="number" min="1" max="3650" bind:value={values.voice!.keep_audio_days} />
   <p class="hint">{t("ui.settings.voice.keep_hint")}</p>
   <FieldError {errors} name="voice.keep_audio_days" />

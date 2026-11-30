@@ -210,3 +210,11 @@ textarea { resize: vertical; line-height: 1.5; }
 .star { font: inherit; font-size: .9em; letter-spacing: 0; text-transform: none; background: none; border: 1px solid transparent; border-radius: 999px; padding: 0 8px; margin-left: 6px; color: var(--ink-2); cursor: pointer; }
 .star[aria-pressed="true"] { color: #d9a400; border-color: var(--rule); }
 .onthisday { font-family: var(--mono); font-size: .75rem; color: var(--ink-2); margin: 8px 0 0; }
+
+/* 0.7 settings validation: visible in light and dark, not by color alone */
+[aria-invalid="true"] { border-color: var(--a-3) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--a-3) 35%, transparent); }
+.field-error { font-weight: 600; }
+.req { display: inline-block; margin-left: 6px; font: 600 .62rem var(--mono); text-transform: uppercase; letter-spacing: .04em;
+  border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; color: var(--ink-2); vertical-align: 1px; }
+.save-errors ul { margin: 6px 0 0; padding-left: 18px; }
+.save-errors button { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }

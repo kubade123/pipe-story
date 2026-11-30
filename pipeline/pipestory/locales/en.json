@@ -313,7 +313,8 @@
    "model": "Choose or type a model name.",
    "anthropic_url": "Leave empty for the official Claude API.",
    "env_name": "An environment variable name has only letters, digits and _ (for example ANTHROPIC_API_KEY).",
-   "language": "Choose one of: {list}."
+   "language": "Choose one of: {list}.",
+   "file_value": "A value that only exists in pipestory.toml cannot be saved: {error} Fix it in Notepad (Open data folder) or use Reset to defaults."
   },
   "health": {
    "settings": "Settings file",
@@ -647,7 +648,10 @@
   },
   "settings": {
    "saved": "Saved.",
-   "fix_fields": "Some fields need a fix (marked in red).",
+   "fix_fields": {
+    "one": "Fix {count} field (marked in red): {list}",
+    "other": "Fix {count} fields (marked in red): {list}"
+   },
    "save_failed": "Could not save: {error}",
    "reset_backup": "Reset to defaults. Your old file is kept as {path}.",
    "reset_done": "Reset to defaults.",
@@ -724,7 +728,10 @@
     "hint": "Downloaded once, the first time you record. Audio never leaves this PC.",
     "keep": "Keep recordings for (days)",
     "keep_hint": "After that the audio is deleted; the transcript stays in your journal."
-   }
+   },
+   "required": "Required",
+   "required_note": "Fields marked Required must be filled in for your current choices; everything else is optional.",
+   "file_problem": "Settings file"
   },
   "language": {
    "legend": "Language",

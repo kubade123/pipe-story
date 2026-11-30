@@ -334,7 +334,8 @@
    "model": "Pilih atau ketik nama model.",
    "anthropic_url": "Kosongkan untuk Claude API resmi.",
    "env_name": "Nama variabel lingkungan hanya boleh huruf, angka dan _ (misalnya ANTHROPIC_API_KEY).",
-   "language": "Pilih salah satu: {list}."
+   "language": "Pilih salah satu: {list}.",
+   "file_value": "Ada nilai yang hanya ada di pipestory.toml dan tidak bisa disimpan: {error} Perbaiki di Notepad (Buka folder data) atau pakai Kembalikan ke bawaan."
   },
   "health": {
    "settings": "File pengaturan",
@@ -658,7 +659,9 @@
   },
   "settings": {
    "saved": "Tersimpan.",
-   "fix_fields": "Ada isian yang perlu diperbaiki (ditandai merah).",
+   "fix_fields": {
+    "other": "Perbaiki {count} isian (ditandai merah): {list}"
+   },
    "save_failed": "Gagal menyimpan: {error}",
    "reset_backup": "Dikembalikan ke bawaan. File lamamu disimpan sebagai {path}.",
    "reset_done": "Dikembalikan ke bawaan.",
@@ -735,7 +738,10 @@
     "hint": "Diunduh sekali, saat pertama kali kamu merekam. Audio tidak pernah keluar dari PC ini.",
     "keep": "Simpan rekaman selama (hari)",
     "keep_hint": "Setelah itu audionya dihapus; transkripnya tetap di jurnalmu."
-   }
+   },
+   "required": "Wajib",
+   "required_note": "Isian bertanda Wajib harus diisi untuk pilihanmu saat ini; sisanya opsional.",
+   "file_problem": "File pengaturan"
   },
   "language": {
    "legend": "Bahasa",

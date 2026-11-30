@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
+  import Required from "./Required.svelte";
   import { t } from "../i18n.svelte";
   import { soulList } from "../api";
   import { BUILTIN_VOICES, type Soul } from "../types";
@@ -14,13 +15,13 @@
   <legend>{t("ui.settings.day.legend")}</legend>
   <div class="grid2">
     <div>
-      <label for="d-start">{t("ui.settings.day.start")}</label>
+      <label for="d-start">{t("ui.settings.day.start")}<Required field="day_start" {values} /></label>
       <input id="d-start" type="time" bind:value={values.day_start} />
       <p class="hint">{t("ui.settings.day.start_hint")}</p>
       <FieldError {errors} name="day_start" />
     </div>
     <div>
-      <label for="d-tz">{t("ui.settings.day.tz")}</label>
+      <label for="d-tz">{t("ui.settings.day.tz")}<Required field="timezone" {values} /></label>
       <input id="d-tz" list="tz-list" bind:value={values.timezone} />
       <datalist id="tz-list"><option value="system"></option><option value="+07:00"></option><option value="+08:00"></option><option value="+09:00"></option><option value="UTC"></option></datalist>
       <p class="hint">{t("ui.settings.day.tz_hint")}</p>

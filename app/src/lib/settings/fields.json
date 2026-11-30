@@ -1,0 +1,30 @@
+{
+ "_comment": "Every setting the pipeline can reject (pipestory.settings.validate) -> where the UI shows it: input id, section, label key, and when it is shown. pipeline/tests/test_settings_ui.py checks that no error can be reported for a field the UI does not show.",
+ "fields": {
+  "language.app": {"input": "l-app", "section": "language", "label": "ui.language.app"},
+  "language.stories": {"input": "l-stories", "section": "language", "label": "ui.language.stories"},
+  "llm.provider": {"input": "llm-provider", "section": "storyteller", "label": "ui.storyteller.legend"},
+  "llm.base_url": {"input": "llm-url", "section": "storyteller", "label": "ui.storyteller.address", "when": {"llm.provider": ["ollama", "openai_compatible", "anthropic"]}, "required_when": {"llm.provider": ["ollama", "openai_compatible"]}},
+  "llm.model": {"input": "llm-model", "section": "storyteller", "label": "ui.storyteller.model", "when": {"llm.provider": ["ollama", "openai_compatible", "anthropic"]}, "required_when": {"llm.provider": ["ollama", "openai_compatible"]}},
+  "llm.effort": {"input": "llm-effort", "section": "storyteller", "label": "ui.storyteller.effort", "when": {"llm.provider": ["anthropic"]}},
+  "llm.api_key_env": {"input": "llm-env", "section": "storyteller", "label": "ui.storyteller.env_name", "when": {"llm.provider": ["openai_compatible", "anthropic"]}},
+  "profile.name": {"input": "p-name", "section": "profile", "label": "ui.settings.profile.name"},
+  "profile.role": {"input": "p-role", "section": "profile", "label": "ui.settings.profile.role"},
+  "profile.city": {"input": "p-city", "section": "profile", "label": "ui.settings.profile.city"},
+  "profile.weekly_goal": {"input": "p-goal", "section": "profile", "label": "ui.settings.profile.goal"},
+  "day_start": {"input": "d-start", "section": "day", "label": "ui.settings.day.start", "required": true},
+  "timezone": {"input": "d-tz", "section": "day", "label": "ui.settings.day.tz", "required": true},
+  "narrator.default_voice": {"input": "d-voice", "section": "day", "label": "ui.settings.day.voice"},
+  "denylist_apps": {"input": "pv-apps", "section": "privacy", "label": "ui.settings.privacy.apps"},
+  "denylist_domains": {"input": "pv-doms", "section": "privacy", "label": "ui.settings.privacy.domains"},
+  "work_allowlist_domains": {"input": "pv-work", "section": "privacy", "label": "ui.settings.privacy.work"},
+  "internal_hostnames": {"input": "pv-int", "section": "privacy", "label": "ui.settings.privacy.internal"},
+  "app.morning_time": {"input": "a-morning", "section": "app", "label": "ui.settings.app.morning", "required": true},
+  "voice.whisper_model": {"input": "v-model", "section": "voice", "label": "ui.settings.voice.model"},
+  "voice.keep_audio_days": {"input": "v-keep", "section": "voice", "label": "ui.settings.voice.keep", "required": true},
+  "screenshots.ocr_to_storyteller": {"input": "s-ocr", "section": "screenshots", "label": "ui.settings.shots.ocr"},
+  "screenshots.max_per_day": {"input": "s-max", "section": "screenshots", "label": "ui.settings.shots.max", "required": true},
+  "stories_dir": {"input": "f-stories", "section": "folders", "label": "ui.settings.stories_dir"},
+  "_file": {"input": "", "section": "file", "label": "ui.settings.file_problem"}
+ }
+}

@@ -312,7 +312,10 @@ class UiTest:
         msgs = {i: self.d.find_element(By.ID, i).text for i in want}
         assert all(msgs.values()), f"empty inline error: {msgs}"
         status = self.text('.savebar [role="status"]')
-        assert "need a fix" in status, f"unexpected save status {status!r}"
+        assert "Fix 4 fields" in status, f"unexpected save status {status!r}"
+        summary = self.text('[data-testid="save-errors"]')
+        assert all(x in summary for x in ("Time zone", "Name", "Websites to ignore", "Markdown episodes folder")), summary
+        assert self.one("#d-tz").get_attribute("aria-invalid") == "true", "the time zone field is not marked invalid"
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", self.d.find_element(By.ID, "err-timezone"))
         self.shot("settings-invalid-values")
         before = (DATA / "pipestory.toml").read_bytes()
@@ -324,6 +327,7 @@ class UiTest:
         self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
         assert not self.css(".field-error"), "field errors remain after valid values"
         self.shot("settings-saved")
+        self.hidden_field_error()
         raw = (DATA / "pipestory.toml").read_bytes()
         assert not raw.startswith(b"\xef\xbb\xbf"), "pipestory.toml has a UTF-8 BOM"
         assert not raw.startswith((b"\xff\xfe", b"\xfe\xff")), "pipestory.toml is UTF-16"
@@ -331,6 +335,27 @@ class UiTest:
         assert re.search(r'^timezone = "\+07:00"', text, re.M), "timezone not saved"
         assert "mybank.example" in text and 'name = "CI Tester"' in text, "values not saved"
         print("  pipestory.toml: UTF-8 without BOM, values saved")
+
+    def hidden_field_error(self) -> None:
+        """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
+        collapsed section is named in the summary; its link opens the section and focuses
+        the field, which is marked invalid. Then back to "No LLM" and saved."""
+        self.click(self.wait(lambda: (self.d.find_elements(By.XPATH, "//label[.//input[@name='provider' and @value='openai_compatible']]") or [None])[0], 20, "9router choice"))
+        self.one("#llm-url", 20)
+        self.type_into("#llm-model", "mock-model")
+        self.d.execute_script("const e = document.getElementById('llm-env'); e.closest('details').open = false; e.value = 'NOT VALID!'; e.dispatchEvent(new Event('input', {bubbles: true}));")
+        assert not self.d.execute_script("return document.getElementById('llm-env').closest('details').open"), "the section should start closed"
+        self.click(self.one('[data-action="save-settings"]'))
+        self.wait(lambda: "Environment variable name" in self.text('[data-testid="save-errors"]'), 30, "the summary naming the hidden field")
+        self.click(self.button("Environment variable name", "//div[@data-testid='save-errors']"))
+        self.wait(lambda: self.d.execute_script("return document.getElementById('llm-env').closest('details').open && document.activeElement.id === 'llm-env'"), 10, "the field revealed and focused")
+        assert self.one("#llm-env").get_attribute("aria-invalid") == "true", "the hidden field is not marked invalid"
+        assert self.css("#err-llm\\.api_key_env") or self.d.find_elements(By.ID, "err-llm.api_key_env"), "no message next to the field"
+        self.shot("settings-hidden-field-error")
+        self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
+        self.click(self.one('[data-action="save-settings"]'))
+        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved. after going back to No LLM")
+        assert not self.css('[data-testid="save-errors"]')
 
     def use_fake_llm(self) -> None:
         """The UI offers no `fake` provider; CI must never call a real LLM."""
@@ -972,6 +997,7 @@ class UiTest:
         # Looking back
         self.click(self.button("Kilas balik", "//nav"))
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
+        self.wait(lambda: self.css('[data-testid="periods"]') and self.shown('[data-testid="shelf"] .moment'), 30, "Looking back content")
         lb = self.text("main").lower()
         assert "momen membanggakan" in lb and "ekspor" in lb and "musim " in lb, lb[:300]
         self.shot("id-looking-back")

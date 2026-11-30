@@ -219,12 +219,14 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     if prov == "anthropic" and url and not url.startswith("https://"):
         err["llm.base_url"] = t("cli.err.anthropic_url")
     env = str(llm.get("api_key_env") or "").strip()
-    if env and not R_ENV.match(env):
+    # only what the UI shows for this provider can block saving (an Ollama user never sees
+    # the key's variable name or the effort; their old values are kept as they are)
+    if env and not R_ENV.match(env) and prov in ("openai_compatible", "anthropic"):
         err["llm.api_key_env"] = t("cli.err.env_name")
     llm.update({"provider": prov, "base_url": url, "model": str(llm.get("model") or "").strip(), "api_key_env": env})
     llm["allow_cloud"] = bool(llm.get("allow_cloud"))
     eff = str(llm.get("effort") or "").strip().lower()
-    if eff and eff not in ("low", "medium", "high", "xhigh", "max"):
+    if eff and eff not in ("low", "medium", "high", "xhigh", "max") and prov == "anthropic":
         err["llm.effort"] = t("cli.err.choose_list")
     llm["effort"] = eff
     for k in [k for k in llm if llm[k] in ("", None)]:
@@ -294,8 +296,12 @@ def save(home: Path, values: dict) -> dict:
     known_llm = {"provider", "model", "base_url", "api_key_env", "allow_cloud", "effort"}
     merged["llm"] = {k: x for k, x in (existing.get("llm") or {}).items() if k not in known_llm} | clean["llm"]
     text = to_toml(merged)
-    tomllib.loads(text)  # never write something we cannot read back
-    Config.from_dict(tomllib.loads(text))
+    try:
+        tomllib.loads(text)  # never write something we cannot read back
+        Config.from_dict(tomllib.loads(text))
+    except (tomllib.TOMLDecodeError, ConfigError) as e:
+        # a value that only exists in pipestory.toml (no field in the app): say so, by name
+        return {"ok": False, "errors": {"_file": t("cli.err.file_value", error=str(e))}}
     if toml.exists():
         shutil.copy2(toml, toml.with_name("pipestory.toml.bak"))
     write_atomic(toml, text)
