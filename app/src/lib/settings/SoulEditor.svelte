@@ -16,6 +16,8 @@
   // same limits as pipeline/pipestory/souls.py
   const LIMITS = { name: 40, description: 160, personality: 2000, item: 200, always: 10, never: 10, avoid_topics: 20, examples: 6 } as const;
   const LISTS = ["always", "never", "avoid_topics", "examples"] as const;
+  // an example, never a value that looks filled in (lighter, italic, "e.g.")
+  const eg = (x: string) => t("ui.common.eg", { x });
 
   let s: SoulDraft = $state(untrack(() => structuredClone($state.snapshot(draft)) as SoulDraft));
   let serverErrors: Record<string, string> = $state({});
@@ -71,7 +73,7 @@
   <div class="grid2">
     <div>
       <label for="soul-name">{t("ui.souls.name")} <small>{s.name.length}/{LIMITS.name}</small></label>
-      <input id="soul-name" bind:value={s.name} maxlength={LIMITS.name + 20} placeholder={t("ui.souls.name_ph")} aria-invalid={!!errors.name} />
+      <input id="soul-name" bind:value={s.name} maxlength={LIMITS.name + 20} placeholder={eg(t("ui.souls.name_ph"))} aria-invalid={!!errors.name} />
       <FieldError {errors} name="name" />
     </div>
     <div>
@@ -84,31 +86,31 @@
     </div>
   </div>
   <label for="soul-desc">{t("ui.souls.description")} <small>{s.description.length}/{LIMITS.description}</small></label>
-  <input id="soul-desc" bind:value={s.description} placeholder={t("ui.souls.description_ph")} />
+  <input id="soul-desc" bind:value={s.description} placeholder={eg(t("ui.souls.description_ph"))} />
   <FieldError {errors} name="description" />
   <label for="soul-personality">{t("ui.souls.personality")} <small>{s.personality.length}/{LIMITS.personality}</small></label>
-  <textarea id="soul-personality" rows="5" bind:value={s.personality} placeholder={t("ui.souls.personality_ph")}></textarea>
+  <textarea id="soul-personality" rows="5" bind:value={s.personality} placeholder={eg(t("ui.souls.personality_ph"))}></textarea>
   <FieldError {errors} name="personality" />
   <div class="grid2">
     <div>
       <label for="soul-always">{t("ui.souls.always")}</label>
-      <ListArea id="soul-always" bind:value={s.always} placeholder={t("ui.souls.always_ph")} />
+      <ListArea id="soul-always" bind:value={s.always} placeholder={eg(t("ui.souls.always_ph"))} />
       <FieldError {errors} name="always" />
     </div>
     <div>
       <label for="soul-never">{t("ui.souls.never")}</label>
-      <ListArea id="soul-never" bind:value={s.never} placeholder={t("ui.souls.never_ph")} />
+      <ListArea id="soul-never" bind:value={s.never} placeholder={eg(t("ui.souls.never_ph"))} />
       <FieldError {errors} name="never" />
     </div>
     <div>
       <label for="soul-avoid">{t("ui.souls.avoid")}</label>
-      <ListArea id="soul-avoid" bind:value={s.avoid_topics} placeholder={t("ui.settings.profile.avoid_ph")} />
+      <ListArea id="soul-avoid" bind:value={s.avoid_topics} placeholder={eg(t("ui.settings.profile.avoid_ph"))} />
       <p class="hint">{t("ui.souls.avoid_hint")}</p>
       <FieldError {errors} name="avoid_topics" />
     </div>
     <div>
       <label for="soul-examples">{t("ui.souls.examples")}</label>
-      <ListArea id="soul-examples" bind:value={s.examples} placeholder={t("ui.souls.examples_ph")} />
+      <ListArea id="soul-examples" bind:value={s.examples} placeholder={eg(t("ui.souls.examples_ph"))} />
       <FieldError {errors} name="examples" />
     </div>
   </div>

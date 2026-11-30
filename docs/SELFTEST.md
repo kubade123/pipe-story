@@ -87,7 +87,8 @@ builds it with the real pipeline and writes the episode with provider `anthropic
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
 ```
-tools/story-eval                       # defaults: all scenarios, 5 tracks, --max-calls 120, --max-usd 0.25
+tools/story-eval                       # defaults: all scenarios, 7 tracks, --max-calls 400, --max-usd 0.25
+tools/story-eval --rejudge selftest-report/<run>   # judge an earlier run's Indonesian episodes again (a fair "before")
 tools/story-eval --tracks id:roast,id:mbak-senja --scenarios quiet-day   # Indonesian only
 tools/story-eval --modes data,learner --mode-tracks en:roast   # M7: which modes on which track homes (--modes none: episodes only)
 tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
@@ -126,8 +127,10 @@ usage of every call, including retries.
 
 - language (0.7): every episode's language is detected from its function words and must be the
   track's; the share of the other language's words is reported. Live, one extra call per
-  non-English track asks the model to judge the Indonesian (natural 1-5, warm 1-5, literal
-  translation, slang, rude, English mixing, awkward phrases; `--no-judge` to skip). Pass rate,
+  non-English track asks the model to score up to 8 of its episodes on a rubric (natural, register,
+  voice, flow, clarity, 1-5 each) against 10 human-written reference paragraphs
+  (`tools/eval_id/reference.json`), with each episode's real beats so it judges the writing, not the
+  facts; overall = mean; target >= 4. `--no-judge` to skip. Pass rate,
   title similarity across the storytellers of one language and the cost are reported per track.
 
 Exit code 1 on a privacy leak, a simulated day without its beats, or an episode in the wrong language.

@@ -161,7 +161,7 @@ def test_indonesian_episode_end_to_end(home, monkeypatch):
     doc = json.loads((home / "episodes" / f"{D}.json").read_text(encoding="utf-8"))
     assert doc["language"] == "id" and doc["validation_status"] == "passed"
     assert doc["date_label"] == "Jumat, 27 November"
-    assert doc["prompt_version"].endswith("+id-1")
+    assert doc["prompt_version"].endswith("+id-2")
     screen = next(s for s in doc["stats"] if s["id"] == "screen")
     assert screen["label"] == "di layar" and " j " in screen["value"] + " " and screen["min"] > 0
     md = Path(doc["markdown_path"]).read_text(encoding="utf-8")
@@ -202,3 +202,68 @@ def test_recap_template_in_indonesian(home):
     assert s["language"] == "id" and s["label"].startswith("Minggu ") and "November" in s["label"]
     assert s["writer"] == "template" and "episode dan" in s["arc"] and "di depan layar" in s["arc"]
     assert "jam" in s["screen_time"] or "menit" in s["screen_time"]
+
+
+@pytest.mark.parametrize(
+    "text,ok",
+    [
+        ("Jam 3 sore kamu baru buka report.sql.", True),  # 14:50 within 30 min
+        ("pukul sembilan pagi", True),  # 09:12
+        ("setengah 3 sore", True),  # 14:30 ~ 14:50
+        ("jam 12 malam", True),  # 00:00 ~ 23:40
+        ("hampir 2 jam, lebih dari 2 jam, sekitar dua jam", True),  # 129 min
+        ("jam 11 malam", False),  # 23:00 is 40 min from 23:40
+        ("jam 7 pagi", False),
+        ("jam 10 lewat 15 malam", False),
+    ],
+)
+def test_natural_clock_phrases(text, ok):
+    a = facts.Allowed(times={"14:50", "09:12", "23:40"}, minutes={129.0}, counts={0, 1}, lang="id")
+    assert (facts.check_text("t", text, a) == []) is ok, facts.check_text("t", text, a)
+
+
+def test_never_quote_an_episode_in_another_language():
+    inp = {"language": "id", "beats": [], "cast": [], "previous_episodes": [
+        {"episode_no": 2, "language": "en", "title": "Something New on Screen", "dek": "4h 48m on screen, and a story hiding in it."}]}
+    ep = {"previously_on": "Sebelumnya, di \"Something New on Screen\": ceritanya berlanjut.", "acts": [], "cast": []}
+    assert any("another language" in e for e in facts.check_episode(ep, inp))
+    ep["previously_on"] = "Episode kemarin berakhir dengan file baru di layar."
+    assert not any("another language" in e for e in facts.check_episode(ep, inp))
+    tpl = template_episode({"language": "id", "voice": "roast", "episode_no": 3, "beats": [], "day": {}, "cast": [], "quiet_day": True,
+                            "previous_episodes": inp["previous_episodes"]})
+    assert "Something New" not in tpl["previously_on"] and "Episode 2" in tpl["previously_on"]
+
+
+def test_indonesian_voice_guidance_and_register():
+    from pipestory.narrator.engine import system_prompt
+
+    for v in ("roast", "coach", "noir"):
+        text, ver = system_prompt(v, "id")
+        assert f"{v.upper()} in Indonesian" in text and ver.endswith("+id-2") and "Style samples" in text
+    text, ver = system_prompt("roast", "id", reg="gue-lo")
+    assert "REGISTER" in text and ver.endswith("+gue-lo")
+    assert "REGISTER" not in system_prompt("coach", "id", reg="gue-lo")[0]
+    assert "in Indonesian" not in system_prompt("roast", "en")[0]
+
+
+def test_gue_lo_never_tells_the_persons_actions_as_the_narrators():
+    """Owner's sample (2026-11-28): 'gue masih mantengin partition.py ... gue duduk di situ'."""
+    inp = {"language": "id", "register": "gue-lo", "beats": [], "cast": []}
+    bad = {"hook": "Jam 11.12 gue masih mantengin partition.py, dan gue duduk di situ sampai siang.", "acts": [], "cast": []}
+    errs = facts.register_errors(bad, inp)
+    assert len(errs) == 2 and "'gue masih mantengin'" in errs[0] and "'gue duduk'" in errs[1]
+    assert any("narrator's" in e for e in facts.check_episode(bad, inp))
+    good = {"hook": "Jam 11.12 lo masih mantengin partition.py. Gue liat lo duduk di situ, dan gue nggak tahu kenapa.", "acts": [], "cast": []}
+    assert facts.register_errors(good, inp) == []
+    assert facts.register_errors(bad, inp | {"register": None}) == []  # aku/kamu: not this rule
+
+
+def test_empty_photo_caption_is_no_caption():
+    from pipestory.narrator.engine import evaluate
+
+    inp = {"episode_no": 1, "language": "en", "beats": [], "cast": [], "day": {}}
+    ep = {"episode_no": 1, "dek": "d", "hook": "h", "previously_on": "p", "cast": [], "title": "A Quiet One",
+          "acts": [{"beat_id": "b", "kicker": "k", "heading": "h", "paragraphs": ["x"], "highlights": [], "receipts": [], "photo_caption": "  "}],
+          "next_time": {"heading": "a", "body": "b", "prediction": "c"}, "learned": []}
+    out, errs = evaluate(json.dumps(ep), inp)
+    assert "photo_caption" not in out["acts"][0] and not any("photo_caption" in e for e in errs)

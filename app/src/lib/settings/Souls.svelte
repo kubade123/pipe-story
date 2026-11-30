@@ -6,6 +6,7 @@
   import { t } from "../i18n.svelte";
   import type { Soul, SoulDraft } from "../types";
   import SoulEditor from "./SoulEditor.svelte";
+  import MyStyle from "./MyStyle.svelte";
 
   let { defaultVoice = "roast", onchanged }: { defaultVoice?: string; onchanged?: () => void } = $props();
 
@@ -136,6 +137,7 @@
     </div>
     {#if folder}<p class="hint">{t("ui.souls.folder", { path: folder })}</p>{/if}
   {/if}
+  {#if !editing}<MyStyle {souls} />{/if}
   {#if exported}
     <p class="result" role="status" data-testid="soul-exported">{t("ui.souls.exported", { path: exported })}</p>
     <button type="button" class="btn" onclick={reveal}>{t("ui.lookback.reveal")}</button>

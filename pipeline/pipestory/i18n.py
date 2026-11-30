@@ -238,3 +238,38 @@ def date_label(d, lang: str = DEFAULT) -> tuple[str, str]:
 def fmt_int(n: int, lang: str = DEFAULT) -> str:
     sep = get("meta.number.thousands", lang)
     return f"{int(n):,}".replace(",", sep)
+
+
+ID_HOURS = ["dua belas", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas", "dua belas"]
+
+
+def spoken_time_id(hhmm: str) -> str:
+    """'14:38' -> 'jam setengah tiga sore' (rounded to a quarter hour, how people say it;
+    the fact checker accepts it within 30 minutes of the real time)."""
+    h, m = int(hhmm[:2]), int(hhmm[3:5])
+    q = int(round(m / 15.0)) * 15
+    if q == 60:
+        h, q = (h + 1) % 24, 0
+    nxt = (h + 1) % 24
+    base = nxt if q in (30, 45) else h  # "setengah tiga" = 2:30, "tiga kurang seperempat" = 2:45
+
+    def part(x):
+        if 4 <= x <= 10:
+            return "pagi"
+        if 11 <= x <= 14:
+            return "siang"
+        if 15 <= x <= 17:
+            return "sore"
+        if 18 <= x <= 23 or x == 0:
+            return "malam"
+        return "dini hari"
+
+    word = ID_HOURS[base % 12] if base % 12 else "dua belas"
+    pr = part(base if q in (30, 45) else h)
+    if q == 0:
+        return f"jam {word} {pr}"
+    if q == 15:
+        return f"jam {word} lewat seperempat {pr}"
+    if q == 30:
+        return f"jam setengah {word} {pr}"
+    return f"jam {word} kurang seperempat {pr}"

@@ -218,3 +218,6 @@ textarea { resize: vertical; line-height: 1.5; }
   border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; color: var(--ink-2); vertical-align: 1px; }
 .save-errors ul { margin: 6px 0 0; padding-left: 18px; }
 .save-errors button { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* placeholders are examples, never values that look filled in */
+input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: .6; font-style: italic; }

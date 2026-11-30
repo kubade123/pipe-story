@@ -113,7 +113,10 @@ def template_episode(inp: dict) -> dict:
     recent = inp.get("recent_notes") or []
     if prev:
         p = prev[0]
-        previously = T(Q + "previously", title=p["title"], dek=p.get("dek") or T(Q + "story_went_on"))
+        if (p.get("language") or "en") == lang:
+            previously = T(Q + "previously", title=p["title"], dek=p.get("dek") or T(Q + "story_went_on"))
+        else:  # never quote an episode written in another language
+            previously = T(Q + "previously_other", n=p["episode_no"])
         promise = next((x for n in recent[:1] for x in n.get("promises", [])), None)
         if promise:
             previously += T(Q + "and_you_promised", promise=promise)

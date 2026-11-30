@@ -50,7 +50,13 @@
  },
  "narrator": {
   "version": "en-1",
-  "rules": "LANGUAGE: write every text field in English."
+  "rules": "LANGUAGE: write every text field in English.",
+  "voices": {
+   "roast": "",
+   "coach": "",
+   "noir": ""
+  },
+  "register_gue_lo": ""
  },
  "story": {
   "date_label": "{weekday}, {date}",
@@ -247,7 +253,8 @@
    "next_body": "The cast is assembled and the story continues tomorrow.",
    "prediction": "My prediction: at least one tab you did not need, and one win you did.",
    "learned_focus": "Your longest focus today was {time}.",
-   "learned_plain": "You keep coming back, which is most of the job."
+   "learned_plain": "You keep coming back, which is most of the job.",
+   "previously_other": "Episode {n} told the day before; the story picks up from there."
   },
   "recap": {
    "week_label": "Week of {day} {month} {year}",
@@ -491,7 +498,8 @@
    "finish": "Finish",
    "on": "on",
    "off": "off",
-   "never": "never"
+   "never": "never",
+   "eg": "e.g. {x}"
   },
   "errors": {
    "needs_app": "This needs the PipeStory app (it runs the pipeline).",
@@ -746,7 +754,12 @@
     "voice": "Default narrator voice",
     "voice_roast": "Roast (affectionate teasing)",
     "voice_coach": "Coach (encouraging)",
-    "voice_noir": "Noir (detective story)"
+    "voice_noir": "Noir (detective story)",
+    "register": "Roast in Indonesian talks like",
+    "register_aku": "aku / kamu (friendly, default)",
+    "register_gue": "gue / lo (Jakarta gaul)",
+    "register_hint": "Only for Indonesian stories in the Roast voice. Coach and Noir always use aku / kamu.",
+    "register_auto": "Automatic (gue/lo when your style says gue)"
    },
    "privacy": {
     "legend": "Privacy",
@@ -1171,6 +1184,30 @@
     "breaks_list": "Breaks",
     "day": "The day"
    }
+  },
+  "style": {
+   "title": "Write like me",
+   "hint": "Paste a few paragraphs of how you really talk (or a voice-note transcript). Your storytellers borrow your register, code-switching and fillers. Only the style is used: nothing you write here becomes a fact of your day.",
+   "language": "Language of the sample",
+   "label": "How you talk",
+   "placeholder": "Jujur ya, minggu ini lumayan padat sih, tapi anyway progresnya mulai kelihatan…",
+   "transcripts": "Use a voice-note transcript",
+   "no_transcripts": "No transcribed notes yet.",
+   "save": "Save my style",
+   "saved": "Saved. New episodes borrow your style.",
+   "deleted": "Your style sample was deleted.",
+   "private": "Kept only on this PC ({path}), never synced to the phone. It is scrubbed and names are masked before the storyteller sees a short summary and up to three short excerpts.",
+   "card": "What the storyteller borrows",
+   "self": "says \"{word}\" for yourself",
+   "address": "calls others \"{word}\"",
+   "switching_none": "no English mixed in",
+   "switching_light": "some English mixed in",
+   "switching_heavy": "lots of English mixed in",
+   "fillers": "fillers: {list}",
+   "sentences": "about {n} words per sentence",
+   "use_for": "Use my style for",
+   "preview_voice": "Storyteller for the preview",
+   "preview": "Preview with my style"
   }
  },
  "souls": {

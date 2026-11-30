@@ -46,7 +46,7 @@ def defaults() -> dict:
     v = {f.name: getattr(c, f.name) for f in fields(c) if f.name != "load_warnings"}
     v["profile"] = {"name": "", "role": "data engineer", "city": "", "weekly_goal": "", "inside_jokes": [], "avoid_topics": []}
     v["llm"] = {"provider": "ollama", "model": "llama3.1:8b", "base_url": "http://localhost:11434", "api_key_env": "", "allow_cloud": False}
-    v["narrator"] = {"default_voice": "roast"}
+    v["narrator"] = {"default_voice": "roast", "id_register": "auto"}
     v["notify"] = {"toast": True}
     v["app"] = {"autostart": True, "morning_time": "08:30"}
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
@@ -158,6 +158,8 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
 
     if nar.get("default_voice") not in VOICES and not soul_exists(home, str(nar.get("default_voice") or "")):
         err["narrator.default_voice"] = t("cli.err.voice")
+    if str(nar.get("id_register") or "auto") not in ("auto", "aku-kamu", "gue-lo"):
+        err["narrator.id_register"] = t("cli.err.choose_list")
     app = dict(v.get("app") or {})
     app["autostart"] = bool(app.get("autostart", True))
     mt = str(app.get("morning_time") or "08:30").strip()

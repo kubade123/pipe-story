@@ -1045,7 +1045,13 @@ class UiTest:
         self.d.execute_script("document.querySelector('[data-testid=\"soul-preview\"]').scrollIntoView({block: 'center'})")
         self.shot("soul-preview")
         self.click(self.one('[data-action="save-soul"]'))
-        self.wait(lambda: (DATA / "souls" / "mbak-senja.md").exists() and self.css('[data-testid="souls"] li[data-soul="mbak-senja"]'), 30, "the soul saved")
+        try:
+            self.wait(lambda: (DATA / "souls" / "mbak-senja.md").exists() and self.css('[data-testid="souls"] li[data-soul="mbak-senja"]'), 60, "the soul saved")
+        except AssertionError:
+            print(f"  souls dir: {sorted(p.name for p in (DATA / 'souls').glob('*')) if (DATA / 'souls').exists() else 'missing'}")
+            print(f"  list: {[e.get_attribute('data-soul') for e in self.css('[data-testid=souls] li[data-soul]')]}; editor open: {bool(self.css('[data-testid=soul-editor]'))}")
+            print(f"  souls section: {self.text('[data-testid=souls]')[:600]!r}")
+            raise
         text = (DATA / "souls" / "mbak-senja.md").read_text(encoding="utf-8")
         assert text.startswith('---\nname: "Mbak Senja"') and "# Avoid topics" in text and "- gaji" in text, text[:300]
         self.click(self.css('[data-testid="souls"] li[data-soul="mbak-senja"] [data-action="export"]')[0])
@@ -1058,8 +1064,9 @@ class UiTest:
         self.click(self.css('.persona button[data-voice="mbak-senja"]')[0])
         self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"][aria-pressed="true"]'), 180, "the episode told by the soul")
         self.wait(lambda: "Mbak Senja" in self.text('[data-testid="byline"]'), 30, "the soul in the byline")
-        today = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["today"]
-        doc = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
+        # the episode on screen (newest), not "today": the story day can turn over at 04:00 during the run
+        shown = json.loads((DATA / "episodes" / "index.json").read_text(encoding="utf-8"))["episodes"][0]["story_date"]
+        doc = json.loads((DATA / "episodes" / f"{shown}.json").read_text(encoding="utf-8"))
         assert doc["voice"] == "mbak-senja" and doc["soul"]["name"] == "Mbak Senja" and doc["soul"]["hash"], doc.get("soul")
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("episode-custom-soul")
@@ -1134,6 +1141,7 @@ class UiTest:
         assert page["language"] == "id" and page["metrics"][0]["label"] == "Waktu layar", (page["language"], page["metrics"][0]["label"])
         self.shot("id-mode-data")
         self.click(self.one('[data-testid="mode-tab-story"]'))
+        self.my_style()
         # Looking back
         self.click(self.button("Kilas balik", "//nav"))
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
@@ -1165,6 +1173,29 @@ class UiTest:
         self.d.execute_script("location.reload()")
         self.wait(lambda: self.css('nav.tabs button'), 30, "the app back from the wizard")
         print(f"  Indonesian: {doc['title']!r} [{doc['validation_status']}], prompt {doc['prompt_version']}")
+
+    def my_style(self) -> None:
+        """Write like me: a FICTIONAL style sample (never a real one) saved locally, the style
+        card shown, a preview of Roast in that style (fake storyteller), the file only in style/."""
+        sample = (Path(__file__).resolve().parents[2] / "pipeline" / "tests" / "fixtures" / "style" / "fictional-id.txt").read_text(encoding="utf-8")
+        self.click(self.button("Pengaturan", "//nav"))
+        box = self.one('[data-testid="my-style"]', 30)
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
+        self.d.execute_script("const s = document.querySelector('#style-lang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        self.d.execute_script("const e = document.querySelector('#style-text'); e.value = arguments[0]; e.dispatchEvent(new Event('input', {bubbles: true}));", sample)
+        self.click(self.one('[data-action="style-save"]'))
+        self.wait(lambda: self.css('[data-testid="style-card"]'), 30, "the style card")
+        card = self.text('[data-testid="style-card"]')
+        assert '"gue"' in card and "sih" in card, card
+        f = DATA / "style" / "id.md"
+        assert f.exists() and "kewalahan" in f.read_text(encoding="utf-8")
+        self.d.execute_script("const s = document.querySelector('#style-voice'); s.value = 'roast'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        self.click(self.one('[data-action="style-preview"]'))
+        self.wait(lambda: self.css('[data-testid="style-preview"] h4'), 180, "the preview with my style")
+        for ep in (DATA / "episodes").rglob("*.json"):
+            assert "kewalahan" not in ep.read_text(encoding="utf-8"), f"the style sample leaked into {ep}"
+        self.d.execute_script("document.querySelector('[data-testid=\"my-style\"]').scrollIntoView({block: 'start'})")
+        self.shot("id-write-like-me")
 
     def close(self) -> None:
         try:

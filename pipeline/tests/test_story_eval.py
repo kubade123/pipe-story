@@ -26,10 +26,10 @@ def test_fake_eval_writes_report(tmp_path, capsys):
     out = capsys.readouterr().out
     (run,) = list(tmp_path.iterdir())
     s = json.loads((run / "summary.json").read_text(encoding="utf-8"))
-    assert s["aggregate"]["runs"] == 10 and s["aggregate"]["pass_rate"] == 1.0  # 5 tracks x 2 days
-    assert s["tracks"] == ["en:roast", "en:coach", "en:noir", "id:roast", "id:mbak-senja"]
+    assert s["aggregate"]["runs"] == 14 and s["aggregate"]["pass_rate"] == 1.0  # 7 tracks x 2 days
+    assert s["tracks"] == ["en:roast", "en:coach", "en:noir", "id:roast", "id:coach", "id:noir", "id:mbak-senja"]
     assert all(lc["rate"] == 1.0 and lc["doc_language_ok"] for lc in s["language_check"].values()), s["language_check"]
-    assert s["per_language"]["id"]["runs"] == 4 and s["per_language"]["id"]["pass_rate"] == 1.0
+    assert s["per_language"]["id"]["runs"] == 8 and s["per_language"]["id"]["pass_rate"] == 1.0
     soul_runs = [r for r in s["runs"] if r["voice"] == "id:mbak-senja"]
     assert soul_runs and all((r["soul"] or {}).get("name") == "Mbak Senja" for r in soul_runs)
     assert s["privacy"]["leaks"] == 0 and s["privacy"]["secrets_seeded"] >= 10 and s["privacy"]["prompt_files_scanned"] >= 6

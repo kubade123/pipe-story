@@ -25,7 +25,7 @@ export interface SettingsValues {
   stories_dir: string;
   profile: { name: string; role: string; city: string; weekly_goal: string; inside_jokes: string[]; avoid_topics: string[] };
   llm: LlmValues;
-  narrator: { default_voice: string };
+  narrator: { default_voice: string; id_register?: "auto" | "aku-kamu" | "gue-lo" };
   notify?: { toast?: boolean };
   app?: { autostart?: boolean; morning_time?: string };
   screenshots?: {
