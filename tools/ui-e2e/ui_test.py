@@ -347,8 +347,19 @@ class UiTest:
                 self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='openai_compatible']]"))
             return self.shown("#llm-url") and self.shown("#llm-model")
 
-        self.wait(choose_router, 30, "9router chosen")
-        self.type_into("#llm-model", "mock-model")
+        # Settings may still be reloading after "Saved." (it re-renders the form): choose
+        # the router and type again until the values stick
+        for attempt in range(4):
+            try:
+                self.wait(choose_router, 30, "9router chosen")
+                self.type_into("#llm-model", "mock-model")
+                time.sleep(1)
+                if self.shown("#llm-model") and self.one("#llm-model").get_attribute("value") == "mock-model":
+                    break
+            except (StaleElementReferenceException, AssertionError):
+                if attempt == 3:
+                    raise
+                time.sleep(2)
         self.d.execute_script("const e = document.getElementById('llm-env'); e.closest('details').open = false; e.value = 'NOT VALID!'; e.dispatchEvent(new Event('input', {bubbles: true}));")
         assert not self.d.execute_script("return document.getElementById('llm-env').closest('details').open"), "the section should start closed"
         self.click(self.one('[data-action="save-settings"]'))
