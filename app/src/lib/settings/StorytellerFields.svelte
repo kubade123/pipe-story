@@ -15,6 +15,12 @@
     { id: "anthropic", label: "Claude (Anthropic API)", hint: "Best prose. Sends the day's summary to Anthropic; needs an API key." },
     { id: "none", label: "No LLM (template episodes)", hint: "Nothing is sent anywhere; episodes use a simple built-in template." },
   ];
+  const CLAUDE = [
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5: cheapest, good for testing", cost: "$0.10 / $0.50 per million tokens, about $0.003 per episode" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5: recommended", cost: "$2 / $10 per million tokens, about $0.05 per episode" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5: most capable", cost: "$4 / $20 per million tokens, about $0.10 per episode" },
+  ];
+  const claudeCost = $derived(CLAUDE.find((c) => c.id === llm.model)?.cost ?? "");
   const isCloud = $derived(llm.provider === "openai_compatible" || llm.provider === "anthropic");
   const needsUrl = $derived(llm.provider === "ollama" || llm.provider === "openai_compatible");
   const keyProvider = $derived(isCloud ? llm.provider : null);
@@ -38,6 +44,10 @@
   function choose(p: Provider) {
     const d = info.provider_defaults?.[p];
     llm = { ...llm, provider: p, base_url: p === "anthropic" || p === "none" ? "" : d?.base_url ?? "", model: d?.model ?? "" };
+    if (p === "anthropic") {
+      llm.model = "claude-haiku-5-5";
+      llm.effort = llm.effort || "medium";
+    }
     if (p === "openai_compatible") llm.base_url = "http://localhost:20128/v1";
     models = [];
     modelsMsg = "";
@@ -124,7 +134,24 @@
     <FieldError {errors} name="llm.base_url" />
   {/if}
 
-  {#if llm.provider !== "none"}
+  {#if llm.provider === "anthropic"}
+    <label for="llm-claude">Model</label>
+    <select id="llm-claude" bind:value={llm.model}>
+      {#each CLAUDE as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+      {#if llm.model && !CLAUDE.some((c) => c.id === llm.model)}<option value={llm.model}>{llm.model}</option>{/if}
+    </select>
+    {#if claudeCost}<p class="hint">{claudeCost} (a rewrite after a failed fact check costs the same again).</p>{/if}
+    <FieldError {errors} name="llm.model" />
+    <label for="llm-effort">Effort</label>
+    <select id="llm-effort" bind:value={llm.effort}>
+      <option value="low">Low: fastest, cheapest</option>
+      <option value="medium">Medium (default)</option>
+      <option value="high">High</option>
+      <option value="xhigh">Extra high</option>
+      <option value="max">Max: slowest, most thorough</option>
+    </select>
+    <FieldError {errors} name="llm.effort" />
+  {:else if llm.provider !== "none"}
     <label for="llm-model">Model</label>
     <div class="row">
       <input id="llm-model" list="llm-model-list" bind:value={llm.model} placeholder="model name" />

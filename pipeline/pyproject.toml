@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipestory"
-version = "0.2.1"
+version = "0.2.2"
 description = "PipeStory pipeline: spool + Chrome ingest, DuckDB medallion model, scrubber, daily report, narrator (M2)"
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.1", "jsonschema>=4.18"]
@@ -12,7 +12,7 @@ dependencies = ["duckdb>=1.1", "jsonschema>=4.18"]
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 build = ["pyinstaller>=6.10"]
-anthropic = ["anthropic>=0.70"]
+anthropic = ["anthropic>=2.14,<3"]  # output_config (effort, json_schema format), fallbacks
 
 [project.scripts]
 pipestory = "pipestory.cli:main"

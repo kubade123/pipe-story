@@ -37,10 +37,42 @@ PROVIDER_LABELS = {
     "none": "No LLM (template episodes)",
 }
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+# Server-side refusal fallbacks exist only for these Claude models; Haiku 5.5 has none
+# (sending `fallbacks` there leaves a refusal a refusal, and a list returns a 400).
+FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+CLAUDE_MODELS = [  # (id, label) for Settings; prices per million input/output tokens
+    ("claude-haiku-5-5", "Claude Haiku 5.5: cheapest, good for testing ($0.10 / $0.50 per MTok, about $0.003 per episode)"),
+    ("claude-sonnet-5-5", "Claude Sonnet 5.5: recommended ($2 / $10 per MTok, about $0.05 per episode)"),
+    ("claude-opus-5-5", "Claude Opus 5.5: most capable ($4 / $20 per MTok, about $0.10 per episode)"),
+]
+# JSON-schema keywords the Claude structured-outputs format does not accept; the full
+# schema is still checked locally after the answer arrives.
+_SCHEMA_DROP = {"$schema", "$id", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems"}
+
+
+def api_schema(schema: dict) -> dict:
+    """The episode schema reduced to what `output_config.format` supports."""
+    if isinstance(schema, dict):
+        out = {k: api_schema(v) for k, v in schema.items() if k not in _SCHEMA_DROP}
+        if out.get("type") == "object":
+            out["additionalProperties"] = False
+        return out
+    if isinstance(schema, list):
+        return [api_schema(x) for x in schema]
+    return schema
 
 
 class ProviderError(Exception):
     pass
+
+
+def _effort(v) -> str:
+    e = str(v or "medium").strip().lower()
+    if e not in EFFORTS:
+        raise ProviderError(f"[llm] effort must be one of {', '.join(EFFORTS)} (got {v!r})")
+    return e
 
 
 # Everything a flaky, missing or non-HTTP endpoint can raise from urllib.
@@ -60,7 +92,8 @@ class LLMSettings:
     api_key_env: str = ""
     allow_cloud: bool = False
     timeout_seconds: float = 600.0
-    temperature: float = 0.7
+    temperature: float | None = None  # only sent when set in [llm]; current Claude models reject it
+    effort: str = "medium"  # Claude output_config.effort
     fake_mode: str = "echo"  # echo | fixture | invalid | invalid_once | error
     fake_fixture_dir: str = ""
     extra: dict = field(default_factory=dict)
@@ -89,7 +122,8 @@ class LLMSettings:
             api_key_env=str(d.get("api_key_env") or dflt.get("api_key_env", "")),
             allow_cloud=bool(d.get("allow_cloud", False)),
             timeout_seconds=float(d.get("timeout_seconds") or (600 if p == "ollama" else 180)),
-            temperature=float(d.get("temperature", 0.7)),
+            temperature=float(d["temperature"]) if d.get("temperature") not in (None, "") else None,
+            effort=_effort(d.get("effort")),
             fake_mode=str(d.get("fake_mode") or "echo"),
             fake_fixture_dir=str(d.get("fake_fixture_dir") or ""),
         )
@@ -180,7 +214,7 @@ class OllamaProvider(Provider):
             "messages": messages,
             "stream": False,
             "format": schema,  # structured outputs (Ollama >= 0.5); JSON mode
-            "options": {"temperature": self.s.temperature, "num_ctx": 8192},
+            "options": {"temperature": 0.7 if self.s.temperature is None else self.s.temperature, "num_ctx": 8192},
         }
 
     def complete(self, messages, schema):
@@ -226,7 +260,12 @@ class OpenAICompatibleProvider(Provider):
         return f"{self.s.base_url}/chat/completions"
 
     def request_body(self, messages, schema, json_mode: bool = True):
-        b = {"model": self.s.model, "messages": messages, "temperature": self.s.temperature}
+        # No temperature unless configured: 9router and similar routers forward it to
+        # Claude, whose current models reject non-default sampling parameters.
+        # No Anthropic-only fields (betas, fallbacks, output_config) on this path.
+        b = {"model": self.s.model, "messages": messages}
+        if self.s.temperature is not None:
+            b["temperature"] = self.s.temperature
         if json_mode:
             b["response_format"] = {"type": "json_object"}
         return b
@@ -261,16 +300,28 @@ class AnthropicProvider(Provider):
     def endpoint(self) -> str:
         return f"{self.s.base_url}/v1/messages"
 
+    @property
+    def uses_fallbacks(self) -> bool:
+        return self.s.model in FALLBACK_MODELS
+
     def request_body(self, messages, schema):
+        """Thinking stays adaptive (no `thinking`, no budget); no sampling parameters;
+        explicit effort; structured JSON output with the episode schema; server-side
+        refusal fallback only on models that have one."""
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-        return {
+        body = {
             "model": self.s.model,
             "max_tokens": 16000,
             "system": system,
             "messages": [m for m in messages if m["role"] != "system"],
-            "betas": ["server-side-fallback-2026-07-01"],
-            "fallbacks": "default",
+            "output_config": {"effort": self.s.effort},
         }
+        if schema:
+            body["output_config"]["format"] = {"type": "json_schema", "schema": api_schema(schema)}
+        if self.uses_fallbacks:
+            body["betas"] = [FALLBACK_BETA]
+            body["fallbacks"] = "default"
+        return body
 
     def complete(self, messages, schema):
         key = _api_key(self.s, required=True)
@@ -284,9 +335,17 @@ class AnthropicProvider(Provider):
         client = anthropic.Anthropic(**kwargs)
         body = self.request_body(messages, schema)
         try:
-            resp = client.beta.messages.create(**body)
+            if "betas" in body:
+                resp = client.beta.messages.create(**body)
+            else:
+                resp = client.messages.create(**body)
+        except anthropic.BadRequestError as e:
+            text = str(getattr(e, "message", "") or e)
+            if "credit balance" in text.lower():
+                raise ProviderError("Anthropic says the account's credit balance is too low (Plans & Billing in the Anthropic Console)") from e
+            raise ProviderError(f"Anthropic did not accept the request: {text}") from e
         except anthropic.AuthenticationError as e:
-            raise ProviderError(f"Anthropic rejected the API key in {self.s.api_key_env}") from e
+            raise ProviderError("Anthropic rejected the API key (check the key in Settings > Storyteller)") from e
         except anthropic.NotFoundError as e:
             raise ProviderError(f"Anthropic does not know the model {self.s.model!r}") from e
         except anthropic.RateLimitError as e:
@@ -445,7 +504,7 @@ def list_models(s: LLMSettings) -> tuple[bool, list[str], str]:
             ids = sorted({m.get("id") for m in (items or []) if isinstance(m, dict) and m.get("id")})
             return True, ids, f"{len(ids)} model(s) offered by {s.base_url}"
         if s.provider == "anthropic":
-            return True, ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"], "Claude models"
+            return True, [m for m, _ in CLAUDE_MODELS], "; ".join(label for _, label in CLAUDE_MODELS)
         return True, [], "no model needed"
     except urllib.error.HTTPError as e:
         return False, [], f"{s.base_url} answered HTTP {e.code} when asked for its models"

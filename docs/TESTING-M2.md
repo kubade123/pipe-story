@@ -17,7 +17,7 @@ No Ollama? Choose **Claude**, **9router** or **No LLM** in the setup instead (se
 
 ## 2. Download and install
 
-1. Open the GitHub pre-release **v0.2.1-m2-preview**: <https://github.com/kubade123/pipe-story/releases/tag/v0.2.1-m2-preview> (sign in; the repository is private) and download `pipestory-m2-windows.zip`.
+1. Open the GitHub pre-release **v0.2.2-m2-preview**: <https://github.com/kubade123/pipe-story/releases/tag/v0.2.2-m2-preview> (sign in; the repository is private) and download `pipestory-m2-windows.zip`.
 2. Right-click the zip → **Properties** → tick **Unblock** → **OK** (skip if there is no Unblock box). Right-click → **Extract All…**.
 3. Double-click **PipeStory-setup.exe**. Windows asks once for permission (**Yes**): the program goes to `C:\Program Files\PipeStory`. Your journal and settings always stay in your own folder, `%LOCALAPPDATA%\PipeStory`.
    - **"Windows protected your PC"**: click **More info** → **Run anyway** (the program is not code-signed yet).
@@ -60,7 +60,12 @@ The theme button cycles Auto / Light / Dark. With Windows "Animation effects" of
 
 Ollama is local. The others send the day's **scrubbed summary** (app names, site names, times, totals; never screenshots, raw URLs or passwords) to an online service, so PipeStory asks twice: tick **Allow sending the day's summary to this service**, then **Show what would be sent** and **I approve** once you have read it.
 
-- **Claude (Anthropic API)**: paste your API key and press **Save key**. It is stored in Windows Credential Manager, never in the settings file. Model `claude-sonnet-5-5`.
+- **Claude (Anthropic API)**: paste your API key and press **Save key**. It is stored in Windows Credential Manager, never in the settings file. Pick the model:
+  - **Claude Haiku 5.5** (`claude-haiku-5-5`, preselected): cheapest, good for testing. $0.10 per million input tokens and $0.50 per million output tokens, about **$0.003 per episode**.
+  - **Claude Sonnet 5.5** (`claude-sonnet-5-5`): recommended for the best stories. $2 / $10 per million tokens, about **$0.05 per episode**.
+  - **Claude Opus 5.5** (`claude-opus-5-5`): most capable. $4 / $20, about $0.10 per episode.
+
+  An episode sends about 4,000-5,000 tokens and gets about 2,000-4,000 back; if the fact check makes Claude rewrite it, it costs the same again. **Effort** (default Medium) trades speed and cost for care. If the episode footer says "credit balance is too low", add credit under Plans & Billing in the Anthropic Console.
 - **9router (Claude via your router)**: start 9router and check its dashboard opens at <http://localhost:20128/dashboard>. Choose **9router / OpenAI-compatible**, address `http://localhost:20128/v1`, press **Load list** and pick the model id shown in the 9router dashboard. A key is only needed if your 9router asks for one. Even though 9router runs on your laptop it forwards to the cloud, so the approval is still required.
 - **OpenAI, Gemini, OpenRouter, Groq**: choose **9router / OpenAI-compatible** with that service's address (for example `https://api.openai.com/v1`) and key.
 - **No LLM**: nothing is sent anywhere; episodes use the plain built-in template.

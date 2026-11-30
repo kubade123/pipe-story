@@ -206,30 +206,43 @@ def test_ollama_happy_path(home, http):
 # ------------------------------------------------------------ anthropic ----
 
 
-def fake_anthropic(monkeypatch, stop_reason="end_turn", text=RECORDED):
+def fake_anthropic(monkeypatch, stop_reason="end_turn", text=RECORDED, raise_on_create=None):
+    """Stands in for the `anthropic` SDK: records which create was called and with what."""
     sent = {}
 
     class Err(Exception):
-        pass
+        def __init__(self, message="x"):
+            super().__init__(message)
+            self.message = message
 
     class APIStatusError(Err):
-        status_code, message = 500, "x"
+        status_code = 500
+
+    class BadRequestError(APIStatusError):
+        status_code = 400
+
+    def make_create(kind):
+        def create(**body):
+            sent["kind"], sent["body"] = kind, body
+            if raise_on_create:
+                raise raise_on_create(mod)
+            block = types.SimpleNamespace(type="text", text=text)
+            return types.SimpleNamespace(stop_reason=stop_reason, content=[block])
+
+        return create
 
     class Client:
         def __init__(self, **kw):
             sent["client"] = kw
-            self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(create=self.create))
-
-        def create(self, **body):
-            sent["body"] = body
-            block = types.SimpleNamespace(type="text", text=text)
-            return types.SimpleNamespace(stop_reason=stop_reason, content=[block])
+            self.messages = types.SimpleNamespace(create=make_create("messages"))
+            self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(create=make_create("beta")))
 
     mod = types.SimpleNamespace(
         Anthropic=Client,
-        AuthenticationError=type("AuthenticationError", (Err,), {}),
-        NotFoundError=type("NotFoundError", (Err,), {}),
-        RateLimitError=type("RateLimitError", (Err,), {}),
+        BadRequestError=BadRequestError,
+        AuthenticationError=type("AuthenticationError", (APIStatusError,), {"status_code": 401}),
+        NotFoundError=type("NotFoundError", (APIStatusError,), {"status_code": 404}),
+        RateLimitError=type("RateLimitError", (APIStatusError,), {"status_code": 429}),
         APIStatusError=APIStatusError,
         APIConnectionError=type("APIConnectionError", (Err,), {}),
     )
@@ -238,21 +251,113 @@ def fake_anthropic(monkeypatch, stop_reason="end_turn", text=RECORDED):
     return sent
 
 
-def test_anthropic_request(monkeypatch):
+MSGS = [{"role": "system", "content": "SYS"}, {"role": "user", "content": "U"}]
+
+
+def episode_schema():
+    from pipestory.narrator.engine import load_schema
+
+    return load_schema()
+
+
+def test_anthropic_sonnet_request_uses_fallbacks(monkeypatch):
     sent = fake_anthropic(monkeypatch)
     s = LLMSettings.from_config({"provider": "anthropic"})
-    out = providers.make_provider(s).complete([{"role": "system", "content": "SYS"}, {"role": "user", "content": "U"}], {})
+    out = providers.make_provider(s).complete(MSGS, episode_schema())
     assert parse_json_text(out)["title"] == "The Byzantine Morning"
     b = sent["body"]
+    assert sent["kind"] == "beta"
     assert b["model"] == "claude-sonnet-5-5" and b["system"] == "SYS" and b["messages"] == [{"role": "user", "content": "U"}]
-    assert b["fallbacks"] == "default" and sent["client"]["api_key"] == "sk-ant-test-not-real"
+    assert b["betas"] == ["server-side-fallback-2026-07-01"] and b["fallbacks"] == "default"
+    assert sent["client"]["api_key"] == "sk-ant-test-not-real"
+
+
+@pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5"])
+def test_anthropic_models_without_fallback(monkeypatch, model):
+    """Haiku 5.5 has no server-side fallback: plain messages.create, no betas, no fallbacks."""
+    sent = fake_anthropic(monkeypatch)
+    s = LLMSettings.from_config({"provider": "anthropic", "model": model})
+    providers.make_provider(s).complete(MSGS, episode_schema())
+    b = sent["body"]
+    assert sent["kind"] == "messages" and "betas" not in b and "fallbacks" not in b and b["model"] == model
+
+
+@pytest.mark.parametrize("model", sorted(providers.FALLBACK_MODELS))
+def test_fallback_models(monkeypatch, model):
+    sent = fake_anthropic(monkeypatch)
+    providers.make_provider(LLMSettings.from_config({"provider": "anthropic", "model": model})).complete(MSGS, episode_schema())
+    assert sent["kind"] == "beta" and sent["body"]["fallbacks"] == "default"
+
+
+def test_anthropic_effort_structured_output_no_sampling(monkeypatch):
+    sent = fake_anthropic(monkeypatch)
+    s = LLMSettings.from_config({"provider": "anthropic", "model": "claude-haiku-5-5", "effort": "low"})
+    providers.make_provider(s).complete(MSGS, episode_schema())
+    b = sent["body"]
+    for banned in ("temperature", "top_p", "top_k", "thinking"):
+        assert banned not in b
+    assert b["output_config"]["effort"] == "low"
+    fmt = b["output_config"]["format"]
+    assert fmt["type"] == "json_schema" and fmt["schema"]["required"][-1] == "title"
+    text = json.dumps(fmt["schema"])
+    for unsupported in ("minLength", "maxLength", "minimum", "maxItems", "minItems", "$schema"):
+        assert unsupported not in text
+    def objects(x):
+        if isinstance(x, dict):
+            if x.get("type") == "object":
+                yield x
+            for v in x.values():
+                yield from objects(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from objects(v)
+    assert all(o.get("additionalProperties") is False for o in objects(fmt["schema"]))
+    # default effort is medium, set explicitly
+    providers.make_provider(LLMSettings.from_config({"provider": "anthropic"})).complete(MSGS, episode_schema())
+    assert sent["body"]["output_config"]["effort"] == "medium"
+    with pytest.raises(ProviderError, match="effort"):
+        LLMSettings.from_config({"provider": "anthropic", "effort": "turbo"})
+
+
+def test_anthropic_credit_balance(monkeypatch):
+    fake_anthropic(
+        monkeypatch,
+        raise_on_create=lambda mod: mod.BadRequestError("Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."),
+    )
+    with pytest.raises(ProviderError) as e:
+        providers.make_provider(LLMSettings.from_config({"provider": "anthropic", "model": "claude-haiku-5-5"})).complete(MSGS, {})
+    assert str(e.value) == "Anthropic says the account's credit balance is too low (Plans & Billing in the Anthropic Console)"
+
+
+def test_anthropic_credit_balance_in_episode_is_the_fallback_reason(home, monkeypatch):
+    fake_anthropic(monkeypatch, raise_on_create=lambda mod: mod.BadRequestError("Your credit balance is too low to access the Anthropic API."))
+    set_llm(home, provider="anthropic", model="claude-haiku-5-5", allow_cloud=True)
+    (home / "cloud_approval.json").write_text(json.dumps({"approved": [{"provider": "anthropic", "base_url": "https://api.anthropic.com"}]}))
+    run(home, D, **quiet)
+    d = doc(home)
+    assert d["validation_status"] == "template"
+    assert d["fallback_reason"] == "anthropic: Anthropic says the account's credit balance is too low (Plans & Billing in the Anthropic Console)"
 
 
 def test_anthropic_refusal(monkeypatch):
     fake_anthropic(monkeypatch, stop_reason="refusal", text="")
-    s = LLMSettings.from_config({"provider": "anthropic"})
-    with pytest.raises(ProviderError, match="refusal"):
-        providers.make_provider(s).complete([{"role": "system", "content": "S"}, {"role": "user", "content": "U"}], {})
+    for model in ("claude-sonnet-5-5", "claude-haiku-5-5"):
+        s = LLMSettings.from_config({"provider": "anthropic", "model": model})
+        with pytest.raises(ProviderError, match="refusal"):
+            providers.make_provider(s).complete(MSGS, {})
+
+
+def test_openai_compatible_9router_body_has_no_anthropic_or_sampling_fields():
+    s = LLMSettings.from_config({"provider": "openai_compatible", "base_url": "http://localhost:20128/v1", "model": "cc/claude-haiku-5-5"})
+    b = providers.make_provider(s).request_body(MSGS, episode_schema())
+    assert set(b) == {"model", "messages", "response_format"}
+    s = LLMSettings.from_config({"provider": "openai_compatible", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "temperature": 0.5})
+    assert providers.make_provider(s).request_body(MSGS, {})["temperature"] == 0.5
+
+
+def test_claude_model_list_has_haiku_first():
+    ok, models, msg = providers.list_models(LLMSettings.from_config({"provider": "anthropic"}))
+    assert models[0] == "claude-haiku-5-5" and "claude-sonnet-5-5" in models and "$0.10" in msg
 
 
 # ---------------------------------------------------------------- toast ----

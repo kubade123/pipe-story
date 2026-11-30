@@ -8,6 +8,7 @@ export interface LlmValues {
   model?: string;
   api_key_env?: string;
   allow_cloud?: boolean;
+  effort?: "low" | "medium" | "high" | "xhigh" | "max" | "";
   [k: string]: unknown;
 }
 

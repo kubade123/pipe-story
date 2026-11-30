@@ -164,6 +164,10 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
         err["llm.api_key_env"] = "An environment variable name has only letters, digits and _ (for example ANTHROPIC_API_KEY)."
     llm.update({"provider": prov, "base_url": url, "model": str(llm.get("model") or "").strip(), "api_key_env": env})
     llm["allow_cloud"] = bool(llm.get("allow_cloud"))
+    eff = str(llm.get("effort") or "").strip().lower()
+    if eff and eff not in ("low", "medium", "high", "xhigh", "max"):
+        err["llm.effort"] = "Choose low, medium, high, xhigh or max."
+    llm["effort"] = eff
     for k in [k for k in llm if llm[k] in ("", None)]:
         del llm[k]
     v["llm"] = llm
@@ -228,7 +232,7 @@ def save(home: Path, values: dict) -> dict:
             existing = {}
     merged = _merge(existing, clean)
     # the app owns these keys: a cleared field must not come back from the old file
-    known_llm = {"provider", "model", "base_url", "api_key_env", "allow_cloud"}
+    known_llm = {"provider", "model", "base_url", "api_key_env", "allow_cloud", "effort"}
     merged["llm"] = {k: x for k, x in (existing.get("llm") or {}).items() if k not in known_llm} | clean["llm"]
     text = to_toml(merged)
     tomllib.loads(text)  # never write something we cannot read back

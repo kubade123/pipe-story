@@ -123,12 +123,18 @@ describe("Settings", () => {
     render(Settings);
     await screen.findByLabelText("Name");
     await fireEvent.click(screen.getByLabelText(/Claude \(Anthropic API\)/));
+    const model = screen.getByLabelText("Model") as HTMLSelectElement;
+    expect(model.value).toBe("claude-haiku-5-5");
+    expect([...model.options].map((o) => o.value)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]);
+    expect(screen.getByText(/about \$0.003 per episode/)).toBeTruthy();
+    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("medium");
     await fireEvent.input(screen.getByLabelText("API key"), { target: { value: "sk-ant-not-real" } });
     await fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(api.secretSet).toHaveBeenCalledWith("anthropic", "sk-ant-not-real"));
     await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(api.configSave).toHaveBeenCalled());
     expect(JSON.stringify(api.configSave.mock.calls[0][0])).not.toContain("sk-ant");
+    expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" });
   });
 });
 
