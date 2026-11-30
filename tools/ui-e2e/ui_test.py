@@ -206,7 +206,13 @@ class UiTest:
             el.send_keys(text)
 
     def text(self, sel: str) -> str:
-        return " ".join(e.text for e in self.css(sel))
+        # a page that re-renders (a mode page reloading) replaces its elements: read again
+        for _ in range(5):
+            try:
+                return " ".join(e.text for e in self.css(sel))
+            except StaleElementReferenceException:
+                time.sleep(0.3)
+        return ""
 
     def h1(self) -> str:
         # the episode view re-mounts on navigation: retry a stale element
@@ -913,8 +919,8 @@ class UiTest:
         subprocess.run([exe, "run", "--date", yday, "--force", "--no-toast"], check=True, capture_output=True, timeout=300)
         self.open_day(yday)
         self.wait(lambda: self.css('[data-testid="til-card"]'), 240, "yesterday's today-I-learned cards")
-        assert re.search(r"[1-9]\d* topics?", self.text('[data-testid="learning-tile"]')), self.text('[data-testid="learning-tile"]')
-        assert self.text('[data-testid="streak-tile"] b').strip() != "0", "a day with a TIL note is a learning day"
+        self.wait(lambda: re.search(r"[1-9]\d* topics?", self.text('[data-testid="learning-tile"]')), 30, "the topic count on the Learning tile")
+        self.wait(lambda: self.text('[data-testid="streak-tile"] b').strip() not in ("", "0"), 30, "a learning streak (a day with a TIL note is a learning day)")
         self.shot("mode-learner-yesterday")
         self.open_day(today)
         self.wait(lambda: self.css('[data-testid="review-card"]'), 240, "yesterday's question, due today")
