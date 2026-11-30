@@ -8,9 +8,22 @@
     nsExec::Exec '"$INSTDIR\pipestory-collector.exe" stop'
 !macroend
 
+!macro NSIS_HOOK_POSTINSTALL
+  ; Phone companion: let phones on a Private (home) network reach the sync service in
+  ; pipestory-app.exe on TCP 47823, without relying on Windows' first-run firewall prompt.
+  ; First remove every rule for the exe: a dismissed prompt leaves BLOCK rules, and in
+  ; Windows Firewall a block rule wins over an allow rule. Not Public (cafes, hotels) and
+  ; not Domain (work networks). Same commands as Settings -> Repair (sync/diag.rs).
+  nsExec::Exec 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\pipestory-app.exe"'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="PipeStory phone companion" dir=in action=allow program="$INSTDIR\pipestory-app.exe" protocol=TCP localport=47823 profile=private enable=yes description="PipeStory: lets your phone (PipeStory companion app) sync with this PC on your home network."'
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
   IfFileExists "$INSTDIR\pipestory-collector.exe" 0 +2
     nsExec::Exec '"$INSTDIR\pipestory-collector.exe" stop'
+  ; the phone companion firewall rule (an update's installer adds it again)
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="PipeStory phone companion"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\pipestory-app.exe"'
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

@@ -67,3 +67,47 @@ export async function companionUnpair(deviceId: string): Promise<CompanionStatus
   fake.devices = fake.devices.filter((d) => d.device_id !== deviceId);
   return structuredClone(fake);
 }
+
+// ------------------------------------------------------------ reachability --
+
+export interface ReachCheck {
+  id: "listener" | "address" | "network" | "firewall" | "seen";
+  status: "ok" | "warn" | "fail";
+  title: string;
+  detail: string;
+  fix: "repair_firewall" | "network_settings" | null;
+}
+
+export interface Reachability {
+  status: "ok" | "warn" | "fail";
+  checks: ReachCheck[];
+  profile: string;
+  candidates: { ip: string; interface: string; score: number }[];
+}
+
+const fakeReach = (): Reachability => ({
+  status: "fail",
+  profile: "Public",
+  candidates: [{ ip: "192.168.1.20", interface: "Wi-Fi", score: 145 }],
+  checks: [
+    { id: "listener", status: "ok", title: "PipeStory is listening", detail: "on 0.0.0.0:47823 (all networks of this PC)", fix: null },
+    { id: "address", status: "ok", title: "Address in the QR code", detail: "the phone tries 192.168.1.20 (Wi-Fi)", fix: null },
+    { id: "network", status: "fail", title: "Windows treats this network as Public", detail: '"Wi-Fi" is set to Public, so Windows blocks phones from reaching PipeStory.', fix: "network_settings" },
+    { id: "firewall", status: "warn", title: "No Windows Firewall rule for PipeStory", detail: "phones are blocked on Public networks.", fix: "repair_firewall" },
+    { id: "seen", status: "warn", title: "No phone has reached this PC yet", detail: "since Phone companion started, nothing arrived from a phone.", fix: null },
+  ],
+});
+
+/** Settings → Phone companion → "Check phone reachability" (Windows firewall, network profile, last phone seen). */
+export async function companionCheck(): Promise<Reachability> {
+  return inTauri() ? invoke<Reachability>("companion_check") : fakeReach();
+}
+
+/** Adds the PipeStory firewall rule (Windows asks for permission) and checks again. */
+export async function companionFixFirewall(): Promise<Reachability> {
+  return inTauri() ? invoke<Reachability>("companion_fix_firewall") : fakeReach();
+}
+
+export async function companionOpenNetworkSettings(): Promise<void> {
+  if (inTauri()) await invoke("companion_open_network_settings");
+}

@@ -253,8 +253,23 @@ jobs:
           $v = Start-Process -FilePath (Join-Path $dir 'pipestory.exe') -ArgumentList '--version' -Wait -PassThru -NoNewWindow
           if ($v.ExitCode -ne 0) { throw 'installed pipestory.exe does not run' }
           if (-not (Test-Path 'Registry::HKEY_CLASSES_ROOT\pipestory')) { Write-Host 'note: pipestory:// scheme not found under HKCR' }
+          # phone companion: the installer's inbound firewall rule (TCP 47823, Private, for pipestory-app.exe)
+          $app = Join-Path $dir 'pipestory-app.exe'
+          Write-Host "pipestory-app.exe FileDescription: '$((Get-Item $app).VersionInfo.FileDescription)' ProductName: '$((Get-Item $app).VersionInfo.ProductName)'"
+          $rule = Get-NetFirewallRule -DisplayName 'PipeStory phone companion' -ErrorAction SilentlyContinue
+          if (-not $rule) { throw 'the installer did not add the firewall rule "PipeStory phone companion"' }
+          $pf = $rule | Get-NetFirewallPortFilter
+          $af = $rule | Get-NetFirewallApplicationFilter
+          Write-Host "firewall rule: $($rule.Direction) $($rule.Action) enabled=$($rule.Enabled) profile=$($rule.Profile) $($pf.Protocol)/$($pf.LocalPort) program=$($af.Program)"
+          if ("$($rule.Direction)" -ne 'Inbound' -or "$($rule.Action)" -ne 'Allow' -or "$($rule.Enabled)" -ne 'True') { throw 'firewall rule is not an enabled inbound allow rule' }
+          if ("$($rule.Profile)" -ne 'Private') { throw "firewall rule profile is $($rule.Profile), expected Private" }
+          if ("$($pf.Protocol)" -ne 'TCP' -or "$($pf.LocalPort)" -ne '47823') { throw 'firewall rule is not TCP 47823' }
+          if ($af.Program -ne $app) { throw "firewall rule program is $($af.Program), expected $app" }
           $u = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           Start-Sleep -Seconds 5
+          if (Get-NetFirewallRule -DisplayName 'PipeStory phone companion' -ErrorAction SilentlyContinue) { throw 'uninstall left the firewall rule behind' }
+          if (Get-NetFirewallApplicationFilter -Program $app -ErrorAction SilentlyContinue) { throw 'uninstall left a firewall rule for pipestory-app.exe' }
+          Write-Host 'firewall OK: rule added by the installer, removed by the uninstaller' 
           if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
           Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'

@@ -11,7 +11,11 @@ describe("Settings → Phone companion", () => {
     await fireEvent.click(box);
     expect(await screen.findByText(/pipestory-pair:v1\?h=192\.168\.1\.20/)).toBeTruthy();
     expect(screen.getByText(/works once and expires in 10 minutes/)).toBeTruthy();
-    expect(screen.getByText(/local network only \(192\.168\.1\.20:47823\)/)).toBeTruthy();
+    // reachability: a Public network and a missing firewall rule are shown with their one-click fixes
+    expect(await screen.findByText("Windows treats this network as Public")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open network settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Repair Windows Firewall" })).toBeTruthy();
+    expect(screen.getByText("No phone has reached this PC yet")).toBeTruthy();
     await fireEvent.click(box);
     expect(screen.queryByText(/pipestory-pair:v1/)).toBeNull();
   });

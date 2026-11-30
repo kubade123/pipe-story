@@ -12,6 +12,14 @@ describe("phone companion screens (in-browser stand-in)", () => {
     await fireEvent.input(screen.getByLabelText(/Pairing code/), { target: { value: "not a code" } });
     await fireEvent.click(screen.getByRole("button", { name: "Pair" }));
     expect(await screen.findByText("This is not a PipeStory pairing code.")).toBeTruthy();
+    // a PC the phone cannot reach: actionable help and a retry, not only the error
+    await fireEvent.input(screen.getByLabelText(/Pairing code/), { target: { value: "pipestory-pair:v1?h=10.9.9.9&p=47823" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Pair" }));
+    const help = await screen.findByTestId("reach-help");
+    expect(help.textContent).toContain("same Wi-Fi");
+    expect(help.textContent).toContain("VPN off");
+    expect(help.textContent).toContain("Private");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     await fireEvent.input(screen.getByLabelText(/Pairing code/), { target: { value: "pipestory-pair:v1?h=192.168.1.20&p=47823" } });
     await fireEvent.click(screen.getByRole("button", { name: "Pair" }));
 

@@ -832,6 +832,17 @@ class UiTest:
         print(f"  phone companion on {q['h']}:{q['p']}, TLS certificate matches the pin")
         self.d.execute_script("document.querySelector('.pairing').scrollIntoView({block: 'center'});")
         self.shot("settings-phone-companion")
+        # reachability check: listener up, firewall rule and network profile assessed, and
+        # the TLS connection above counted as a phone connection
+        self.click(self.button("Check again", "//section[@aria-label='Phone reachability']"))
+        self.wait(lambda: self.css("[data-check=listener].ok") and self.css("[data-check=firewall]") and self.css("[data-check=seen].ok"), 60, "the reachability checks")
+        states = {e.get_attribute("data-check"): next((c for c in e.get_attribute("class").split() if c in ("ok", "warn", "fail")), "?")
+                  for e in self.css("li.check[data-check]")}
+        print(f"  reachability: {states}")
+        fw = self.css("[data-check=firewall]")[0].text
+        assert "Firewall" in fw, fw
+        self.d.execute_script("document.querySelector('[aria-label=\"Phone reachability\"]').scrollIntoView({block: 'start'});")
+        self.shot("settings-phone-reachability")
         self.click(self.d.find_element(By.XPATH, "//fieldset[@aria-label='Phone companion']//input[@type='checkbox']"))
         self.wait(lambda: not self.css("code.paircode"), 30, "the pairing code gone")
         state = json.loads((DATA / "sync" / "state.json").read_text(encoding="utf-8"))

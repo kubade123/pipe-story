@@ -66,9 +66,19 @@ object Sync {
     val store = Store(context)
     val out = JSONObject()
     if (!store.paired) return out.put("error", "Not paired with a PC yet.")
-    val client = PinnedClient(store.host!!, store.port, store.pin!!)
+    // phone usage goes into the queue even when the PC cannot be reached
+    try { out.put("read_sessions", collect(context, store)) } catch (e: Exception) { }
+    val client: PinnedClient
     try {
-      out.put("read_sessions", collect(context, store))
+      // the address that answers (the PC may have moved between its adapters' addresses)
+      val host = Reach.pick(store.hosts, store.port)
+      if (host != store.host) store.setHosts(host, store.hosts)
+      client = PinnedClient(host, store.port, store.pin!!)
+    } catch (e: SyncException) {
+      store.lastError = e.message
+      return out.put("error", e.message)
+    }
+    try {
       var sent = 0
       for (f in store.queued("usage")) {
         val r = client.call("POST", "/v1/usage", store.token, JSONObject(f.readText()))

@@ -35,6 +35,14 @@ class Store(context: Context) {
 
   val paired: Boolean get() = token != null && host != null
   val host: String? get() = prefs.getString("host", null)
+
+  /** The PC's addresses from the pairing code, the one that worked last first. */
+  val hosts: List<String>
+    get() = (listOfNotNull(host) + (prefs.getString("hosts", null)?.split(',') ?: emptyList())).filter { it.isNotBlank() }.distinct()
+
+  fun setHosts(working: String, all: List<String>) {
+    prefs.edit().putString("host", working).putString("hosts", all.joinToString(",")).apply()
+  }
   val port: Int get() = prefs.getInt("port", 0)
   val pin: String? get() = prefs.getString("pin", null)
   val token: String? get() = prefs.getString("token", null)
@@ -51,7 +59,7 @@ class Store(context: Context) {
   }
 
   fun forgetPairing() {
-    prefs.edit().remove("host").remove("port").remove("pin").remove("token").remove("pc_name").remove("pc_id")
+    prefs.edit().remove("host").remove("hosts").remove("port").remove("pin").remove("token").remove("pc_name").remove("pc_id")
       .remove("last_error").apply()
   }
 

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import type { IndexEntry } from "$shared/types";
   import { episodes, getState, openUsageAccess, type PhoneState } from "./phone";
+  import ReachHelp from "./ReachHelp.svelte";
 
   let { state: st, onopen, error = "", onstate }: { state: PhoneState; onopen: (date: string) => void; error?: string; onstate: (s: PhoneState) => void } = $props();
   let list: IndexEntry[] = $state([]);
@@ -41,6 +42,7 @@
     </div>
   {/if}
   {#if msg}<p class="hint err" role="alert">{msg}</p>{/if}
+  <ReachHelp message={msg} onretry={loading ? undefined : () => load(true)} />
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if list.length}
     <ul class="eplist">

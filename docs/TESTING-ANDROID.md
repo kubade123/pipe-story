@@ -41,7 +41,10 @@ and **Battery saver → No restrictions**. Without it, PipeStory still syncs whe
 
 1. On the PC, open PipeStory → **Settings**.
 2. Scroll to **Phone companion** and tick **Let the PipeStory app on my Android phone sync with this PC**.
-3. Windows may ask whether PipeStory may use the network: choose **Private networks** and **Allow**.
+3. The installer already allowed PipeStory through Windows Firewall on **Private** networks. Under the QR code,
+   **Phone reachability** shows whether a phone can get through; fix anything red with its button
+   (for example, Windows treats your home Wi-Fi as *Public*: **Open network settings** → your Wi-Fi →
+   **Private network**).
 4. A **QR code** appears, with a line of text under it (the same code as text).
 
 The code works once and for 10 minutes. If it expires, press **Pair a phone** to get a new one.
@@ -91,7 +94,7 @@ the phone after 23:00).
 
 | What you see | What to do |
 |---|---|
-| *PC not reachable at …* | Is the PC on, PipeStory open, **Phone companion** ticked, and the phone on the same Wi-Fi (not mobile data)? Then **Sync now**. Nothing is lost meanwhile. |
+| *PC not reachable at … (timed out)* | The phone's connection never arrived. On the PC open Settings → Phone companion → **Phone reachability** and fix what is red (network must be **Private**; **Repair Windows Firewall**). Phone and PC on the same Wi-Fi, not a guest network; VPN off on the phone. Then **Try again**. Nothing is lost meanwhile. |
 | *The PC's certificate changed* | You reinstalled PipeStory or reset its data on the PC. Pair again (step 4). Nothing was sent. |
 | *This phone was unpaired on the PC* | Pair again (step 4). Notes waiting on the phone are kept and sent after pairing. |
 | *This pairing code expired* / *Wrong pairing code* | On the PC press **Pair a phone** for a new code. |

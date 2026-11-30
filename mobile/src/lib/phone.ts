@@ -111,6 +111,7 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "pair": {
       const code = String(args.code ?? "");
       if (!code.startsWith("pipestory-pair:v1?")) throw new Error("This is not a PipeStory pairing code.");
+      if (code.includes("h=10.9.9.9")) throw new Error("PC not reachable at 10.9.9.9:47823 (timed out). The phone's connection never reached PipeStory on the PC.");
       Object.assign(mock, { paired: true, pc_name: "My PC", pc_address: "192.168.1.20:47823", pin: "3F".repeat(32) });
       return st() as T;
     }

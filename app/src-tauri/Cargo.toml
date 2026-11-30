@@ -1,6 +1,6 @@
 [package]
 name = "pipestory-app"
-version = "0.6.0"
+version = "0.6.1"
 description = "PipeStory: journal app, tray, collector supervisor and morning trigger"
 edition = "2021"
 publish = false
@@ -23,6 +23,7 @@ rcgen = { version = "0.13", default-features = false, features = ["ring"] }
 ring = "0.17"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 base64 = "0.22"
+if-addrs = "0.13"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(windows)'.dependencies]

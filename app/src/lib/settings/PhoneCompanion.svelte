@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { companionEnable, companionPair, companionStatus, companionUnpair } from "../companion";
   import type { CompanionStatus, PairingOffer } from "../companion";
+  import Reachability from "./Reachability.svelte";
 
   let st: CompanionStatus | null = $state(null);
   let offer: PairingOffer | null = $state(null);
@@ -65,7 +66,7 @@
   <p class="hint">
     The phone reads your episodes, sends voice and text notes and its screen time (app names and times only) straight to this PC
     over your home Wi-Fi. Nothing goes through the internet. Off by default; while it is on, PipeStory listens on your local
-    network only{st?.address ? ` (${st.address})` : ""}. Windows may ask to allow PipeStory on private networks: allow it.
+    network only, and Windows lets phones in on networks marked Private (the installer adds that firewall rule).
   </p>
   {#if st?.error}<p class="notice err" role="alert">{st.error}</p>{/if}
   {#if msg}<p class="notice err" role="alert">{msg}</p>{/if}
@@ -84,6 +85,7 @@
     {:else}
       <button type="button" class="btn" onclick={pair}>Pair a phone</button>
     {/if}
+    <Reachability live={offer !== null} />
     {#if st.fingerprint}<p class="hint">Certificate fingerprint: <code class="fp">{st.fingerprint.match(/.{1,4}/g)?.join(" ")}</code></p>{/if}
   {/if}
 
