@@ -205,6 +205,7 @@ class Run:
         devs = json.loads(sh(a.sync_bin, "devices", "--home", str(self.home)))
         self.expect(len(devs) == 1 and devs[0]["device_id"].startswith("android-"), "the PC lists one paired phone")
         p.wait("!!document.querySelector('[data-testid=usage-card]')", "the Usage Access card")
+        p.wait("document.body.innerText.includes('No episodes yet')", "the first sync to finish", 60)
         self.shot("episodes-empty-usage-card", self.has("Episodes", "Add your phone time to the story?", "Open Usage Access", "No episodes yet")
                   + [f"PC lists {devs[0]['name']}"])
 
