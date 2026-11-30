@@ -69,6 +69,8 @@ if [[ $LIVE -eq 1 ]]; then
   [[ $rc -ne 0 ]] && FAIL=1
   LIVE_REPORT="$(grep '^report:' "$LOGDIR/$STAMP-live.log" | cut -d' ' -f2-)"
   SUMMARY+=("live:          $(grep '^story-eval:' "$LOGDIR/$STAMP-live.log" || echo "did not finish (exit $rc)")")
+  # no silent PASS: missing package/key or 0 live calls is a failure with its reason
+  while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -hE '^LIVE EVALUATION (NOT POSSIBLE|FAILED)' "$LOGDIR/$STAMP-live.log")
   while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -E '^  (roast |coach |noir |cost |privacy: |title |before )' "$LOGDIR/$STAMP-live.log" | sed 's/^ *//')
 else
   echo "== 3/3 live story evaluation skipped (use --live)"

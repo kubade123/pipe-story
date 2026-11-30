@@ -142,6 +142,24 @@ def load_key(key_file: Path) -> None:
     raise SystemExit(f"{key_file} has no ANTHROPIC_API_KEY= line")
 
 
+def live_preflight(key_file: Path) -> None:
+    """A live evaluation that cannot call the API must fail, not quietly turn every
+    episode into a template: the package and the key are checked before anything runs."""
+    try:
+        import anthropic  # noqa: F401, PLC0415
+    except ImportError:
+        raise SystemExit('LIVE EVALUATION NOT POSSIBLE: the anthropic package is not installed (pip install "./pipeline[anthropic]")')
+    try:
+        load_key(key_file)
+    except SystemExit as e:
+        raise SystemExit(f"LIVE EVALUATION NOT POSSIBLE: {e}")
+
+
+def live_calls(summary: dict) -> int:
+    """API calls that returned an answer (attempts that only errored do not count)."""
+    return sum(int(r.get("calls") or 0) for r in summary.get("runs", []))
+
+
 def prompts_from_ref(ref: str) -> Path:
     """The narrator prompts as they were at a git ref (for a before/after comparison)."""
     d = Path(tempfile.mkdtemp(prefix="pipestory-prompts-"))
@@ -530,7 +548,7 @@ def main(argv=None) -> int:
     p.add_argument("--key-file", default=str(DEFAULT_KEY_FILE))
     args = p.parse_args(argv)
     if args.provider == "anthropic":
-        load_key(Path(args.key_file).expanduser())
+        live_preflight(Path(args.key_file).expanduser())
     s, out = evaluate(args)
     g, a, pv, td = s["guard"], s["aggregate"], s["privacy"], s["title_diversity"]
     print(f"story-eval: {a['runs']} episodes, pass rate {pct(a['pass_rate'])} ({a['passed']} passed, {a['retried']} retried, {a['template']} template)")
@@ -545,6 +563,10 @@ def main(argv=None) -> int:
         print(f"  before ({b['prompts']}): word Jaccard {b['mean_jaccard']}, char {b['mean_char']}, identical {b['identical_pairs']}, repeats {b['title_repeats']}")
     print(f"report: {out / 'report.html'}")
     bad = pv["leaks"] > 0 or any(d["beat_problems"] for d in s["days"].values())
+    if args.provider == "anthropic" and live_calls(s) == 0:
+        reasons = sorted({r["fallback_reason"] for r in s["runs"] if r.get("fallback_reason")})[:3]
+        print("LIVE EVALUATION FAILED: 0 live calls were made" + (f" ({'; '.join(reasons)})" if reasons else ""))
+        bad = True
     return 1 if bad else 0
 
 

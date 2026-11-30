@@ -18,6 +18,10 @@ tools/selftest.sh --live     # ... 3 the live story evaluation with Claude Haiku
 tools/selftest.sh --live --max-usd 0.10 --scenarios quiet-day,privacy-trap   # options go to story-eval
 ```
 
+`--live` fails (non-zero, `RESULT: FAIL`, the reason in the summary) when no live call can be
+made: the `anthropic` package is missing, no key in `ANTHROPIC_API_KEY` or a readable key file,
+or every call failed (0 live calls). It never passes on template episodes alone.
+
 It creates `.venv` on first use (uv, else `python3 -m venv`), prints a short summary
 (pytest result, pass rates, cost, privacy leaks, title similarity) and the report path, and
 exits non-zero if anything failed. Logs: `selftest-report/logs/`. Reports:
