@@ -93,7 +93,7 @@ def test_episode_told_by_a_soul(home):
     doc = res.doc
     assert doc["voice"] == "mbak-senja" and doc["language"] == "id"  # the soul's language override
     assert doc["soul"]["name"] == "Mbak Senja" and doc["soul"]["version"] == 1 and len(doc["soul"]["hash"]) == 12
-    assert doc["prompt_version"].startswith("base-9+soul:mbak-senja@") and doc["prompt_version"].endswith("+id-2")
+    assert doc["prompt_version"].startswith("base-9+soul:mbak-senja@") and doc["prompt_version"].endswith("+id-3")
     assert doc["validation_status"] == "passed"
     idx = json.loads((home / "episodes" / "index.json").read_text(encoding="utf-8"))["episodes"][0]
     assert idx["soul_name"] == "Mbak Senja"

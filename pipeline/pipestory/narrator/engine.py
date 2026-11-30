@@ -64,6 +64,21 @@ def register(cfg: Config | None, home: Path | None = None) -> str:
     return "gue-lo" if sample and stylemod.card(sample).get("self") == "gue" else "aku-kamu"
 
 
+def episode_register(cfg: Config, home: Path | None, voice: str, lang: str, st: dict | None) -> str | None:
+    """The ONE register of an Indonesian episode (every field, every act), picked once:
+    Roast with an explicit setting -> that; the owner's style sample -> its pronouns;
+    Roast on "auto" without a sample -> aku/kamu; everyone else -> aku/kamu."""
+    if lang != "id":
+        return None
+    explicit = str(((cfg.narrator or {}).get("id_register") or "auto")).lower()
+    if voice == "roast" and explicit in REGISTERS:
+        return explicit
+    if st:
+        c = st.get("card") or {}
+        return "gue-lo" if c.get("self") == "gue" or c.get("address") == "lo" else "aku-kamu"
+    return register(cfg, home) if voice == "roast" else "aku-kamu"
+
+
 def owner_style(home: Path | None, cfg: Config, voice: str, lang: str) -> dict | None:
     """The owner's style card and excerpts for this storyteller and language, or None."""
     from .. import style as stylemod  # noqa: PLC0415
@@ -88,9 +103,11 @@ def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = No
     guide = (i18n.get("narrator.voices", lang) or {}).get(voice, "") if soul is None else ""
     if guide:
         parts.append(guide)
-    if soul is None and voice == "roast" and reg == "gue-lo" and i18n.get("narrator.register_gue_lo", lang):
+    if lang == "id" and reg == "gue-lo" and i18n.get("narrator.register_gue_lo", lang):
         parts.append(i18n.get("narrator.register_gue_lo", lang))
         lv += "+gue-lo"
+    elif lang == "id" and i18n.get("narrator.register_aku_kamu", lang):
+        parts.append(i18n.get("narrator.register_aku_kamu", lang))
     if style:
         from .. import style as stylemod  # noqa: PLC0415
 
@@ -278,8 +295,8 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         "strongest_beat_id": strongest,
         "cast": cast,
         "previous_episodes": prev,
-    } | extra | ({"register": "gue-lo"} if lang == "id" and voice == "roast" and register(cfg, home) == "gue-lo" else {}) | (
-        {"style": st["hash"]} if (st := owner_style(home, cfg, voice, lang)) else {}
+    } | extra | ({"style": st["hash"]} if (st := owner_style(home, cfg, voice, lang)) else {}) | (
+        {"register": reg} if (reg := episode_register(cfg, home, voice, lang, st)) else {}
     )
 
 

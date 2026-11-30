@@ -190,7 +190,7 @@ def template_episode(inp: dict) -> dict:
         longest = day.get("longest_focus")
         learned = [T(Q + "learned_focus", time=longest) if longest else T(Q + "learned_plain")]
 
-    return {
+    ep = {
         "episode_no": inp["episode_no"],
         "dek": dek,
         "hook": hook,
@@ -201,3 +201,28 @@ def template_episode(inp: dict) -> dict:
         "learned": learned,
         "title": title,
     }
+    return to_gue_lo(ep) if inp.get("register") == "gue-lo" else ep
+
+
+_NOT_MU = {"ilmu", "temu", "jamu", "ramu", "bertemu", "menemu", "kalbu", "sumu", "lemu", "satu"}
+_NOT_KU = {"aku", "buku", "kuku", "laku", "saku", "paku", "suku", "beku", "baku", "kaku", "laku", "tunggu", "minggu", "ragu"}
+
+
+def _gl(text: str) -> str:
+    import re  # noqa: PLC0415
+
+    t = re.sub(r"\bKamu\b", "Lo", re.sub(r"\bkamu\b", "lo", text))
+    t = re.sub(r"\bAku\b", "Gue", re.sub(r"\baku\b", "gue", t))
+    t = re.sub(r"\b(\w{3,})mu\b", lambda m: m.group(0) if m.group(0).lower() in _NOT_MU else f"{m.group(1)} lo", t)
+    return re.sub(r"\b(\w{3,})ku\b", lambda m: m.group(0) if m.group(0).lower() in _NOT_KU else f"{m.group(1)} gue", t)
+
+
+def to_gue_lo(v):
+    """The template in the gue/lo register (one register per episode)."""
+    if isinstance(v, str):
+        return _gl(v)
+    if isinstance(v, list):
+        return [to_gue_lo(x) for x in v]
+    if isinstance(v, dict):
+        return {k: (x if k in ("beat_id", "cast_id", "role") else to_gue_lo(x)) for k, x in v.items()}
+    return v

@@ -202,7 +202,7 @@ def test_indonesian_episode_end_to_end(home, monkeypatch):
     doc = json.loads((home / "episodes" / f"{D}.json").read_text(encoding="utf-8"))
     assert doc["language"] == "id" and doc["validation_status"] == "passed"
     assert doc["date_label"] == "Jumat, 27 November"
-    assert doc["prompt_version"].endswith("+id-2")
+    assert doc["prompt_version"].endswith("+id-3")
     screen = next(s for s in doc["stats"] if s["id"] == "screen")
     assert screen["label"] == "di layar" and " j " in screen["value"] + " " and screen["min"] > 0
     md = Path(doc["markdown_path"]).read_text(encoding="utf-8")
@@ -280,10 +280,12 @@ def test_indonesian_voice_guidance_and_register():
 
     for v in ("roast", "coach", "noir"):
         text, ver = system_prompt(v, "id")
-        assert f"{v.upper()} in Indonesian" in text and ver.endswith("+id-2") and "Style samples" in text
+        assert f"{v.upper()} in Indonesian" in text and ver.endswith("+id-3") and "Style samples" in text
     text, ver = system_prompt("roast", "id", reg="gue-lo")
     assert "REGISTER" in text and ver.endswith("+gue-lo")
-    assert "REGISTER" not in system_prompt("coach", "id", reg="gue-lo")[0]
+    assert "gue/lo" in system_prompt("coach", "id", reg="gue-lo")[0]  # one register for every storyteller
+    assert "aku/kamu" in system_prompt("noir", "id", reg="aku-kamu")[0]
+    assert "REGISTER" not in system_prompt("roast", "en")[0]
     assert "in Indonesian" not in system_prompt("roast", "en")[0]
 
 
@@ -308,3 +310,45 @@ def test_empty_photo_caption_is_no_caption():
           "next_time": {"heading": "a", "body": "b", "prediction": "c"}, "learned": []}
     out, errs = evaluate(json.dumps(ep), inp)
     assert "photo_caption" not in out["acts"][0] and not any("photo_caption" in e for e in errs)
+
+
+def test_one_register_per_episode():
+    """Owner's Mbak Senja sample: 'kamu' in one paragraph, 'lo' in the next."""
+    mixed = {"hook": "Jam 14.50 kamu buka report.sql.", "acts": [{"beat_id": "b", "paragraphs": ["Terus lo balik lagi ke transform.sql."]}],
+             "previously_on": "", "cast": []}
+    for reg, flagged in (("aku-kamu", "'lo'"), ("gue-lo", "'kamu'")):
+        errs = facts.register_errors(mixed, {"register": reg})
+        assert len(errs) == 1 and flagged in errs[0] and "mixes registers" in errs[0], errs
+    assert facts.register_errors({"hook": "Gue liat lo buka report.sql, lo santai banget.", "acts": []}, {"register": "gue-lo"}) == []
+    assert facts.register_errors({"hook": "Aku lihat kamu buka report.sql.", "acts": []}, {"register": "aku-kamu"}) == []
+    # a note quoted word for word keeps its own pronouns
+    assert facts.register_errors({"hook": 'Kamu bilang: "gue capek banget".', "acts": []}, {"register": "aku-kamu"}) == []
+    assert facts.register_errors(mixed, {"register": None}) == [] and facts.register_errors(mixed, {}) == []
+
+
+def test_template_follows_the_register():
+    inp = {"language": "id", "voice": "coach", "episode_no": 1, "beats": [], "day": {}, "cast": [], "quiet_day": True,
+           "register": "gue-lo", "profile": {}}
+    ep = template_episode(inp)
+    assert facts.register_errors(ep, inp) == [], facts.register_errors(ep, inp)
+    assert "lo" in json.dumps(ep, ensure_ascii=False)
+    plain = template_episode(inp | {"register": "aku-kamu"})
+    assert facts.register_errors(plain, inp | {"register": "aku-kamu"}) == []
+
+
+def test_register_is_picked_once(home):
+    from pipestory import style
+    from pipestory.config import Config
+    from pipestory.narrator.engine import episode_register, owner_style
+
+    cfg = Config.load(home)
+    assert episode_register(cfg, home, "coach", "en", None) is None
+    assert episode_register(cfg, home, "coach", "id", None) == "aku-kamu"
+    sample = (Path(__file__).parent / "fixtures" / "style" / "fictional-id.txt").read_text(encoding="utf-8")
+    style.save(home, "id", sample)
+    st = owner_style(home, cfg, "coach", "id")
+    for v in ("roast", "coach", "noir", "mbak-senja"):
+        assert episode_register(cfg, home, v, "id", st) == "gue-lo", v  # the owner's style decides for everyone
+    cfg.narrator = {"id_register": "aku-kamu"}
+    assert episode_register(cfg, home, "roast", "id", st) == "aku-kamu"  # an explicit Roast setting wins
+    assert "at least one short English word" in __import__("pipestory.style", fromlist=["x"]).prompt_section(st, "coach")
