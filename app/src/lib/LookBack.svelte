@@ -1,0 +1,151 @@
+<script lang="ts">
+  // Looking back (M6, PRD §3.3): the proud-moments shelf, week and month
+  // summaries, the season finale of each year, and export (PDF book,
+  // Markdown or JSON archive).
+  import { onMount } from "svelte";
+  import { exportRange, periodsList, shelfList, summaryFor, type Periods, type ShelfItem, type Summary } from "./api";
+  import { shortDate } from "./text";
+
+  let { onopen, newest = null, oldest = null }: { onopen?: (date: string) => void; newest?: string | null; oldest?: string | null } = $props();
+
+  let periods: Periods | null = $state(null);
+  let shelf: ShelfItem[] = $state([]);
+  let summary: Summary | null = $state(null);
+  let busy = $state("");
+  let error = $state("");
+  let from = $state("");
+  let to = $state("");
+  let format: "pdf" | "md" | "json" = $state("pdf");
+  let exported: { path: string; episodes?: number; pages?: number } | null = $state(null);
+
+  async function load() {
+    try {
+      [periods, shelf] = await Promise.all([periodsList(), shelfList()]);
+      error = "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function show(kind: "week" | "month" | "year", key: string) {
+    busy = `${kind}:${key}`;
+    error = "";
+    try {
+      summary = await summaryFor(kind, key);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = "";
+    }
+  }
+
+  async function doExport() {
+    busy = "export";
+    exported = null;
+    error = "";
+    try {
+      const r = await exportRange(from, to, format);
+      if (!r.ok || !r.path) throw new Error(r.message || "export failed");
+      exported = { path: r.path, episodes: r.episodes, pages: r.pages };
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = "";
+    }
+  }
+
+  async function reveal() {
+    if (!exported) return;
+    const core = await import("@tauri-apps/api/core").catch(() => null);
+    await core?.invoke("reveal_export", { path: exported.path }).catch((e: unknown) => (error = String(e)));
+  }
+
+  const weekLabel = (k: string) => `Week ${k.slice(6)}, ${k.slice(0, 4)}`;
+  const monthLabel = (k: string) => new Date(`${k}-15T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+  onMount(() => {
+    from = oldest ?? "";
+    to = newest ?? "";
+    load();
+  });
+</script>
+
+<section class="col page" aria-label="Looking back">
+  <h1 class="page-title">Looking back</h1>
+  {#if error}<p class="notice err" role="alert">{error}</p>{/if}
+
+  <fieldset class="group" data-testid="shelf">
+    <legend>Proud moments</legend>
+    {#if !shelf.length}
+      <p class="hint">Star an episode or one of its acts (☆) and it lands here.</p>
+    {/if}
+    {#each shelf as s (s.date + (s.beat_id ?? ""))}
+      <button type="button" class="moment" onclick={() => onopen?.(s.date)}>
+        <span class="eyebrow">★ {shortDate(s.date)}{s.time ? ` · ${s.time}` : ""} · Episode {s.episode_no}</span>
+        <b>{s.heading ?? s.title}</b>
+        <span>{s.heading ? s.excerpt : s.dek}</span>
+      </button>
+    {/each}
+  </fieldset>
+
+  {#if periods}
+    <fieldset class="group" data-testid="periods">
+      <legend>Weeks, months and seasons</legend>
+      <div class="chips">
+        {#each periods.years as y (y.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("year", y.key)}>Season {y.key} ({y.episodes})</button>{/each}
+      </div>
+      <div class="chips">
+        {#each periods.months as m (m.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("month", m.key)}>{monthLabel(m.key)} ({m.episodes})</button>{/each}
+      </div>
+      <div class="chips">
+        {#each periods.weeks.slice(0, 12) as w (w.key)}<button type="button" class="btn" disabled={busy !== ""} onclick={() => show("week", w.key)}>{weekLabel(w.key)} ({w.episodes})</button>{/each}
+      </div>
+      {#if busy && busy !== "export"}<p class="hint" role="status">Writing the recap…</p>{/if}
+      {#if summary}
+        <article class="recap" data-testid="summary" data-kind={summary.kind}>
+          <div class="eyebrow">{summary.kind === "year" ? "Season finale" : summary.label} · {summary.episode_count} episodes · {summary.screen_time} on screen</div>
+          <h2>{summary.title}</h2>
+          <p>{summary.arc}</p>
+          <dl>
+            {#if summary.best_focus}<dt>Best day</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.best_focus!.date)}>{summary.best_focus.title}</button> · {summary.best_focus.longest_focus} of focus</dd>{/if}
+            {#if summary.biggest_comeback}<dt>Biggest comeback</dt><dd><button type="button" class="linkish" onclick={() => onopen?.(summary!.biggest_comeback!.date)}>{summary.biggest_comeback.title}</button></dd>{/if}
+            {#if summary.recurring_cast.length}<dt>Recurring cast</dt><dd>{summary.recurring_cast.map((c) => `${c.name} (${c.episodes})`).join(", ")}</dd>{/if}
+            {#if summary.proud_moments.length}<dt>Proud moments</dt><dd>{summary.proud_moments.map((p) => p.heading ?? p.title).join(" · ")}</dd>{/if}
+          </dl>
+          <p class="hint">{summary.writer === "template" ? "Written from your episodes by the built-in template." : `Written by ${summary.writer}, fact-checked against your episodes.`}</p>
+        </article>
+      {/if}
+    </fieldset>
+  {/if}
+
+  <fieldset class="group" data-testid="export">
+    <legend>Export</legend>
+    <div class="grid2">
+      <div><label for="x-from">From</label><input id="x-from" type="date" bind:value={from} /></div>
+      <div><label for="x-to">To</label><input id="x-to" type="date" bind:value={to} /></div>
+    </div>
+    <label for="x-format">As</label>
+    <select id="x-format" bind:value={format}>
+      <option value="pdf">a printable book (PDF)</option>
+      <option value="md">a Markdown archive (zip, for Obsidian)</option>
+      <option value="json">a JSON archive (zip, everything)</option>
+    </select>
+    <div class="row"><button type="button" class="btn primary" disabled={!from || !to || busy !== ""} onclick={doExport}>{busy === "export" ? "Exporting…" : "Export"}</button></div>
+    {#if exported}
+      <p class="result" role="status" data-testid="exported">Saved {exported.episodes} episode(s){exported.pages ? `, ${exported.pages} pages` : ""}: {exported.path}</p>
+      <button type="button" class="btn" onclick={reveal}>Show in folder</button>
+    {/if}
+  </fieldset>
+</section>
+
+<style>
+  .moment { display: grid; gap: 2px; text-align: left; background: none; border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; cursor: pointer; color: var(--ink); font: inherit; margin-top: 8px; }
+  .moment b { font-family: var(--serif-d); font-weight: 400; font-size: 1.05rem; }
+  .moment span:last-child { font-size: .9rem; color: var(--ink-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .recap { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 12px; }
+  .recap h2 { font-family: var(--serif-d); font-weight: 400; font-size: 1.6rem; margin: 6px 0; }
+  .recap dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: .9rem; }
+  .recap dt { font-family: var(--mono); font-size: .7rem; color: var(--ink-2); padding-top: 3px; }
+  .recap dd { margin: 0; }
+</style>

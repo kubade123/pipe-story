@@ -326,6 +326,34 @@ def cmd_voice(home, a) -> int:
     return 0
 
 
+def cmd_lookback(home, a) -> int:
+    from . import lookback as lb
+
+    log = lambda *x: print(*x, file=sys.stderr)  # noqa: E731
+    try:
+        if a.cmd == "star":
+            _out(lb.star(home, resolve_date(a.date, home), a.beat, on=not a.off))
+        elif a.cmd == "export":
+            _out(lb.export(home, resolve_date(a.date_from, home), resolve_date(a.date_to, home), a.format, Path(a.out) if a.out else None))
+        elif a.action == "onthisday":
+            d = resolve_date(a.date or "today", home)
+            _out({"date": d.isoformat(), "episodes": lb.on_this_day(home, d), "stars": lb.stars_for(home, d)})
+        elif a.action == "periods":
+            _out(lb.periods(home))
+        elif a.action in ("shelf", "stars"):
+            _out({"shelf": lb.shelf(home)})
+        else:
+            kind, key = next(((k, v) for k, v in (("week", a.week), ("month", a.month), ("year", a.year)) if v), (None, None))
+            if not kind:
+                print("error: give --week 2026-W48, --month 2026-11 or --year 2026", file=sys.stderr)
+                return 2
+            _out(lb.summary(home, kind, key, force=a.force, log=log))
+    except ValueError as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    return 0
+
+
 def cmd_morning(home, a) -> int:
     from .morning import morning
     from .timeutil import parse_utc
@@ -450,6 +478,22 @@ def _main(argv: list[str] | None, home) -> int:
     ph.add_argument("action", choices=["list", "remove"])
     ph.add_argument("--date", required=True)
     ph.add_argument("--shot", help="remove: shot_id")
+    lb = sub.add_parser("lookback", help="looking back: onthisday, periods, summary (week/month/year), shelf")
+    lb.add_argument("action", choices=["onthisday", "periods", "summary", "shelf", "stars"])
+    lb.add_argument("--date")
+    lb.add_argument("--week")
+    lb.add_argument("--month")
+    lb.add_argument("--year")
+    lb.add_argument("--force", action="store_true")
+    st = sub.add_parser("star", help="star (or --off: unstar) an episode or one act (--beat) for the proud-moments shelf")
+    st.add_argument("--date", required=True)
+    st.add_argument("--beat")
+    st.add_argument("--off", action="store_true")
+    ex = sub.add_parser("export", help="export a date range as a PDF book or a Markdown/JSON archive")
+    ex.add_argument("--from", dest="date_from", required=True)
+    ex.add_argument("--to", dest="date_to", required=True)
+    ex.add_argument("--format", choices=["pdf", "md", "json"], default="pdf")
+    ex.add_argument("--out", help="folder (default: <data folder>/exports)")
     mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
@@ -471,6 +515,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_morning(home, a)
     if a.cmd == "notes":
         return cmd_notes(home, a)
+    if a.cmd in ("lookback", "star", "export"):
+        return cmd_lookback(home, a)
     if a.cmd == "screenshots":
         from . import photos, settings
 

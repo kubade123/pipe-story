@@ -643,6 +643,12 @@ class UiTest:
         dur = self.d.execute_script("const a = document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"] audio'); return new Promise(r => { if (a.readyState >= 1) r(a.duration); else a.onloadedmetadata = () => r(a.duration); setTimeout(() => r(-1), 5000); });")
         print(f"  playback: audio element with {dur} s")
         self.d.execute_script("document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"]').scrollIntoView({block: 'center'})")
+        # nothing drawn over the note header (the timeline's act dot once leaked in through a shared class)
+        stray = self.d.execute_script(
+            "return [...document.querySelectorAll('[data-testid=\"note\"] header *')]"
+            ".map(e => getComputedStyle(e, '::after').content).filter(c => c && c !== 'none' && c !== 'normal')"
+        )
+        assert not stray, f"pseudo-elements drawn in the note header: {stray}"
         self.shot("note-voice-transcribed")
         folder = DATA / "media" / today
         assert list(folder.glob("note-*.webm")) and list(folder.glob("note-*.transcript.json")) and not list(folder.glob("*.16k.wav"))
@@ -726,6 +732,70 @@ class UiTest:
         self.shot("episode-photo-removed")
         print("  screenshot chosen for the setup beat, shown, removed; the card came back")
 
+    def looking_back(self, exe: str) -> None:
+        """M6: star an episode and an act, the proud-moments shelf, a season finale and
+        a month recap, "On this day" from a year ago, export PDF / Markdown / JSON."""
+        h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        today = h["today"]
+        # a day one year ago, built like any other day
+        from datetime import date
+
+        t = date.fromisoformat(today)
+        ago = t.replace(year=t.year - 1) if not (t.month == 2 and t.day == 29) else t.replace(year=t.year - 1, day=28)
+        sim = Path(os.environ.get("RUNNER_TEMP", str(Path.home()))) / "pipestory-sim-ago"
+        subprocess.run([exe, "simulate", "--scenario", "late-night", "--date", ago.isoformat()], env=dict(os.environ, PIPESTORY_HOME=str(sim)), check=True, capture_output=True)
+        (DATA / "spool" / f"{ago}.jsonl").write_bytes((sim / "spool" / f"{ago}.jsonl").read_bytes())
+        subprocess.run([exe, "run", "--date", ago.isoformat(), "--no-toast"], check=True, capture_output=True, timeout=300)
+        ago_label = json.loads((DATA / "episodes" / f"{ago}.json").read_text(encoding="utf-8"))["date_label"].lower()
+        t_label = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))["date_label"].lower()
+        # today's episode: On this day, stars
+        self.click(self.button("Episodes", "//nav"))
+        self.d.execute_script("location.reload()")
+        self.wait(lambda: t_label in self.eyebrow() and not self.eyebrow().startswith("episode 1 "), 30, "today's episode")
+        self.wait(lambda: self.css('[data-testid="onthisday"]'), 30, "On this day")
+        assert "a year ago" in self.text('[data-testid="onthisday"]'), self.text('[data-testid="onthisday"]')
+        self.click(self.one('[data-testid="star-episode"]'))
+        self.wait(lambda: self.one('[data-testid="star-episode"]').get_attribute("aria-pressed") == "true", 20, "episode starred")
+        act_star = self.css("section.story article.chapter .kicker button.star")[0]
+        self.click(act_star)
+        self.wait(lambda: self.css("section.story article.chapter .kicker button.star")[0].get_attribute("aria-pressed") == "true", 20, "act starred")
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.shot("episode-starred-on-this-day")
+        self.click(self.css('[data-testid="onthisday"] button')[0])
+        # the day a year ago is the oldest episode: number 1 (labels carry no year)
+        self.wait(lambda: self.eyebrow().startswith(f"episode 1 · {ago_label}"), 20, "the episode from a year ago")
+        print(f"  on this day: {ago} ({ago_label})")
+        # Looking back
+        self.click(self.button("Looking back", "//nav"))
+        self.wait(lambda: self.h1() == "Looking back", 20, "Looking back page")
+        self.wait(lambda: len(self.shown('[data-testid="shelf"] .moment')) >= 2, 30, "two proud moments on the shelf")
+        self.shot("looking-back-shelf")
+        self.click(self.button(f"Season {t.year} (" + str(len([1 for p in (DATA / 'episodes').glob(f'{t.year}-*.json')])) + ")"))
+        self.wait(lambda: self.css('[data-testid="summary"][data-kind="year"] h2'), 120, "the season finale")
+        fin = self.text('[data-testid="summary"]').lower()  # the eyebrow is uppercase
+        assert "season finale" in fin and "recurring cast" in fin, fin
+        self.d.execute_script("document.querySelector('[data-testid=\"summary\"]').scrollIntoView({block: 'start'})")
+        self.shot("season-finale")
+        months = [b for b in self.shown('[data-testid="periods"] .chips button') if b.text.startswith(t.strftime("%B"))]
+        self.click(months[0])
+        self.wait(lambda: self.css('[data-testid="summary"][data-kind="month"] h2'), 120, "the month recap")
+        print(f"  season finale and month recap: {self.text('[data-testid=summary] h2')!r}")
+        # export
+        for fmt, magic in (("pdf", b"%PDF-"), ("md", b"PK"), ("json", b"PK")):
+            sel = self.one("#x-format")
+            self.d.execute_script(f"arguments[0].value = '{fmt}'; arguments[0].dispatchEvent(new Event('change', {{bubbles: true}}));", sel)
+            self.d.execute_script("const f = document.querySelector('#x-from'); f.value = arguments[0]; f.dispatchEvent(new Event('input', {bubbles: true}));", ago.isoformat())
+            ext = {"pdf": ".pdf", "md": ".md.zip", "json": ".json.zip"}[fmt]
+            self.click(self.button("Export"))
+            self.wait(lambda: self.text('[data-testid="exported"]').strip().endswith(ext), 120, f"{fmt} export")
+            path = Path(re.search(r": (.+)$", self.text('[data-testid="exported"]')).group(1).strip())
+            assert path.exists() and path.read_bytes()[:len(magic)] == magic, path
+            if fmt == "pdf":
+                shutil.copy(path, self.out / "book.pdf")
+                self.d.execute_script("document.querySelector('[data-testid=\"export\"]').scrollIntoView({block: 'center'})")
+                self.shot("export-pdf")
+            print(f"  export {fmt}: {path.name} ({path.stat().st_size} bytes)")
+
     def data_folder_button(self) -> None:
         self.click(self.button("Settings", "//nav"))
         b = self.button("Open data folder", timeout=30)
@@ -806,6 +876,7 @@ def main() -> int:
         t.morning_and_single_instance(a.app, a.cli)
         t.notes(a.cli)
         t.screenshots(a.cli)
+        t.looking_back(a.cli)
         t.data_folder_button()
         t.phone_companion()
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot
