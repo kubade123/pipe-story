@@ -1,7 +1,7 @@
 """Live story evaluation (VPS only, never CI): every simulated scenario x voice
 through the real pipeline and narrator, with a hard cost guard.
 
-    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 30] [--max-usd 0.25]
+    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 45] [--max-usd 0.25]
                      [--provider anthropic|fake] [--model claude-haiku-5-5] [--effort medium]
                      [--prompts-ref GIT_REF] [--compare OLD/summary.json] [--out selftest-report]
 
@@ -270,6 +270,10 @@ def evaluate(args) -> tuple[dict, Path]:
                 r["fallback_reason"] = guard.stopped
                 runs.append(r)
                 continue
+            # M4: promises in the previous day's notes, to see whether the episode calls them back
+            prev_promises = []
+            for f in sorted((home / "media" / str(di - timedelta(days=1))).glob("*.insights.json")):
+                prev_promises += json.loads(f.read_text(encoding="utf-8")).get("promises", [])
             n0 = len(counter["calls"])
             try:
                 res = engine.build_episode(home, di, voice=v, force=True, toast=False, log=quiet)
@@ -297,6 +301,11 @@ def evaluate(args) -> tuple[dict, Path]:
                 stop_reasons=[c.get("stop_reason") for c in calls],
                 # M3: generated snapshot cards (one per beat that has something to show)
                 cards=[p.get("kind") for p in doc.get("photos", [])],
+                notes_today=len(doc.get("commentary", [])),
+                promise_callback=None if not prev_promises else bool(
+                    {w for p in prev_promises for w in words(p) if len(w) >= 5}
+                    & words(" ".join([doc.get("previously_on", ""), doc.get("hook", ""), (doc.get("next_time") or {}).get("heading", ""), (doc.get("next_time") or {}).get("body", "")]))
+                ),
                 cards_missing=[b["beat_id"] for b in doc.get("beats", []) if b["beat_id"] not in {p.get("beat_id") for p in doc.get("photos", [])}],
             )
             runs.append(r)
@@ -364,6 +373,9 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
         "per_scenario": per_scenario,
         "days": {s: {k: v for k, v in d.items() if k != "secrets"} for s, d in days.items()},
         "privacy": privacy_scan(homes, days),
+        "notes": {"episodes_with_notes": sum(1 for r in runs if r.get("notes_today")),
+                  "callbacks_expected": sum(1 for r in runs if r.get("promise_callback") is not None),
+                  "callbacks": sum(1 for r in runs if r.get("promise_callback"))},
         "cards": {"episodes": len([r for r in runs if "cards" in r]), "total": sum(len(r.get("cards", [])) for r in runs),
                   "episodes_without_cards": sum(1 for r in runs if "cards" in r and not r["cards"] and r.get("doc", {}).get("beats"))},
         "title_diversity": {
@@ -524,7 +536,7 @@ def main(argv=None) -> int:
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
-    p.add_argument("--max-calls", type=int, default=30)
+    p.add_argument("--max-calls", type=int, default=45)
     p.add_argument("--max-usd", type=float, default=0.25)
     p.add_argument("--date", default="2026-11-27")
     p.add_argument("--seed", type=int, default=1)
@@ -543,6 +555,8 @@ def main(argv=None) -> int:
         print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
+    nn = s["notes"]
+    print(f"  notes: {nn['episodes_with_notes']} episode(s) told with a note; promise called back the next day in {nn['callbacks']}/{nn['callbacks_expected']}")
     c = s["cards"]
     print(f"  snapshot cards: {c['total']} in {c['episodes']} episodes ({c['episodes_without_cards']} episode(s) with beats but no card)")
     print(f"  title repeats across days (same voice): {s['title_repeats']['pairs']} pair(s)")

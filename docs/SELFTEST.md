@@ -50,12 +50,17 @@ the shape of the day.
 | `meeting-heavy` | Teams and Zoom calls (passive) | ≥ 4 h passive, a meeting app on top |
 | `fragmented` | three stretches of 1-3 minute app hops | spiral from app switching |
 | `uwp-and-admin` | Store apps (Calculator, Photos, Spotify), an unresolved ApplicationFrameHost, elevated terminal, mmc, cmd | all those apps counted; coverage below 100 % |
+| `noted-quiet-day` | the quiet day plus an evening voice note (low mood, a promise, a correction; fake transcription) | `quiet_day`, setup; a note with insights, mood negative, a promise |
 | `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host; phone apps whose launcher labels carry an IP, email, internal host and phone number, and a denylisted phone package | no seeded secret in any prompt or output |
 | `phone-evening-scroll` | a PC workday that ends mid-afternoon, phone at lunch, then ~4.5 h of Instagram/YouTube/TikTok on the phone until after midnight (Android companion inbox) | setup, interlude with the phone's lunch, spiral from the phone binge, post-credits with phone time after 23:00; a phone app as temptation; PC screen time not doubled |
 
 `pipeline/tests/test_simulate.py` builds every scenario with three seeds and checks the beats,
 the determinism, the spool format and the privacy trap (prompt payload log, episode JSON and
 Markdown, beats, cast, gold metrics).
+
+`privacy-trap` also has a voice note and a text note full of secrets (M4): the scrubbed note reaches the
+narrator (`notes_today`), its secrets do not. It found a real gap while M4 was built: a spoken
+"password Hunter2…" in prose was not redacted; the scrubber now handles password / PIN / OTP / kata sandi phrases.
 
 The privacy trap found one real leak while this was built: the rabbit-hole beat listed raw
 Chrome hosts, so an IP address reached the narrator prompt. Hosts there are now scrubbed
@@ -69,7 +74,7 @@ builds it with the real pipeline and writes the episode with provider `anthropic
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
 ```
-tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 30, --max-usd 0.25
+tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 45, --max-usd 0.25
 tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
 tools/story-eval --prompts-ref origin/main --label baseline   # the prompts of another commit
 tools/story-eval --compare selftest-report/<run>-baseline/summary.json
@@ -141,6 +146,11 @@ manual runs (not on pushes to main, to keep CI time down):
      `pipestory-app.exe --morning` → the running app builds yesterday (still one process); a second launch
      with `pipestory://episode/<yesterday>` opens it; previous/next buttons; WM_CLOSE hides the window
      (process stays), a plain second launch shows it again;
+   - M4: Settings → Voice notes → tiny; a text note with a promise on yesterday's episode (mood and
+     "Promised:" shown, files in `media/`); a voice note on today's episode recorded through a fake
+     microphone that plays `pipeline/tests/fixtures/audio/jfk.wav` (WebView2 `--use-file-for-fake-audio-capture`):
+     the speech model offer with its size, download progress, the transcript (must contain "country"),
+     playback, no 16 kHz WAV left behind; Build today's episode → "Previously on" calls back the promise;
    - Settings: the Open data folder button and the data folder path;
    - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
      code, and the in-app sync service answers TLS on the LAN address with the certificate the

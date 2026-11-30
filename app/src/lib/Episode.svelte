@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Commentary from "./Commentary.svelte";
   import DayStrip from "./DayStrip.svelte";
   import Polaroid from "./Polaroid.svelte";
   import { markPieces, ROLE_LABEL, shortDate } from "./text";
@@ -169,6 +170,8 @@
       {/each}
     </section>
   {/if}
+
+  <Commentary date={episode.story_date} />
 
   <aside class="next" aria-label="Next episode">
     <div class="eyebrow">Next time, on PipeStory</div>

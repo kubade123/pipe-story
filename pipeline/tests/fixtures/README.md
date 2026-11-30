@@ -28,3 +28,9 @@ Chrome (built by `tests/chrome_fixture.py`, two profiles): 15 page visits after
 dropping a subframe, a `chrome://` page, a denylisted bank and a next-day
 visit; 4 chains; the 10:31–10:44 chain (7 pages, 5 domains, 0 % work) is the
 only rabbit hole.
+
+## audio/jfk.wav
+
+11 s of speech, 16 kHz mono PCM (John F. Kennedy, inaugural address, 1961; public domain), the sample
+that ships with whisper.cpp (`samples/jfk.wav`, SHA-256 59dfb9a4…7860e). Used by the speech-to-text
+tests: "ask not what your country can do for you".

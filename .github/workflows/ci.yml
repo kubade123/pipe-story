@@ -116,8 +116,10 @@ jobs:
           cache-dependency-path: pipeline/pyproject.toml
       - name: Install pipeline
         run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build,anthropic]" pytest-xdist
-      - name: pytest
+      - name: pytest (with real speech-to-text, downloads whisper.cpp + the tiny model)
         working-directory: pipeline
+        env:
+          PIPESTORY_WHISPER_TEST: "1"
         run: python -m pytest -q -n auto
       - name: PyInstaller cache (the exe only changes with the pipeline)
         id: pyi
@@ -256,24 +258,24 @@ jobs:
           if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
           Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
-      - name: Package pipestory-m3-windows.zip
+      - name: Package pipestory-m4-windows.zip
         shell: pwsh
         run: |
-          $pkg = 'pkg\pipestory-m3-windows'
+          $pkg = 'pkg\pipestory-m4-windows'
           $dev = Join-Path $pkg 'developer-tools'
           New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M3.md $pkg
+          Copy-Item docs\TESTING-M4.md $pkg
           Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
-          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m3-windows.zip -Force
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m4-windows.zip -Force
           Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
       - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-          $pkg = (Resolve-Path 'pkg\pipestory-m3-windows\developer-tools').Path
+          $pkg = (Resolve-Path 'pkg\pipestory-m4-windows\developer-tools').Path
           $exe = Join-Path $pkg 'pipestory.exe'
           function Run([string]$file, [string[]]$argList, [int[]]$expect) {
             $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')
@@ -340,8 +342,8 @@ jobs:
           Remove-Item (Join-Path $pkg 'm1-check.ps1')
       - uses: actions/upload-artifact@v4
         with:
-          name: pipestory-m3-windows
-          path: pkg/pipestory-m3-windows.zip
+          name: pipestory-m4-windows
+          path: pkg/pipestory-m4-windows.zip
           if-no-files-found: error
 
   windows-ui:
@@ -357,7 +359,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: pipestory-m3-windows
+          name: pipestory-m4-windows
           path: pkg
       - uses: actions/setup-python@v5
         with:
@@ -387,13 +389,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Expand-Archive pkg\pipestory-m3-windows.zip -DestinationPath pkg\x -Force
+          Expand-Archive pkg\pipestory-m4-windows.zip -DestinationPath pkg\x -Force
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'PipeStory') -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath (Resolve-Path 'pkg\x\PipeStory-setup.exe') -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'PipeStory\pipestory-app.exe'
           if (-not (Test-Path $app)) { throw "$app missing" }
-      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, data folder)
+      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, data folder)
         shell: pwsh
         run: |
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port

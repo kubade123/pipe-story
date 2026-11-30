@@ -3,6 +3,7 @@
   import { configReset, configSave, configShow, openDataFolder } from "./api";
   import type { ConfigShow, SettingsValues } from "./settings-types";
   import AppFields from "./settings/AppFields.svelte";
+  import VoiceFields from "./settings/VoiceFields.svelte";
   import DayFields from "./settings/DayFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
@@ -22,7 +23,10 @@
   async function load() {
     try {
       info = await configShow();
-      values = $state.snapshot(info.values) as SettingsValues;
+      const v = $state.snapshot(info.values) as SettingsValues;
+      v.app ??= { autostart: true, morning_time: "08:30" };
+      v.voice ??= { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 };
+      values = v;
       loadError = "";
     } catch (e) {
       loadError = String(e);
@@ -85,6 +89,7 @@
       <DayFields bind:values {errors} />
       <PrivacyFields bind:values {errors} />
       <AppFields bind:values {errors} />
+      <VoiceFields bind:values {errors} />
       <fieldset class="group">
         <legend>Folders</legend>
         <label for="f-data">Your data and settings</label>

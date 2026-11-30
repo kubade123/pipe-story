@@ -164,13 +164,15 @@ erDiagram
     date story_date
   }
   bronze_voice_notes {
-    bigint note_id PK
+    varchar note_id PK "device_id + file stem"
     varchar device_id FK
+    varchar source "windows|android"
     timestamp recorded_utc
     date story_date
     int duration_sec
     varchar audio_path
     varchar kind "voice|text"
+    text text "text notes"
   }
   silver_activity_timeline {
     bigint segment_id PK
@@ -208,7 +210,7 @@ erDiagram
     boolean is_rabbit_hole
   }
   silver_voice_insights {
-    bigint note_id PK
+    varchar note_id PK
     date story_date
     text transcript_scrubbed
     varchar language
@@ -311,7 +313,7 @@ erDiagram
 | bronze_window_segments | Bronze | A span where app, title and state stayed the same | segment_id | Spool JSONL for D |
 | bronze_chrome_visits | Bronze | One Chrome visit in one profile | profile + Chrome visit id | Copied History DB, filtered to D |
 | bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | media folder for D |
-| bronze_voice_notes | Bronze | One voice or text note | note_id | media folder / app |
+| bronze_voice_notes | Bronze | One voice or text note (any device) | note_id | `media/<date>/note-*.json`, rebuilt on every run ([NOTES_FORMAT.md](NOTES_FORMAT.md)) |
 | silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
 | silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |
 | silver_focus_arcs | Silver | A run of related work with gaps under 10 min | arc_id | silver_activity_timeline |

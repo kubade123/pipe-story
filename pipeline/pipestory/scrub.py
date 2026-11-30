@@ -36,6 +36,12 @@ R_SECRET_KV = re.compile(
 R_SECRET_COLON = re.compile(
     rf"\b([A-Za-z0-9_.-]*(?:{_STRONG})[A-Za-z0-9_.-]*)\s*(:)\s*(\"[^\"]*\"|'[^']*'|[^\s&;,]+)", re.I
 )
+# Prose (notes, M4): "password Hunter2!", "the PIN is 4821", "kata sandinya itu Rahasia99"
+R_SPOKEN_SECRET = re.compile(
+    r"\b(pass(?:word|wd|code)?|pwd|pin|otp|secret|token|api key|kata ?sandi(?:nya)?|sandi(?:nya)?|kode otp)"
+    r"((?:\s+(?:is|was|=|:|itu|adalah|nya))*\s*[:=]?\s+)([^\s]+)",
+    re.I,
+)
 R_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 # Not part of a longer dotted number (1.2.3.4.5), but a trailing ".md" or a sentence's
 # full stop still ends an address: "notes-10.20.30.40.md" must be scrubbed too.
@@ -162,6 +168,7 @@ class Scrubber:
         t = self._sub(R_AWS_VAR, "aws_var", lambda m: f"{m.group(1)}=[redacted]", t)
         t = self._sub(R_SECRET_KV, "key_value", lambda m: f"{m.group(1)}{m.group(2)}[redacted]", t)
         t = self._sub(R_SECRET_COLON, "key_value", self._colon_secret, t)
+        t = self._sub(R_SPOKEN_SECRET, "spoken_secret", self._spoken_secret, t)
         t = self._sub(R_ENV, "key_value", lambda m: None if m.group(2) == "[redacted]" else f"{m.group(1)}=[redacted]", t)
         t = self._sub(R_EMAIL, "email", "[email]", t)
         t = self._sub(R_IPV4, "ip", lambda m: "[ip]" if _valid_ipv4(m.group(0)) else None, t)
@@ -170,6 +177,18 @@ class Scrubber:
         if self.internal:
             t = self._sub(R_HOSTLIKE, "internal_host", lambda m: "[internal-host]" if self.is_internal_host(m.group(0)) else None, t)
         return t
+
+    @staticmethod
+    def _spoken_secret(m: re.Match[str]) -> str | None:
+        raw = m.group(3)
+        v = raw.rstrip(".,;:!?)\"'")
+        trail = raw[len(v):]
+        if not v or v.startswith("[") or len(v) < 4:
+            return None
+        looks = any(c.isdigit() for c in v) or (any(c.islower() for c in v) and any(c.isupper() for c in v[1:])) or any(not c.isalnum() for c in v)
+        if not looks:
+            return None
+        return f"{m.group(1)}{m.group(2)}[redacted]{trail}"
 
     @staticmethod
     def _colon_secret(m: re.Match[str]) -> str | None:

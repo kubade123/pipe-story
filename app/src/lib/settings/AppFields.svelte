@@ -3,7 +3,6 @@
   import FieldError from "./FieldError.svelte";
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
-  values.app ??= { autostart: true, morning_time: "08:30" };
 </script>
 
 <fieldset class="group">

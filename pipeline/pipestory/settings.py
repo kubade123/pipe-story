@@ -47,6 +47,7 @@ def defaults() -> dict:
     v["narrator"] = {"default_voice": "roast"}
     v["notify"] = {"toast": True}
     v["app"] = {"autostart": True, "morning_time": "08:30"}
+    v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
     return v
 
 
@@ -157,6 +158,22 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
         err["app.morning_time"] = "Use a time like 08:30 (24-hour clock)."
     app["morning_time"] = mt
     v["app"] = app
+    vo = dict(v.get("voice") or {})
+    vo["enabled"] = bool(vo.get("enabled", True))
+    if vo.get("whisper_model") not in ("tiny", "base", "small"):
+        err["voice.whisper_model"] = "Choose tiny, base or small."
+    try:
+        kd = int(vo.get("keep_audio_days", 30))
+        if not 1 <= kd <= 3650:
+            raise ValueError
+        vo["keep_audio_days"] = kd
+    except (TypeError, ValueError):
+        err["voice.keep_audio_days"] = "Use a number of days from 1 to 3650."
+    try:
+        vo["max_minutes"] = max(1, min(10, int(vo.get("max_minutes", 10))))
+    except (TypeError, ValueError):
+        vo["max_minutes"] = 10
+    v["voice"] = vo
     llm = dict(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
@@ -261,7 +278,7 @@ def reset(home: Path) -> dict:
         backup = toml.with_name(f"pipestory.toml.broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
         shutil.copy2(toml, backup)
     d = defaults()
-    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app")}))
+    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice")}))
     return {"ok": True, "path": str(toml), "backup": str(backup) if backup else None}
 
 

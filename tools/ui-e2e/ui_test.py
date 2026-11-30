@@ -99,7 +99,8 @@ def close_window(hwnd: int) -> None:
 
 
 class UiTest:
-    def __init__(self, app: str, out: Path, driver_url: str, edgedriver: str = "", port: int = 0):
+    def __init__(self, app: str, out: Path, driver_url: str, edgedriver: str = "", port: int = 0, fake_mic: str = ""):
+        self.fake_mic = fake_mic
         self.collector_exe = str(Path(app).with_name("pipestory-collector.exe"))
         self.out = out
         self.out.mkdir(parents=True, exist_ok=True)
@@ -125,7 +126,11 @@ class UiTest:
         from selenium.webdriver.edge.options import Options as EdgeOptions
         from selenium.webdriver.edge.service import Service as EdgeService
 
-        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}")
+        args = f"--remote-debugging-port={port}"
+        if self.fake_mic:
+            # M4: a fake microphone that plays a speech recording, no permission prompt
+            args += f' --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --use-file-for-fake-audio-capture="{self.fake_mic}"'
+        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=args)
         self.proc = subprocess.Popen([app], env=env)
         url = f"http://127.0.0.1:{port}/json/version"
         deadline = time.time() + 60
@@ -573,6 +578,81 @@ class UiTest:
         print("  close -> hidden in the tray, second launch -> shown again (one process)")
         self.shot("window-back-from-tray")
 
+    def notes(self, exe: str) -> None:
+        """M4: Settings > Voice notes (tiny model for CI), a text note with a promise on
+        yesterday's episode, a voice note on today's through the fake microphone
+        (speech fixture), the speech model download with progress, the transcript,
+        playback, and the next build remembering the promise."""
+        self.click(self.button("Settings", "//nav"))
+        self.wait(lambda: self.h1() == "Settings", what="Settings page")
+        sel = self.one("#v-model", 30)
+        self.d.execute_script("arguments[0].value = 'tiny'; arguments[0].dispatchEvent(new Event('change', {bubbles: true}));", sel)
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", sel)
+        self.shot("settings-voice")
+        self.click(self.button("Save settings"))
+        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        assert 'whisper_model = "tiny"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
+        h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        from datetime import date, timedelta
+
+        today = h["today"]
+        yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
+        y_title = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["title"]
+        self.click(self.button("Episodes", "//nav"))
+        self.wait(lambda: self.css('[data-testid="episode"]'), 20, "episode view")
+        if self.h1() != y_title:
+            self.click(self.one("nav.epnav button.prev"))
+            self.wait(lambda: self.h1() == y_title, 20, "yesterday's episode")
+        # a text note with a promise
+        self.click(self.button("✎ Write a note"))
+        self.type_into("#note-text", "Long day but I'm proud of the release. Tomorrow I will write the release notes.")
+        self.click(self.button("Save note"))
+        self.wait(lambda: "release notes" in self.text('[data-testid="note"] .promise'), 60, "the text note with its promise")
+        mood = self.text('[data-testid="note"] [data-testid="mood"]')
+        assert mood, "no mood on the note"
+        self.d.execute_script("document.querySelector('[data-testid=\"commentary\"]').scrollIntoView({block: 'start'})")
+        self.shot("note-text")
+        files = list((DATA / "media" / yday).glob("note-*.json"))
+        assert any(not f.name.endswith((".insights.json", ".transcript.json")) for f in files), "no note file"
+        print(f"  text note on {yday}: mood {mood!r}")
+        # a voice note on today's episode
+        self.click(self.one("nav.epnav button.next"))
+        self.wait(lambda: self.h1() != y_title, 20, "today's episode")
+        self.click(self.button("🎙 Record a voice note"))
+        self.wait(lambda: "Recording" in self.text(".recbar"), 15, "recording started")
+        self.shot("note-recording")
+        time.sleep(12)
+        self.click(self.button("Stop and save"))
+        self.wait(lambda: self.css('[data-testid="need-model"] button') or self.css('[data-testid="note"][data-kind="voice"] blockquote'), 60, "the speech model offer")
+        if self.css('[data-testid="need-model"] button'):
+            offer = self.text('[data-testid="need-model"]')
+            assert "MB" in offer and "tiny" in offer, offer
+            self.shot("speech-model-offer")
+            self.click(self.css('[data-testid="need-model"] button')[0])
+            self.wait(lambda: "%" in self.text('[data-testid="need-model"]'), 60, "download progress")
+            self.shot("speech-model-download")
+        self.wait(lambda: self.css('[data-testid="note"][data-kind="voice"] blockquote'), 600, "the transcript of the voice note")
+        said = self.text('[data-testid="note"][data-kind="voice"] blockquote')
+        print(f"  voice note transcript: {said[:120]!r}")
+        assert "country" in said.lower(), f"unexpected transcript {said!r}"
+        self.click(self.button("▶ Play"))
+        self.wait(lambda: self.css('[data-testid="note"][data-kind="voice"] audio'), 20, "the audio player")
+        dur = self.d.execute_script("const a = document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"] audio'); return new Promise(r => { if (a.readyState >= 1) r(a.duration); else a.onloadedmetadata = () => r(a.duration); setTimeout(() => r(-1), 5000); });")
+        print(f"  playback: audio element with {dur} s")
+        self.d.execute_script("document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"]').scrollIntoView({block: 'center'})")
+        self.shot("note-voice-transcribed")
+        folder = DATA / "media" / today
+        assert list(folder.glob("note-*.webm")) and list(folder.glob("note-*.transcript.json")) and not list(folder.glob("*.16k.wav"))
+        # the next build remembers yesterday's promise
+        self.health()
+        self.click(self.button("Build today's episode"))
+        self.wait(lambda: "done" in self.text(".job p") or "did not finish" in self.text(".job p") or self.css('[data-testid="episode"]'), 300, "rebuild")
+        self.one('[data-testid="episode"]', 60)
+        self.wait(lambda: "promised" in self.text(".prev").lower(), 30, "previously-on with the promise")
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.shot("episode-remembers-the-promise")
+        print(f"  previously on: {self.text('.prev')[:160]!r}")
+
     def data_folder_button(self) -> None:
         self.click(self.button("Settings", "//nav"))
         b = self.button("Open data folder", timeout=30)
@@ -633,9 +713,10 @@ def main() -> int:
     ap.add_argument("--driver-url", default="http://127.0.0.1:4444")
     ap.add_argument("--attach-port", type=int, default=0, help="start the app with this WebView2 debugging port and attach (no tauri-driver)")
     ap.add_argument("--edgedriver", default=os.environ.get("EDGEDRIVER", ""))
+    ap.add_argument("--fake-mic", default=str(Path(__file__).resolve().parents[2] / "pipeline" / "tests" / "fixtures" / "audio" / "jfk.wav"))
     a = ap.parse_args()
     out = Path(a.out)
-    t = UiTest(a.app, out, a.driver_url, a.edgedriver, a.attach_port)
+    t = UiTest(a.app, out, a.driver_url, a.edgedriver, a.attach_port, a.fake_mic)
     failure = None
     try:
         t.wizard()
@@ -645,6 +726,7 @@ def main() -> int:
         t.add_simulated_morning(a.cli)
         t.build_episode()
         t.morning_and_single_instance(a.app, a.cli)
+        t.notes(a.cli)
         t.data_folder_button()
         t.phone_companion()
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot

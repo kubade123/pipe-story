@@ -196,8 +196,10 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     for path, text in text_fields(ep):
         errs += check_text(path, text, a)
     hook_times = extract(ep.get("hook", ""))[0]
-    if not any(t in a.beat_times for t in hook_times) and a.beat_times:
-        errs.append("hook: must open on a concrete moment, with a time (HH:MM) that is a beat start or end: " + ", ".join(sorted(a.beat_times)))
+    # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
+    moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}
+    if not any(t in moments for t in hook_times) and a.beat_times:
+        errs.append("hook: must open on a concrete moment, with a time (HH:MM) that is a beat start or end" + (" or a note's time" if inp.get("notes_today") else "") + ": " + ", ".join(sorted(moments)))
     beat_ids = [b["beat_id"] for b in inp.get("beats", [])]
     seen = set()
     for i, act in enumerate(ep.get("acts", [])):

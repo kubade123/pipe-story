@@ -80,6 +80,11 @@ def markdown(doc: dict) -> str:
         if a.get("receipts"):
             out += ["Receipts: " + " ".join(f"`{r}`" for r in a["receipts"]), ""]
     nt = doc["next_time"]
+    if doc.get("commentary"):
+        out += ["## Director's commentary", ""]
+        for n in doc["commentary"]:
+            mood = f" ({n['mood']})" if n.get("mood") else ""
+            out += [f"*{n['time']}, {n['kind']} note{mood}*", "", "> " + (n.get("text") or "").replace("\n", "\n> "), ""]
     out += ["## Next time, on PipeStory", "", f"**{nt['heading']}**", "", nt["body"], "", f"*{nt['prediction']}*", ""]
     if doc.get("learned"):
         out += ["## What I've learned about you", ""] + [f"- {x}" for x in doc["learned"]] + [""]

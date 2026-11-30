@@ -4,7 +4,7 @@
 #   tools/selftest.sh            pytest + every simulated scenario x voice through the
 #                                pipeline with the fake LLM (free, no network)
 #   tools/selftest.sh --live     ... then the live story evaluation with Claude Haiku 5.5
-#                                (cost guard: --max-calls 30, --max-usd 0.25)
+#                                (cost guard: --max-calls 45, --max-usd 0.25)
 #
 # Anything after --live is passed to tools/story-eval (e.g. --max-usd 0.10 --scenarios quiet-day).
 # The API key is read by story-eval itself from ANTHROPIC_API_KEY or

@@ -69,6 +69,14 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS gold_story_photos (
         story_date DATE, beat_id VARCHAR, shot_id BIGINT, source VARCHAR, caption VARCHAR,
         image_path VARCHAR, card_json JSON, chosen_at TIMESTAMP)""",
+    # M4: notes, rebuilt from media/ on every run (docs/NOTES_FORMAT.md)
+    """CREATE TABLE IF NOT EXISTS bronze_voice_notes (
+        note_id VARCHAR, device_id VARCHAR, source VARCHAR, recorded_utc TIMESTAMP, story_date DATE,
+        duration_sec INTEGER, audio_path VARCHAR, kind VARCHAR, text VARCHAR, language VARCHAR, extra JSON,
+        source_file VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_voice_insights (
+        note_id VARCHAR, story_date DATE, recorded_utc TIMESTAMP, kind VARCHAR, transcript_scrubbed VARCHAR,
+        language VARCHAR, mood VARCHAR, promises JSON, corrections JSON, extractor VARCHAR, stt_model VARCHAR)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
