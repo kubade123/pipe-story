@@ -206,7 +206,13 @@ class UiTest:
             el.send_keys(text)
 
     def text(self, sel: str) -> str:
-        return " ".join(e.text for e in self.css(sel))
+        # a page that re-renders (a mode page reloading) replaces its elements: read again
+        for _ in range(5):
+            try:
+                return " ".join(e.text for e in self.css(sel))
+            except StaleElementReferenceException:
+                time.sleep(0.3)
+        return ""
 
     def h1(self) -> str:
         # the episode view re-mounts on navigation: retry a stale element
@@ -347,8 +353,19 @@ class UiTest:
                 self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='openai_compatible']]"))
             return self.shown("#llm-url") and self.shown("#llm-model")
 
-        self.wait(choose_router, 30, "9router chosen")
-        self.type_into("#llm-model", "mock-model")
+        # Settings may still be reloading after "Saved." (it re-renders the form): choose
+        # the router and type again until the values stick
+        for attempt in range(4):
+            try:
+                self.wait(choose_router, 30, "9router chosen")
+                self.type_into("#llm-model", "mock-model")
+                time.sleep(1)
+                if self.shown("#llm-model") and self.one("#llm-model").get_attribute("value") == "mock-model":
+                    break
+            except (StaleElementReferenceException, AssertionError):
+                if attempt == 3:
+                    raise
+                time.sleep(2)
         self.d.execute_script("const e = document.getElementById('llm-env'); e.closest('details').open = false; e.value = 'NOT VALID!'; e.dispatchEvent(new Event('input', {bubbles: true}));")
         assert not self.d.execute_script("return document.getElementById('llm-env').closest('details').open"), "the section should start closed"
         self.click(self.one('[data-action="save-settings"]'))
@@ -902,20 +919,30 @@ class UiTest:
         subprocess.run([exe, "run", "--date", yday, "--force", "--no-toast"], check=True, capture_output=True, timeout=300)
         self.open_day(yday)
         self.wait(lambda: self.css('[data-testid="til-card"]'), 240, "yesterday's today-I-learned cards")
-        assert re.search(r"[1-9]\d* topics?", self.text('[data-testid="learning-tile"]')), self.text('[data-testid="learning-tile"]')
-        assert self.text('[data-testid="streak-tile"] b').strip() != "0", "a day with a TIL note is a learning day"
+        self.wait(lambda: re.search(r"[1-9]\d* topics?", self.text('[data-testid="learning-tile"]')), 30, "the topic count on the Learning tile")
+        self.wait(lambda: self.text('[data-testid="streak-tile"] b').strip() not in ("", "0"), 30, "a learning streak (a day with a TIL note is a learning day)")
         self.shot("mode-learner-yesterday")
         self.open_day(today)
         self.wait(lambda: self.css('[data-testid="review-card"]'), 240, "yesterday's question, due today")
         q = self.css('[data-testid="review-card"] .q')[0].text
-        topic = self.css('[data-testid="review-card"] .qtopic')[0].text
-        assert not q.endswith(". about?") and "today i learned" not in (q + topic).lower() and not topic.endswith("."), (q, topic)
+        assert not q.endswith(". about?") and "today i learned" not in q.lower(), q
+        # the card gives nothing away before "Show answer": not the answer, not the note's sentence
+        due0 = json.loads(subprocess.run([exe, "learner", "due", "--on", today], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["due"]
+        card0 = next(c for c in due0 if c["question"] == q)
+        shown_before = self.css('[data-testid="review-card"]')[0].text
+        assert card0["answer"] not in shown_before and card0["topic"] not in shown_before, (shown_before, card0["answer"], card0["topic"])
+        label = self.text('[data-testid="review-card"] [data-testid="review-label"]').lower()  # eyebrows are uppercase in CSS
+        assert "duckdb" in label and card0["answer"].lower() not in label, label
         # the learning bar's label is fully inside the bar
         box = self.d.execute_script("const r = document.querySelector('.ratio').getBoundingClientRect(), s = document.querySelector('.ratio span').getBoundingClientRect();"
                                     "return [r.top, r.bottom, s.top, s.bottom];")
         assert box[2] >= box[0] - 0.5 and box[3] <= box[1] + 0.5, f"learning label clipped: {box}"
         self.shot("mode-learner-review-due")
         self.click(self.button("Show answer"))
+        self.wait(lambda: self.css('[data-testid="review-answer"]'), 10, "the answer shown")
+        after = self.css('[data-testid="review-card"]')[0].text
+        assert card0["answer"] in after and card0["topic"] in after, after
+        self.shot("mode-learner-answer-shown")
         self.click(self.css('[data-testid="review-remembered"]')[0])
         self.wait(lambda: self.css('[data-testid="review-answered"] li'), 60, "the answer saved")
         due = json.loads(subprocess.run([exe, "learner", "due", "--on", today], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])

@@ -608,3 +608,27 @@ def test_indonesian_template_words_have_no_english(home):
         for text in texts:
             hits = {w for w in _re.findall(r"[a-z]+", text.lower()) if w in ENGLISH}
             assert not hits, (d, text, hits)
+
+
+def test_review_card_heading_does_not_give_the_answer_away(home):
+    """The card's heading is a short label (a skill, the site, else 'your note'); the
+    note's sentence, which contains the answer, is only shown with the answer."""
+    assert learner.card_label({"skills": ["DuckDB"], "kind": "note"}) == "DuckDB"
+    assert learner.card_label({"skills": ["SQL", "DuckDB"], "kind": "note"}) == "DuckDB"
+    assert learner.card_label({"skills": [], "kind": "web", "source": "stackoverflow.com"}) == "stackoverflow.com"
+    assert learner.card_label({"skills": [], "kind": "note"}) is None
+    for sentence in ("Today I learned that QUALIFY filters window results in DuckDB.", "Hari ini aku belajar bahwa QUALIFY menyaring hasil window di DuckDB."):
+        stmt = extract.til_statement(sentence)
+        card = learner.template_card({"kind": "note", "topic": stmt, "source": "note"}, SHIP, "en")
+        label = learner.card_label({"skills": extract.skills_for(stmt), "kind": "note"})
+        assert label == "DuckDB" and card["answer"] not in label and card["answer"] not in card["question"]
+    modes.build_mode(home, SHIP, "learner", log=lambda *a: None)
+    page = modes.build_mode(home, FRAG, "learner", log=lambda *a: None)
+    for c in page["review"]["due"]:
+        assert "label" in c and (c["label"] is None or c["answer"] not in c["label"])
+    # a card stored before labels existed gets one when it is shown
+    store = learner.load_cards(home)
+    for c in store.values():
+        c.pop("label", None)
+    learner.save_cards(home, store)
+    assert all("label" in c for c in modes.overlay(home, page)["review"]["due"])

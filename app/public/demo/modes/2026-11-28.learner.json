@@ -16,7 +16,7 @@
  "model": "template",
  "prompt_version": "modes-base-1+learner-1+tones-1+en-1",
  "input_hash": "41d0b642d4e6021c",
- "generated_at": "2026-11-30T19:24:55Z",
+ "generated_at": "2026-11-30T19:53:40Z",
  "notes_used": 1,
  "secrets_sent": 0,
  "learning": {
@@ -71,7 +71,8 @@
     "topic": "DuckDB tutorial for beginners",
     "question": "What was the key idea of “DuckDB tutorial for beginners”?",
     "answer": "From youtube.com on 2026-11-27.",
-    "box": 0
+    "box": 0,
+    "label": "DuckDB"
    },
    {
     "card_id": "rv-6c69f5162d7f",
@@ -79,7 +80,8 @@
     "topic": "QUALIFY filters window results",
     "question": "Fill the gap: QUALIFY filters ___",
     "answer": "window results",
-    "box": 0
+    "box": 0,
+    "label": null
    },
    {
     "card_id": "rv-b02d2a5bb8af",
@@ -87,7 +89,8 @@
     "topic": "Deduplicate rows with QUALIFY",
     "question": "What was the key idea of “Deduplicate rows with QUALIFY”?",
     "answer": "From stackoverflow.com on 2026-11-27.",
-    "box": 0
+    "box": 0,
+    "label": "stackoverflow.com"
    }
   ],
   "answered": [],

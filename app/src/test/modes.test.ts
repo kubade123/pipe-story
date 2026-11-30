@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({ modeShow: vi.fn(), modeRegenerate: vi.fn(), mode
 vi.mock("../lib/modes/api", () => api);
 
 import DayView from "../lib/DayView.svelte";
-import { t, tl } from "../lib/i18n.svelte";
+import { setLang, t, tl } from "../lib/i18n.svelte";
 import type { ModePage, PageMode } from "../lib/modes/types";
 
 const story = createRawSnippet(() => ({ render: () => "<p data-testid='story'>The story</p>" }));
@@ -76,8 +76,17 @@ describe("episode modes (M7)", () => {
     render(DayView, { date: "2026-11-28", mode: "learner", story, load });
     const cards = await screen.findAllByTestId("review-card");
     expect(cards.length).toBe(3);
-    await fireEvent.click(screen.getAllByRole("button", { name: "Show answer" })[0]);
-    expect(screen.getByTestId("review-answer")).toBeTruthy();
+    // the cloze card: neither the answer nor the note's sentence shows before "Show answer"
+    const due = (learner28 as { review: { due: { question: string; answer: string; topic: string }[] } }).review.due;
+    const k = due.findIndex((c) => c.question.includes("___"));
+    const card = cards[k];
+    expect(card.textContent).not.toContain(due[k].answer);
+    expect(card.textContent).not.toContain(due[k].topic);
+    expect(card.querySelector("[data-testid=review-label]")!.textContent).toContain("your note");
+    await fireEvent.click(screen.getAllByRole("button", { name: "Show answer" })[k]);
+    expect(screen.getByTestId("review-answer").textContent).toBe(due[k].answer);
+    expect(card.textContent).toContain(due[k].topic);
+    await fireEvent.click(screen.getAllByRole("button", { name: "Hide answer" })[0]);
     const id = (learner28 as { review: { due: { card_id: string }[] } }).review.due[0].card_id;
     await fireEvent.click(screen.getAllByTestId("review-remembered")[0]);
     await waitFor(() => expect(screen.getAllByTestId("review-card").length).toBe(2));
@@ -99,6 +108,23 @@ describe("episode modes (M7)", () => {
     await screen.findAllByTestId("pf-entry");
     expect(screen.queryByTestId("pf-confirm")).toBeNull();
     expect(screen.queryByTestId("rollup-week")).toBeNull();
+  });
+
+  it("in Indonesian the review card also hides the answer until it is shown", async () => {
+    setLang("id");
+    try {
+      render(DayView, { date: "2026-11-28", mode: "learner", story, load });
+      const cards = await screen.findAllByTestId("review-card");
+      const due = (learner28 as { review: { due: { question: string; answer: string; topic: string }[] } }).review.due;
+      const k = due.findIndex((c) => c.question.includes("___"));
+      expect(cards[k].textContent).not.toContain(due[k].answer);
+      expect(cards[k].textContent).not.toContain(due[k].topic);
+      expect(cards[k].querySelector("[data-testid=review-label]")!.textContent).toContain("catatanmu");
+      await fireEvent.click(screen.getAllByRole("button", { name: "Lihat jawaban" })[k]);
+      expect(screen.getByTestId("review-answer").textContent).toBe(due[k].answer);
+    } finally {
+      setLang("en");
+    }
   });
 
   it("strings come from the shared catalog, English and Indonesian", () => {

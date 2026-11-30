@@ -74,7 +74,7 @@ export interface Topic {
   topic_id: string; topic: string; kind: "web" | "file_type" | "note" | "phone"; source: string;
   active_sec: number; visits: number; first: string; skills: string[]; til?: string; question?: string; answer?: string;
 }
-export interface ReviewCard { card_id: string; from_date: string; topic: string; question: string; answer?: string; box: number; result?: string; due?: string; retired?: boolean }
+export interface ReviewCard { card_id: string; from_date: string; topic: string; question: string; answer?: string; label?: string | null; box: number; result?: string; due?: string; retired?: boolean }
 export interface LearnerPage extends ModeBase {
   mode: "learner";
   topics: Topic[];
