@@ -44,16 +44,19 @@ def _story_row(con, d: date) -> tuple[int | None, str | None]:
     return (r[0], r[1]) if r else (None, None)
 
 
-def _base(cfg: Config, d: date, mode: str, voice: str, lang: str, soften: bool, notes_today: list[dict]) -> dict:
+def _base(cfg: Config, d: date, mode: str, voice: str, lang: str, soften: bool, notes_today: list[dict], soul=None) -> dict:
     from ..narrator.engine import _scrub_profile, date_label  # noqa: PLC0415
 
-    wd, dl = date_label(d)
+    wd, dl = date_label(d, lang)
     base = {"mode": mode, "story_date": d.isoformat(), "weekday": wd, "date": dl, "voice": voice, "language": lang,
             "profile": _scrub_profile(cfg.profile or {}, Scrubber(cfg.internal_hostnames))}
     if notes_today:
         base["notes_today"] = notes_today
     if soften:
         base["soften"] = True
+    if soul is not None and soul.avoid_topics:  # the soul's own "never mention" words, checked like the profile's
+        sc = Scrubber(cfg.internal_hostnames)
+        base["profile"]["avoid_topics"] = list(dict.fromkeys([*base["profile"].get("avoid_topics", []), *(sc.scrub_text(x) for x in soul.avoid_topics)]))
     return base
 
 
@@ -117,6 +120,19 @@ def _plan(con, home: Path, cfg: Config, d: date, mode: str, base: dict, lang: st
     raise ModeError(f"mode must be one of {', '.join(MODES)}")
 
 
+def _localize_in_place(v, lang: str) -> None:
+    """Durations inside the page's facts -> the short form of `lang`, in place (the
+    plan's template and finish closures hold these same objects)."""
+    if lang == "en":
+        return
+    items = v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else []
+    for k, x in list(items):
+        if isinstance(x, (dict, list)):
+            _localize_in_place(x, lang)
+        elif isinstance(x, str):
+            v[k] = common.localize(x, lang, "short")
+
+
 def _check(mode: str):
     return {"data": data.check, "portfolio": portfolio.check, "learner": learner.check, "balance": balance.check}[mode]
 
@@ -144,14 +160,25 @@ def build_mode(home: Path, d: date, mode: str, voice: str | None = None, force: 
     try:
         if not con.execute("SELECT count(*) FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0]:
             raise ModeError(f"no data for {d}: build the day first")
-        voice = voice_of_day(home, cfg, d, voice)
-        lang = language(cfg)
+        from ..narrator.engine import EpisodeError, resolve_voice  # noqa: PLC0415
+
+        try:  # the day's voice: a built-in voice or the owner's storyteller (soul), and its story language
+            voice, soul, lang = resolve_voice(home, cfg, voice_of_day(home, cfg, d, voice))
+        except EpisodeError:
+            voice, soul, lang = resolve_voice(home, cfg, None)
+        scrub = Scrubber(cfg.internal_hostnames).scrub_text
         notes_today, soften = notes_of_day(con, cfg, d)
         soften = soften and voice == "roast"
-        base = _base(cfg, d, mode, voice, lang, soften, notes_today)
+        base = _base(cfg, d, mode, voice, lang, soften, notes_today, soul)
         plan = _plan(con, home, cfg, d, mode, base, lang, soften)
-        pv = common.system_prompt(mode, voice, soften, lang)[1]
-        h = _ihash({"facts": plan.facts, "inp": plan.inp}, pv)
+        # what the storyteller reads: durations in the story language's long form ("4 jam 40 menit")
+        llm_inp = common.localize(plan.inp, lang, "long") if plan.inp is not None else None
+        # what the page shows (and the built-in words use): the short form ("4 j 40 m")
+        _localize_in_place(plan.facts, lang)
+        pv = common.system_prompt(mode, voice, soften, lang, soul, scrub)[1]
+        from .. import souls as soulmod  # noqa: PLC0415
+
+        h = _ihash({"facts": plan.facts, "inp": llm_inp, "soul": soulmod.soul_hash(soul) if soul is not None else None}, pv)
         cache = mode_file(home, d, mode)
         old = read_json(cache, None)
         if old and not force and old.get("input_hash") == h:
@@ -160,15 +187,16 @@ def build_mode(home: Path, d: date, mode: str, voice: str | None = None, force: 
         if plan.inp is None:
             w = common.Words(None, "template", [], "nothing for the storyteller to write", None, "template", pv, 0)
         else:
-            w = common.write_words(paths, cfg, d, mode, plan.inp, SCHEMAS[mode], _check(mode), log)
+            w = common.write_words(paths, cfg, d, mode, llm_inp, SCHEMAS[mode], _check(mode), log, soul, scrub)
         body = plan.finish(w.words or plan.template())
         no, title = _story_row(con, d)
         from ..narrator.engine import date_label  # noqa: PLC0415
 
-        wd, dl = date_label(d)
+        wd, dl = date_label(d, lang)
         doc = {
             "schema": "pipestory.mode/1", "story_date": d.isoformat(), "mode": mode, "episode_no": no, "title": title,
             "date_label": f"{wd}, {dl}", "voice": voice, "language": lang, "softened": soften,
+            "soul": {"slug": soul.slug, "name": soul.name} if soul is not None else None,
             "validation_status": w.status, "validation_notes": w.notes, "fallback_reason": w.fallback_reason,
             "provider": w.provider, "model": w.model if w.words else "template", "prompt_version": pv, "input_hash": h,
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "notes_used": len(notes_today), "secrets_sent": 0,

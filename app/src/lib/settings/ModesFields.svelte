@@ -1,7 +1,7 @@
 <script lang="ts">
   // M7: which day tabs to show and extra sites that count as learning.
   import { untrack } from "svelte";
-  import { mt } from "../modes/strings";
+  import { t } from "../i18n.svelte";
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
 
@@ -15,11 +15,11 @@
 </script>
 
 <fieldset class="group">
-  <legend>{mt("ui.modes.settings.legend")}</legend>
-  <p class="hint">{mt("ui.modes.settings.hint")}</p>
-  <label class="toggle" for="m-balance"><input id="m-balance" type="checkbox" bind:checked={show} data-testid="show-balance" /> {mt("ui.modes.settings.balance")}</label>
-  <label for="m-sites">{mt("ui.modes.settings.sites")}</label>
+  <legend>{t("ui.modes.settings.legend")}</legend>
+  <p class="hint">{t("ui.modes.settings.hint")}</p>
+  <label class="toggle" for="m-balance"><input id="m-balance" type="checkbox" bind:checked={show} data-testid="show-balance" /> {t("ui.modes.settings.balance")}</label>
+  <label for="m-sites">{t("ui.modes.settings.sites")}</label>
   <textarea id="m-sites" rows="3" bind:value={sites} placeholder="wiki.example.com&#10;*.intranet.example"></textarea>
-  <p class="hint">{mt("ui.modes.settings.sites_hint")}</p>
+  <p class="hint">{t("ui.modes.settings.sites_hint")}</p>
   <FieldError {errors} name="modes.learning_domains" />
 </fieldset>

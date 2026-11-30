@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({ modeShow: vi.fn(), modeRegenerate: vi.fn(), mode
 vi.mock("../lib/modes/api", () => api);
 
 import DayView from "../lib/DayView.svelte";
-import { MODE_STRINGS, mt } from "../lib/modes/strings";
+import { t, tl } from "../lib/i18n.svelte";
 import type { ModePage, PageMode } from "../lib/modes/types";
 
 const story = createRawSnippet(() => ({ render: () => "<p data-testid='story'>The story</p>" }));
@@ -101,19 +101,8 @@ describe("episode modes (M7)", () => {
     expect(screen.queryByTestId("rollup-week")).toBeNull();
   });
 
-  it("every English string has an Indonesian translation with the same placeholders", () => {
-    const walk = (a: Record<string, unknown>, b: Record<string, unknown>, path: string) => {
-      for (const [k, v] of Object.entries(a)) {
-        const w = b[k];
-        expect(w, `${path}.${k}`).toBeDefined();
-        if (typeof v === "string") {
-          const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
-          expect(ph(w as string), `${path}.${k}`).toBe(ph(v));
-        } else walk(v as Record<string, unknown>, w as Record<string, unknown>, `${path}.${k}`);
-      }
-    };
-    walk(MODE_STRINGS.en, MODE_STRINGS.id, "");
-    expect(mt("ui.modes.portfolio.pending", { count: 2 }, "en")).toBe("2 waiting for you");
-    expect(mt("ui.modes.tabs.learner", undefined, "id")).toBe("Belajar");
+  it("strings come from the shared catalog, English and Indonesian", () => {
+    expect(t("ui.modes.portfolio.pending", { count: 2 })).toBe("2 waiting for you");
+    expect(tl("id")("ui.modes.tabs.learner")).toBe("Belajar");
   });
 });

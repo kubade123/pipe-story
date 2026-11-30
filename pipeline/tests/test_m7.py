@@ -482,3 +482,28 @@ def test_settings_save_modes(tmp_path):
     assert common.mode_settings(cfg) == {"show_balance": False, "learning_domains": ["wiki.example.com", "*.course.example"]}
     vals["modes"]["learning_domains"] = ["not a site!"]
     assert "modes.learning_domains" in settings.save(h, vals)["errors"]
+
+
+def test_modes_follow_a_custom_soul_and_its_language(home):
+    """A day told by the owner's storyteller (soul): every mode uses its tone block, its
+    language (Indonesian here) and its never-mention words; durations are Indonesian."""
+    from pipestory import souls
+
+    senja = {"name": "Mbak Senja", "description": "Penyiar radio senja", "personality": "Hangat, pelan, sedikit nostalgia.",
+             "avoid_topics": ["gaji"], "emoji": False, "language": "id"}
+    assert souls.save(home, senja)["ok"]
+    for m in modes.MODES:
+        doc = modes.build_mode(home, LATE, m, voice="mbak-senja", log=lambda *a: None)
+        assert doc["voice"] == "mbak-senja" and doc["soul"]["name"] == "Mbak Senja" and doc["language"] == "id", m
+    data_doc = modes.build_mode(home, LATE, "data", voice="mbak-senja", log=lambda *a: None)
+    screen = next(x for x in data_doc["metrics"] if x["key"] == "screen")
+    assert " j " in screen["today"] or screen["today"].endswith(" j") or screen["today"].endswith(" m"), screen["today"]  # "7 j 9 m"
+    assert data_doc["metrics"][0]["label"] == "Waktu layar"
+    pay = sorted((Paths(home).prompt_logs / LATE.isoformat()).glob("*-mode-data-payload.json"))[-1].read_text(encoding="utf-8")
+    assert "CUSTOM STORYTELLER" in pay and "Mbak Senja" in pay and "gaji" in pay and " jam" in pay
+    # the soul's text changing rewrites the page; the same soul keeps it
+    assert modes.build_mode(home, LATE, "data", voice="mbak-senja", log=lambda *a: None)["action"] == "unchanged"
+    assert souls.save(home, senja | {"personality": "Ceria dan cepat."}, "mbak-senja")["ok"]
+    assert modes.build_mode(home, LATE, "data", voice="mbak-senja", log=lambda *a: None)["action"] == "generated"
+    # an unknown storyteller falls back to the default voice instead of failing the page
+    assert modes.build_mode(home, LATE, "balance", voice="nobody-here", log=lambda *a: None)["voice"] == "roast"

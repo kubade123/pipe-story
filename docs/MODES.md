@@ -1,6 +1,6 @@
 # PipeStory modes (M7): rules and contracts
 
-Companion to [PRD.md](PRD.md) §3.4 and [NARRATOR.md](NARRATOR.md). A **mode** decides what the day is about; the **voice** (Roast, Coach, Noir; later custom storytellers) decides the tone. Code: `pipeline/pipestory/modes/`, UI `app/src/lib/DayView.svelte` + `app/src/lib/modes/`.
+Companion to [PRD.md](PRD.md) §3.4, [NARRATOR.md](NARRATOR.md), [I18N.md](I18N.md) and [SOULS.md](SOULS.md). A **mode** decides what the day is about; the **voice** (Roast, Coach, Noir or the owner's own storyteller, a soul) decides the tone. Code: `pipeline/pipestory/modes/`, UI `app/src/lib/DayView.svelte` + `app/src/lib/modes/`.
 
 ## 1. Lifecycle
 
@@ -9,6 +9,7 @@ Companion to [PRD.md](PRD.md) §3.4 and [NARRATOR.md](NARRATOR.md). A **mode** d
 - Cached pages are reused until their input changes: the input hash covers the facts, the storyteller input, the voice, the language and the prompt version. A rebuild of day D (`run --date D --force`, a note added later) marks D's pages **stale**; the next open recomputes and keeps the page when nothing changed. A page follows the story's voice (switching the story's voice rewrites a page on its next open). **Rewrite this page** = `mode regenerate` (forced).
 - The page's facts are deterministic; the storyteller writes only words (one call per page), checked by the same fact validator as episodes (`narrator/facts.py`: every time, duration, count and percentage must be in the input), one retry with the violations, then **built-in template words** per mode. `validation_status` is `passed | retried | template`.
 - Prompts: `modes/prompts/base.md` + `<mode>.md` + `tones.md`, each versioned; `prompt_version` = `modes-base-N+<mode>-N+tones-N`. The request is written to `logs/prompts/D/<time>-mode-M-payload.json` before anything is sent; cloud storytellers need `allow_cloud` and the existing approval.
+- **Voice and language** follow the day's story: a page uses the story's voice, or the owner's storyteller (its soul text in the same delimited block as episodes, its never-mention words checked) and the story language (`[language] stories`, or the soul's own language), with that language's narrator rules. The storyteller reads durations in the language's long form ("4 jam 40 menit"); the page shows the short form ("4 j 40 m"). Built-in words and UI strings come from `locales/<code>.json` (`story.modes.*`, `ui.modes.*`).
 - Voice notes feed every mode (`notes_today`, scrubbed; Roast softened after a low note, M4 rule). Phone data counts in every mode.
 
 ## 2. Silver and gold

@@ -29,138 +29,36 @@ class ModeError(Exception):
 
 
 # ---------------------------------------------------------------- strings --
-# One catalog per language (keys are stable). Indonesian is a full translation,
-# not a fallback; a missing key falls back to English.
-
-MSG: dict[str, dict[str, str]] = {
-    "en": {
-        "lang_name": "English",
-        "data.typical": "A typical day by your own numbers: nothing far from your usual.",
-        "data.no_history": "Your baselines build up after {n} days; for now, today's numbers on their own.",
-        "data.high": "{metric} was {value}, well above your usual {usual}.",
-        "data.low": "{metric} was {value}, well below your usual {usual}.",
-        "data.first": "First time in a while: {metric} at {value}.",
-        "data.empty": "Nothing was recorded on this day.",
-        "m.screen": "Screen time",
-        "m.active": "Active time",
-        "m.focus": "Time in focus",
-        "m.longest_focus": "Longest focus",
-        "m.switches": "App switches",
-        "m.pages": "Pages visited",
-        "m.sites": "Sites visited",
-        "m.rabbit_holes": "Rabbit holes",
-        "m.after_23": "After 23:00",
-        "m.first": "First activity",
-        "m.last": "Last activity",
-        "m.phone": "Phone time",
-        "m.pickups": "Phone pickups",
-        "m.phone_after_23": "Phone after 23:00",
-        "m.notes": "Notes",
-        "p.project": "Worked on {project}",
-        "p.project_sum": "{time} on {project}{files}.",
-        "p.files": ", in {files}",
-        "p.new_file": "Started {file}",
-        "p.new_file_sum": "A new file in {project}: {time} on {file}.",
-        "p.new_file_sum_np": "A new file: {time} on {file}.",
-        "p.shipped": "Shipped {project}",
-        "p.shipped_sum": "Pushed the work on {project} at {time}.",
-        "p.note": "In your words",
-        "p.rollup_title": "{label}: {n} confirmed",
-        "p.bullet": "{title} ({skills})",
-        "p.linkedin": "This {period} I {items}. Skills I leaned on: {skills}. #learning #building",
-        "p.week": "week",
-        "p.month": "month",
-        "p.and": "and",
-        "l.til": "You read about {topic} on {source} for {time}.",
-        "l.til_file": "Your first {ext} file: {file}.",
-        "l.til_note": "In your words: {text}",
-        "l.q": "What was the key idea of “{topic}”?",
-        "l.a": "From {source} on {date}.",
-        "l.q_note": "You noted: “{text}”. Can you explain it in your own words?",
-        "l.q_file": "What is a {ext} file used for in {project}?",
-        "l.none": "No learning recorded today. Doing days count too.",
-        "b.long_stretch": "Your longest run without a break was {stretch}. A short walk around the 90-minute mark is a nice reset.",
-        "b.late_night": "You were still at it {after_23} after 23:00. Tomorrow could start a little later, if the day allows.",
-        "b.few_breaks": "Only {breaks} real break(s) today. Even five minutes away from the screen counts.",
-        "b.fragmented": "{fragmented_hours} hour(s) were busy with switching. Closing one or two chats for an hour can buy back focus.",
-        "b.phone_late": "The phone kept you company {phone_after_23} after 23:00. Leaving it in another room tonight might help.",
-        "b.good": "A balanced day: breaks, focus and an evening off. Keep that rhythm.",
-        "b.reflect": "{screen} on screen with {breaks} break(s); {focus_pct}% of the active time was focused.",
-        "b.reflect_soft": "A heavy day. {screen} on screen with {breaks} break(s); be gentle with yourself tonight.",
-    },
-    "id": {
-        "lang_name": "Bahasa Indonesia",
-        "data.typical": "Hari yang biasa menurut angkamu sendiri: tidak ada yang jauh dari kebiasaanmu.",
-        "data.no_history": "Patokanmu terbentuk setelah {n} hari; untuk sekarang, angka hari ini saja.",
-        "data.high": "{metric} {value}, jauh di atas biasanya ({usual}).",
-        "data.low": "{metric} {value}, jauh di bawah biasanya ({usual}).",
-        "data.first": "Pertama kali setelah sekian lama: {metric} {value}.",
-        "data.empty": "Tidak ada yang tercatat hari ini.",
-        "m.screen": "Waktu layar",
-        "m.active": "Waktu aktif",
-        "m.focus": "Waktu fokus",
-        "m.longest_focus": "Fokus terlama",
-        "m.switches": "Pindah aplikasi",
-        "m.pages": "Halaman dibuka",
-        "m.sites": "Situs dibuka",
-        "m.rabbit_holes": "Lubang kelinci",
-        "m.after_23": "Setelah 23:00",
-        "m.first": "Aktivitas pertama",
-        "m.last": "Aktivitas terakhir",
-        "m.phone": "Waktu ponsel",
-        "m.pickups": "Ponsel diambil",
-        "m.phone_after_23": "Ponsel setelah 23:00",
-        "m.notes": "Catatan",
-        "p.project": "Mengerjakan {project}",
-        "p.project_sum": "{time} di {project}{files}.",
-        "p.files": ", di {files}",
-        "p.new_file": "Memulai {file}",
-        "p.new_file_sum": "File baru di {project}: {time} di {file}.",
-        "p.new_file_sum_np": "File baru: {time} di {file}.",
-        "p.shipped": "Merilis {project}",
-        "p.shipped_sum": "Mendorong pekerjaan {project} pukul {time}.",
-        "p.note": "Dengan kata-katamu",
-        "p.rollup_title": "{label}: {n} dikonfirmasi",
-        "p.bullet": "{title} ({skills})",
-        "p.linkedin": "{period_cap} ini saya {items}. Keahlian yang saya andalkan: {skills}. #belajar #membangun",
-        "p.week": "minggu",
-        "p.month": "bulan",
-        "p.and": "dan",
-        "l.til": "Kamu membaca tentang {topic} di {source} selama {time}.",
-        "l.til_file": "File {ext} pertamamu: {file}.",
-        "l.til_note": "Dengan kata-katamu: {text}",
-        "l.q": "Apa ide utama dari “{topic}”?",
-        "l.a": "Dari {source} pada {date}.",
-        "l.q_note": "Kamu mencatat: “{text}”. Bisakah kamu menjelaskannya dengan kata-katamu sendiri?",
-        "l.q_file": "Untuk apa file {ext} di {project}?",
-        "l.none": "Tidak ada yang dipelajari hari ini. Hari mengerjakan juga berarti.",
-        "b.long_stretch": "Rentang terlamamu tanpa jeda adalah {stretch}. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan.",
-        "b.late_night": "Kamu masih bekerja {after_23} setelah 23:00. Besok boleh mulai sedikit lebih siang, kalau memungkinkan.",
-        "b.few_breaks": "Hanya {breaks} jeda sungguhan hari ini. Lima menit jauh dari layar pun berarti.",
-        "b.fragmented": "{fragmented_hours} jam penuh dengan pindah-pindah aplikasi. Menutup satu-dua obrolan selama sejam bisa mengembalikan fokus.",
-        "b.phone_late": "Ponsel menemanimu {phone_after_23} setelah 23:00. Menaruhnya di ruangan lain malam ini mungkin membantu.",
-        "b.good": "Hari yang seimbang: ada jeda, fokus, dan malam yang bebas. Pertahankan iramanya.",
-        "b.reflect": "{screen} di layar dengan {breaks} jeda; {focus_pct}% waktu aktif terfokus.",
-        "b.reflect_soft": "Hari yang berat. {screen} di layar dengan {breaks} jeda; pelan-pelan saja malam ini.",
-    },
-}
+# The words of the built-in pages live in the shared translation files
+# (locales/<code>.json, "story.modes.*"), like every other story text.
 
 
 def t(key: str, lang: str = "en", **kw) -> str:
-    s = MSG.get(lang, MSG["en"]).get(key) or MSG["en"][key]
-    kw.setdefault("period_cap", str(kw.get("period", "")).capitalize())
-    return s.format(**kw)
+    from .. import i18n  # noqa: PLC0415
+
+    return i18n.t(f"story.modes.{key}", lang, **kw)
 
 
 def language(cfg: Config) -> str:
-    """What the stories (and so the modes) are written in: [language] stories,
-    else [language] app, else PIPESTORY_LANG, else English."""
-    sec = getattr(cfg, "language", None) or {}
-    for v in (sec.get("stories"), sec.get("app"), os.environ.get("PIPESTORY_LANG")):
-        v = str(v or "").strip().lower()[:2]
-        if v in MSG:
-            return v
-    return "en"
+    """What the stories (and so the modes) are written in: [language] stories."""
+    from .. import i18n  # noqa: PLC0415
+
+    return i18n.story_language(cfg)
+
+
+def localize(v, lang: str, style: str = "short"):
+    """Durations stored as '4h 40m' -> the page's language ('4 j 40 m' short, '4 jam 40 menit' long)."""
+    from .. import i18n  # noqa: PLC0415
+
+    if lang == "en":
+        return v
+    if isinstance(v, dict):
+        return {k: localize(x, lang, style) for k, x in v.items()}
+    if isinstance(v, list):
+        return [localize(x, lang, style) for x in v]
+    if isinstance(v, str):
+        return i18n.localize_duration(v, lang, style)
+    return v
 
 
 # ------------------------------------------------------------ voice + data --
@@ -206,8 +104,13 @@ def _prompt_file(name: str) -> tuple[str, str]:
     return body.strip(), version
 
 
-def tone(voice: str, soften: bool) -> tuple[str, str]:
-    """One paragraph of tone for the voice (tones.md: `## roast` sections)."""
+def tone(voice: str, soften: bool, soul=None, scrub=None) -> tuple[str, str]:
+    """One paragraph of tone for the voice (tones.md: `## roast` sections), or the
+    owner's own storyteller (its soul, in the same delimited block as episodes)."""
+    if soul is not None:
+        from .. import souls as soulmod  # noqa: PLC0415
+
+        return soulmod.prompt_section(soul, scrub)
     body, ver = _prompt_file("tones")
     parts = dict(re.findall(r"^## (\S+)\n(.*?)(?=^## |\Z)", body, re.S | re.M))
     text = (parts.get(voice) or parts["coach"]).strip()
@@ -216,12 +119,17 @@ def tone(voice: str, soften: bool) -> tuple[str, str]:
     return text, ver
 
 
-def system_prompt(mode: str, voice: str, soften: bool, lang: str) -> tuple[str, str]:
+def system_prompt(mode: str, voice: str, soften: bool, lang: str, soul=None, scrub=None) -> tuple[str, str]:
+    """base rules + the mode + the tone (a built-in voice or a soul) + the story language's rules."""
+    from .. import i18n  # noqa: PLC0415
+
     base, bv = _prompt_file("base")
     body, mv = _prompt_file(mode)
-    tn, tv = tone(voice, soften)
-    lang_line = f"Write every text field in {MSG.get(lang, MSG['en'])['lang_name']}."
-    return f"{base}\n\n{body}\n\nTONE ({voice}):\n{tn}\n\n{lang_line}", f"{bv}+{mv}+{tv}"
+    tn, tv = tone(voice, soften, soul, scrub)
+    rules = i18n.get("narrator.rules", lang)
+    lv = i18n.get("narrator.version", lang)
+    head = f"TONE ({voice}):\n{tn}" if soul is None else tn
+    return f"{base}\n\n{body}\n\n{head}\n\n{rules}", f"{bv}+{mv}+{tv}+{lv}"
 
 
 # ----------------------------------------------------------- validation ----
@@ -284,14 +192,14 @@ def retry_message(errs: list[str]) -> str:
     )
 
 
-def write_words(paths: Paths, cfg: Config, d: date, mode: str, inp: dict, schema: dict, check, log=print) -> Words:
+def write_words(paths: Paths, cfg: Config, d: date, mode: str, inp: dict, schema: dict, check, log=print, soul=None, scrub=None) -> Words:
     """Ask the storyteller for a mode's words. Never raises: any problem -> template (words None)."""
     import jsonschema  # noqa: PLC0415
 
     from ..narrator.engine import cloud_approved  # noqa: PLC0415
     from ..narrator.providers import LLMSettings, ProviderError, make_provider, parse_json_text  # noqa: PLC0415
 
-    system, pv = system_prompt(mode, inp.get("voice", "coach"), bool(inp.get("soften")), inp.get("language", "en"))
+    system, pv = system_prompt(mode, inp.get("voice", "coach"), bool(inp.get("soften")), inp.get("language", "en"), soul, scrub)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(mode, inp)}]
     logdir = paths.prompt_logs / d.isoformat()
     stamp = datetime.now().strftime("%H%M%S")

@@ -4,7 +4,7 @@
   // first time its tab is opened (the pipeline caches it).
   import type { Snippet } from "svelte";
   import ModeView from "./modes/ModeView.svelte";
-  import { mt } from "./modes/strings";
+  import { t } from "./i18n.svelte";
   import type { ModeId, ModePage, PageMode } from "./modes/types";
   import "./modes/modes.css";
 
@@ -88,10 +88,10 @@
   }
 </script>
 
-<div class="modetabs col" role="tablist" aria-label={mt("ui.modes.tabs.label")} tabindex="-1" bind:this={tabs} onkeydown={onkey} data-testid="mode-tabs">
+<div class="modetabs col" role="tablist" aria-label={t("ui.modes.tabs.label")} tabindex="-1" bind:this={tabs} onkeydown={onkey} data-testid="mode-tabs">
   {#each modes as m (m)}
     <button type="button" role="tab" id="tab-{m}" aria-controls="panel-{m}" aria-selected={shown === m} tabindex={shown === m ? 0 : -1}
-      class="modetab" data-testid="mode-tab-{m}" onclick={() => select(m)}>{mt(`ui.modes.tabs.${m}`)}</button>
+      class="modetab" data-testid="mode-tab-{m}" onclick={() => select(m)}>{t(`ui.modes.tabs.${m}`)}</button>
   {/each}
 </div>
 
@@ -99,14 +99,14 @@
   {#if shown === "story"}
     {@render story()}
   {:else if loading}
-    <p class="empty col" role="status" data-testid="mode-loading">{mt("ui.modes.loading", { mode: mt(`ui.modes.tabs.${shown}`) })}</p>
+    <p class="empty col" role="status" data-testid="mode-loading">{t("ui.modes.loading", { mode: t(`ui.modes.tabs.${shown}`) })}</p>
   {:else if error}
-    <p class="notice err col" role="alert">{mt("ui.modes.failed", { mode: mt(`ui.modes.tabs.${shown}`), error })}</p>
+    <p class="notice err col" role="alert">{t("ui.modes.failed", { mode: t(`ui.modes.tabs.${shown}`), error })}</p>
   {:else if page}
     {#key `${page.story_date}/${page.mode}/${page.generated_at}`}
       <ModeView {page} {readonly} {busy} onrewrite={regenerate && !readonly ? rewrite : undefined} onchanged={() => fetchPage(shown, date)} />
     {/key}
   {:else}
-    <p class="empty col">{mt("ui.modes.not_built", { mode: mt(`ui.modes.tabs.${shown}`) })}</p>
+    <p class="empty col">{t("ui.modes.not_built", { mode: t(`ui.modes.tabs.${shown}`) })}</p>
   {/if}
 </div>

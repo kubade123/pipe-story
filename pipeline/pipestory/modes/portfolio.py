@@ -221,10 +221,19 @@ def rollup(home: Path, cfg: Config, kind: str, key: str, voice: str, lang: str, 
 
     if kind not in ("week", "month"):
         raise ValueError("a roll-up is for a week or a month")
+    from ..narrator.engine import EpisodeError, resolve_voice  # noqa: PLC0415
+    from ..scrub import Scrubber  # noqa: PLC0415
+
+    try:  # a custom storyteller (soul) words the roll-up too, in its own language
+        voice, soul, lang = resolve_voice(home, cfg, voice)
+    except EpisodeError:
+        soul = None
     first, last, label = period_dates(kind, key)
     entries = confirmed(home, first, last)
     facts = [{k: e.get(k) for k in ("date", "title", "summary", "skills")} | {"evidence": e.get("evidence", {})} for e in entries]
-    h = hashlib.sha256(json.dumps([facts, voice, lang], sort_keys=True).encode()).hexdigest()[:16]
+    from .. import souls as soulmod  # noqa: PLC0415
+
+    h = hashlib.sha256(json.dumps([facts, voice, lang, soulmod.soul_hash(soul) if soul is not None else None], sort_keys=True).encode()).hexdigest()[:16]
     cache = home / "portfolio" / f"rollup-{kind}-{key}.json"
     old = read_json(cache, None)
     if old and not force and old.get("input_hash") == h:
@@ -235,7 +244,8 @@ def rollup(home: Path, cfg: Config, kind: str, key: str, voice: str, lang: str, 
         doc |= {"bullets": [], "linkedin": "", "writer": "template", "validation_status": "template"}
     else:
         inp = {"mode": "portfolio-rollup", "voice": voice, "language": lang, "period": label, "entries": facts}
-        w = common.write_words(Paths(home), cfg, first, "portfolio-rollup", inp, ROLLUP_SCHEMA, lambda w_, i: text_errors(w_, i), log)
+        w = common.write_words(Paths(home), cfg, first, "portfolio-rollup", common.localize(inp, lang, "long"), ROLLUP_SCHEMA,
+                               lambda w_, i: text_errors(w_, i), log, soul, Scrubber(cfg.internal_hostnames).scrub_text)
         words = w.words or rollup_template(entries, kind, lang)
         doc |= words | {"writer": f"{w.provider}:{w.model}" if w.words else "template", "validation_status": w.status,
                         "prompt_version": w.prompt_version, "fallback_reason": w.fallback_reason}
