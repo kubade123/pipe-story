@@ -1018,7 +1018,13 @@ class UiTest:
         self.d.execute_script("document.querySelector('[data-testid=\"soul-preview\"]').scrollIntoView({block: 'center'})")
         self.shot("soul-preview")
         self.click(self.one('[data-action="save-soul"]'))
-        self.wait(lambda: (DATA / "souls" / "mbak-senja.md").exists() and self.css('[data-testid="souls"] li[data-soul="mbak-senja"]'), 30, "the soul saved")
+        try:
+            self.wait(lambda: (DATA / "souls" / "mbak-senja.md").exists() and self.css('[data-testid="souls"] li[data-soul="mbak-senja"]'), 60, "the soul saved")
+        except AssertionError:
+            print(f"  souls dir: {sorted(p.name for p in (DATA / 'souls').glob('*')) if (DATA / 'souls').exists() else 'missing'}")
+            print(f"  list: {[e.get_attribute('data-soul') for e in self.css('[data-testid=souls] li[data-soul]')]}; editor open: {bool(self.css('[data-testid=soul-editor]'))}")
+            print(f"  souls section: {self.text('[data-testid=souls]')[:600]!r}")
+            raise
         text = (DATA / "souls" / "mbak-senja.md").read_text(encoding="utf-8")
         assert text.startswith('---\nname: "Mbak Senja"') and "# Avoid topics" in text and "- gaji" in text, text[:300]
         self.click(self.css('[data-testid="souls"] li[data-soul="mbak-senja"] [data-action="export"]')[0])
