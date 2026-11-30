@@ -205,3 +205,8 @@ textarea { resize: vertical; line-height: 1.5; }
 .steps li.current { border-color: var(--rail); color: var(--ink); }
 .steps li.done { opacity: .6; }
 .bar-in > .pill:last-child { margin-left: auto; }
+
+/* M6: stars, on this day */
+.star { font: inherit; font-size: .9em; letter-spacing: 0; text-transform: none; background: none; border: 1px solid transparent; border-radius: 999px; padding: 0 8px; margin-left: 6px; color: var(--ink-2); cursor: pointer; }
+.star[aria-pressed="true"] { color: #d9a400; border-color: var(--rule); }
+.onthisday { font-family: var(--mono); font-size: .75rem; color: var(--ink-2); margin: 8px 0 0; }

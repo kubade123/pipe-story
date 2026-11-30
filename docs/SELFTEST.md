@@ -158,6 +158,10 @@ manual runs (not on pushes to main, to keep CI time down):
      in the artifact as `screenshot-as-saved.jpg`); the shot, moved into today's setup beat, becomes that
      act's polaroid; Remove photo deletes the file and the card comes back. `collector/tests/windows_ocr.rs`
      runs Windows OCR on GDI-drawn text in the windows job;
+   - M6: a simulated day exactly one year ago is built; today's episode shows "On this day" and opens it;
+     the episode and its first act are starred; Looking back shows both on the shelf, the season finale
+     (year) and a month recap; PDF (`%PDF-`, copied to the artifact as `book.pdf`), Markdown and JSON
+     exports are written;
    - Settings: the Open data folder button and the data folder path;
    - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
      code, and the in-app sync service answers TLS on the LAN address with the certificate the

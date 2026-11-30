@@ -160,6 +160,9 @@ pub fn allowed(args: &[String]) -> bool {
                 | "voice"
                 | "photos"
                 | "screenshots"
+                | "lookback"
+                | "star"
+                | "export"
         )
     )
 }
@@ -334,6 +337,32 @@ fn app_info() -> Value {
 #[tauri::command]
 fn data_folder() -> String {
     data_home().display().to_string()
+}
+
+/// Show an exported file in Explorer (only files inside the data folder's exports/).
+#[tauri::command]
+fn reveal_export(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let exports = data_home().join("exports");
+    if !p.starts_with(&exports)
+        || p.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("not an export".into());
+    }
+    if cfg!(windows) {
+        Command::new("explorer")
+            .arg(format!("/select,{}", p.display()))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    } else {
+        Command::new("xdg-open")
+            .arg(&exports)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[tauri::command]
@@ -569,6 +598,7 @@ pub fn run() {
             notes::read_note_audio,
             notes::read_shot,
             data_folder,
+            reveal_export,
             open_data_folder,
             companion::companion_status,
             companion::companion_enable,

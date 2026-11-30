@@ -164,6 +164,30 @@ export async function readShot(date: string, image: string): Promise<string> {
 export const photoRemove = async (date: string, shotId: string) =>
   (await cli<{ ok: boolean; removed: boolean; episodes_updated: number }>(["photos", "remove", "--date", date, "--shot", shotId])).data;
 
+// ------------------------------------------------------------ looking back --
+
+export interface Brief { date: string; episode_no: number; title: string; dek: string; voice: string; years_ago?: number }
+export interface ShelfItem extends Brief { beat_id: string | null; heading?: string; kicker?: string; time?: string; excerpt?: string; starred_at: string }
+export interface Summary {
+  kind: "week" | "month" | "year"; key: string; label: string; from: string; to: string; title: string; arc: string; writer: string;
+  episode_count: number; screen_time: string; episodes: Brief[];
+  best_focus: { date: string; longest_focus: string; title: string } | null;
+  biggest_comeback: { date: string; gain: string; title: string } | null;
+  recurring_cast: { name: string; role: string; episodes: number }[];
+  proud_moments: { date: string; title: string; heading?: string; time?: string }[];
+}
+export type Periods = Record<"weeks" | "months" | "years", { key: string; episodes: number }[]>;
+
+export const onThisDay = async (date: string) =>
+  (await cli<{ date: string; episodes: Brief[]; stars: { episode: boolean; acts: string[] } }>(["lookback", "onthisday", "--date", date])).data;
+export const periodsList = async () => (await cli<Periods>(["lookback", "periods"])).data;
+export const shelfList = async () => (await cli<{ shelf: ShelfItem[] }>(["lookback", "shelf"])).data.shelf;
+export const summaryFor = async (kind: "week" | "month" | "year", key: string) => (await cli<Summary>(["lookback", "summary", `--${kind}`, key])).data;
+export const setStar = async (date: string, beat: string | null, on: boolean) =>
+  (await cli<{ ok: boolean }>(["star", "--date", date, ...(beat ? ["--beat", beat] : []), ...(on ? [] : ["--off"])])).data;
+export const exportRange = async (from: string, to: string, format: "pdf" | "md" | "json") =>
+  (await cli<{ ok: boolean; path?: string; episodes?: number; pages?: number; message?: string }>(["export", "--from", from, "--to", to, "--format", format])).data;
+
 /** Events from the tray, a second launch and the morning trigger. */
 export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed", fn: (payload: T) => void): Promise<() => void> {
   if (!inTauri()) return () => {};

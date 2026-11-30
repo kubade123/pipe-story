@@ -21,6 +21,7 @@ const defaults: SettingsValues = {
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
 };
 const notes: Record<string, unknown>[] = [];
+const stars = new Set<string>();
 
 // `?configured` skips the first-run wizard in the browser preview (screenshots)
 const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
@@ -85,6 +86,16 @@ export const mock = {
       if (i >= 0) notes.splice(i, 1);
       data = { ok: i >= 0 };
     } else if (cmd === "notes" && sub === "process") data = { notes: notes.length, transcribed: 0, insights: 0, needs_conversion: [], needs_model: false, errors: [] };
+    else if (cmd === "lookback" && sub === "onthisday") data = { date: args[3], episodes: [], stars: { episode: stars.has(args[3]), acts: [] } };
+    else if (cmd === "lookback" && sub === "periods") data = { weeks: [{ key: "2026-W48", episodes: 2 }], months: [{ key: "2026-11", episodes: 2 }], years: [{ key: "2026", episodes: 2 }] };
+    else if (cmd === "lookback" && sub === "shelf") data = { shelf: [...stars].map((d) => ({ date: d, episode_no: 1, title: "A starred day", dek: "demo", voice: "roast", beat_id: null, starred_at: "" })) };
+    else if (cmd === "lookback" && sub === "summary")
+      data = { kind: args[2].slice(2), key: args[3], label: args[3], from: "", to: "", title: "The Week the Tabs Lost", arc: "A demo recap.", writer: "template",
+        episode_count: 2, screen_time: "9h", episodes: [], best_focus: null, biggest_comeback: null, recurring_cast: [], proud_moments: [] };
+    else if (cmd === "star") {
+      if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
+      data = { ok: true };
+    } else if (cmd === "export") data = { ok: true, path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\pipestory.pdf", episodes: 2, pages: 6 };
     else if (cmd === "voice") data = { ready: true, model: "small", model_label: "small (488 MB, recommended)", download_mb: 0, models: {}, installed_models: ["small"] };
     else data = { ok: true, message: "demo" };
     return { code: 0, data: data as T };

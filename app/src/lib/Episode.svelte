@@ -28,6 +28,27 @@
     onphotoremoved?: () => void;
   } = $props();
 
+  // M6: stars (proud moments) and "On this day"
+  let stars: { episode: boolean; acts: string[] } = $state({ episode: false, acts: [] });
+  let earlier: { date: string; title: string; years_ago?: number }[] = $state([]);
+  onMount(() => {
+    import("./api").then(async ({ onThisDay }) => {
+      try {
+        const r = await onThisDay(episode.story_date);
+        stars = r.stars;
+        earlier = r.episodes;
+      } catch { /* the episode works without it */ }
+    });
+  });
+  async function toggleStar(beat: string | null) {
+    const { setStar } = await import("./api");
+    const on = beat ? !stars.acts.includes(beat) : !stars.episode;
+    await setStar(episode.story_date, beat, on);
+    stars = beat
+      ? { ...stars, acts: on ? [...stars.acts, beat] : stars.acts.filter((b) => b !== beat) }
+      : { ...stars, episode: on };
+  }
+
   async function removePhoto(shotId: string) {
     const { photoRemove } = await import("./api");
     await photoRemove(episode.story_date, shotId);
@@ -89,7 +110,15 @@
 
 <article class="col" class:armed data-testid="episode">
   <header class="hero">
-    <div class="eyebrow"><b>Episode {episode.episode_no}</b> · {episode.date_label}{episode.quiet_day ? " · Quiet day" : ""}</div>
+    <div class="eyebrow"><b>Episode {episode.episode_no}</b> · {episode.date_label}{episode.quiet_day ? " · Quiet day" : ""}
+      <button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
+        aria-label={stars.episode ? "Unstar this episode" : "Star this episode"}>{stars.episode ? "★ Proud of this one" : "☆ Star"}</button>
+    </div>
+    {#if earlier.length}
+      <p class="onthisday" data-testid="onthisday">On this day:
+        {#each earlier as e, i (e.date)}{i ? ", " : ""}<button type="button" class="linkish" onclick={() => onnav?.(e.date)}>{e.years_ago === 1 ? "a year ago" : `${e.years_ago} years ago`}, “{e.title}”</button>{/each}
+      </p>
+    {/if}
     <h1>{episode.title}</h1>
     <p class="dek">{episode.dek}</p>
     <div class="byline">
@@ -160,7 +189,10 @@
         <article class="chapter">
           <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
           <div class="body">
-            <div class="kicker">{act.kicker}</div>
+            <div class="kicker">{act.kicker}
+              <button type="button" class="star" aria-pressed={stars.acts.includes(act.beat_id)} onclick={() => toggleStar(act.beat_id)}
+                aria-label={stars.acts.includes(act.beat_id) ? `Unstar ${act.heading}` : `Star ${act.heading}`}>{stars.acts.includes(act.beat_id) ? "★" : "☆"}</button>
+            </div>
             <h2>{act.heading}</h2>
             {#each act.paragraphs as p, i (i)}
               <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>

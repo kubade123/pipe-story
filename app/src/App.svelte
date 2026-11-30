@@ -4,6 +4,7 @@
   import Health from "./lib/Health.svelte";
   import Settings from "./lib/Settings.svelte";
   import Commentary from "./lib/Commentary.svelte";
+  import LookBack from "./lib/LookBack.svelte";
   import Wizard from "./lib/Wizard.svelte";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate } from "./lib/api";
   import { shortDate } from "./lib/text";
@@ -11,7 +12,7 @@
   import type { Episode, IndexEntry, Voice } from "./lib/types";
 
   type Theme = "system" | "light" | "dark";
-  type View = "episodes" | "health" | "settings" | "setup" | "note";
+  type View = "episodes" | "health" | "settings" | "setup" | "note" | "lookback";
 
   let view: View = $state("episodes");
   let setupInfo: ConfigShow | null = $state(null);
@@ -137,6 +138,7 @@
     {#if view !== "setup"}
     <nav class="tabs" aria-label="Sections">
       <button type="button" class="pill" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>Episodes</button>
+      <button type="button" class="pill" aria-current={view === "lookback"} onclick={() => (view = "lookback")}>Looking back</button>
       <button type="button" class="pill" aria-current={view === "health"} onclick={() => (view = "health")}>Health</button>
       <button type="button" class="pill" aria-current={view === "settings"} onclick={() => (view = "settings")}>Settings</button>
     </nav>
@@ -160,6 +162,9 @@
 <main class="gutter">
   {#if view === "setup"}
     <Wizard initial={setupInfo} ondone={() => { view = "health"; applyAppSettings().catch(() => null); }} />
+  {:else if view === "lookback"}
+    <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
+      onopen={async (d) => { await refresh(); view = "episodes"; await open(d); }} />
   {:else if view === "note"}
     <section class="col page" aria-label="Notes for today">
       <h1 class="page-title">A note for today</h1>

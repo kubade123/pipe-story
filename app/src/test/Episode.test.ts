@@ -10,7 +10,7 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
   it("renders the journal structure", () => {
     const { container } = render(EpisodeView, { episode: ep });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("The Byzantine Morning");
-    expect(container.querySelector(".hero .eyebrow")?.textContent).toBe("Episode 1 · Friday, 27 November");
+    expect(container.querySelector(".hero .eyebrow")?.textContent).toMatch(/^Episode 1 · Friday, 27 November/);
     expect(container.querySelector(".dek")?.textContent).toContain("loses a morning to Reddit");
     expect(container.querySelector(".coldopen p")?.textContent).toMatch(/^At 10:31/);
     expect(container.querySelector(".prev")?.textContent).toContain("pilot");
