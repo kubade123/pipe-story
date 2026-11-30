@@ -272,10 +272,10 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().put("notifications", getPermissionState("notifications") == PermissionState.GRANTED))
   }
 
-  /** Debug builds only: queue a simulated phone day (CI emulator test). */
+  /** Test hook only (TestHooks): queue a simulated phone day (CI emulator test). */
   @Command
   fun simulateDay(invoke: Invoke) = work(invoke) {
-    require(BuildConfig.DEBUG) { "Only in debug builds." }
+    require(TestHooks.enabled) { "Only in test builds." }
     val a = invoke.getArgs()
     JSONObject().put("queued", Sync.simulateDay(store, a.getString("date"), a.optInt("offset_min", 0)))
   }
