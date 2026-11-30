@@ -597,7 +597,7 @@ class UiTest:
 
         today = h["today"]
         yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
-        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"]
+        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"].lower()
         self.click(self.button("Episodes", "//nav"))
         self.wait(lambda: self.css('[data-testid="episode"]'), 20, "episode view")
         if y_label not in self.eyebrow():
