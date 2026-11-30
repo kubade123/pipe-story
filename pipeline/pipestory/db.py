@@ -69,6 +69,10 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS gold_story_photos (
         story_date DATE, beat_id VARCHAR, shot_id BIGINT, source VARCHAR, caption VARCHAR,
         image_path VARCHAR, card_json JSON, chosen_at TIMESTAMP)""",
+    # M5: screenshot candidates written by the collector (media/<date>/shots/)
+    """CREATE TABLE IF NOT EXISTS bronze_screenshots (
+        shot_id VARCHAR, device_id VARCHAR, captured_utc TIMESTAMP, app_key VARCHAR, trigger VARCHAR,
+        path VARCHAR, phash VARCHAR, ocr_redactions INTEGER, story_date DATE, ingested_at TIMESTAMP)""",
     # M4: notes, rebuilt from media/ on every run (docs/NOTES_FORMAT.md)
     """CREATE TABLE IF NOT EXISTS bronze_voice_notes (
         note_id VARCHAR, device_id VARCHAR, source VARCHAR, recorded_utc TIMESTAMP, story_date DATE,
@@ -97,6 +101,7 @@ PARTITIONED = [
     "gold_daily_metrics",
     "silver_cast_appearances",
     "silver_story_beats",
+    "bronze_screenshots",
 ]
 
 

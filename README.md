@@ -6,7 +6,7 @@ A self-writing life journal for Windows 11. PipeStory quietly gathers what happe
 - Data model and diagrams: [docs/DATA_MODEL.md](docs/DATA_MODEL.md)
 - Journal UI mockup: [docs/mockups/journal.html](docs/mockups/journal.html)
 
-Status: milestone M4 (Your voice: voice and text notes, local transcription, insights in the next episodes, quiet days told by a note). Owner test guides: [docs/TESTING-M4.md](docs/TESTING-M4.md) (current), [docs/TESTING-M3.md](docs/TESTING-M3.md), [docs/TESTING-M2.md](docs/TESTING-M2.md), [docs/TESTING-M1.md](docs/TESTING-M1.md). Self-testing: [docs/SELFTEST.md](docs/SELFTEST.md). Narrator rules: [docs/NARRATOR.md](docs/NARRATOR.md).
+Status: milestone M5 (Photos: opt-in screenshots with on-device OCR blur and best-moment picking). Owner test guides: [docs/TESTING-M5.md](docs/TESTING-M5.md) (current), [docs/TESTING-M4.md](docs/TESTING-M4.md), [docs/TESTING-M3.md](docs/TESTING-M3.md), [docs/TESTING-M2.md](docs/TESTING-M2.md), [docs/TESTING-M1.md](docs/TESTING-M1.md). Self-testing: [docs/SELFTEST.md](docs/SELFTEST.md). Narrator rules: [docs/NARRATOR.md](docs/NARRATOR.md).
 
 ## Repository layout
 

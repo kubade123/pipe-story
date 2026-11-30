@@ -55,6 +55,7 @@ class Config:
     notify: dict = field(default_factory=dict)
     app: dict = field(default_factory=dict)
     voice: dict = field(default_factory=dict)
+    screenshots: dict = field(default_factory=dict)
     load_warnings: list = field(default_factory=list, repr=False, compare=False)
 
     @property

@@ -109,3 +109,55 @@ mod tests {
         assert_eq!(mime("m4a"), "audio/mp4");
     }
 }
+
+/// `shot-YYYYMMDDTHHMMSSZ-<8 hex>.jpg` (M5 screenshots)
+pub fn valid_shot_file(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".jpg") else {
+        return false;
+    };
+    let Some(rest) = stem.strip_prefix("shot-") else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    b.len() == 25
+        && b[8] == b'T'
+        && b[15] == b'Z'
+        && b[16] == b'-'
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[9..15].iter().all(u8::is_ascii_digit)
+        && b[17..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+/// A chosen screenshot as a data URL (the webview never reads files itself).
+#[tauri::command]
+pub fn read_shot(date: String, file: String) -> Result<String, String> {
+    let file = file.strip_prefix("shots/").unwrap_or(&file).to_string();
+    if !valid_date(&date) || !valid_shot_file(&file) {
+        return Err("bad screenshot name".into());
+    }
+    let p = data_home()
+        .join("media")
+        .join(&date)
+        .join("shots")
+        .join(&file);
+    let bytes = std::fs::read(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+    Ok(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+#[cfg(test)]
+mod shot_tests {
+    use super::*;
+
+    #[test]
+    fn shot_names() {
+        assert!(valid_shot_file("shot-20261127T020000Z-00000abc.jpg"));
+        assert!(!valid_shot_file("shot-20261127T020000Z-00000abc.json"));
+        assert!(!valid_shot_file("../shot-20261127T020000Z-00000abc.jpg"));
+        assert!(!valid_shot_file("shot-20261127T020000Z-00000ABC.jpg"));
+    }
+}

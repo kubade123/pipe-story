@@ -25,7 +25,7 @@
   let players: Record<string, string> = $state({});
   let converting = new Set<string>();
 
-  const MOOD: Record<string, string> = { positive: "☀ upbeat", negative: "☁ low", mixed: "⛅ mixed", neutral: "· calm" };
+  const MOOD: Record<string, string> = { positive: "upbeat", negative: "low", mixed: "mixed", neutral: "calm" };
 
   async function refresh() {
     try {
@@ -189,7 +189,7 @@
     <article class="note" data-testid="note" data-state={n.state} data-kind={n.kind}>
       <header>
         <span class="when">{n.time}</span>
-        <span class="kind">{n.kind === "voice" ? `🎙 voice${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : "✎ text"}{n.source !== "windows" ? ` · from ${n.source}` : ""}</span>
+        <span class="kind">{n.kind === "voice" ? `voice note${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : "text note"}{n.source !== "windows" ? ` · from ${n.source}` : ""}</span>
         {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{MOOD[n.mood] ?? n.mood}</span>{/if}
         <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? "Delete for good?" : "Delete"}</button>
       </header>

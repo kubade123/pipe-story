@@ -17,6 +17,7 @@ use crate::tracking::{self, app_log};
 use crate::{cli_capture, collector_exe, data_home};
 
 pub struct TrayState {
+    pub shots: MenuItem<Wry>,
     pub tray: TrayIcon<Wry>,
     pub pause: Submenu<Wry>,
     pub resume: MenuItem<Wry>,
@@ -26,6 +27,28 @@ pub struct TrayState {
 
 const ICON: &[u8] = include_bytes!("../icons/tray.png");
 const ICON_PAUSED: &[u8] = include_bytes!("../icons/tray-paused.png");
+const ICON_SHOTS: &[u8] = include_bytes!("../icons/tray-shots.png");
+
+/// `[screenshots] enabled` from pipestory.toml, read only (the pipeline writes it).
+pub fn screenshots_on(home: &std::path::Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(home.join("pipestory.toml")) else {
+        return false;
+    };
+    let mut in_section = false;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            in_section = l == "[screenshots]";
+        } else if in_section {
+            if let Some((k, v)) = l.split_once('=') {
+                if k.trim() == "enabled" {
+                    return v.split('#').next().unwrap_or("").trim() == "true";
+                }
+            }
+        }
+    }
+    false
+}
 
 /// Bring the main window forward (it hides to the tray when closed).
 pub fn show_main(app: &AppHandle) {
@@ -62,6 +85,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         &[&p15, &p60, &pinf],
     )?;
     let resume = MenuItem::with_id(app, "resume", "Resume tracking", false, None::<&str>)?;
+    let shots = MenuItem::with_id(app, "shots", "Screenshots: off", true, None::<&str>)?;
     let run = MenuItem::with_id(app, "run", "Run episode now", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let quit = MenuItem::with_id(
@@ -97,6 +121,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     app.manage(TrayState {
+        shots,
         tray,
         pause,
         resume,
@@ -117,24 +142,41 @@ pub fn refresh(app: &AppHandle) {
     let Some(st) = app.try_state::<TrayState>() else {
         return;
     };
-    let label = tracking::pause_label(tracking::pause_state(&data_home()));
+    let pause = tracking::pause_label(tracking::pause_state(&data_home()));
+    let shots_on = screenshots_on(&data_home());
+    let label = pause
+        .clone()
+        .map(|p| format!("{p}|{shots_on}"))
+        .or(Some(format!("|{shots_on}")));
     let mut last = st.last.lock().unwrap_or_else(|e| e.into_inner());
     if last.as_ref() == Some(&label) {
         return;
     }
-    let paused = label.is_some();
-    let icon = if paused { ICON_PAUSED } else { ICON };
+    let paused = pause.is_some();
+    let icon = if paused {
+        ICON_PAUSED
+    } else if shots_on {
+        ICON_SHOTS
+    } else {
+        ICON
+    };
+    let _ = st.shots.set_text(if shots_on {
+        "Screenshots: on (turn off)"
+    } else {
+        "Screenshots: off (turn on)"
+    });
     if let Ok(img) = Image::from_bytes(icon) {
         let _ = st.tray.set_icon(Some(img));
     }
-    let tip = match &label {
+    let tip = match &pause {
         Some(l) => format!("PipeStory: {l}"),
+        None if shots_on => "PipeStory: tracking, screenshots on".to_string(),
         None => "PipeStory: tracking".to_string(),
     };
     let _ = st.tray.set_tooltip(Some(&tip));
     let _ = st.pause.set_enabled(!paused);
     let _ = st.resume.set_enabled(paused);
-    let _ = st.resume.set_text(match &label {
+    let _ = st.resume.set_text(match &pause {
         Some(l) => format!("Resume tracking ({})", l.to_lowercase()),
         None => "Resume tracking".to_string(),
     });
@@ -164,6 +206,26 @@ fn on_menu(app: &AppHandle, id: &str) {
             force_refresh(app);
         }
         "run" => run_now(app),
+        "shots" => {
+            let on = !screenshots_on(&home);
+            let h = app.clone();
+            std::thread::spawn(move || {
+                let r = cli_capture(
+                    &["screenshots".into(), if on { "on" } else { "off" }.into()],
+                    None,
+                );
+                app_log(
+                    &data_home(),
+                    &format!(
+                        "tray: screenshots {} -> {:?}",
+                        if on { "on" } else { "off" },
+                        r.map(|v| v["code"].clone())
+                    ),
+                );
+                force_refresh(&h);
+                let _ = h.emit("settings-changed", ());
+            });
+        }
         "quit" => quit(app),
         _ => {}
     }

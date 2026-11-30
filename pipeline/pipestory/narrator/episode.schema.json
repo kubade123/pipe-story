@@ -5,24 +5,75 @@
   "description": "What the narrator (LLM or template) must return. The pipeline adds dates, stats, day strip and metadata around it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["episode_no", "dek", "hook", "previously_on", "cast", "acts", "next_time", "learned", "title"],
+  "required": [
+    "episode_no",
+    "dek",
+    "hook",
+    "previously_on",
+    "cast",
+    "acts",
+    "next_time",
+    "learned",
+    "title"
+  ],
   "properties": {
-    "episode_no": {"type": "integer", "minimum": 1},
-    "dek": {"type": "string", "minLength": 10, "maxLength": 300},
-    "hook": {"type": "string", "minLength": 20, "maxLength": 900},
-    "previously_on": {"type": "string", "minLength": 10, "maxLength": 600},
+    "episode_no": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dek": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 300
+    },
+    "hook": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 900
+    },
+    "previously_on": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 600
+    },
     "cast": {
       "type": "array",
       "maxItems": 8,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["cast_id", "name", "role", "line"],
+        "required": [
+          "cast_id",
+          "name",
+          "role",
+          "line"
+        ],
         "properties": {
-          "cast_id": {"type": "string", "minLength": 1},
-          "name": {"type": "string", "minLength": 1, "maxLength": 80},
-          "role": {"type": "string", "enum": ["hero", "villain", "temptation", "sidekick", "place", "extra"]},
-          "line": {"type": "string", "minLength": 1, "maxLength": 200}
+          "cast_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "hero",
+              "villain",
+              "temptation",
+              "sidekick",
+              "place",
+              "extra"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
         }
       }
     },
@@ -32,28 +83,105 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["beat_id", "kicker", "heading", "paragraphs", "highlights", "receipts"],
+        "required": [
+          "beat_id",
+          "kicker",
+          "heading",
+          "paragraphs",
+          "highlights",
+          "receipts"
+        ],
         "properties": {
-          "beat_id": {"type": "string", "minLength": 1},
-          "kicker": {"type": "string", "minLength": 1, "maxLength": 60},
-          "heading": {"type": "string", "minLength": 1, "maxLength": 120},
-          "paragraphs": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 1200}},
-          "highlights": {"type": "array", "maxItems": 4, "items": {"type": "string", "minLength": 1, "maxLength": 120}},
-          "receipts": {"type": "array", "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 60}}
+          "beat_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kicker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "heading": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "paragraphs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1200
+            }
+          },
+          "highlights": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "receipts": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "photo_caption": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
         }
       }
     },
     "next_time": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["heading", "body", "prediction"],
+      "required": [
+        "heading",
+        "body",
+        "prediction"
+      ],
       "properties": {
-        "heading": {"type": "string", "minLength": 1, "maxLength": 140},
-        "body": {"type": "string", "minLength": 1, "maxLength": 700},
-        "prediction": {"type": "string", "minLength": 1, "maxLength": 240}
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 700
+        },
+        "prediction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        }
       }
     },
-    "learned": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
-    "title": {"type": "string", "minLength": 3, "maxLength": 90}
+    "learned": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 90
+    }
   }
 }

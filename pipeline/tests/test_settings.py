@@ -72,7 +72,7 @@ def test_save_writes_utf8_without_bom_and_keeps_unknown_keys(tmp_path, monkeypat
     raw = (tmp_path / "pipestory.toml").read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw
     t = tomllib.loads(raw.decode())
-    assert t["poll_seconds"] == 5 and t["screenshots"] == {"enabled": False}  # unknown keys kept
+    assert t["poll_seconds"] == 5 and t["screenshots"]["enabled"] is False  # unknown keys kept, screenshots stay off (M5: a known section)
     assert t["llm"] == {"num_ctx": 4096, "provider": "openai_compatible", "base_url": "http://localhost:20128/v1", "model": "cc/claude-sonnet-5-5", "allow_cloud": True}
     assert "api_key_env" not in t["llm"]  # cleared field does not come back
     assert t["denylist_domains"] == ["mybank.co.id", "bank.example.com"]
@@ -145,7 +145,7 @@ def test_health(home, monkeypatch, capsys):
     run(home, date(2026, 11, 27), log=lambda *_: None)
     code, h = call(capsys, monkeypatch, ["health", "--json"])
     ids = {c["id"]: c for c in h["checks"]}
-    assert set(ids) == {"settings", "today_data", "chrome", "llm", "last_run"}
+    assert set(ids) == {"settings", "today_data", "chrome", "llm", "screenshots", "last_run"}
     assert ids["settings"]["status"] == "ok" and ids["llm"]["status"] == "ok"
     assert ids["chrome"]["status"] == "ok" and "2 Chrome profile" in ids["chrome"]["detail"]
     assert ids["last_run"]["status"] == "ok" and "day 2026-11-27" in ids["last_run"]["detail"]

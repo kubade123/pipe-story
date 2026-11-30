@@ -3,10 +3,22 @@
   // beat's facts with real app icons and Chrome's local favicons when the
   // pipeline found them, else a colored monogram. Decorative: the caption and
   // a text alternative carry the meaning.
+  import { onMount } from "svelte";
+  import { readShot } from "./api";
   import { appColor, monogram } from "./text";
   import type { Photo } from "./types";
 
-  let { photo, tilt = -2 }: { photo: Photo; tilt?: number } = $props();
+  let { photo, tilt = -2, date = "", onremove }: { photo: Photo; tilt?: number; date?: string; onremove?: (shotId: string) => void } = $props();
+
+  // M5: a real screenshot (blurred where OCR found private text, polaroid filter)
+  let src: string | null = $state(null);
+  let failed = $state(false);
+  let confirming = $state(false);
+  onMount(() => {
+    if (photo.kind === "shot" && photo.image && date) {
+      readShot(date, photo.image).then((u) => (src = u)).catch(() => (failed = true));
+    }
+  });
 
   const alt = $derived(`${photo.caption}${photo.lines.length ? ": " + photo.lines.map((l) => l.label).join(", ") : ""}`);
 </script>
@@ -21,7 +33,9 @@
 
 <figure class="polaroid drop" style="--tilt:{tilt}deg" data-kind={photo.kind} data-testid="polaroid">
   <div class="photo k-{photo.kind}" role="img" aria-label={alt}>
-    {#if photo.kind === "tabs"}
+    {#if photo.kind === "shot"}
+      {#if src}<img class="shot" {src} alt="" />{:else if failed}<span class="missing">photo not available</span>{/if}
+    {:else if photo.kind === "tabs"}
       {#each photo.lines as l (l.label)}
         <div class="tab">{@render badge(l.label, l.icon)}<span>{l.label}</span></div>
       {/each}
@@ -50,6 +64,11 @@
       </div>
     {/if}
   </div>
+  {#if photo.kind === "shot" && photo.shot_id && onremove}
+    <button type="button" class="remove" onclick={() => (confirming ? onremove?.(photo.shot_id!) : (confirming = true))}>
+      {confirming ? "Remove for good?" : "Remove photo"}
+    </button>
+  {/if}
   <figcaption>{photo.caption}</figcaption>
 </figure>
 
@@ -87,4 +106,10 @@
   .k-focus .row-apps { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; font: 600 10px/1.4 var(--mono); color: #5c5f68; }
 
   .k-shot { background: #111; }
+  .shot { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .missing { font: 500 11px var(--mono); color: #aaa; }
+  .remove { position: absolute; top: 18px; right: 18px; font: 600 10px var(--mono); background: rgba(255, 255, 255, .9); color: #22232a;
+    border: 1px solid #ccc; border-radius: 999px; padding: 3px 8px; cursor: pointer; opacity: 0; transition: opacity .2s; }
+  .polaroid:hover .remove, .remove:focus-visible, .polaroid:focus-within .remove { opacity: 1; }
+  @media (hover: none) { .remove { opacity: 1; } }
 </style>

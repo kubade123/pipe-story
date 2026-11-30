@@ -4,11 +4,15 @@
 
 pub mod apps;
 pub mod config;
+pub mod imageops;
 pub mod paths;
 pub mod patterns;
 pub mod segment;
+pub mod shots;
 pub mod spool;
 pub mod timeutil;
 
+#[cfg(windows)]
+pub mod capture;
 #[cfg(windows)]
 pub mod win;

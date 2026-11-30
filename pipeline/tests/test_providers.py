@@ -397,3 +397,13 @@ def test_llm_check(home, http, capsys):
     assert main(["llm-check"]) == 0
     http([("/models", lambda _: urllib.error.URLError("refused"))])
     assert main(["llm-check"]) == 1 and "9router" in capsys.readouterr().out
+
+
+def test_fake_provider_never_claims_a_configured_model():
+    """Review of M4 screenshots: an episode written by the fake provider showed the
+    configured 'llama3.1:8b' in its byline."""
+    from pipestory.narrator.providers import LLMSettings
+
+    assert LLMSettings.from_config({"provider": "fake", "model": "llama3.1:8b"}).model == "fake-1"
+    assert LLMSettings.from_config({"provider": "fake", "model": "fake-2"}).model == "fake-2"
+    assert LLMSettings.from_config({"provider": "ollama", "model": "llama3.1:8b"}).model == "llama3.1:8b"

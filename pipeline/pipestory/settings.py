@@ -48,6 +48,7 @@ def defaults() -> dict:
     v["notify"] = {"toast": True}
     v["app"] = {"autostart": True, "morning_time": "08:30"}
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
+    v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
     return v
 
 
@@ -174,6 +175,21 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
     except (TypeError, ValueError):
         vo["max_minutes"] = 10
     v["voice"] = vo
+    sh = dict(v.get("screenshots") or {})
+    sh["enabled"] = bool(sh.get("enabled", False))
+    sh["polaroid_filter"] = bool(sh.get("polaroid_filter", True))
+    try:
+        mp = int(sh.get("max_per_day", 200))
+        if not 1 <= mp <= 500:
+            raise ValueError
+        sh["max_per_day"] = mp
+    except (TypeError, ValueError):
+        err["screenshots.max_per_day"] = "Use a number from 1 to 500."
+    sh["exclude_apps"] = _clean_list(sh.get("exclude_apps"))
+    sh["exclude_title_patterns"] = _clean_list(sh.get("exclude_title_patterns"))
+    if sh.get("ocr_to_storyteller", "local_only") not in ("local_only", "allowed", "never"):
+        err["screenshots.ocr_to_storyteller"] = "Choose local_only, allowed or never."
+    v["screenshots"] = sh
     llm = dict(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
@@ -270,6 +286,14 @@ def save(home: Path, values: dict) -> dict:
     return {"ok": True, "errors": {}, "path": str(toml)}
 
 
+def set_screenshots(home: Path, on: bool) -> dict:
+    """The tray's Screenshots on/off: change only that, keep everything else."""
+    vals = show(home)["values"]
+    vals.setdefault("screenshots", {})["enabled"] = bool(on)
+    res = save(home, vals)
+    return res | {"enabled": bool(on)}
+
+
 def reset(home: Path) -> dict:
     """Keep a dated backup of the current file and write the defaults."""
     toml = home / "pipestory.toml"
@@ -278,7 +302,7 @@ def reset(home: Path) -> dict:
         backup = toml.with_name(f"pipestory.toml.broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
         shutil.copy2(toml, backup)
     d = defaults()
-    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice")}))
+    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice", "screenshots")}))
     return {"ok": True, "path": str(toml), "backup": str(backup) if backup else None}
 
 
@@ -355,6 +379,15 @@ def health(home: Path) -> dict:
         checks.append(_check("llm", "Storyteller (LLM)", "ok" if code == 0 else "warn" if code in (2, 3) else "fail", msg, fix))
     except ProviderError as e:
         checks.append(_check("llm", "Storyteller (LLM)", "fail", str(e), "Open Settings > Storyteller."))
+    # screenshots (M5)
+    from .photos import scan, shot_cfg  # noqa: PLC0415
+
+    sc = shot_cfg(cfg)
+    if sc.get("enabled"):
+        n = len(scan(home, today))
+        checks.append(_check("screenshots", "Screenshots", "ok", f"on: {n} candidate(s) today (blurred and filtered on this PC; 3-6 kept per episode)"))
+    else:
+        checks.append(_check("screenshots", "Screenshots", "ok", "off (optional; Settings > Screenshots or the tray)"))
     # last pipeline run and episodes
     checks.append(_last_run(paths))
     return {"data_home": str(home), "today": today.isoformat(), "checks": checks}

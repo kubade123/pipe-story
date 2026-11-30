@@ -15,6 +15,7 @@
     prev = null,
     next = null,
     onnav,
+    onphotoremoved,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -24,7 +25,14 @@
     prev?: IndexEntry | null;
     next?: IndexEntry | null;
     onnav?: (date: string) => void;
+    onphotoremoved?: () => void;
   } = $props();
+
+  async function removePhoto(shotId: string) {
+    const { photoRemove } = await import("./api");
+    await photoRemove(episode.story_date, shotId);
+    onphotoremoved?.();
+  }
 
   const VOICES: { id: Voice; label: string }[] = [
     { id: "roast", label: "Roast" },
@@ -86,7 +94,7 @@
     <p class="dek">{episode.dek}</p>
     <div class="byline">
       <div class="avatar" aria-hidden="true">P</div>
-      <div>Narrated by PipeStory<br />{episode.validation_status === "template" ? "Template episode" : `Written by ${episode.model}`}</div>
+      <div>Narrated by PipeStory<br />{episode.validation_status === "template" || !episode.model || episode.model === "template" ? "Written by the PipeStory template" : `Written by ${episode.model}`}</div>
       {#if voices}
       <div class="persona" role="group" aria-label="Narrator voice">
         {#each VOICES as v (v.id)}
@@ -159,7 +167,7 @@
             {/each}
             {#if photosByBeat.get(act.beat_id)?.length}
               <div class="photos">
-                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} />{/each}
+                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} date={episode.story_date} onremove={removePhoto} />{/each}
               </div>
             {/if}
             {#if act.receipts.length}

@@ -18,6 +18,7 @@ const defaults: SettingsValues = {
   narrator: { default_voice: "roast" },
   app: { autostart: true, morning_time: "08:30" },
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
+  screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
 };
 const notes: Record<string, unknown>[] = [];
 

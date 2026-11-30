@@ -82,5 +82,6 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     const t = { ...ep, validation_status: "template", model: "template", fallback_reason: "Ollama is not reachable" } as Episode;
     render(EpisodeView, { episode: t });
     expect(screen.getByText(/Template episode: Ollama is not reachable/)).toBeTruthy();
+    expect(screen.getByText(/Written by the PipeStory template/)).toBeTruthy();
   });
 });

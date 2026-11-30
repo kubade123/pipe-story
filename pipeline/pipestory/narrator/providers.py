@@ -115,9 +115,12 @@ class LLMSettings:
         url = str(d.get("base_url") or dflt["base_url"])
         if url and not url.lower().startswith(("http://", "https://")):
             raise ProviderError(f"[llm] base_url must start with http:// or https:// (got {url!r})")
+        model = str(d.get("model") or dflt["model"])
+        if p == "fake" and not model.startswith("fake"):
+            model = dflt["model"]  # a leftover model name (e.g. llama3.1:8b) never claims a fake episode
         return cls(
             provider=p,
-            model=str(d.get("model") or dflt["model"]),
+            model=model,
             base_url=str(d.get("base_url") or dflt["base_url"]).rstrip("/"),
             api_key_env=str(d.get("api_key_env") or dflt.get("api_key_env", "")),
             allow_cloud=bool(d.get("allow_cloud", False)),

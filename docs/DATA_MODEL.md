@@ -312,7 +312,7 @@ erDiagram
 |---|---|---|---|---|
 | bronze_window_segments | Bronze | A span where app, title and state stayed the same | segment_id | Spool JSONL for D |
 | bronze_chrome_visits | Bronze | One Chrome visit in one profile | profile + Chrome visit id | Copied History DB, filtered to D |
-| bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | media folder for D |
+| bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | `media/<D>/shots/shot-*.json` written by the collector (M5) |
 | bronze_voice_notes | Bronze | One voice or text note (any device) | note_id | `media/<date>/note-*.json`, rebuilt on every run ([NOTES_FORMAT.md](NOTES_FORMAT.md)) |
 | silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
 | silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |

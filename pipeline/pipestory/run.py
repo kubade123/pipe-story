@@ -8,7 +8,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, ingest, model, notes, story
+from . import db, ingest, model, notes, photos, story
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -140,6 +140,7 @@ def run(
         rec.step("silver_cast_appearances", lambda: story.build_cast_day(con, cfg, scrubber, d))
         rec.step("silver_story_beats", lambda: story.build_story_beats(con, cfg, d))
         rec.step("notes", lambda: notes_step(con, cfg, home, log))
+        rec.step("bronze_screenshots", lambda: photos.ingest(con, cfg, home, d))
         rec.step("data_quality", lambda: model.data_quality(con, run_id, d, overlaps))
         rec.step("gold_daily_metrics", lambda: model.build_daily_metrics(con, cfg, scrubber, run_id, d, sources))
         rec.step("retention", lambda: retention(con, cfg, d))

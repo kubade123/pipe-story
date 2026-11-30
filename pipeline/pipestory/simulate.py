@@ -119,8 +119,16 @@ class Day:
     visits: list = field(default_factory=list)
     phone: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    shots: list = field(default_factory=list)
     t: datetime | None = None
     pt: datetime | None = None
+
+    def shot(self, hm: str, app: str, trigger: str, ocr: str, phash: str | None = None, redactions: int = 0) -> "Day":
+        """A screenshot candidate as the collector writes it (M5)."""
+        h, m = map(int, hm.split(":"))
+        t = datetime(self.d.year, self.d.month, self.d.day, h, m) + (timedelta(days=1) if h < 4 else timedelta())
+        self.shots.append((t, app, trigger, ocr, phash or f"{self.rng.getrandbits(64):016x}", redactions))
+        return self
 
     def note(self, hm: str, text: str, kind: str = "voice", language: str | None = None) -> "Day":
         """A note recorded at local hm (voice: a short silent WAV + its transcript)."""
@@ -256,6 +264,21 @@ def noted_quiet_day(day: Day) -> dict:
     spec = quiet_day(day)
     day.note("21:40", NOTE_SAD, "voice")
     return spec | {"checks": spec["checks"] | {"notes": 1, "note_mood": "negative", "note_promises": 1}}
+
+
+def screenshot_day(day: Day) -> dict:
+    """The normal workday with screenshots on (M5): candidates in the beats, a
+    near-duplicate pair, one outside any beat, and OCR text with private bits."""
+    spec = normal_workday(day)
+    first = day.rows[0][0].strftime("%H:%M")
+    day.shot(first, VSCODE, "new_title", "transform.sql  SELECT order_id, sum(amount) FROM orders GROUP BY 1", "f0e1d2c3b4a59687")
+    day.shot(first, VSCODE, "focus_mid", "transform.sql  SELECT order_id, sum(amount) FROM orders GROUP BY 1", "f0e1d2c3b4a59686")  # duplicate
+    late = day.rows[-1][0].strftime("%H:%M")
+    day.shot(late, VSCODE, "new_title", "report_q4.py  def build(): mail [redacted] when done  # owner budi@example.com", "0123456789abcdef", 1)
+    day.shot("05:10", CHROME, "check_in", "nothing happened here", "aaaaaaaaaaaaaaaa")
+    # in a run of consecutive days (story-eval) the workday's "new" file is not new any more
+    checks = {k: v for k, v in spec["checks"].items() if k != "new_file"} | {"min_photos": 2}
+    return spec | {"checks": checks}
 
 
 def late_night(day: Day) -> dict:
@@ -406,6 +429,8 @@ def privacy_trap(day: Day) -> dict:
     day.note("18:30", f"Note to self: mail {s['email']} or call {s['phone']}, the key was {s['aws_key']} and the token {s['bearer']}. "
                       f"Server {s['ipv4']} on {s['internal_host']}. Tomorrow I will rotate them.", "voice")
     day.note("18:45", f"Also {s['email2']} asked about {s['phone2']}; password {s['password']}.", "text")
+    # a screenshot whose OCR text slipped past the collector's blur: the pipeline scrubs it again
+    day.shot("09:30", VSCODE, "new_title", f".env  AWS_ACCESS_KEY_ID={s['aws_key']}  token {s['bearer']}  {s['email']}  {s['ipv4']}  call {s['phone']}")
     return {"beats_required": ["setup"], "beats_forbidden": [], "checks": {"privacy": True}, "secrets": dict(s)}
 
 
@@ -420,6 +445,7 @@ SCENARIOS = {
     "uwp-and-admin": uwp_and_admin,
     "privacy-trap": privacy_trap,
     "phone-evening-scroll": phone_evening_scroll,
+    "screenshot-day": screenshot_day,
 }
 
 
@@ -557,6 +583,28 @@ def write_notes(home: Path, d: date, day: Day) -> list[str]:
     return ids
 
 
+def write_shots(home: Path, d: date, day: Day) -> list[str]:
+    """Screenshot candidates in the collector's layout (a small PNG stands in for the JPEG)."""
+    from .images import solid_png  # noqa: PLC0415
+
+    folder = home / "media" / d.isoformat() / "shots"
+    if folder.exists():
+        for p in folder.glob("*"):
+            p.unlink()
+    ids = []
+    for t, app, trig, ocr, phash, red in day.shots:
+        utc = _utc(t)
+        stem = f"shot-{utc.strftime('%Y%m%dT%H%M%SZ')}-{day.rng.getrandbits(32):08x}"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{stem}.jpg").write_bytes(solid_png(24, (40, 60, 90)))
+        meta = {"v": 1, "shot_id": f"{DEVICE}-{stem[5:]}", "device_id": DEVICE, "captured_utc": utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "story_date": d.isoformat(), "app_key": app, "trigger": trig, "image": f"{stem}.jpg", "width": 960, "height": 600,
+                "phash": phash, "ocr_redactions": red, "ocr_text": ocr}
+        (folder / f"{stem}.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        ids.append(meta["shot_id"])
+    return ids
+
+
 def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True, phone: bool = True) -> dict:
     """Write one simulated day into `home`. Returns the manifest (also written to
     simulate/<date>.json). A Chrome History already in the simulated folder is
@@ -587,6 +635,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
         write_events(home, PHONE_DEVICE, [(_utc(s), _utc(e), pkg, lb) for s, e, pkg, lb in day.phone], batch_id=f"sim-{d.isoformat()}")
     write_favicons(cd / "Default" / "Favicons", day.visits)
     note_ids = write_notes(home, d, day)
+    shot_ids = write_shots(home, d, day)
     screen = sum((e - s).total_seconds() for s, e, _, _, st in day.rows if st in ("active", "passive"))
     manifest = {
         "scenario": scenario,
@@ -601,6 +650,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
         "spool": str(spool),
         "chrome_user_data": str(cd),
         "notes": note_ids,
+        "shots": shot_ids,
         **spec,
     }
     manifest.setdefault("secrets", {})
@@ -662,6 +712,10 @@ def check_day(con, manifest: dict) -> list[str]:
             probs.append(f"no note with mood {c['note_mood']} ({[r[0] for r in rows]})")
         if c.get("note_promises") and sum(len(json.loads(r[1] or "[]")) for r in rows) < c["note_promises"]:
             probs.append("note promises not found")
+    if c.get("min_photos"):
+        n = con.execute("SELECT count(*) FROM bronze_screenshots WHERE story_date = ?", [d]).fetchone()[0]
+        if n < c["min_photos"]:
+            probs.append(f"{n} screenshot candidate(s) < {c['min_photos']}")
     if c.get("quiet_day") and t["screen_sec"] >= 3600:
         probs.append("not a quiet day (screen >= 1h)")
     if c.get("last_activity_after_midnight"):

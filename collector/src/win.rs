@@ -101,6 +101,13 @@ impl Win {
     }
 
     pub fn sample(&self) -> Sample {
+        sample_now()
+    }
+}
+
+/// What is in front right now (also usable without a running collector).
+pub fn sample_now() -> Sample {
+    {
         unsafe {
             let idle_secs = idle_seconds();
             let mut locked = input_desktop_locked();
@@ -228,6 +235,38 @@ unsafe fn input_desktop_locked() -> bool {
             let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
             !String::from_utf16_lossy(&buf[..len]).eq_ignore_ascii_case("Default")
         }
+    }
+}
+
+/// A visible top-level window whose title contains `needle` (case-insensitive),
+/// with its exe and title (`pipestory-collector shot --window`, tests).
+pub fn find_window(needle: &str) -> Option<(HWND, Option<String>, Option<String>)> {
+    struct Find {
+        needle: String,
+        found: Option<HWND>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, l: LPARAM) -> BOOL {
+        let f = &mut *(l.0 as *mut Find);
+        if windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() {
+            if let Some(t) = window_text(hwnd) {
+                if t.to_lowercase().contains(&f.needle) {
+                    f.found = Some(hwnd);
+                    return BOOL(0);
+                }
+            }
+        }
+        BOOL(1)
+    }
+    let mut f = Find {
+        needle: needle.to_lowercase(),
+        found: None,
+    };
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::EnumWindows(Some(each), LPARAM(&mut f as *mut Find as isize));
+        let hwnd = f.found?;
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        Some((hwnd, exe_name(pid), window_text(hwnd)))
     }
 }
 

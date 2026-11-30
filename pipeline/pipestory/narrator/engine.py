@@ -101,7 +101,7 @@ def key_facts(day: dict, beats: list[dict]) -> list[str]:
     return kf
 
 
-def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
+def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None) -> dict:
     row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
     if not row:
         raise EpisodeError(f"no gold_daily_metrics for {d}: run `pipestory run --date {d}` first")
@@ -183,8 +183,11 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         )
     strongest = max(beats, key=lambda b: (b["strength"], -b["seq"]))["beat_id"] if beats else None
     from ..notes import for_input  # noqa: PLC0415
+    from .. import photos  # noqa: PLC0415
+    from ..config import data_home  # noqa: PLC0415
 
     notes_today, recent_notes = for_input(con, cfg, d)
+    shot_hints = photos.for_input(home or data_home(), cfg, d, beats)
     moods = [n["mood"] for n in notes_today if n.get("mood")] or [n["mood"] for n in recent_notes[:1] if n.get("mood")]
     soften = voice == "roast" and bool(moods) and moods[-1] in ("negative", "mixed")
     extra = {}
@@ -202,7 +205,10 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         "profile": _scrub_profile(cfg.profile or {}, scrubber),
         "day": day,
         "beats": [
-            {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles", "receipts")} | {"cast_ids": b["cast_ids"]} for b in beats
+            {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles", "receipts")}
+            | {"cast_ids": b["cast_ids"]}
+            | ({"photo": shot_hints[b["beat_id"]]} if b["beat_id"] in shot_hints else {})
+            for b in beats
         ],
         "strongest_beat_id": strongest,
         "cast": cast,
@@ -517,6 +523,21 @@ def write_index(con, paths: Paths) -> Path:
     return p
 
 
+def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log) -> None:
+    """M5: a chosen screenshot replaces the card of its beat; after a finished
+    day's episode the unchosen candidates are deleted."""
+    from .. import photos  # noqa: PLC0415
+
+    try:
+        shots = photos.photo_entries(home, cfg, d, beats, doc.get("acts", []))
+        doc["photos"] = photos.merge_into(doc.get("photos", []), shots)
+        n = photos.prune_unchosen(home, cfg, d, {s["shot_id"] for s in shots.values()})
+        if shots or n:
+            log(f"  photos: {len(shots)} screenshot(s) chosen, {n} candidate(s) deleted")
+    except Exception as e:  # noqa: BLE001 - a photo problem never stops the episode
+        log(f"  screenshots skipped: {type(e).__name__}: {e}")
+
+
 def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None) -> list[dict]:
     """Generated snapshot cards (M3); a failure never stops the episode."""
     from .. import snapshots  # noqa: PLC0415
@@ -555,7 +576,7 @@ def build_episode(
         if voice not in VOICES:
             raise EpisodeError(f"voice must be one of {', '.join(VOICES)}")
         no = episode_number(con, d)
-        inp = build_input(con, cfg, d, voice, no)
+        inp = build_input(con, cfg, d, voice, no, home)
         ihash = input_hash(inp)
         cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
         if not force and cur and cur[0] == voice and cur[1] == ihash:
@@ -585,6 +606,7 @@ def build_episode(
         doc = build_document(ep, outcome, inp, metrics, s, pv, ihash)
         doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
         doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir)
+        _shots(home, cfg, d, doc, load_beats(con, d), log)
         write_outputs(con, paths, cfg, doc)
         renumber(con, paths, cfg, log)
         write_index(con, paths)

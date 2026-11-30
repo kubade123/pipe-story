@@ -20,6 +20,7 @@ USAGE:
   pipestory-collector status               show whether the collector is running
   pipestory-collector pause [--minutes N]  pause tracking (default: until resumed)
   pipestory-collector resume               resume tracking
+  pipestory-collector shot [--window T]    screenshot the window in front (or the one whose title has T) now
   pipestory-collector --version
 
 Data folder: %LOCALAPPDATA%\\PipeStory (override with PIPESTORY_HOME).
@@ -104,6 +105,11 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                     }
                 }
             }
+            "shot" => {
+                platform::attach(false, false);
+                let window = args.iter().position(|a| a == "--window").and_then(|i| args.get(i + 1)).cloned();
+                platform::shot_now(&home, window.as_deref())
+            }
             "resume" => {
                 platform::attach(false, false);
                 let _ = std::fs::remove_file(paths::pause_path(&home));
@@ -145,9 +151,14 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
     #[cfg(windows)]
     mod platform {
         use super::*;
+        use chrono::Timelike;
+        use pipestory_collector::capture;
         use pipestory_collector::config::Settings;
         use pipestory_collector::segment::{classify, Builder, EndReason};
+        use pipestory_collector::segment::{Observation, Sample, State};
+        use pipestory_collector::shots::{self, Planner, ShotConfig, Trigger};
         use pipestory_collector::spool::{to_line, Spool};
+        use pipestory_collector::timeutil::story_date;
         use pipestory_collector::win;
 
         pub fn attach(alloc: bool, ctrl_c: bool) {
@@ -191,6 +202,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             };
             let mut b = Builder::new(device_id, &settings);
             let mut app_paths = pipestory_collector::apps::AppPaths::load(home);
+            let mut shooter = Shooter::new(home, &settings);
             if let Some(cp) = spool.take_checkpoint() {
                 let rec = b.recover(&cp);
                 log(home, console, &format!("recovered {} segment(s) from an unclean exit", rec.len()));
@@ -217,6 +229,9 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                 let power = w.take_power_event();
                 let paused = paths::is_paused(home, t);
                 let obs = classify(&sample, &settings, paused);
+                if let Some(o) = obs.as_ref() {
+                    shooter.poll(home, console, t, &sample, o, &settings, device_id);
+                }
                 if let (Some(o), Some(p)) = (obs.as_ref(), sample.exe_path.as_deref()) {
                     if let Some(k) = o.app_key.as_deref() {
                         if app_paths.observe(k, p) {
@@ -255,6 +270,195 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             0
         }
 
+        /// Screenshots (M5): settings reloaded when pipestory.toml changes, the
+        /// planner decides when, exclusions decide never, OCR blurs, shots dropped
+        /// when unsure.
+        pub struct Shooter {
+            cfg: ShotConfig,
+            planner: Planner,
+            mtime: Option<std::time::SystemTime>,
+            checked: Option<DateTime<Utc>>,
+            winrt: bool,
+        }
+
+        fn mtime(home: &Path) -> Option<std::time::SystemTime> {
+            std::fs::metadata(paths::config_path(home)).and_then(|m| m.modified()).ok()
+        }
+
+        impl Shooter {
+            pub fn new(home: &Path, settings: &Settings) -> Shooter {
+                Shooter {
+                    cfg: settings.raw.screenshots.clone(),
+                    planner: Planner::new(),
+                    mtime: mtime(home),
+                    checked: None,
+                    winrt: false,
+                }
+            }
+
+            #[allow(clippy::too_many_arguments)]
+            pub fn poll(
+                &mut self,
+                home: &Path,
+                console: bool,
+                t: DateTime<Utc>,
+                sample: &Sample,
+                o: &Observation,
+                settings: &Settings,
+                device_id: &str,
+            ) {
+                if self.checked.map(|c| t - c >= Duration::seconds(30)).unwrap_or(true) {
+                    self.checked = Some(t);
+                    let m = mtime(home);
+                    if m != self.mtime {
+                        self.mtime = m;
+                        if let Ok(c) = Config::load(&paths::config_path(home)) {
+                            if c.screenshots != self.cfg {
+                                log(
+                                    home,
+                                    console,
+                                    &format!("screenshots {}", if c.screenshots.enabled { "on" } else { "off" }),
+                                );
+                                self.cfg = c.screenshots;
+                            }
+                        }
+                    }
+                }
+                if !self.cfg.enabled || o.state != State::Active {
+                    return;
+                }
+                let Some(app) = o.app_key.as_deref() else { return };
+                let title = sample.title.as_deref().unwrap_or("");
+                if shots::excluded(
+                    Some(app),
+                    Some(title),
+                    sample.locked,
+                    &self.cfg,
+                    &settings.raw.denylist_apps,
+                    &settings.raw.denylist_title_patterns,
+                )
+                .is_some()
+                {
+                    return;
+                }
+                let day = story_date(settings.tz, settings.day_start, t);
+                let hour = settings.tz.to_local(t).hour();
+                let Some(trig) = self.planner.poll(t, day, hour, app, title, self.cfg.max_per_day) else {
+                    return;
+                };
+                if !self.winrt {
+                    capture::init_winrt();
+                    self.winrt = true;
+                }
+                let saved = match take(home, t, day, app, trig, &self.cfg, device_id, None) {
+                    Ok(p) => {
+                        log(home, console, &format!("shot saved ({}, {app}): {}", trig.as_str(), p.display()));
+                        true
+                    }
+                    Err(e) => {
+                        log(home, console, &format!("shot dropped ({}, {app}): {e}", trig.as_str()));
+                        false
+                    }
+                };
+                self.planner.taken(t, trig, app, title, saved);
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn take(
+            home: &Path,
+            t: DateTime<Utc>,
+            day: chrono::NaiveDate,
+            app: &str,
+            trig: Trigger,
+            cfg: &ShotConfig,
+            device_id: &str,
+            hwnd: Option<windows::Win32::Foundation::HWND>,
+        ) -> Result<std::path::PathBuf, String> {
+            let hwnd = match hwnd {
+                Some(h) => h,
+                None => {
+                    // the window must still be the one we decided on
+                    let now = win::sample_now();
+                    if now.exe.as_deref() != Some(app) {
+                        return Err("the window changed".into());
+                    }
+                    capture::foreground()
+                }
+            };
+            let img = capture::capture(hwnd)?;
+            let words = capture::ocr(&img)?; // no OCR = not sure what is on it: drop
+            let seed = t.timestamp() as u64;
+            let p = shots::process(img, &words, cfg.polaroid_filter, seed).map_err(|e| e.to_string())?;
+            let rnd = t.timestamp_subsec_nanos() ^ std::process::id().rotate_left(16);
+            shots::save(home, day, t, device_id, app, trig, &p, rnd).map_err(|e| e.to_string())
+        }
+
+        /// `pipestory-collector shot`: one screenshot of the window in front, with
+        /// the same exclusions, OCR blur and drop rules. JSON on stdout.
+        pub fn shot_now(home: &Path, window: Option<&str>) -> i32 {
+            let settings = match Config::load(&paths::config_path(home)).and_then(|c| c.settings()) {
+                Ok(s) => s,
+                Err(e) => {
+                    println!("{}", serde_json::json!({"ok": false, "reason": e}));
+                    return 2;
+                }
+            };
+            let cfg = settings.raw.screenshots.clone();
+            if !cfg.enabled {
+                println!("{}", serde_json::json!({"ok": false, "reason": "screenshots are off"}));
+                return 3;
+            }
+            let mut s = win::sample_now();
+            let mut hwnd = None;
+            if let Some(needle) = window {
+                match win::find_window(needle) {
+                    Some((h, exe, title)) => {
+                        hwnd = Some(h);
+                        s.exe = exe;
+                        s.title = title;
+                    }
+                    None => {
+                        println!("{}", serde_json::json!({"ok": false, "reason": "no such window"}));
+                        return 6;
+                    }
+                }
+            }
+            let app = s.exe.clone().unwrap_or_default();
+            if let Some(why) = shots::excluded(
+                s.exe.as_deref(),
+                s.title.as_deref(),
+                s.locked,
+                &cfg,
+                &settings.raw.denylist_apps,
+                &settings.raw.denylist_title_patterns,
+            ) {
+                println!("{}", serde_json::json!({"ok": false, "reason": why, "app": app}));
+                return 4;
+            }
+            capture::init_winrt();
+            let device_id = paths::device_id(home).unwrap_or_else(|_| "unknown".into());
+            let t = Utc::now();
+            let day = story_date(settings.tz, settings.day_start, t);
+            match take(home, t, day, &app, Trigger::Manual, &cfg, &device_id, hwnd) {
+                Ok(p) => {
+                    let meta: serde_json::Value = std::fs::read(&p)
+                        .ok()
+                        .and_then(|b| serde_json::from_slice(&b).ok())
+                        .unwrap_or_default();
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "file": p.display().to_string(), "app": app, "ocr_redactions": meta["ocr_redactions"], "phash": meta["phash"]})
+                    );
+                    0
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({"ok": false, "reason": e, "app": app}));
+                    5
+                }
+            }
+        }
+
         fn flush(home: &Path, console: bool, spool: &mut Spool, b: &Builder) {
             if let Err(e) = spool.flush() {
                 log(
@@ -282,6 +486,11 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             eprintln!("pipestory-collector is not running (collection is Windows-only)");
             1
         }
+        pub fn shot_now(_home: &Path, _window: Option<&str>) -> i32 {
+            eprintln!("screenshots are only supported on Windows");
+            1
+        }
+
         pub fn collect(home: &Path, console: bool, _settings: Settings, _device_id: &str) -> i32 {
             log(home, console, "ERROR screen collection is only supported on Windows");
             1

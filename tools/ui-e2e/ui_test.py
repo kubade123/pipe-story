@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -420,6 +421,8 @@ class UiTest:
         print(f"  {voice}: {title!r}, hook {len(hook)} chars, {len(acts)} act(s)")
         assert title and len(hook) > 20 and acts, "episode view is missing the title, the hook or acts"
         assert pressed == [voice.capitalize()], f"voice buttons pressed: {pressed}"
+        byline = self.text(".byline")
+        assert ("fake-1" in byline or "PipeStory template" in byline) and "llama" not in byline, f"byline names the wrong writer: {byline!r}"
 
     def build_episode(self) -> None:
         self.health()
@@ -653,6 +656,76 @@ class UiTest:
         self.shot("episode-remembers-the-promise")
         print(f"  previously on: {self.text('.prev')[:160]!r}")
 
+    def screenshots(self, exe: str) -> None:
+        """M5: Settings > Screenshots on; the collector captures a Notepad window with
+        an email (blurred by Windows OCR) and refuses a protected title; the shot is
+        chosen for a beat of today's episode; Remove photo puts the card back."""
+        self.click(self.button("Settings", "//nav"))
+        self.wait(lambda: self.h1() == "Settings", what="Settings page")
+        box = self.one("#s-on", 30)
+        assert not box.is_selected(), "screenshots must be off by default"
+        self.click(box)
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
+        self.shot("settings-screenshots")
+        self.click(self.button("Save settings"))
+        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        assert re.search(r"(?ms)^\[screenshots\].*?^enabled = true", (DATA / "pipestory.toml").read_text(encoding="utf-8")), "screenshots not on"
+        col = str(Path(exe).with_name("pipestory-collector.exe"))
+        tmp = Path(os.environ.get("RUNNER_TEMP", str(Path.home())))
+        note = tmp / "pipestory-ui-note.txt"
+        note.write_text("Partition pruning works now\nContact budi.santoso@example.com about partition_v4.sql\n", encoding="utf-8")
+        secret = tmp / "my password list.txt"
+        secret.write_text("nothing to see\n", encoding="utf-8")
+        procs = [subprocess.Popen(["notepad.exe", str(note)]), subprocess.Popen(["notepad.exe", str(secret)])]
+        try:
+            def shot(needle):
+                r = subprocess.run([col, "shot", "--window", needle], capture_output=True, text=True, timeout=60)
+                line = (r.stdout.strip().splitlines() or ["{}"])[-1]
+                return r.returncode, json.loads(line)
+            self.wait(lambda: shot("my password list")[0] != 6, 30, "the Notepad windows")
+            code, res = shot("my password list")
+            print(f"  protected window: exit {code} {res}")
+            assert code == 4 and res["reason"] == "protected title", res
+            code, res = shot("pipestory-ui-note")
+            print(f"  shot of the Notepad window: exit {code} {res}")
+            assert code == 0 and res["ok"], res
+            assert res["ocr_redactions"] >= 1, f"the email was not blurred: {res}"
+            meta_p = Path(res["file"])
+            jpg = meta_p.with_suffix(".jpg")
+            assert jpg.exists() and jpg.read_bytes()[:2] == b"\xff\xd8"
+            shutil.copy(jpg, self.out / "screenshot-as-saved.jpg")
+            meta = json.loads(meta_p.read_text(encoding="utf-8"))
+            assert "budi.santoso" not in meta["ocr_text"] and "[redacted]" in meta["ocr_text"], meta["ocr_text"]
+        finally:
+            for p in procs:
+                p.kill()
+        # put the shot inside today's setup beat, then rebuild
+        h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        today = h["today"]
+        ep = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
+        beat = ep["beats"][0]
+        from datetime import datetime, timedelta, timezone
+
+        local = datetime.fromisoformat(f"{today}T{beat['start']}:00") + timedelta(minutes=1)
+        meta["captured_utc"] = (local - timedelta(hours=7)).replace(tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        meta_p.write_text(json.dumps(meta), encoding="utf-8")
+        self.health()
+        self.click(self.button("Build today's episode"))
+        self.wait(lambda: "done" in self.text(".job p") or "did not finish" in self.text(".job p") or self.css('[data-testid="episode"]'), 300, "rebuild")
+        self.one('[data-testid="episode"]', 60)
+        self.wait(lambda: self.css('[data-testid="polaroid"][data-kind="shot"] img.shot'), 60, "the screenshot polaroid")
+        pol = self.css('[data-testid="polaroid"][data-kind="shot"]')[0]
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", pol)
+        time.sleep(1.2)
+        self.shot("episode-screenshot-polaroid")
+        btn = pol.find_element(By.CSS_SELECTOR, "button.remove")
+        self.d.execute_script("arguments[0].click()", btn)
+        self.d.execute_script("arguments[0].click()", pol.find_element(By.CSS_SELECTOR, "button.remove"))
+        self.wait(lambda: not self.css('[data-testid="polaroid"][data-kind="shot"]'), 60, "the photo removed (card back)")
+        assert not jpg.exists(), "Remove photo left the file"
+        self.shot("episode-photo-removed")
+        print("  screenshot chosen for the setup beat, shown, removed; the card came back")
+
     def data_folder_button(self) -> None:
         self.click(self.button("Settings", "//nav"))
         b = self.button("Open data folder", timeout=30)
@@ -732,6 +805,7 @@ def main() -> int:
         t.build_episode()
         t.morning_and_single_instance(a.app, a.cli)
         t.notes(a.cli)
+        t.screenshots(a.cli)
         t.data_folder_button()
         t.phone_companion()
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot

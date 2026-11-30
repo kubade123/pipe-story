@@ -51,6 +51,7 @@ the shape of the day.
 | `fragmented` | three stretches of 1-3 minute app hops | spiral from app switching |
 | `uwp-and-admin` | Store apps (Calculator, Photos, Spotify), an unresolved ApplicationFrameHost, elevated terminal, mmc, cmd | all those apps counted; coverage below 100 % |
 | `noted-quiet-day` | the quiet day plus an evening voice note (low mood, a promise, a correction; fake transcription) | `quiet_day`, setup; a note with insights, mood negative, a promise |
+| `screenshot-day` | the normal workday with screenshot candidates: two in beats, a near-duplicate, one outside every beat, OCR text with an email (M5) | the normal-workday beats; ≥ 2 candidates; one shot per beat, the duplicate and the stray deleted |
 | `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host; phone apps whose launcher labels carry an IP, email, internal host and phone number, and a denylisted phone package | no seeded secret in any prompt or output |
 | `phone-evening-scroll` | a PC workday that ends mid-afternoon, phone at lunch, then ~4.5 h of Instagram/YouTube/TikTok on the phone until after midnight (Android companion inbox) | setup, interlude with the phone's lunch, spiral from the phone binge, post-credits with phone time after 23:00; a phone app as temptation; PC screen time not doubled |
 
@@ -151,6 +152,12 @@ manual runs (not on pushes to main, to keep CI time down):
      microphone that plays `pipeline/tests/fixtures/audio/jfk.wav` (WebView2 `--use-file-for-fake-audio-capture`):
      the speech model offer with its size, download progress, the transcript (must contain "country"),
      playback, no 16 kHz WAV left behind; Build today's episode → "Previously on" calls back the promise;
+   - M5: Settings → Screenshots on (off by default); `pipestory-collector shot --window` on a Notepad window
+     titled "my password list" is refused (protected title); on a Notepad window with an email the real
+     Windows OCR finds and blurs it (`ocr_redactions` ≥ 1, `[redacted]` in the OCR text; the saved JPEG is
+     in the artifact as `screenshot-as-saved.jpg`); the shot, moved into today's setup beat, becomes that
+     act's polaroid; Remove photo deletes the file and the card comes back. `collector/tests/windows_ocr.rs`
+     runs Windows OCR on GDI-drawn text in the windows job;
    - Settings: the Open data folder button and the data folder path;
    - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
      code, and the in-app sync service answers TLS on the LAN address with the certificate the
