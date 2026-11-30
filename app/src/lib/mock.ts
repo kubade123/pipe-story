@@ -16,9 +16,12 @@ const defaults: SettingsValues = {
   profile: { name: "", role: "data engineer", city: "", weekly_goal: "", inside_jokes: [], avoid_topics: [] },
   llm: { provider: "ollama", base_url: "http://localhost:11434", model: "llama3.1:8b", allow_cloud: false },
   narrator: { default_voice: "roast" },
+  app: { autostart: true, morning_time: "08:30" },
 };
 
-const state = { values: structuredClone(defaults), exists: false, collector: false };
+// `?configured` skips the first-run wizard in the browser preview (screenshots)
+const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
+const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null };
 
 function show(): ConfigShow {
   return {
@@ -70,7 +73,17 @@ export const mock = {
   async collector(action: "status" | "start" | "stop"): Promise<CollectorState> {
     if (action === "start") state.collector = true;
     if (action === "stop") state.collector = false;
-    return { running: state.collector, exe: "pipestory-collector.exe", log: "logs\\collector.log" };
+    return mock.status();
+  },
+  status(): CollectorState {
+    return {
+      running: state.collector, exe: "pipestory-collector.exe", log: "logs\\collector.log", wanted: state.collector, restarts: 0,
+      paused: state.paused !== null, paused_until: null, pause_label: state.paused,
+    };
+  },
+  async pause(minutes: number | null): Promise<CollectorState> {
+    state.paused = minutes === -1 ? null : minutes ? `Paused for ${minutes} min` : "Paused until you resume";
+    return mock.status();
   },
   async job(args: string[], onLine: (l: string) => void): Promise<JobResult> {
     onLine(`demo: pipestory ${args.join(" ")}`);

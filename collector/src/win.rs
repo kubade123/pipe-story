@@ -109,13 +109,15 @@ impl Win {
                 return Sample {
                     exe: None,
                     title: None,
+                    exe_path: None,
                     idle_secs,
                     locked,
                 };
             }
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            let mut exe = exe_name(pid);
+            let mut exe_path = exe_full_path(pid);
+            let mut exe = exe_path.as_deref().map(basename).or_else(|| toolhelp_name(pid));
             if exe
                 .as_deref()
                 .map(|e| e.eq_ignore_ascii_case("ApplicationFrameHost.exe"))
@@ -124,6 +126,7 @@ impl Win {
                 if let Some(child) = uwp_child_pid(hwnd, pid) {
                     if let Some(real) = exe_name(child) {
                         exe = Some(real);
+                        exe_path = exe_full_path(child);
                     }
                 }
             }
@@ -133,6 +136,7 @@ impl Win {
             Sample {
                 exe,
                 title: window_text(hwnd),
+                exe_path,
                 idle_secs,
                 locked,
             }
@@ -251,16 +255,19 @@ unsafe fn exe_name(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }
-    if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
-        let _ = CloseHandle(h);
-        if ok && len > 0 {
-            return Some(basename(&String::from_utf16_lossy(&buf[..len as usize])));
-        }
+    exe_full_path(pid).as_deref().map(basename).or_else(|| toolhelp_name(pid))
+}
+
+unsafe fn exe_full_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
     }
-    toolhelp_name(pid)
+    let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+    let _ = CloseHandle(h);
+    (ok && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
 }
 
 unsafe fn toolhelp_name(pid: u32) -> Option<String> {

@@ -65,6 +65,10 @@ SCHEMA = [
     # become display names (sources/android.py).
     """CREATE TABLE IF NOT EXISTS dim_android_app (
         package VARCHAR, label VARCHAR, device_id VARCHAR, last_seen DATE)""",
+    # M3: one picture per beat. shot_id NULL = generated card (card_json); M5 adds screenshots.
+    """CREATE TABLE IF NOT EXISTS gold_story_photos (
+        story_date DATE, beat_id VARCHAR, shot_id BIGINT, source VARCHAR, caption VARCHAR,
+        image_path VARCHAR, card_json JSON, chosen_at TIMESTAMP)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",

@@ -14,8 +14,16 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  ; Default (and silent uninstalls/updates): keep the journal.
+  ; M3: remove what the app registered for the current user: autostart at logon,
+  ; the backup morning task and the toast sender name. Not on updates ($UpdateMode
+  ; is set by Tauri's template when the installer runs the old uninstaller).
   SetShellVarContext current
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PipeStory"
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\app.pipestory.desktop"
+    nsExec::Exec 'schtasks.exe /Delete /TN "PipeStory Morning" /F'
+  ${EndIf}
+  ; Default (and silent uninstalls/updates): keep the journal.
   IfFileExists "$LOCALAPPDATA\PipeStory\*.*" 0 pipestory_keep
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete my journal data?$\r$\n$\r$\nThis permanently removes your episodes, stories, settings and recorded activity in:$\r$\n$LOCALAPPDATA\PipeStory$\r$\n$\r$\nChoose No to keep them (recommended)." /SD IDNO IDNO pipestory_keep
       RMDir /r "$LOCALAPPDATA\PipeStory"

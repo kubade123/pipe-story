@@ -16,7 +16,11 @@
 //! * Phone companion (off by default): the LAN sync service in `sync/`, controlled
 //!   from Settings through `companion.rs` (docs/ANDROID_COMPANION.md).
 //!
-//! No tray, autostart or morning trigger yet (M3).
+//! M3: tray (`tray.rs`), collector supervision and pause (`tracking.rs`),
+//! morning trigger, backup task, autostart and toast registration
+//! (`morning.rs`), single instance (a second launch focuses this window and
+//! hands over its `pipestory://` link or `--morning`). Closing the window hides
+//! it to the tray; Quit in the tray stops the app and the collector.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -26,7 +30,10 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 mod companion;
+pub mod morning;
 pub mod sync;
+pub mod tracking;
+pub mod tray;
 
 /// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
@@ -114,16 +121,16 @@ fn sidecar(env: &str, stem: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn pipeline_cli() -> PathBuf {
+pub(crate) fn pipeline_cli() -> PathBuf {
     sidecar("PIPESTORY_CLI", "pipestory")
 }
 
-fn collector_exe() -> PathBuf {
+pub(crate) fn collector_exe() -> PathBuf {
     sidecar("PIPESTORY_COLLECTOR", "pipestory-collector")
 }
 
 /// No console window for child processes; unbuffered Python output.
-fn hidden(cmd: &mut Command) -> &mut Command {
+pub(crate) fn hidden(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -152,6 +159,11 @@ pub fn allowed(args: &[String]) -> bool {
     )
 }
 
+/// Subcommands that write DuckDB: one at a time (see morning::BUILD_LOCK).
+pub fn builds(args: &[String]) -> bool {
+    matches!(args.first().map(String::as_str), Some("run" | "episode"))
+}
+
 /// The JSON answer is the last stdout line that starts with `{`.
 pub fn last_json(stdout: &str) -> Value {
     stdout
@@ -162,7 +174,7 @@ pub fn last_json(stdout: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn cli_capture(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
+pub(crate) fn cli_capture(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
     let exe = pipeline_cli();
     let mut cmd = Command::new(&exe);
     hidden(&mut cmd)
@@ -192,9 +204,16 @@ async fn cli(args: Vec<String>, stdin: Option<String>) -> Result<Value, String> 
     if !allowed(&args) {
         return Err("not allowed".into());
     }
-    tauri::async_runtime::spawn_blocking(move || cli_capture(&args, stdin.as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = builds(&args).then(|| {
+            morning::BUILD_LOCK
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+        });
+        cli_capture(&args, stdin.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Long jobs (building a day): stdout lines go to the UI as `pipeline-output` events.
@@ -208,6 +227,11 @@ async fn cli_stream(
         return Err("not allowed".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _g = builds(&args).then(|| {
+            morning::BUILD_LOCK
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+        });
         let exe = pipeline_cli();
         let mut cmd = Command::new(&exe);
         hidden(&mut cmd)
@@ -237,69 +261,69 @@ async fn cli_stream(
     .map_err(|e| e.to_string())?
 }
 
-fn collector_running(exe: &Path) -> bool {
-    let mut c = Command::new(exe);
-    hidden(&mut c)
-        .arg("status")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    c.status().map(|s| s.success()).unwrap_or(false)
-}
-
-/// `status`, `start` (detached, survives the app) or `stop` the collector.
+/// `status`, `start` or `stop` the collector. Start/Stop also record what the
+/// owner wants, so the supervisor keeps it running (or not).
 #[tauri::command]
 async fn collector(action: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let exe = collector_exe();
+        let home = data_home();
         match action.as_str() {
             "status" => {}
             "start" => {
-                if !collector_running(&exe) {
-                    let mut c = Command::new(&exe);
-                    hidden(&mut c)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null());
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        const DETACHED_PROCESS: u32 = 0x0000_0008;
-                        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-                        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                        c.creation_flags(
-                            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
-                        );
-                    }
-                    c.spawn().map_err(|e| {
-                        format!("cannot start the collector ({}): {e}", exe.display())
-                    })?;
-                    for _ in 0..20 {
-                        std::thread::sleep(std::time::Duration::from_millis(250));
-                        if collector_running(&exe) {
-                            break;
-                        }
-                    }
-                }
+                tracking::set_wanted(&home, true);
+                tracking::start_collector(&exe)?;
             }
             "stop" => {
-                let mut c = Command::new(&exe);
-                hidden(&mut c)
-                    .arg("stop")
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null());
-                let _ = c.status();
+                tracking::set_wanted(&home, false);
+                tracking::stop_collector(&exe);
             }
             _ => return Err("unknown action".into()),
         }
-        let log = data_home().join("logs").join("collector.log");
-        Ok(json!({
-            "running": collector_running(&exe),
-            "exe": exe.display().to_string(),
-            "log": log.display().to_string(),
-        }))
+        Ok(tracking::status_json(&exe))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Pause tracking for `minutes` (None or 0 = until resumed).
+#[tauri::command]
+fn pause_tracking(app: tauri::AppHandle, minutes: Option<i64>) -> Result<Value, String> {
+    tracking::pause(&data_home(), minutes)?;
+    tray::force_refresh(&app);
+    Ok(tracking::status_json(&collector_exe()))
+}
+
+#[tauri::command]
+fn resume_tracking(app: tauri::AppHandle) -> Value {
+    tracking::resume(&data_home());
+    tray::force_refresh(&app);
+    tracking::status_json(&collector_exe())
+}
+
+/// Autostart, backup task and toast registration from `[app]` in pipestory.toml.
+#[tauri::command]
+async fn apply_app_settings(app: tauri::AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || morning::apply_settings(&app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Ask for a morning check now (Health's "Check the morning build").
+#[tauri::command]
+async fn morning_check(app: tauri::AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || morning::check_once(Some(&app)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn app_info() -> Value {
+    json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "background": std::env::args().any(|a| a == "--background"),
+        "task": morning::TASK_NAME,
+    })
 }
 
 #[tauri::command]
@@ -345,6 +369,9 @@ async fn regenerate_episode(date: String, voice: String) -> Result<Value, String
         return Err("bad date or voice".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let _g = morning::BUILD_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         run_cli(&[
             "episode",
             "--date",
@@ -381,19 +408,89 @@ pub fn browser_args(env: Option<String>) -> Option<String> {
     ))
 }
 
+/// What a (second) launch asks for, from its command line.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Launch {
+    /// `pipestory://episode/D` (a toast click)
+    Episode(String),
+    /// `pipestory://health` (the toast after a failed morning build)
+    Health,
+    /// `--morning` (the backup task)
+    Morning,
+    /// `--background` (autostart at logon): no window
+    Background,
+    /// plain start: show the window
+    Show,
+}
+
+pub fn launch_kind<S: AsRef<str>>(args: &[S]) -> Launch {
+    let a: Vec<&str> = args.iter().skip(1).map(|s| s.as_ref()).collect();
+    if let Some(d) = a.iter().find_map(|x| date_from_link(x)) {
+        return Launch::Episode(d);
+    }
+    if a.iter()
+        .any(|x| x.trim_end_matches('/') == "pipestory://health")
+    {
+        return Launch::Health;
+    }
+    if a.contains(&"--morning") {
+        return Launch::Morning;
+    }
+    if a.contains(&"--background") {
+        return Launch::Background;
+    }
+    Launch::Show
+}
+
+/// A second launch: hand its request to this (running) instance.
+fn on_second_launch(app: &tauri::AppHandle, argv: Vec<String>) {
+    match launch_kind(&argv) {
+        Launch::Episode(d) => tray::navigate(app, &format!("episode:{d}")),
+        Launch::Health => tray::navigate(app, "health"),
+        Launch::Morning => morning::request_check(),
+        Launch::Background => {}
+        Launch::Show => tray::show_main(app),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let startup = std::env::args().skip(1).find_map(|a| date_from_link(&a));
+    let argv: Vec<String> = std::env::args().collect();
+    let kind = launch_kind(&argv);
+    let startup = match &kind {
+        Launch::Episode(d) => Some(d.clone()),
+        Launch::Health => Some("health".to_string()),
+        _ => None,
+    };
+    let headless = kind == Launch::Morning;
+    let background = kind == Launch::Background;
     tauri::Builder::default()
+        // must be the first plugin: a second launch exits here and hands over its arguments
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            on_second_launch(app, argv)
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .manage(StartupDate(startup))
         .manage(companion::Companion::default())
-        .setup(|app| {
+        .setup(move |app| {
             // Installed builds get the scheme from the installer; dev builds register it here.
             #[cfg(all(debug_assertions, windows))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let _ = app.deep_link().register_all();
+            }
+            if headless {
+                // backup task while the app is not running: build D-1, then exit
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    let ans = morning::check_once(None);
+                    tracking::app_log(
+                        &data_home(),
+                        &format!("backup task (--morning) without the app: {ans}"),
+                    );
+                    h.exit(0);
+                });
+                return Ok(());
             }
             // The main window ("create": false in tauri.conf.json) is built here so the
             // WebView2 browser arguments can include WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
@@ -411,10 +508,44 @@ pub fn run() {
             {
                 win = win.additional_browser_args(&args);
             }
+            if background {
+                win = win.visible(false);
+            }
             win.build()?;
             // Phone companion: back on if the user left it on (docs/ANDROID_COMPANION.md)
             app.state::<companion::Companion>().autostart();
+            tray::build(app.handle())?;
+            // An owner who had the collector running before this version keeps it running.
+            let home = data_home();
+            if tracking::wanted(&home).is_none() && home.join("pipestory.toml").exists() {
+                tracking::set_wanted(&home, tracking::collector_running(&collector_exe()));
+            }
+            if tracking::wanted(&home) == Some(true) {
+                std::thread::spawn(|| {
+                    let _ = tracking::start_collector(&collector_exe());
+                });
+            }
+            tracking::supervise();
+            let h = app.handle().clone();
+            std::thread::spawn(move || {
+                morning::apply_settings(&h);
+            });
+            morning::schedule(app.handle().clone());
+            tracking::app_log(
+                &home,
+                &format!("app {} started ({kind:?})", env!("CARGO_PKG_VERSION")),
+            );
             Ok(())
+        })
+        .on_window_event(|w, e| {
+            // closing the window keeps PipeStory in the tray (Quit is in the tray menu)
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" {
+                    api.prevent_close();
+                    let _ = w.hide();
+                    let _ = w.app_handle().emit("hidden-to-tray", ());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             list_episodes,
@@ -424,6 +555,11 @@ pub fn run() {
             cli,
             cli_stream,
             collector,
+            pause_tracking,
+            resume_tracking,
+            apply_app_settings,
+            morning_check,
+            app_info,
             data_folder,
             open_data_folder,
             companion::companion_status,
@@ -467,6 +603,21 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(allowed(&a(&["config", "show"])) && allowed(&a(&["run", "--date", "today"])));
         assert!(!allowed(&a(&["ops"])) && !allowed(&a(&["--version"])) && !allowed(&[]));
+    }
+
+    #[test]
+    fn launch_kinds() {
+        assert_eq!(launch_kind(&["app"]), Launch::Show);
+        assert_eq!(launch_kind(&["app", "--background"]), Launch::Background);
+        assert_eq!(launch_kind(&["app", "--morning"]), Launch::Morning);
+        assert_eq!(
+            launch_kind(&["app", "pipestory://episode/2026-11-27/"]),
+            Launch::Episode("2026-11-27".into())
+        );
+        assert_eq!(launch_kind(&["app", "pipestory://health/"]), Launch::Health);
+        // the program path itself is never read as a request
+        assert_eq!(launch_kind(&["--morning"]), Launch::Show);
+        assert!(builds(&["run".to_string()]) && !builds(&["health".to_string()]));
     }
 
     #[test]

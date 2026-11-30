@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { configReset, configSave, configShow, openDataFolder } from "./api";
   import type { ConfigShow, SettingsValues } from "./settings-types";
+  import AppFields from "./settings/AppFields.svelte";
   import DayFields from "./settings/DayFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
@@ -83,6 +84,7 @@
       <ProfileFields bind:values {errors} />
       <DayFields bind:values {errors} />
       <PrivacyFields bind:values {errors} />
+      <AppFields bind:values {errors} />
       <fieldset class="group">
         <legend>Folders</legend>
         <label for="f-data">Your data and settings</label>

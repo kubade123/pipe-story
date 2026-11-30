@@ -337,5 +337,103 @@
  ],
  "coverage_pct": 96.46,
  "secrets_sent": 0,
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md",
+ "photos": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "08:00",
+   "big": "2h 30m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Windows Terminal",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "2h 30m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-27-spiral",
+   "kind": "tabs",
+   "source": "card",
+   "time": "10:31",
+   "big": "7 pages",
+   "lines": [
+    {
+     "label": "reddit.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP478rwnxLMMGrAqAGjBgwXAwCDeEMfSEziZwAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "news.ycombinator.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP4n8bwnxLMMGrAqAGjBgwXAwCf5WQfhnbUqAAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "stackoverflow.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mP40qDynxLMMGrAqAGjBgwXAwAofZcfSeFRJgAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "youtube.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mO45mr9nxLMMGrAqAGjBgwXAwC6lFUfT0/gaAAAAABJRU5ErkJggg==",
+     "value": null
+    }
+   ],
+   "caption": "7 pages, 5 sites"
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "kind": "file",
+   "source": "card",
+   "time": "17:45",
+   "big": "main.rs",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": "1h 5m"
+    }
+   ],
+   "caption": "new: main.rs"
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "17:45",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "1h 15m away"
+  },
+  {
+   "beat_id": "2026-11-27-post_credits",
+   "kind": "moon",
+   "source": "card",
+   "time": "23:30",
+   "big": "1h 30m",
+   "lines": [
+    {
+     "label": "last activity 01:00",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "1h 30m after 23:00"
+  }
+ ]
 }

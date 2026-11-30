@@ -2,6 +2,7 @@
 //! platform-independent and unit-tested on Linux; `win` holds the Windows API
 //! calls and only builds on Windows.
 
+pub mod apps;
 pub mod config;
 pub mod paths;
 pub mod patterns;

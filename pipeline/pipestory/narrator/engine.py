@@ -504,6 +504,17 @@ def write_index(con, paths: Paths) -> Path:
     return p
 
 
+def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None) -> list[dict]:
+    """Generated snapshot cards (M3); a failure never stops the episode."""
+    from .. import snapshots  # noqa: PLC0415
+
+    try:
+        return snapshots.build_cards(con, cfg, paths, d, load_beats(con, d), chrome_dir)
+    except Exception as e:  # noqa: BLE001
+        log(f"  snapshot cards skipped: {type(e).__name__}: {e}")
+        return []
+
+
 @dataclass
 class EpisodeResult:
     doc: dict
@@ -520,6 +531,7 @@ def build_episode(
     log=print,
     toast: bool = True,
     con=None,
+    chrome_dir: Path | None = None,
 ) -> EpisodeResult:
     paths = Paths(home)
     cfg = Config.load(home)
@@ -547,6 +559,8 @@ def build_episode(
             except ValueError:
                 doc = None
             if doc and doc.get("input_hash") == ihash:
+                if "photos" not in doc:
+                    doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir)
                 write_outputs(con, paths, cfg, doc)
                 write_index(con, paths)
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
@@ -557,6 +571,7 @@ def build_episode(
         ep = tidy(outcome.episode, inp)
         doc = build_document(ep, outcome, inp, metrics, s, pv, ihash)
         doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
+        doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir)
         write_outputs(con, paths, cfg, doc)
         renumber(con, paths, cfg, log)
         write_index(con, paths)

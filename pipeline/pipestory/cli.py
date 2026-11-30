@@ -276,6 +276,20 @@ def cmd_simulate(home, a) -> int:
     return code or (4 if probs else 0)
 
 
+def cmd_morning(home, a) -> int:
+    from .morning import morning
+    from .timeutil import parse_utc
+
+    log = (lambda *x: print(*x, file=sys.stderr)) if a.json else print
+    now = parse_utc(a.now) if a.now else None
+    res = morning(home, now, log=log, toast=not a.no_toast)
+    if a.json:
+        _out(res)
+    else:
+        print(f"morning: {res['action']}" + (f" ({res['date']})" if res.get("date") else "") + f"; next check in {res['next_check_sec'] // 60} min")
+    return 1 if res["action"] == "failed" else 0
+
+
 def _utf8_streams() -> None:
     """Never crash on printing: Windows PowerShell 5.1 captures our output with a
     legacy code page. Pipes get UTF-8; anything unencodable is replaced."""
@@ -368,6 +382,10 @@ def _main(argv: list[str] | None, home) -> int:
     rp.add_argument("--no-open", action="store_true", help="do not open the report in a browser")
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
+    mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
+    mo.add_argument("--json", action="store_true")
+    mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
+    mo.add_argument("--no-toast", action="store_true")
     sm = sub.add_parser("simulate", help="write a simulated day (spool + Chrome history) into PIPESTORY_HOME for self-tests")
     sm.add_argument("--scenario", required=True, help="scenario name, or 'list'")
     sm.add_argument("--date", default="2026-11-27", help="YYYY-MM-DD story date (default 2026-11-27)")
@@ -381,6 +399,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_config_json(home, a.action)
     if a.cmd == "secret":
         return cmd_secret(a)
+    if a.cmd == "morning":
+        return cmd_morning(home, a)
     if a.cmd == "health":
         from .settings import health
 

@@ -91,7 +91,8 @@
           <button type="button" class="btn primary" onclick={start}>Start recording</button>
         {/if}
       </div>
-      <p class="hint">Tomorrow (or after a few hours of normal use) open Health and press "Build today's episode".</p>
+      <p class="hint">PipeStory starts with Windows and lives in the tray (closing the window keeps it there). Every morning at 08:30 it writes yesterday's episode and shows a notification. Both can be changed in Settings.</p>
+      <p class="hint">Want one sooner? After a few hours of normal use, open Health and press "Build today's episode".</p>
     {/if}
   {/if}
   {#if msg}<p class="notice err" role="alert">{msg}</p>{/if}

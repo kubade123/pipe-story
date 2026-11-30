@@ -6,15 +6,15 @@ A self-writing life journal for Windows 11. PipeStory quietly gathers what happe
 - Data model and diagrams: [docs/DATA_MODEL.md](docs/DATA_MODEL.md)
 - Journal UI mockup: [docs/mockups/journal.html](docs/mockups/journal.html)
 
-Status: milestone M2 (First episodes). Owner test guides: [docs/TESTING-M2.md](docs/TESTING-M2.md) (current), [docs/TESTING-M1.md](docs/TESTING-M1.md). Narrator rules: [docs/NARRATOR.md](docs/NARRATOR.md).
+Status: milestone M3 (Journal experience: tray, autostart, morning trigger, journal UI with snapshot polaroids). Owner test guides: [docs/TESTING-M3.md](docs/TESTING-M3.md) (current), [docs/TESTING-M2.md](docs/TESTING-M2.md), [docs/TESTING-M1.md](docs/TESTING-M1.md). Self-testing: [docs/SELFTEST.md](docs/SELFTEST.md). Narrator rules: [docs/NARRATOR.md](docs/NARRATOR.md).
 
 ## Repository layout
 
 | Path | What |
 |---|---|
 | `collector/` | Rust crate, binary `pipestory-collector`: polls the foreground window every 5 s and writes change-only segments to `%LOCALAPPDATA%\PipeStory\spool\YYYY-MM-DD.jsonl`. Windows API code lives in `src/win.rs`; everything else is platform-independent and unit-tested. |
-| `pipeline/` | Python package `pipestory` (DuckDB): spool + Chrome ingest, bronze → silver → gold, scrubber, data-quality checks, HTML report, story beats and cast (`story.py`), narrator engine with LLM providers, fact validator, Markdown and toast (`narrator/`). CLI: `pipestory run|episode|episodes|llm-check|report|ops`. |
-| `app/` | Tauri v2 + Svelte 5 episode viewer (M2: viewer only). |
+| `pipeline/` | Python package `pipestory` (DuckDB): spool + Chrome ingest, bronze → silver → gold, scrubber, data-quality checks, HTML report, story beats and cast (`story.py`), narrator engine with LLM providers, fact validator, Markdown and toast (`narrator/`). CLI: `pipestory run|episode|episodes|morning|llm-check|report|ops|simulate`. Generated snapshot cards: `snapshots.py`. |
+| `app/` | Tauri v2 + Svelte 5 app: journal, Settings, Health, first-run wizard; tray, collector supervisor, pause, morning trigger, single instance, autostart (`src-tauri/src/{tray,tracking,morning}.rs`). |
 | `scripts/m1-check.ps1`, `scripts/m2-check.ps1` | Interactive owner checks on Windows. |
 | `.github/workflows/ci.yml` | Linux + Windows CI; builds the app installer and `pipestory-m2-windows.zip`. |
 

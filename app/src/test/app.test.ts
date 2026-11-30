@@ -19,6 +19,11 @@ const api = vi.hoisted(() => ({
   secretDelete: vi.fn(),
   configReset: vi.fn(),
   openDataFolder: vi.fn(),
+  onAppEvent: vi.fn(),
+  pauseTracking: vi.fn(),
+  resumeTracking: vi.fn(),
+  morningCheck: vi.fn(),
+  applyAppSettings: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -34,6 +39,7 @@ describe("first run", () => {
     api.collector.mockReturnValue(new Promise(() => {}));
     api.listEpisodes.mockResolvedValue([]);
     api.initialDate.mockResolvedValue(null);
+    api.onAppEvent.mockResolvedValue(() => {});
     render(App);
     expect(await screen.findByRole("region", { name: "First-time setup" })).toBeTruthy();
     expect(screen.getAllByRole("radio")).toHaveLength(4);
