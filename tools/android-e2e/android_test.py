@@ -90,6 +90,9 @@ class Page:
             except Exception:
                 pass
             time.sleep(2)
+            if not adb("shell", "pidof", PKG, check=False).strip():
+                print("  (the app process is gone; starting it again)", flush=True)
+                adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity", timeout=60)
             self.connect()
             return self._eval(expr, timeout)
 

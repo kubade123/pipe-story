@@ -171,7 +171,9 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # plain AOSP image: the companion needs no Google Play services, and on a fresh
+          # google_apis emulator their ANRs took the app down with them
+          target: default
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
