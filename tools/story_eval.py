@@ -905,7 +905,7 @@ def main(argv=None) -> int:
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
-    p.add_argument("--max-calls", type=int, default=400)
+    p.add_argument("--max-calls", type=int, default=400)  # tracks x days + retries + recaps + modes + judges
     p.add_argument("--max-usd", type=float, default=0.25)
     p.add_argument("--date", default="2026-11-27")
     p.add_argument("--modes", default="data,portfolio,learner,balance", help="M7 modes to evaluate on every day (none: skip)")
