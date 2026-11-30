@@ -934,8 +934,8 @@ class UiTest:
         self.click(box)
         self.wait(lambda: "pipestory-pair:v1?h=" in self.text("code.paircode"), 30, "a pairing code")
         self.wait(lambda: self.css("[data-check=listener].ok") and self.css("[data-check=firewall]"), 60, "the reachability checks")
-        reach = self.text("section.reach")
-        assert "Jangkauan HP" in reach and "PipeStory sedang mendengarkan" in reach, reach[:300]
+        reach = self.text("section.reach").lower()
+        assert "jangkauan hp" in reach and "pipestory sedang mendengarkan" in reach, reach[:300]
         assert "Di HP:" in self.text(".pairing")
         self.d.execute_script("document.querySelector('.pairing').scrollIntoView({block: 'start'});")
         self.shot("id-phone-companion")
@@ -956,23 +956,24 @@ class UiTest:
         today = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["today"]
         doc = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
         assert doc["language"] == "id" and doc["validation_status"] in ("passed", "retried"), (doc.get("language"), doc.get("validation_status"))
-        self.wait(lambda: "Sebelumnya di PipeStory" in self.text(".prev"), 30, "Indonesian episode labels")
-        ep = self.text('[data-testid="episode"]')
-        assert "Dibintangi" in ep and "Di episode berikutnya" in ep and "Komentar sutradara" in ep, ep[:400]
+        # innerText follows CSS: eyebrows are uppercase
+        self.wait(lambda: "sebelumnya di pipestory" in self.text(".prev").lower(), 30, "Indonesian episode labels")
+        ep = self.text('[data-testid="episode"]').lower()
+        assert "dibintangi" in ep and "di episode berikutnya" in ep and "komentar sutradara" in ep, ep[:400]
         assert any(d in self.eyebrow() for d in ("senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu")), self.eyebrow()
-        assert "Pukul" in self.text("section.coldopen") or "pukul" in ep, self.text("section.coldopen")
-        stats = self.text(".strip .stats")
+        assert any(w in ep for w in ("pukul", "jam ")), self.text("section.coldopen")
+        stats = self.text(".strip .stats").lower()
         assert "di layar" in stats and (" j" in stats or " m" in stats), stats
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("id-episode")
         self.d.execute_script("document.querySelector('[data-testid=\"commentary\"]').scrollIntoView({block: 'center'})")
-        assert "Rekam catatan suara" in self.text('[data-testid="commentary"]')
+        assert "rekam catatan suara" in self.text('[data-testid="commentary"]').lower()
         self.shot("id-episode-commentary")
         # Looking back
         self.click(self.button("Kilas balik", "//nav"))
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
-        lb = self.text("main")
-        assert "Momen membanggakan" in lb and "Ekspor" in lb and "Musim " in lb, lb[:300]
+        lb = self.text("main").lower()
+        assert "momen membanggakan" in lb and "ekspor" in lb and "musim " in lb, lb[:300]
         self.shot("id-looking-back")
         # the first-run wizard, in Indonesian (no settings file -> wizard; nothing saved)
         toml = DATA / "pipestory.toml"
@@ -984,7 +985,7 @@ class UiTest:
             self.one("#l-app", 30)
             self.d.execute_script("const s = document.querySelector('#l-app'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
             self.wait(lambda: self.h1() == "Pencerita", 30, "the wizard in Indonesian")
-            assert "Selamat datang di PipeStory" in self.text(".wizard .eyebrow") and "Lanjut" in self.text(".savebar")
+            assert "selamat datang di pipestory" in self.text(".wizard .eyebrow").lower() and "Lanjut" in self.text(".savebar")
             self.shot("id-wizard-1")
             self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
             self.click(self.one('[data-action="next"]'))
