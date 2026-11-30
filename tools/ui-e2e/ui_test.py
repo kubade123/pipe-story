@@ -766,8 +766,8 @@ class UiTest:
         self.shot("looking-back-shelf")
         self.click(self.button(f"Season {t.year} (" + str(len([1 for p in (DATA / 'episodes').glob(f'{t.year}-*.json')])) + ")"))
         self.wait(lambda: self.css('[data-testid="summary"][data-kind="year"] h2'), 120, "the season finale")
-        fin = self.text('[data-testid="summary"]')
-        assert "Season finale" in fin and "Recurring cast" in fin, fin
+        fin = self.text('[data-testid="summary"]').lower()  # the eyebrow is uppercase
+        assert "season finale" in fin and "recurring cast" in fin, fin
         self.d.execute_script("document.querySelector('[data-testid=\"summary\"]').scrollIntoView({block: 'start'})")
         self.shot("season-finale")
         months = [b for b in self.shown('[data-testid="periods"] .chips button') if b.text.startswith(t.strftime("%B"))]
