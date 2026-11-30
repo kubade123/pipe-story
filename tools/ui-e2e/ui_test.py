@@ -643,6 +643,12 @@ class UiTest:
         dur = self.d.execute_script("const a = document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"] audio'); return new Promise(r => { if (a.readyState >= 1) r(a.duration); else a.onloadedmetadata = () => r(a.duration); setTimeout(() => r(-1), 5000); });")
         print(f"  playback: audio element with {dur} s")
         self.d.execute_script("document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"]').scrollIntoView({block: 'center'})")
+        # nothing drawn over the note header (the timeline's act dot once leaked in through a shared class)
+        stray = self.d.execute_script(
+            "return [...document.querySelectorAll('[data-testid=\"note\"] header *')]"
+            ".map(e => getComputedStyle(e, '::after').content).filter(c => c && c !== 'none' && c !== 'normal')"
+        )
+        assert not stray, f"pseudo-elements drawn in the note header: {stray}"
         self.shot("note-voice-transcribed")
         folder = DATA / "media" / today
         assert list(folder.glob("note-*.webm")) and list(folder.glob("note-*.transcript.json")) and not list(folder.glob("*.16k.wav"))

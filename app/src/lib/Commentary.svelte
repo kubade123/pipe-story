@@ -188,7 +188,7 @@
   {#each list as n (n.note_id)}
     <article class="note" data-testid="note" data-state={n.state} data-kind={n.kind}>
       <header>
-        <span class="when">{n.time}</span>
+        <span class="note-time">{n.time}</span>
         <span class="kind">{n.kind === "voice" ? `voice note${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : "text note"}{n.source !== "windows" ? ` · from ${n.source}` : ""}</span>
         {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{MOOD[n.mood] ?? n.mood}</span>{/if}
         <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? "Delete for good?" : "Delete"}</button>
@@ -253,7 +253,7 @@
   .commentary { margin: 8px 0 32px; display: grid; gap: 12px; border-top: 1px solid var(--rule); padding-top: 20px; }
   .note { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; display: grid; gap: 6px; }
   .note header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: .72rem; color: var(--ink-2); }
-  .note .when { color: var(--rail); font-weight: 600; }
+  .note .note-time { color: var(--rail); font-weight: 600; }  /* not .when: that class draws the timeline dot */
   .note .del { margin-left: auto; font-family: var(--mono); font-size: .7rem; }
   .note blockquote { margin: 0; padding: 0 0 0 14px; border-left: 3px solid var(--rail); font-style: italic; font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }
   .mood { border: 1px solid var(--rule); border-radius: 999px; padding: 1px 8px; }
