@@ -173,13 +173,20 @@ pub fn allowed(args: &[String]) -> bool {
                 | "export"
                 | "soul"
                 | "languages"
+                | "mode"
+                | "portfolio"
+                | "learner"
         )
     )
 }
 
 /// Subcommands that write DuckDB: one at a time (see morning::BUILD_LOCK).
 pub fn builds(args: &[String]) -> bool {
-    matches!(args.first().map(String::as_str), Some("run" | "episode"))
+    // M7: opening a mode page may build it, a portfolio decision syncs the gold table
+    matches!(
+        args.first().map(String::as_str),
+        Some("run" | "episode" | "mode" | "portfolio")
+    )
 }
 
 /// The JSON answer is the last stdout line that starts with `{`.
@@ -674,6 +681,17 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(allowed(&a(&["config", "show"])) && allowed(&a(&["run", "--date", "today"])));
         assert!(!allowed(&a(&["ops"])) && !allowed(&a(&["--version"])) && !allowed(&[]));
+        // M7 modes: pages and portfolio decisions write DuckDB (one at a time), review answers do not
+        assert!(
+            allowed(&a(&["mode", "show"]))
+                && allowed(&a(&["portfolio", "decide"]))
+                && allowed(&a(&["learner", "answer"]))
+        );
+        assert!(
+            builds(&a(&["mode", "show"]))
+                && builds(&a(&["portfolio", "decide"]))
+                && !builds(&a(&["learner", "answer"]))
+        );
     }
 
     #[test]

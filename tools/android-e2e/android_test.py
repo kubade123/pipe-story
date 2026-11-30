@@ -281,6 +281,12 @@ class Run:
         self.expect(any(s["label"] == "on the phone" for s in ep["stats"]), "episode stats include phone time")
         beats = {b["type"] for b in ep["beats"]}
         self.expect({"spiral", "post_credits"} <= beats, f"phone beats in the episode ({sorted(beats)})")
+        # M7: the PC builds the day's mode pages (as when the owner opens the tabs on the PC)
+        for m in ("data", "portfolio", "learner", "balance"):
+            doc = json.loads(self.pipestory("mode", "build", "--date", day, "--mode", m).strip().splitlines()[-1])
+            self.expect(doc.get("mode") == m, f"the PC built the {m} page")
+        data_page = json.loads((self.home / "episodes" / "modes" / f"{day}.data.json").read_text(encoding="utf-8"))
+        self.expect(any(x["key"] == "phone" for x in data_page["metrics"]), "phone time is a Data metric")
 
         # 6. the phone reads it
         p.click("Episodes")
@@ -300,6 +306,20 @@ class Run:
         self.shot("reader-acts", self.has(ep["acts"][0]["heading"]))
         p.eval("document.querySelector('.next')?.scrollIntoView({block: 'start'})")
         self.shot("reader-next-time", self.has("Next time, on PipeStory", "Add a note to this episode"))
+        # M7: the PC's mode pages as read-only tabs
+        p.eval("window.scrollTo(0, 0)")
+        p.wait("!!document.querySelector('[data-testid=mode-tab-data]')", "the mode tabs (pages synced from the PC)", 60)
+        self.shot("reader-mode-tabs", self.has("Story", "Data", "Portfolio", "Learner", "Balance"))
+        for m, needles in (("data", ["The numbers", "Phone time", "Hour by hour"]), ("portfolio", ["What you built", "Open PipeStory on the PC"]),
+                           ("balance", ["Your rhythm", "on the phone"])):
+            p.eval(f"document.querySelector('[data-testid=mode-tab-{m}]').click()")
+            p.wait(f"!!document.querySelector('[data-testid=mode-page-{m}]')", f"the {m} page", 30)
+            p.eval("window.scrollTo(0, 0)")
+            self.expect(not p.eval("!!document.querySelector('[data-testid=pf-confirm], [data-testid=review-remembered], [data-testid=mode-regenerate]')"),
+                        "read-only on the phone")
+            self.shot(f"reader-mode-{m}", self.has(*needles))
+        p.eval("document.querySelector('[data-testid=mode-tab-story]').click()")
+        p.wait("!!document.querySelector('[data-testid=episode] h1')", "back to the story")
         p.click("All episodes")
         self.screen("episodes")
 

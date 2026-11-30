@@ -28,6 +28,19 @@ describe("phone companion screens (in-browser stand-in)", () => {
     await fireEvent.click(first.closest("button")!);
     expect(await screen.findByTestId("episode")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Narrator voice" })).toBeNull(); // voices are rewritten on the PC
+    // M7: the modes the PC built appear as read-only tabs (no confirm, no answer, no rewrite)
+    await fireEvent.click(await screen.findByTestId("mode-tab-portfolio"));
+    expect(await screen.findByTestId("mode-page-portfolio")).toBeTruthy();
+    expect(screen.getAllByTestId("pf-entry").length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("pf-confirm")).toBeNull();
+    expect(screen.queryByTestId("mode-regenerate")).toBeNull();
+    expect(screen.getByText(/Open PipeStory on the PC/)).toBeTruthy();
+    await fireEvent.click(screen.getByTestId("mode-tab-learner"));
+    expect(await screen.findByTestId("mode-page-learner")).toBeTruthy();
+    expect(screen.queryByTestId("review-remembered")).toBeNull();
+    expect(screen.queryByTestId("mode-tab-balance")).toBeNull(); // not built on the PC: no tab
+    await fireEvent.click(screen.getByTestId("mode-tab-story"));
+    expect(await screen.findByTestId("episode")).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Note" }));
     await fireEvent.input(screen.getByLabelText("What should the story know?"), { target: { value: "Lunch with the team." } });

@@ -1,0 +1,148 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-27",
+ "mode": "learner",
+ "episode_no": 1,
+ "title": "The Byzantine Morning",
+ "date_label": "Friday, 27 November",
+ "voice": "roast",
+ "language": "en",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+learner-1+tones-1+en-1",
+ "input_hash": "1f3e66cbf467c264",
+ "generated_at": "2026-11-30T19:24:55Z",
+ "notes_used": 1,
+ "secrets_sent": 0,
+ "learning": {
+  "learning_sec": 2100,
+  "doing_sec": 11820,
+  "learning_pct": 15,
+  "learning": "35m",
+  "doing": "3h 17m"
+ },
+ "streak": {
+  "days": 2,
+  "longest": 2,
+  "learning_days_30": 3
+ },
+ "skills": [
+  {
+   "skill": "SQL",
+   "learning_min": 0,
+   "doing_min": 1443,
+   "days": 5,
+   "today": true
+  },
+  {
+   "skill": "Python",
+   "learning_min": 28,
+   "doing_min": 1208,
+   "days": 6,
+   "today": true
+  },
+  {
+   "skill": "YAML",
+   "learning_min": 0,
+   "doing_min": 632,
+   "days": 2,
+   "today": false
+  },
+  {
+   "skill": "DuckDB",
+   "learning_min": 12,
+   "doing_min": 0,
+   "days": 1,
+   "today": true
+  }
+ ],
+ "sources": [
+  "docs.python.org",
+  "stackoverflow.com",
+  "youtube.com"
+ ],
+ "topics": [
+  {
+   "topic_id": "note:0fa741443fb4",
+   "topic": "QUALIFY filters window results",
+   "kind": "note",
+   "source": "note",
+   "active_sec": 0,
+   "visits": 1,
+   "first": "18:20",
+   "skills": [],
+   "til": "In your words: QUALIFY filters window results.",
+   "question": "Fill the gap: QUALIFY filters ___",
+   "answer": "window results"
+  },
+  {
+   "topic_id": "web:f188cb160f85",
+   "topic": "Deduplicate rows with QUALIFY",
+   "kind": "web",
+   "source": "stackoverflow.com",
+   "active_sec": 900,
+   "visits": 1,
+   "first": "09:29",
+   "skills": [],
+   "til": "You read about Deduplicate rows with QUALIFY on stackoverflow.com for 15m.",
+   "question": "What was the key idea of “Deduplicate rows with QUALIFY”?",
+   "answer": "From stackoverflow.com on 2026-11-27."
+  },
+  {
+   "topic_id": "web:e80bd41c8d3e",
+   "topic": "DuckDB tutorial for beginners",
+   "kind": "web",
+   "source": "youtube.com",
+   "active_sec": 720,
+   "visits": 1,
+   "first": "12:13",
+   "skills": [
+    "DuckDB"
+   ],
+   "til": "You read about DuckDB tutorial for beginners on youtube.com for 12m.",
+   "question": "What was the key idea of “DuckDB tutorial for beginners”?",
+   "answer": "From youtube.com on 2026-11-27."
+  },
+  {
+   "topic_id": "web:080913a90df6",
+   "topic": "functools",
+   "kind": "web",
+   "source": "docs.python.org",
+   "active_sec": 480,
+   "visits": 1,
+   "first": "09:44",
+   "skills": [
+    "Python"
+   ],
+   "til": "You read about functools on docs.python.org for 8m.",
+   "question": "What was the key idea of “functools”?",
+   "answer": "From docs.python.org on 2026-11-27."
+  }
+ ],
+ "review": {
+  "due": [],
+  "answered": [],
+  "tomorrow": [
+   {
+    "card_id": "rv-6c69f5162d7f",
+    "topic": "QUALIFY filters window results",
+    "question": "Fill the gap: QUALIFY filters ___"
+   },
+   {
+    "card_id": "rv-b02d2a5bb8af",
+    "topic": "Deduplicate rows with QUALIFY",
+    "question": "What was the key idea of “Deduplicate rows with QUALIFY”?"
+   },
+   {
+    "card_id": "rv-56d65292e8a0",
+    "topic": "DuckDB tutorial for beginners",
+    "question": "What was the key idea of “DuckDB tutorial for beginners”?"
+   }
+  ]
+ }
+}

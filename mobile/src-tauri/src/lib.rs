@@ -18,6 +18,7 @@ pub const CALLS: &[&str] = &[
     "syncNow",
     "episodes",
     "episode",
+    "modes",
     "openUsageAccess",
     "setPaused",
     "setDeviceName",

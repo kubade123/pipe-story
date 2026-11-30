@@ -434,6 +434,40 @@ def privacy_trap(day: Day) -> dict:
     return {"beats_required": ["setup"], "beats_forbidden": [], "checks": {"privacy": True}, "secrets": dict(s)}
 
 
+def shipping_day(day: Day) -> dict:
+    """M7: a day with clear accomplishments and learning, plus noise that must not
+    become a portfolio entry or a learning topic. Labelled for precision."""
+    r = day.rng
+    proj, other = _pick(r, PROJECTS, 2)
+    f1 = r.choice(FILES)
+    new = "qualify_dedupe.sql"
+    day.at("08:30").seg(VSCODE, vscode(f1, proj), 60, spread=4)
+    day.browse([("https://stackoverflow.com/questions/777/dedupe-rows-duckdb", "Deduplicate rows with QUALIFY - Stack Overflow")], 15, every=5)
+    day.browse([("https://docs.python.org/3/library/functools.html", "functools - Python docs")], 8, every=4)
+    day.seg(VSCODE, vscode(new, proj), 50, spread=3)
+    day.seg("WindowsTerminal.exe", "git push origin fix/partition", 3)
+    day.seg("slack.exe", "general - Acme - Slack", 10)
+    day.away(55)
+    day.seg(VSCODE, vscode(r.choice(FILES), other), 12)  # a short look at another project: not an accomplishment
+    day.browse([("https://www.youtube.com/watch?v=cats", "Funny cats compilation - YouTube")], 10, every=5)  # not learning
+    day.browse([("https://www.youtube.com/watch?v=duck", "DuckDB tutorial for beginners - YouTube")], 12, every=6)
+    day.seg(VSCODE, vscode(f1, proj), 70, spread=4)
+    day.note("18:20", "Finally fixed the partition bug and shipped the backfill. Today I learned that QUALIFY filters window results. "
+                      "Tomorrow I will write the docs.", "voice")
+    return {
+        "beats_required": ["setup"],
+        "beats_forbidden": ["post_credits"],
+        "checks": {"min_screen_min": 200},
+        "labels": {
+            "portfolio": [{"kind": "project", "key": proj}, {"kind": "new_file", "key": new}, {"kind": "shipped", "key": proj},
+                          {"kind": "note", "key": "fixed the partition bug"}],
+            "portfolio_noise": [other, "Slack"],
+            "learner": ["Deduplicate rows with QUALIFY", "functools", "DuckDB tutorial for beginners", "QUALIFY filters window results"],
+            "learner_noise": ["Funny cats"],
+        },
+    }
+
+
 SCENARIOS = {
     "normal-workday": normal_workday,
     "rabbit-hole-morning": rabbit_hole_morning,
@@ -446,6 +480,7 @@ SCENARIOS = {
     "privacy-trap": privacy_trap,
     "phone-evening-scroll": phone_evening_scroll,
     "screenshot-day": screenshot_day,
+    "shipping-day": shipping_day,
 }
 
 

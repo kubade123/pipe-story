@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import EpisodeView from "$shared/Episode.svelte";
+  import DayView from "$shared/DayView.svelte";
+  import type { ModeId, ModePage, PageMode } from "$shared/modes/types";
   import type { Episode } from "$shared/types";
   import EpisodeList from "./lib/EpisodeList.svelte";
   import Note from "./lib/Note.svelte";
   import Pair from "./lib/Pair.svelte";
   import PhoneSettings from "./lib/PhoneSettings.svelte";
   import SyncView from "./lib/SyncView.svelte";
-  import { applyLanguage, episode as loadEpisode, errText, getState, type PhoneState } from "./lib/phone";
+  import { applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
 
   type Tab = "episodes" | "note" | "sync" | "settings";
@@ -17,6 +19,10 @@
   let readError = $state("");
   let loadError = $state("");
   let noteDay: string | null = $state(null);
+  // M7: the modes the PC has built for the open day, shown read-only as tabs
+  let pages: Partial<Record<PageMode, ModePage>> = $state({});
+  let mode: ModeId = $state("story");
+  const tabs = $derived<ModeId[]>(["story", ...(["data", "portfolio", "learner", "balance"] as PageMode[]).filter((m) => pages[m])]);
 
   async function refresh() {
     try {
@@ -31,7 +37,10 @@
     readError = "";
     try {
       reading = await loadEpisode(date);
+      mode = "story";
+      pages = {};
       scrollTo({ top: 0 });
+      loadModes(date).then((r) => { if (reading?.story_date === date) pages = r.modes ?? {}; }).catch(() => (pages = {}));
     } catch (e) {
       readError = errText(e);
     }
@@ -65,9 +74,18 @@
   <Pair state={st} onpaired={(s) => { st = s; go("episodes"); }} />
 {:else if st}
   {#if reading}
+    {@const ep = reading}
     <div data-screen="reader">
       <button type="button" class="btn back" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button>
-      <main class="gutter"><EpisodeView episode={reading} voices={false} /></main>
+      <main class="gutter">
+        {#if tabs.length > 1}
+          <DayView date={ep.story_date} bind:mode modes={tabs} readonly load={async (_d, m) => pages[m] ?? null}>
+            {#snippet story()}<EpisodeView episode={ep} voices={false} />{/snippet}
+          </DayView>
+        {:else}
+          <EpisodeView episode={ep} voices={false} />
+        {/if}
+      </main>
       <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>{t("phone.add_note")}</button></div>
     </div>
   {:else if tab === "episodes"}

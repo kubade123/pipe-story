@@ -69,7 +69,12 @@
    "ui.settings.profile.role_ph",
    "ui.settings.voice.base",
    "ui.souls.name_ph",
-   "ui.storyteller.model"
+   "ui.storyteller.model",
+   "story.modes.p.bullet",
+   "ui.modes.balance.stretch_span",
+   "ui.modes.data.pc",
+   "ui.modes.portfolio.evidence_span",
+   "ui.modes.tabs.data"
   ]
  },
  "narrator": {
@@ -310,6 +315,72 @@
    },
    "index_line": "{date} · Episode {n}: {title}",
    "archive_readme": "Arsip PipeStory: satu file JSON per episode (format aplikasi), catatan (teks yang sudah dibersihkan, suasana hati, janji) dan bintang."
+  },
+  "modes": {
+   "data": {
+    "typical": "Hari yang biasa menurut angkamu sendiri: tidak ada yang jauh dari kebiasaanmu.",
+    "no_history": "Patokanmu terbentuk setelah {n} hari; untuk sekarang, angka hari ini saja.",
+    "high": "{metric} {value}, jauh di atas biasanya ({usual}).",
+    "low": "{metric} {value}, jauh di bawah biasanya ({usual}).",
+    "first": "Pertama kali setelah sekian lama: {metric} {value}.",
+    "empty": "Tidak ada yang tercatat hari ini."
+   },
+   "m": {
+    "screen": "Waktu layar",
+    "active": "Waktu aktif",
+    "focus": "Waktu fokus",
+    "longest_focus": "Fokus terlama",
+    "switches": "Pindah aplikasi",
+    "pages": "Halaman dibuka",
+    "sites": "Situs dibuka",
+    "rabbit_holes": "Lubang kelinci",
+    "after_23": "Setelah 23:00",
+    "first": "Aktivitas pertama",
+    "last": "Aktivitas terakhir",
+    "phone": "Waktu ponsel",
+    "pickups": "Ponsel diambil",
+    "phone_after_23": "Ponsel setelah 23:00",
+    "notes": "Catatan"
+   },
+   "p": {
+    "project": "Mengerjakan {project}",
+    "project_sum": "{time} di {project}{files}.",
+    "files": ", di {files}",
+    "new_file": "Memulai {file}",
+    "new_file_sum": "File baru di {project}: {time} di {file}.",
+    "new_file_sum_np": "File baru: {time} di {file}.",
+    "shipped": "Merilis {project}",
+    "shipped_sum": "Mendorong pekerjaan {project} pukul {time}.",
+    "note": "Dengan kata-katamu",
+    "rollup_title": "{label}: {n} dikonfirmasi",
+    "bullet": "{title} ({skills})",
+    "linkedin": "Selama {period} ini saya {items}. Keahlian yang saya andalkan: {skills}. #belajar #membangun",
+    "week": "minggu",
+    "month": "bulan",
+    "and": "dan"
+   },
+   "l": {
+    "til": "Kamu membaca tentang {topic} di {source} selama {time}.",
+    "til_file": "File {ext} pertamamu: {file}.",
+    "til_note": "Dengan kata-katamu: {text}.",
+    "q": "Apa ide utama dari “{topic}”?",
+    "a": "Dari {source} pada {date}.",
+    "q_note": "Kamu mencatat: “{text}”. Bisakah kamu menjelaskannya dengan kata-katamu sendiri?",
+    "q_file": "Untuk apa file {ext} di {project}?",
+    "none": "Tidak ada yang dipelajari hari ini. Hari mengerjakan juga berarti.",
+    "q_cloze": "Isi bagian yang kosong: {cloze}",
+    "til_notime": "Kamu membaca tentang {topic} di {source}."
+   },
+   "b": {
+    "long_stretch": "Rentang terlamamu tanpa jeda adalah {stretch}. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan.",
+    "late_night": "Kamu masih bekerja {after_23} setelah 23:00. Besok boleh mulai sedikit lebih siang, kalau memungkinkan.",
+    "few_breaks": "Hanya {breaks} jeda sungguhan hari ini. Lima menit jauh dari layar pun berarti.",
+    "fragmented": "{fragmented_hours} jam penuh dengan pindah-pindah aplikasi. Menutup satu-dua obrolan selama sejam bisa mengembalikan fokus.",
+    "phone_late": "Ponsel menemanimu {phone_after_23} setelah 23:00. Menaruhnya di ruangan lain malam ini mungkin membantu.",
+    "good": "Hari yang seimbang: ada jeda, fokus, dan malam yang bebas. Pertahankan iramanya.",
+    "reflect": "{screen} di layar dengan {breaks} jeda; {focus_pct}% waktu aktif terfokus.",
+    "reflect_soft": "Hari yang berat. {screen} di layar dengan {breaks} jeda; pelan-pelan saja malam ini."
+   }
   }
  },
  "toast": {
@@ -929,6 +1000,191 @@
    "preview": "Tulis ulang episode kemarin dengan pencerita ini",
    "preview_wait": "Menulis pratinjau dengan pencerita buatanmu (dengan model lokal butuh satu-dua menit). Tidak ada yang disimpan.",
    "preview_of": "Pratinjau · {date}"
+  },
+  "modes": {
+   "tabs": {
+    "label": "Baca hari ini sebagai",
+    "story": "Cerita",
+    "data": "Data",
+    "portfolio": "Portofolio",
+    "learner": "Belajar",
+    "balance": "Seimbang"
+   },
+   "loading": "Menulis halaman {mode}… saat pertama dibuka, halaman disusun dari fakta hari ini.",
+   "failed": "Halaman {mode} tidak bisa dibuka: {error}",
+   "regenerate": "Tulis ulang halaman ini",
+   "regenerating": "Menulis ulang…",
+   "readonly": "Disusun di PC-mu. Buka PipeStory di PC untuk mengonfirmasi entri atau menjawab pertanyaan.",
+   "not_built": "PC belum menyusun halaman ini. Buka tab {mode} sekali di PC lalu sinkronkan.",
+   "footer": "Fakta dihitung dari data hari ini · kata-kata {writer} · {status} · {secrets} rahasia terkirim",
+   "writer_template": "dari templat bawaan",
+   "writer_model": "oleh {model}",
+   "template_reason": "Kata-kata bawaan: {reason}",
+   "notes_used": {
+    "one": "Catatanmu ikut mengisi halaman ini.",
+    "other": "{count} catatanmu ikut mengisi halaman ini."
+   },
+   "softened": "Dibuat lebih lembut setelah catatan terakhirmu.",
+   "data": {
+    "title": "Angka-angkanya",
+    "dek": "Hari ini dibandingkan 7 dan 30 hari terakhirmu sendiri.",
+    "metric": "Ukuran",
+    "today": "Hari ini",
+    "avg7": "Rata-rata 7 hari",
+    "avg30": "Rata-rata 30 hari",
+    "change": "vs 7 hari",
+    "high": "▲ tinggi",
+    "low": "▼ rendah",
+    "first": "✦ pertama",
+    "baseline": "Patokan dari {d7} dari 7 hari terakhir dan {d30} dari 30 hari terakhir yang ada datanya.",
+    "no_baseline": "Patokan muncul setelah 3 hari data.",
+    "anomalies": {
+     "one": "{count} hal menonjol",
+     "other": "{count} hal menonjol"
+    },
+    "none_stood_out": "Tidak ada yang menonjol dari biasanya.",
+    "hourly": "Jam demi jam",
+    "hourly_label": "Menit di layar per jam sejak {from}: PC{phone}. Jam tersibuk {peak}.",
+    "with_phone": " dan ponsel",
+    "trend": "30 hari terakhir",
+    "trend_label": "Waktu layar per hari selama 30 hari terakhir; hari ini {today}.",
+    "apps": "Aplikasi teratas",
+    "phone_apps": "Di ponsel",
+    "pc": "PC",
+    "phone": "Ponsel",
+    "minutes": "{n} mnt",
+    "no_data": "tidak ada data",
+    "empty": "Tidak ada yang tercatat hari ini.",
+    "anomaly": "menonjol"
+   },
+   "portfolio": {
+    "title": "Yang kamu bangun",
+    "dek": "Pencapaian yang ditemukan di harimu. Tidak ada yang masuk portofolio sebelum kamu konfirmasi.",
+    "none": "Tidak ada pencapaian yang ditemukan hari ini. Hari rapat, belajar, dan istirahat juga berarti.",
+    "kinds": {
+     "project": "Proyek",
+     "new_file": "File baru",
+     "shipped": "Dirilis",
+     "note": "Dari catatanmu"
+    },
+    "pending": {
+     "one": "{count} menunggumu",
+     "other": "{count} menunggumu"
+    },
+    "confirmed_n": {
+     "one": "{count} di portofoliomu",
+     "other": "{count} di portofoliomu"
+    },
+    "confirm": "Konfirmasi",
+    "edit": "Ubah",
+    "reject": "Tolak",
+    "undo": "Batalkan",
+    "save": "Simpan dan konfirmasi",
+    "cancel": "Batal",
+    "in_portfolio": "✓ Di portofoliomu",
+    "rejected": "Ditolak",
+    "edited": "diubah",
+    "f_title": "Judul",
+    "f_summary": "Yang kamu kerjakan",
+    "f_skills": "Keahlian (pisahkan dengan koma)",
+    "pushed": "di-push",
+    "tests": "tes dijalankan",
+    "deployed": "dirilis",
+    "committed": "di-commit",
+    "evidence_time": "{time} di layar",
+    "evidence_span": "{from}–{to}",
+    "evidence_at": "pukul {at}",
+    "phone_work": "Juga {time} aplikasi kerja di ponsel.",
+    "rollup": "Rangkuman",
+    "rollup_dek": "Entri yang kamu konfirmasi sebagai poin CV dan draf LinkedIn. PipeStory tidak pernah memposting apa pun: salin dan ubah sendiri.",
+    "week": "Minggu ini",
+    "month": "Bulan ini",
+    "rollup_empty": "Konfirmasi entri dulu: rangkuman hanya memakai yang kamu konfirmasi.",
+    "bullets": "Poin CV",
+    "linkedin": "Draf LinkedIn",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "copy_failed": "Pilih teksnya lalu salin",
+    "rollup_from": {
+     "one": "Dari {count} entri yang dikonfirmasi ({label}).",
+     "other": "Dari {count} entri yang dikonfirmasi ({label})."
+    },
+    "error": "Tidak bisa menyimpan: {error}"
+   },
+   "learner": {
+    "title": "Yang kamu pelajari",
+    "dek": "Topik dari dokumentasi, tanya-jawab, dan tutorial yang ada di layarmu, jenis file baru, dan catatanmu sendiri.",
+    "none": "Tidak ada yang dipelajari hari ini. Hari mengerjakan juga berarti.",
+    "learning": "Belajar",
+    "doing": "Mengerjakan",
+    "ratio": "{pct}% belajar",
+    "streak": {
+     "one": "Belajar {count} hari berturut-turut",
+     "other": "Belajar {count} hari berturut-turut"
+    },
+    "longest": "terlama {n}",
+    "til": "Hari ini aku belajar",
+    "sources": "Sumber",
+    "skills": "Peta keahlian",
+    "skill_bar": "{skill}: {l} mnt belajar, {d} mnt mengerjakan, {days} hari",
+    "review": "Ulangan",
+    "review_dek": "Pertanyaan dari hari-hari sebelumnya. Menjawabnya sehari kemudian membantu ingatan.",
+    "no_review": "Tidak ada pertanyaan hari ini.",
+    "show": "Lihat jawaban",
+    "hide": "Sembunyikan jawaban",
+    "remembered": "Aku ingat",
+    "forgot": "Aku lupa",
+    "skip": "Lewati",
+    "answered": "Dijawab hari ini",
+    "result": {
+     "remembered": "ingat",
+     "forgot": "lupa",
+     "skip": "dilewati"
+    },
+    "next_in": "ulangan berikutnya {due}",
+    "learned_for_good": "sudah dikuasai",
+    "tomorrow": {
+     "one": "{count} pertanyaan dari hari ini kembali besok.",
+     "other": "{count} pertanyaan dari hari ini kembali besok."
+    },
+    "from_day": "dari {date}",
+    "kinds": {
+     "web": "dibaca",
+     "file_type": "pertama kali",
+     "note": "catatanmu",
+     "phone": "ponsel"
+    },
+    "error": "Jawaban tidak bisa disimpan: {error}",
+    "topics": {
+     "one": "{count} topik",
+     "other": "{count} topik"
+    },
+    "streak_none": "tidak ada belajar hari ini"
+   },
+   "settings": {
+    "legend": "Cara membaca hari",
+    "hint": "Setiap hari dibuka sebagai Cerita. Data, Portofolio, Belajar, dan Seimbang disusun saat tabnya pertama kali dibuka.",
+    "balance": "Tampilkan tab Seimbang (jeda, malam larut, ide-ide lembut)",
+    "sites": "Situs tambahan yang dihitung sebagai belajar (satu per baris)",
+    "sites_hint": "Situs dokumentasi, tanya-jawab, dan tutorial sudah dikenali; tambahkan wiki kantor atau situs kursusmu di sini."
+   },
+   "balance": {
+    "title": "Iramamu",
+    "dek": "Jeda, malam larut, dan fokus. Sekadar ide, bukan perintah.",
+    "breaks": "jeda",
+    "longest_break": "jeda terlama",
+    "stretch": "rentang terlama",
+    "after_23": "setelah 23:00",
+    "focus": "terfokus",
+    "fragmented": "jam pindah-pindah",
+    "phone": "di ponsel",
+    "pickups": "kali ambil ponsel",
+    "late_nights": "malam larut minggu ini",
+    "stretch_span": "{from}–{to}",
+    "ideas": "Ide-ide lembut",
+    "breaks_list": "Jeda",
+    "day": "Harinya"
+   }
   }
  },
  "souls": {

@@ -122,6 +122,13 @@ fn home() -> std::path::PathBuf {
         r#"{"story_date":"2026-11-27","title":"Pilot"}"#,
     )
     .unwrap();
+    // M7: one mode page the PC has built
+    std::fs::create_dir_all(d.join("episodes/modes")).unwrap();
+    std::fs::write(
+        d.join("episodes/modes/2026-11-27.data.json"),
+        r#"{"mode":"data","commentary":"A typical day."}"#,
+    )
+    .unwrap();
     d
 }
 
@@ -354,6 +361,33 @@ fn pair_sync_read_unpair() {
         .unwrap()
         .1["title"],
         "Pilot"
+    );
+    let (code, md) = call(
+        port,
+        &pin,
+        false,
+        "GET",
+        "/v1/episodes/2026-11-27/modes",
+        Some(&token),
+        None,
+    )
+    .unwrap();
+    assert_eq!(code, 200);
+    assert_eq!(md["modes"]["data"]["commentary"], "A typical day.");
+    assert!(md["modes"].get("portfolio").is_none());
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "GET",
+            "/v1/episodes/..%2F..%2Fx/modes",
+            Some(&token),
+            None
+        )
+        .unwrap()
+        .0,
+        400
     );
     assert_eq!(
         call(

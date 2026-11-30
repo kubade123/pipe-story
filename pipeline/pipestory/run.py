@@ -67,6 +67,16 @@ def retention(con, cfg: Config, d: date) -> StepResult:
     return StepResult(n, 0, f"bronze rows older than {cutoff} deleted")
 
 
+def modes_silver(con, cfg, home, d) -> StepResult:
+    """M7: work items and learning topics of D; cached mode pages of D are marked stale."""
+    from .modes import extract, mark_stale, mode_settings
+
+    w = extract.build_work_items(con, cfg, d)
+    t = extract.build_learning_topics(con, cfg, d, mode_settings(cfg)["learning_domains"])
+    n = mark_stale(home, d)
+    return StepResult(0, w + t, f"work_items={w} learning_topics={t} stale_pages={n}")
+
+
 def notes_step(con, cfg: Config, home: Path, log) -> StepResult:
     """Transcribe pending notes (if the speech model is installed), write their
     insights, then rebuild the note tables from media/."""
@@ -141,6 +151,7 @@ def run(
         rec.step("silver_story_beats", lambda: story.build_story_beats(con, cfg, d))
         rec.step("notes", lambda: notes_step(con, cfg, home, log))
         rec.step("bronze_screenshots", lambda: photos.ingest(con, cfg, home, d))
+        rec.step("silver_mode_items", lambda: modes_silver(con, cfg, home, d))
         rec.step("data_quality", lambda: model.data_quality(con, run_id, d, overlaps))
         rec.step("gold_daily_metrics", lambda: model.build_daily_metrics(con, cfg, scrubber, run_id, d, sources))
         rec.step("retention", lambda: retention(con, cfg, d))

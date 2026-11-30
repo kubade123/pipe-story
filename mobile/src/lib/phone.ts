@@ -1,8 +1,10 @@
+/// <reference types="vite/client" />
 // The phone side: every call goes to the Kotlin plugin through the Rust `phone`
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
 import type { Episode, IndexEntry } from "$shared/types";
 import { resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
+import type { ModePage, PageMode } from "$shared/modes/types";
 
 export interface PhoneState {
   paired: boolean;
@@ -47,6 +49,8 @@ export const unpair = () => call<PhoneState>("unpair");
 export const syncNow = () => call<{ result: SyncResult; state: PhoneState }>("syncNow");
 export const episodes = (refresh = false) => call<{ episodes: IndexEntry[]; error?: string }>("episodes", { refresh });
 export const episode = (date: string) => call<Episode>("episode", { date });
+/** M7: the mode pages the PC built for a day (read-only on the phone). */
+export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 export const openUsageAccess = () => call<{ opened: boolean }>("openUsageAccess");
 export const setPaused = (paused: boolean) => call<PhoneState>("setPaused", { paused });
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
@@ -153,6 +157,16 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     }
     case "episode":
       return (await demo()) as T;
+    case "modes": {
+      // the demo day's pages as the PC builds them (app/public/demo/modes)
+      const files = import.meta.glob("../../../app/public/demo/modes/*.json", { eager: true, import: "default" });
+      const out: Record<string, unknown> = {};
+      for (const [p, v] of Object.entries(files)) {
+        const m = /(\d{4}-\d{2}-\d{2})\.(\w+)\.json$/.exec(p);
+        if (m && m[1] === args.date && m[2] !== "balance") out[m[2]] = v;
+      }
+      return { date: args.date, modes: out } as T;
+    }
     case "setPaused":
       mock.paused = Boolean(args.paused);
       return st() as T;

@@ -32,7 +32,6 @@ A person who spends much of their day at a computer (first user: a data engineer
 - Browsers other than Chrome (Edge is a cheap follow-up: same History format).
 - Team or multi-user use, cloud accounts, public sharing.
 - Keystroke logging, or always-on microphone.
-- Episode modes other than Story (Data, Portfolio, Learner, Balance), see §3.4.
 
 ### 1.4 Success measures
 - An episode is ready within 5 minutes of the morning trigger on at least 95% of days.
@@ -88,8 +87,8 @@ If the screen saw less than 1 hour, the episode is built around the voice note a
 - **Proud moments shelf:** the user can star any act or episode.
 - **Export:** a season or date range to a printable PDF book or a Markdown/JSON archive.
 
-### 3.4 Episode modes (post-MVP)
-The MVP ships Story mode only. Later, each day can be read through other modes. A **mode** decides what the day is about; a **voice** (Roast, Coach, Noir) decides the tone.
+### 3.4 Episode modes (M7)
+The MVP shipped Story mode only; M7 adds the other modes (rules: [MODES.md](MODES.md)). A **mode** decides what the day is about; a **voice** (Roast, Coach, Noir) decides the tone.
 
 | Mode | What the day becomes |
 |---|---|

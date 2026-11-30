@@ -397,6 +397,14 @@ class FakeProvider(Provider):
         mode = self.s.fake_mode
         if mode == "error":
             raise ProviderError("fake provider configured to fail")
+        if inp.get("mode") not in (None, "story"):  # M7 modes and roll-ups
+            from ..modes import fake_words  # noqa: PLC0415
+
+            w = fake_words(inp)
+            if mode == "invalid" or (mode == "invalid_once" and self.calls == 1):
+                k = next(iter(w))
+                w[k] = "At 03:33 you opened 99 tabs and stayed for 7h 13m. " + (w[k] if isinstance(w[k], str) else "")
+            return "```json\n" + json.dumps(w, ensure_ascii=False) + "\n```"
         if mode == "fixture" and self.s.fake_fixture_dir:
             p = Path(self.s.fake_fixture_dir) / f"{inp['story_date']}.{inp['voice']}.json"
             if p.exists():

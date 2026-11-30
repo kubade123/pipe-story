@@ -52,6 +52,7 @@ def defaults() -> dict:
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
     v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
     v["language"] = {"app": "auto", "stories": "same"}
+    v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     return v
 
 
@@ -206,6 +207,13 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     if lg["stories"] != "same" and lg["stories"] not in codes:
         err["language.stories"] = t("cli.err.language", list=", ".join(["same", *codes]))
     v["language"] = lg
+    mo = dict(v.get("modes") or {})  # M7: Balance tab on/off, extra learning sites
+    mo["show_balance"] = bool(mo.get("show_balance", True))
+    mo["learning_domains"] = _clean_list(mo.get("learning_domains"))
+    bad = [x for x in mo["learning_domains"] if not R_DOMAIN.match(x)]
+    if bad:
+        err["modes.learning_domains"] = f"Not a site name: {bad[0]} (use names like docs.example.com or *.example.org)."
+    v["modes"] = mo
     llm = dict(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
@@ -432,7 +440,7 @@ def _last_run(paths: Paths) -> dict:
         ).fetchone()
         ep = None
         try:
-            ep = con.execute("SELECT story_date, episode_no, title, validation_status FROM gold_episodes ORDER BY story_date DESC LIMIT 1").fetchone()
+            ep = con.execute("SELECT story_date, episode_no, title, validation_status FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC LIMIT 1").fetchone()
         except Exception:  # noqa: BLE001
             pass
     except Exception as e:  # noqa: BLE001

@@ -337,6 +337,18 @@ def _notes_for(home: Path, d: str) -> list[dict]:
         return []
 
 
+def _portfolio(home: Path, d1: date, d2: date) -> list[dict]:
+    from .modes.portfolio import confirmed  # noqa: PLC0415
+
+    return confirmed(home, d1, d2)
+
+
+def _cards(home: Path, d1: date, d2: date) -> list[dict]:
+    from .modes.learner import load_cards  # noqa: PLC0415
+
+    return sorted((c for c in load_cards(home).values() if d1.isoformat() <= c["from_date"] <= d2.isoformat()), key=lambda c: (c["from_date"], c["card_id"]))
+
+
 def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None) -> dict:
     """A range of episodes as a printable PDF book, or a Markdown/JSON archive (zip)."""
     eps = _in_range(home, d1, d2)
@@ -355,6 +367,12 @@ def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None
                 if ns:
                     z.writestr(f"notes/{e['story_date']}.json", json.dumps(ns, ensure_ascii=False, indent=1))
             z.writestr("stars.json", json.dumps([s for s in shelf(home) if d1.isoformat() <= s["date"] <= d2.isoformat()], ensure_ascii=False, indent=1))
+            # M7: confirmed portfolio entries, review cards and the mode pages built so far
+            z.writestr("portfolio.json", json.dumps(_portfolio(home, d1, d2), ensure_ascii=False, indent=1))
+            z.writestr("review-cards.json", json.dumps(_cards(home, d1, d2), ensure_ascii=False, indent=1))
+            for e in eps:
+                for m in sorted((Paths(home).episodes / "modes").glob(f"{e['story_date']}.*.json")):
+                    z.write(m, f"modes/{m.name}")
         return {"ok": True, "format": fmt, "path": str(p), "episodes": len(eps)}
     if fmt == "md":
         from .narrator.render import markdown, markdown_name  # noqa: PLC0415
@@ -372,12 +390,18 @@ def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None
                         src = home / "media" / e["story_date"] / ph["image"]
                         if src.exists():
                             z.write(src, f"photos/{e['story_date']}/{Path(ph['image']).name}")
+            pf = _portfolio(home, d1, d2)
+            if pf:
+                z.writestr("portfolio.md", "# Portfolio\n\n" + "\n".join(
+                    f"- **{x['date']} · {x['title']}**" + (f": {x['summary']}" if x.get("summary") else "") + (f" _({', '.join(x['skills'])})_" if x.get("skills") else "")
+                    for x in pf) + "\n")
+                index.append("- [Portfolio](portfolio.md)")
             z.writestr("index.md", "\n".join(index) + "\n")
         return {"ok": True, "format": fmt, "path": str(p), "episodes": len(eps)}
     if fmt == "pdf":
         from .book import write_book  # noqa: PLC0415
 
         p = out_dir / f"{stem}.pdf"
-        pages = write_book(home, eps, p, i18n.t("story.book.range", _lang(home), **{"from": d1.isoformat(), "to": d2.isoformat()}), {s["date"]: s for s in shelf(home)})
+        pages = write_book(home, eps, p, i18n.t("story.book.range", _lang(home), **{"from": d1.isoformat(), "to": d2.isoformat()}), {s["date"]: s for s in shelf(home)}, _portfolio(home, d1, d2))
         return {"ok": True, "format": fmt, "path": str(p), "episodes": len(eps), "pages": pages}
     raise ValueError("format must be pdf, md or json")

@@ -414,6 +414,69 @@ def cmd_lookback(home, a) -> int:
     return 0
 
 
+def cmd_modes(home, a) -> int:
+    """M7: episode modes, portfolio decisions and roll-ups, learner reviews (JSON answers)."""
+    from . import modes
+    from .modes import learner, portfolio
+
+    log = lambda *x: print(*x, file=sys.stderr)  # noqa: E731
+    try:
+        if a.cmd == "mode":
+            d = resolve_date(a.date, home)
+            if a.action == "list":
+                _out({"date": d.isoformat(), "modes": modes.available(home, d), "all": list(modes.ALL_MODES)})
+            elif a.action == "show":
+                _out(modes.show(home, d, a.mode, log=log))
+            else:  # build / regenerate
+                _out(modes.build_mode(home, d, a.mode, voice=a.voice, force=a.force or a.action == "regenerate", log=log))
+        elif a.cmd == "portfolio":
+            if a.action == "decide":
+                d = resolve_date(a.date, home)
+                edits = {}
+                if a.stdin:
+                    raw = sys.stdin.read().strip()
+                    edits = json.loads(raw) if raw else {}
+                doc = modes.show(home, d, "portfolio", log=log)
+                cand = next((e for e in doc.get("entries", []) if e["candidate_id"] == a.id), None)
+                if cand is None:
+                    raise ValueError(f"no portfolio candidate {a.id} on {d}")
+                res = portfolio.decide(home, d, a.id, a.decision, edits.get("title"), edits.get("summary"), edits.get("skills"), cand)
+                from . import db
+                from .config import Paths
+
+                con = db.connect(Paths(home).db)
+                try:
+                    n = portfolio.sync_gold(con, home)
+                finally:
+                    con.close()
+                modes.refresh_file(home, d, "portfolio")
+                _out({"ok": True, "entry": res, "confirmed_total": n})
+            elif a.action == "list":
+                _out({"entries": portfolio.confirmed(home)})
+            else:  # rollup
+                kind, key = next(((k, v) for k, v in (("week", a.week), ("month", a.month)) if v), (None, None))
+                if not kind:
+                    print("error: give --week 2026-W48 or --month 2026-11", file=sys.stderr)
+                    return 2
+                cfg = Config.load(home)
+                last = max((e["date"] for e in portfolio.confirmed(home)), default=None)
+                voice = modes.voice_of_day(home, cfg, date.fromisoformat(last)) if last else modes.voice_of_day(home, cfg, date.today())
+                _out(portfolio.rollup(home, cfg, kind, key, voice, modes.language(cfg), force=a.force, log=log))
+        else:  # learner
+            on = resolve_date(a.on or a.date or "today", home)
+            if a.action == "answer":
+                c = learner.answer(home, a.card, a.result, on)
+                for m in ("learner",):
+                    modes.refresh_file(home, on, m)
+                _out({"ok": True, "card": c})
+            else:
+                _out({"date": on.isoformat(), "due": learner.due(home, on)})
+    except (ValueError, modes.ModeError) as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    return 0
+
+
 def cmd_morning(home, a) -> int:
     from .morning import morning
     from .timeutil import parse_utc
@@ -554,6 +617,28 @@ def _main(argv: list[str] | None, home) -> int:
     ex.add_argument("--to", dest="date_to", required=True)
     ex.add_argument("--format", choices=["pdf", "md", "json"], default="pdf")
     ex.add_argument("--out", help="folder (default: <data folder>/exports)")
+    md = sub.add_parser("mode", help="episode modes (data, portfolio, learner, balance): show (built on first open), build, regenerate, list")
+    md.add_argument("action", choices=["show", "build", "regenerate", "list"])
+    md.add_argument("--date", required=True)
+    md.add_argument("--mode", default="data", choices=["story", "data", "portfolio", "learner", "balance"])
+    md.add_argument("--voice", help="default: the voice of the day's story")
+    md.add_argument("--force", action="store_true")
+    md.add_argument("--json", action="store_true", help="(answers are always JSON)")
+    pf = sub.add_parser("portfolio", help="portfolio: decide (confirm/reject/undo a candidate), list confirmed entries, rollup a week/month")
+    pf.add_argument("action", choices=["decide", "list", "rollup"])
+    pf.add_argument("--date")
+    pf.add_argument("--id", help="decide: the candidate id")
+    pf.add_argument("--decision", choices=["confirm", "reject", "undo"], default="confirm")
+    pf.add_argument("--stdin", action="store_true", help='decide: edits as JSON on stdin {"title", "summary", "skills"}')
+    pf.add_argument("--week")
+    pf.add_argument("--month")
+    pf.add_argument("--force", action="store_true")
+    ln = sub.add_parser("learner", help="review questions: due (on a story day), answer one (remembered/forgot/skip)")
+    ln.add_argument("action", choices=["due", "answer"])
+    ln.add_argument("--date")
+    ln.add_argument("--on", help="the story day the answer is given on (default: --date or today)")
+    ln.add_argument("--card")
+    ln.add_argument("--result", choices=["remembered", "forgot", "skip"])
     mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
@@ -590,6 +675,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_notes(home, a)
     if a.cmd in ("lookback", "star", "export"):
         return cmd_lookback(home, a)
+    if a.cmd in ("mode", "portfolio", "learner"):
+        return cmd_modes(home, a)
     if a.cmd == "screenshots":
         from . import photos, settings
 

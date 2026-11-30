@@ -33,7 +33,7 @@ interface CliResult<T> {
 }
 
 /** Runs `pipestory <args>`; the answer is its JSON line. Plain error text otherwise. */
-async function cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
+export async function cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
   if (!inTauri()) return mock.cli<T>(args, stdin);
   const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null });
   if (r.json === null) {

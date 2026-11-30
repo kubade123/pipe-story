@@ -56,11 +56,12 @@ SCHEMA = [
         beat_id VARCHAR, story_date DATE, beat_type VARCHAR, seq INTEGER, start_utc TIMESTAMP, end_utc TIMESTAMP,
         duration_sec INTEGER, start_local VARCHAR, end_local VARCHAR, apps JSON, titles JSON, receipts JSON,
         cast_ids JSON, evidence VARCHAR, strength INTEGER)""",
+    # M7: one row per day and mode (story, data, portfolio, learner, balance)
     """CREATE TABLE IF NOT EXISTS gold_episodes (
-        story_date DATE PRIMARY KEY, mode VARCHAR, episode_no INTEGER, title VARCHAR, voice VARCHAR,
+        story_date DATE, mode VARCHAR DEFAULT 'story', episode_no INTEGER, title VARCHAR, voice VARCHAR,
         episode_json JSON, episode_markdown VARCHAR, validation_status VARCHAR, validation_notes JSON,
         provider VARCHAR, model VARCHAR, prompt_version VARCHAR, input_hash VARCHAR, markdown_path VARCHAR,
-        user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP)""",
+        user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP, PRIMARY KEY (story_date, mode))""",
     # Android companion: launcher labels of phone apps (scrubbed), so package names
     # become display names (sources/android.py).
     """CREATE TABLE IF NOT EXISTS dim_android_app (
@@ -81,6 +82,19 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS silver_voice_insights (
         note_id VARCHAR, story_date DATE, recorded_utc TIMESTAMP, kind VARCHAR, transcript_scrubbed VARCHAR,
         language VARCHAR, mood VARCHAR, promises JSON, corrections JSON, extractor VARCHAR, stt_model VARCHAR)""",
+    # M7 modes (DATA_MODEL.md §6 rule 8): what the day's work and learning were made of
+    """CREATE TABLE IF NOT EXISTS silver_work_items (
+        story_date DATE, item_id VARCHAR, kind VARCHAR, name VARCHAR, project VARCHAR, app VARCHAR,
+        active_sec INTEGER, segments INTEGER, first_local VARCHAR, last_local VARCHAR, is_new BOOLEAN, skills JSON, signals JSON)""",
+    """CREATE TABLE IF NOT EXISTS silver_learning_topics (
+        story_date DATE, topic_id VARCHAR, topic VARCHAR, kind VARCHAR, source VARCHAR, active_sec INTEGER,
+        visits INTEGER, first_local VARCHAR, skills JSON)""",
+    """CREATE TABLE IF NOT EXISTS dim_skill (
+        skill VARCHAR PRIMARY KEY, learning_sec INTEGER, doing_sec INTEGER, days INTEGER, first_seen DATE, last_seen DATE)""",
+    # confirmed portfolio entries, rebuilt from portfolio.json (the owner's decisions)
+    """CREATE TABLE IF NOT EXISTS gold_portfolio_entries (
+        entry_id VARCHAR PRIMARY KEY, story_date DATE, kind VARCHAR, title VARCHAR, summary VARCHAR, skills JSON,
+        evidence JSON, edited BOOLEAN, confirmed_at TIMESTAMP)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
@@ -102,7 +116,24 @@ PARTITIONED = [
     "silver_cast_appearances",
     "silver_story_beats",
     "bronze_screenshots",
+    "silver_work_items",
+    "silver_learning_topics",
 ]
+
+
+def _migrate_episode_key(con) -> None:
+    """M7: gold_episodes was keyed by story_date alone (M2-M6); now story_date + mode."""
+    pk = con.execute(
+        "SELECT constraint_column_names FROM duckdb_constraints() WHERE table_name = 'gold_episodes' AND constraint_type = 'PRIMARY KEY'"
+    ).fetchall()
+    if not pk or list(pk[0][0]) != ["story_date"]:
+        return
+    con.execute("BEGIN")
+    con.execute("ALTER TABLE gold_episodes RENAME TO gold_episodes_m6")
+    con.execute(next(s for s in SCHEMA if "TABLE IF NOT EXISTS gold_episodes" in s))
+    con.execute("INSERT INTO gold_episodes SELECT * REPLACE (coalesce(mode, 'story') AS mode) FROM gold_episodes_m6")
+    con.execute("DROP TABLE gold_episodes_m6")
+    con.execute("COMMIT")
 
 
 def connect(path: Path, read_only: bool = False) -> duckdb.DuckDBPyConnection:
@@ -111,4 +142,5 @@ def connect(path: Path, read_only: bool = False) -> duckdb.DuckDBPyConnection:
     if not read_only:
         for stmt in SCHEMA:
             con.execute(stmt)
+        _migrate_episode_key(con)
     return con

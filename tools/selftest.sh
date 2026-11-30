@@ -5,7 +5,7 @@
 #                                pipeline with the fake LLM (free, no network)
 #   tools/selftest.sh --live     ... then the live story evaluation with Claude Haiku 5.5
 #                                (tracks en:roast,en:coach,en:noir,id:roast,id:mbak-senja;
-#                                cost guard: --max-calls 120, --max-usd 0.25)
+#                                cost guard: --max-calls 400, --max-usd 0.25)
 #
 # Anything after --live is passed to tools/story-eval (e.g. --max-usd 0.10 --scenarios quiet-day).
 # The API key is read by story-eval itself from ANTHROPIC_API_KEY or
@@ -50,7 +50,7 @@ else
 fi
 
 echo "== 2/3 all scenarios x voices through the pipeline (fake LLM)"
-if "$PY" tools/story-eval --provider fake --label fake >"$LOGDIR/$STAMP-fake.log" 2>&1; then
+if "$PY" tools/story-eval --provider fake --label fake --max-calls 100000 >"$LOGDIR/$STAMP-fake.log" 2>&1; then
   SUMMARY+=("scenarios/fake: $(grep '^story-eval:' "$LOGDIR/$STAMP-fake.log"); $(grep 'privacy:' "$LOGDIR/$STAMP-fake.log" | sed 's/^ *//')")
 else
   FAIL=1
@@ -72,7 +72,7 @@ if [[ $LIVE -eq 1 ]]; then
   SUMMARY+=("live:          $(grep '^story-eval:' "$LOGDIR/$STAMP-live.log" || echo "did not finish (exit $rc)")")
   # no silent PASS: missing package/key or 0 live calls is a failure with its reason
   while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -hE '^LIVE EVALUATION (NOT POSSIBLE|FAILED)' "$LOGDIR/$STAMP-live.log")
-  while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -E '^  (roast |coach |noir |en:|id:|language |judge |cost |privacy: |title |before )' "$LOGDIR/$STAMP-live.log" | sed 's/^ *//')
+  while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -E '^  (roast |coach |noir |en:|id:|language |judge |cost |privacy: |title |before |mode [a-z]+ +pass|mode portfolio precision)' "$LOGDIR/$STAMP-live.log" | sed 's/^ *//')
 else
   echo "== 3/3 live story evaluation skipped (use --live)"
 fi

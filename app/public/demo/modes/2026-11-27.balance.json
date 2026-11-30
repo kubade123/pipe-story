@@ -1,0 +1,125 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-27",
+ "mode": "balance",
+ "episode_no": 1,
+ "title": "The Byzantine Morning",
+ "date_label": "Friday, 27 November",
+ "voice": "roast",
+ "language": "en",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-2+tones-1+en-1",
+ "input_hash": "1f374878ad13ed69",
+ "generated_at": "2026-11-30T19:24:55Z",
+ "notes_used": 1,
+ "secrets_sent": 0,
+ "screen_sec": 15120,
+ "screen": "4h 12m",
+ "first_activity": "08:30",
+ "last_activity": "13:37",
+ "breaks": 1,
+ "break_list": [
+  {
+   "start": "10:56",
+   "end": "11:51",
+   "duration": "55m"
+  }
+ ],
+ "longest_break": "55m",
+ "stretch_sec": 8760,
+ "stretch": "2h 26m",
+ "stretch_from": "08:30",
+ "stretch_to": "10:56",
+ "stretches_over_90": 2,
+ "after_23_sec": 0,
+ "after_23": "0m",
+ "late_nights_7d": 2,
+ "focus": "4h 12m",
+ "focus_pct": 100,
+ "app_switches": 7,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   270.0,
+   329.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   329.0,
+   352.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   352.0,
+   403.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   403.0,
+   406.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   406.0,
+   416.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   416.0,
+   471.0,
+   null,
+   "locked"
+  ],
+  [
+   471.0,
+   483.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   483.0,
+   505.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   505.0,
+   577.0,
+   "Code.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [
+  "long_stretch",
+  "few_breaks"
+ ],
+ "reflection": "4h 12m on screen with 1 break(s); 100% of the active time was focused.",
+ "suggestions": [
+  {
+   "rule_id": "long_stretch",
+   "text": "Your longest run without a break was 2h 26m. A short walk around the 90-minute mark is a nice reset."
+  },
+  {
+   "rule_id": "few_breaks",
+   "text": "Only 1 real break(s) today. Even five minutes away from the screen counts."
+  }
+ ]
+}

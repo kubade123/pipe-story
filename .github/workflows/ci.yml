@@ -226,6 +226,14 @@ jobs:
           if ($doc.mode -ne 'story' -or $doc.episode_no -ne 1) { throw 'unexpected episode JSON' }
           $noir = (& $exe episode --date today --voice noir --json) | ConvertFrom-Json
           if ($noir.voice -ne 'noir') { throw 'voice switch failed' }
+          # M7: every mode page from the bundled exe (prompts packaged, built on first open, cached after)
+          foreach ($m in 'data', 'portfolio', 'learner', 'balance') {
+            $pg = (& $exe mode show --date today --mode $m) | Select-Object -Last 1 | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $pg.mode -ne $m -or -not $pg.prompt_version) { throw "mode $m failed" }
+            Write-Host "mode ${m}: $($pg.validation_status) ($($pg.prompt_version)), $($pg.action)"
+          }
+          $again = (& $exe mode show --date today --mode data) | Select-Object -Last 1 | ConvertFrom-Json
+          if ($again.action -ne 'cached') { throw 'the data page was not cached' }
           & $exe llm-check
           if ($LASTEXITCODE -ne 0) { throw 'llm-check failed for the fake provider' }
           # M3: the morning trigger's decision (yesterday has no data here)
@@ -275,24 +283,24 @@ jobs:
           if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
           Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
-      - name: Package pipestory-m6-windows.zip
+      - name: Package pipestory-m7-windows.zip
         shell: pwsh
         run: |
-          $pkg = 'pkg\pipestory-m6-windows'
+          $pkg = 'pkg\pipestory-m7-windows'
           $dev = Join-Path $pkg 'developer-tools'
           New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M6.md, docs\TESTING-0.7.md $pkg
+          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md $pkg
           Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
-          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m6-windows.zip -Force
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m7-windows.zip -Force
           Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
       - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-          $pkg = (Resolve-Path 'pkg\pipestory-m6-windows\developer-tools').Path
+          $pkg = (Resolve-Path 'pkg\pipestory-m7-windows\developer-tools').Path
           $exe = Join-Path $pkg 'pipestory.exe'
           function Run([string]$file, [string[]]$argList, [int[]]$expect) {
             $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')
@@ -359,8 +367,8 @@ jobs:
           Remove-Item (Join-Path $pkg 'm1-check.ps1')
       - uses: actions/upload-artifact@v4
         with:
-          name: pipestory-m6-windows
-          path: pkg/pipestory-m6-windows.zip
+          name: pipestory-m7-windows
+          path: pkg/pipestory-m7-windows.zip
           if-no-files-found: error
 
   windows-ui:
@@ -376,7 +384,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: pipestory-m6-windows
+          name: pipestory-m7-windows
           path: pkg
       - uses: actions/setup-python@v5
         with:
@@ -406,13 +414,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Expand-Archive pkg\pipestory-m6-windows.zip -DestinationPath pkg\x -Force
+          Expand-Archive pkg\pipestory-m7-windows.zip -DestinationPath pkg\x -Force
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'PipeStory') -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath (Resolve-Path 'pkg\x\PipeStory-setup.exe') -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'PipeStory\pipestory-app.exe'
           if (-not (Test-Path $app)) { throw "$app missing" }
-      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, screenshots, looking back, data folder, storytellers, Indonesian)
+      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, screenshots, looking back, data folder, storytellers, Indonesian, modes)
         shell: pwsh
         run: |
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port

@@ -48,7 +48,7 @@ def has_episode(paths: Paths, d: date) -> bool:
 
     con = db.connect(paths.db, read_only=True)
     try:
-        return con.execute("SELECT count(*) FROM gold_episodes WHERE story_date = ?", [d]).fetchone()[0] > 0
+        return con.execute("SELECT count(*) FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()[0] > 0
     except Exception:  # noqa: BLE001 - no table yet
         return False
     finally:

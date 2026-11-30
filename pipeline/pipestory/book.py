@@ -25,7 +25,7 @@ def _fonts() -> list[str] | None:
     return None
 
 
-def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict) -> int:
+def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict, portfolio: list[dict] | None = None) -> int:
     from fpdf import FPDF  # noqa: PLC0415
 
     fonts = _fonts()
@@ -144,6 +144,17 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
             pdf.ln(2)
             para(i18n.t("story.book.next", el) + (nt.get("heading") or ""), 11, "B")
             para(nt.get("body"), 10)
+    if portfolio:  # M7: the accomplishments the owner confirmed in this range
+        pdf.add_page()
+        para("Portfolio", 18, "B", 15, 9)
+        para("What you built and solved, as you confirmed it.", 10, "I", 80)
+        for x in portfolio:
+            pdf.ln(1.5)
+            para(f"{x['date']}  {x['title']}", 11, "B")
+            if x.get("summary"):
+                para(x["summary"], 10)
+            if x.get("skills"):
+                para(", ".join(x["skills"]), 9, "I", 80, 4.5)
     pdf.output(str(out))
     return pdf.page_no()
 

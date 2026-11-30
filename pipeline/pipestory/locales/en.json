@@ -289,6 +289,72 @@
    },
    "index_line": "{date} · Episode {n}: {title}",
    "archive_readme": "PipeStory archive: one JSON file per episode (the app's own format), notes (scrubbed text, mood, promises) and stars."
+  },
+  "modes": {
+   "data": {
+    "typical": "A typical day by your own numbers: nothing far from your usual.",
+    "no_history": "Your baselines build up after {n} days; for now, today's numbers on their own.",
+    "high": "{metric} was {value}, well above your usual {usual}.",
+    "low": "{metric} was {value}, well below your usual {usual}.",
+    "first": "First time in a while: {metric} at {value}.",
+    "empty": "Nothing was recorded on this day."
+   },
+   "m": {
+    "screen": "Screen time",
+    "active": "Active time",
+    "focus": "Time in focus",
+    "longest_focus": "Longest focus",
+    "switches": "App switches",
+    "pages": "Pages visited",
+    "sites": "Sites visited",
+    "rabbit_holes": "Rabbit holes",
+    "after_23": "After 23:00",
+    "first": "First activity",
+    "last": "Last activity",
+    "phone": "Phone time",
+    "pickups": "Phone pickups",
+    "phone_after_23": "Phone after 23:00",
+    "notes": "Notes"
+   },
+   "p": {
+    "project": "Worked on {project}",
+    "project_sum": "{time} on {project}{files}.",
+    "files": ", in {files}",
+    "new_file": "Started {file}",
+    "new_file_sum": "A new file in {project}: {time} on {file}.",
+    "new_file_sum_np": "A new file: {time} on {file}.",
+    "shipped": "Shipped {project}",
+    "shipped_sum": "Pushed the work on {project} at {time}.",
+    "note": "In your words",
+    "rollup_title": "{label}: {n} confirmed",
+    "bullet": "{title} ({skills})",
+    "linkedin": "This {period} I {items}. Skills I leaned on: {skills}. #learning #building",
+    "week": "week",
+    "month": "month",
+    "and": "and"
+   },
+   "l": {
+    "til": "You read about {topic} on {source} for {time}.",
+    "til_file": "Your first {ext} file: {file}.",
+    "til_note": "In your words: {text}.",
+    "q": "What was the key idea of “{topic}”?",
+    "a": "From {source} on {date}.",
+    "q_note": "You noted: “{text}”. Can you explain it in your own words?",
+    "q_file": "What is a {ext} file used for in {project}?",
+    "none": "No learning recorded today. Doing days count too.",
+    "q_cloze": "Fill the gap: {cloze}",
+    "til_notime": "You read about {topic} on {source}."
+   },
+   "b": {
+    "long_stretch": "Your longest run without a break was {stretch}. A short walk around the 90-minute mark is a nice reset.",
+    "late_night": "You were still at it {after_23} after 23:00. Tomorrow could start a little later, if the day allows.",
+    "few_breaks": "Only {breaks} real break(s) today. Even five minutes away from the screen counts.",
+    "fragmented": "{fragmented_hours} hour(s) were busy with switching. Closing one or two chats for an hour can buy back focus.",
+    "phone_late": "The phone kept you company {phone_after_23} after 23:00. Leaving it in another room tonight might help.",
+    "good": "A balanced day: breaks, focus and an evening off. Keep that rhythm.",
+    "reflect": "{screen} on screen with {breaks} break(s); {focus_pct}% of the active time was focused.",
+    "reflect_soft": "A heavy day. {screen} on screen with {breaks} break(s); be gentle with yourself tonight."
+   }
   }
  },
  "toast": {
@@ -920,6 +986,191 @@
    "preview": "Rewrite yesterday with this storyteller",
    "preview_wait": "Writing a preview with your storyteller (with a local model this takes a minute or two). Nothing is saved.",
    "preview_of": "Preview · {date}"
+  },
+  "modes": {
+   "tabs": {
+    "label": "Read this day as",
+    "story": "Story",
+    "data": "Data",
+    "portfolio": "Portfolio",
+    "learner": "Learner",
+    "balance": "Balance"
+   },
+   "loading": "Writing the {mode} page… the first time a page is opened it is built from the day's facts.",
+   "failed": "Could not open the {mode} page: {error}",
+   "regenerate": "Rewrite this page",
+   "regenerating": "Rewriting…",
+   "readonly": "Built on your PC. Open PipeStory on the PC to confirm entries or answer questions.",
+   "not_built": "The PC has not built this page yet. Open the {mode} tab on the PC once and sync.",
+   "footer": "Facts computed from this day's data · words {writer} · {status} · {secrets} secrets sent",
+   "writer_template": "by the built-in template",
+   "writer_model": "by {model}",
+   "template_reason": "Built-in words: {reason}",
+   "notes_used": {
+    "one": "Your note fed this page.",
+    "other": "Your {count} notes fed this page."
+   },
+   "softened": "Softened after your last note.",
+   "data": {
+    "title": "The numbers",
+    "dek": "Today against your own last 7 and 30 days.",
+    "metric": "Metric",
+    "today": "Today",
+    "avg7": "7-day avg",
+    "avg30": "30-day avg",
+    "change": "vs 7 days",
+    "high": "▲ high",
+    "low": "▼ low",
+    "first": "✦ first",
+    "baseline": "Baselines from {d7} of the last 7 days and {d30} of the last 30 days with data.",
+    "no_baseline": "Baselines appear after 3 days of data.",
+    "anomalies": {
+     "one": "{count} thing stood out",
+     "other": "{count} things stood out"
+    },
+    "none_stood_out": "Nothing stood out from your usual.",
+    "hourly": "Hour by hour",
+    "hourly_label": "Minutes on screen per hour from {from}: PC{phone}. Busiest hour {peak}.",
+    "with_phone": " and phone",
+    "trend": "The last 30 days",
+    "trend_label": "Screen time per day for the last 30 days; today {today}.",
+    "apps": "Top apps",
+    "phone_apps": "On the phone",
+    "pc": "PC",
+    "phone": "Phone",
+    "minutes": "{n} min",
+    "no_data": "no data",
+    "empty": "Nothing was recorded on this day.",
+    "anomaly": "stood out"
+   },
+   "portfolio": {
+    "title": "What you built",
+    "dek": "Accomplishments found in your day. Nothing enters your portfolio until you confirm it.",
+    "none": "No accomplishments found today. Days of meetings, learning and rest count too.",
+    "kinds": {
+     "project": "Project",
+     "new_file": "New file",
+     "shipped": "Shipped",
+     "note": "From your note"
+    },
+    "pending": {
+     "one": "{count} waiting for you",
+     "other": "{count} waiting for you"
+    },
+    "confirmed_n": {
+     "one": "{count} in your portfolio",
+     "other": "{count} in your portfolio"
+    },
+    "confirm": "Confirm",
+    "edit": "Edit",
+    "reject": "Reject",
+    "undo": "Undo",
+    "save": "Save and confirm",
+    "cancel": "Cancel",
+    "in_portfolio": "✓ In your portfolio",
+    "rejected": "Rejected",
+    "edited": "edited",
+    "f_title": "Title",
+    "f_summary": "What you did",
+    "f_skills": "Skills (comma separated)",
+    "pushed": "pushed",
+    "tests": "tests run",
+    "deployed": "deployed",
+    "committed": "committed",
+    "evidence_time": "{time} on screen",
+    "evidence_span": "{from}–{to}",
+    "evidence_at": "at {at}",
+    "phone_work": "Also {time} of work apps on the phone.",
+    "rollup": "Roll-up",
+    "rollup_dek": "Your confirmed entries as résumé bullets and a LinkedIn draft. PipeStory never posts anything: copy and edit it yourself.",
+    "week": "This week",
+    "month": "This month",
+    "rollup_empty": "Confirm entries first: the roll-up only uses what you confirmed.",
+    "bullets": "Résumé bullets",
+    "linkedin": "LinkedIn draft",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Select the text and copy it",
+    "rollup_from": {
+     "one": "From {count} confirmed entry ({label}).",
+     "other": "From {count} confirmed entries ({label})."
+    },
+    "error": "Could not save: {error}"
+   },
+   "learner": {
+    "title": "What you learned",
+    "dek": "Topics from documentation, Q&A and tutorials that were on your screen, new file types and your own notes.",
+    "none": "No learning recorded today. Doing days count too.",
+    "learning": "Learning",
+    "doing": "Doing",
+    "ratio": "{pct}% learning",
+    "streak": {
+     "one": "{count}-day learning streak",
+     "other": "{count}-day learning streak"
+    },
+    "longest": "longest {n}",
+    "til": "Today I learned",
+    "sources": "Sources",
+    "skills": "Skill map",
+    "skill_bar": "{skill}: {l} min learning, {d} min doing, {days} day(s)",
+    "review": "Review",
+    "review_dek": "Questions from earlier days. Answering them a day later helps them stick.",
+    "no_review": "No questions due today.",
+    "show": "Show answer",
+    "hide": "Hide answer",
+    "remembered": "I remembered",
+    "forgot": "I forgot",
+    "skip": "Skip",
+    "answered": "Answered today",
+    "result": {
+     "remembered": "remembered",
+     "forgot": "forgot",
+     "skip": "skipped"
+    },
+    "next_in": "next review {due}",
+    "learned_for_good": "learned for good",
+    "tomorrow": {
+     "one": "{count} question from today comes back tomorrow.",
+     "other": "{count} questions from today come back tomorrow."
+    },
+    "from_day": "from {date}",
+    "kinds": {
+     "web": "read",
+     "file_type": "first time",
+     "note": "your note",
+     "phone": "phone"
+    },
+    "error": "Could not save the answer: {error}",
+    "topics": {
+     "one": "{count} topic",
+     "other": "{count} topics"
+    },
+    "streak_none": "no learning on this day"
+   },
+   "settings": {
+    "legend": "Ways to read a day",
+    "hint": "Every day opens as a Story. Data, Portfolio, Learner and Balance are built the first time you open their tab.",
+    "balance": "Show the Balance tab (breaks, late nights, gentle ideas)",
+    "sites": "Extra sites that count as learning (one per line)",
+    "sites_hint": "Documentation, Q&A and tutorial sites are known already; add your company wiki or course site here."
+   },
+   "balance": {
+    "title": "Your rhythm",
+    "dek": "Breaks, late nights and focus. Ideas, never orders.",
+    "breaks": "breaks",
+    "longest_break": "longest break",
+    "stretch": "longest stretch",
+    "after_23": "after 23:00",
+    "focus": "focused",
+    "fragmented": "hours of switching",
+    "phone": "on the phone",
+    "pickups": "pickups",
+    "late_nights": "late nights this week",
+    "stretch_span": "{from}–{to}",
+    "ideas": "Gentle ideas",
+    "breaks_list": "Breaks",
+    "day": "The day"
+   }
   }
  },
  "souls": {
