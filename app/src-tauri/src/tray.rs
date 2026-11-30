@@ -1,5 +1,5 @@
 //! Tray icon and menu (M3, PRD §3.5):
-//! Open today's episode · Record a note (M4) · Pause tracking (15 min / 1 h /
+//! Open today's episode · Record a note · Pause tracking (15 min / 1 h /
 //! until resumed) · Resume tracking · Run episode now · Settings · Quit.
 //! A paused-state icon and tooltip while tracking is paused.
 
@@ -147,6 +147,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => navigate(app, "episode:latest"),
         "settings" => navigate(app, "settings"),
+        "note" => navigate(app, "note:today"),
         "pause15" | "pause60" | "pause" => {
             let m = match id {
                 "pause15" => Some(15),

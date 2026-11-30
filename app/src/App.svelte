@@ -3,14 +3,15 @@
   import EpisodeView from "./lib/Episode.svelte";
   import Health from "./lib/Health.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Commentary from "./lib/Commentary.svelte";
   import Wizard from "./lib/Wizard.svelte";
-  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, onAppEvent, regenerate } from "./lib/api";
+  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate } from "./lib/api";
   import { shortDate } from "./lib/text";
   import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Voice } from "./lib/types";
 
   type Theme = "system" | "light" | "dark";
-  type View = "episodes" | "health" | "settings" | "setup";
+  type View = "episodes" | "health" | "settings" | "setup" | "note";
 
   let view: View = $state("episodes");
   let setupInfo: ConfigShow | null = $state(null);
@@ -22,6 +23,7 @@
   let busyVoice: Voice | null = $state(null);
   let error: string | null = $state(null);
   let theme: Theme = $state("system");
+  let noteDate: string | null = $state(null);
   let progress: HTMLElement | undefined = $state();
 
   function applyTheme(t: Theme) {
@@ -57,6 +59,12 @@
   async function navigate(target: string) {
     if (target === "settings" || target === "health") {
       view = target;
+      return;
+    }
+    if (target.startsWith("note:")) {
+      // the tray's "Record a note": today's story day (the pipeline knows the day start and zone)
+      noteDate = (await notesList("today").catch(() => null))?.date ?? null;
+      view = "note";
       return;
     }
     if (!target.startsWith("episode:")) return;
@@ -152,6 +160,12 @@
 <main class="gutter">
   {#if view === "setup"}
     <Wizard initial={setupInfo} ondone={() => { view = "health"; applyAppSettings().catch(() => null); }} />
+  {:else if view === "note"}
+    <section class="col page" aria-label="Notes for today">
+      <h1 class="page-title">A note for today</h1>
+      <p class="dek">{noteDate ? `Story day ${noteDate}. It becomes part of today's episode and the next one.` : ""}</p>
+      {#if noteDate}{#key noteDate}<Commentary date={noteDate} />{/key}{/if}
+    </section>
   {:else if view === "health"}
     <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
   {:else if view === "settings"}

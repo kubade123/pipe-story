@@ -41,7 +41,7 @@ def test_scenario_produces_its_beats(sim_home, scenario, seed):
     assert problems == [], f"{scenario} seed {seed}: {problems}"
     doc = json.loads(ep[0])
     assert doc["validation_status"] == "passed"  # the fake narrator's episode passes the fact checker
-    assert doc["quiet_day"] is (scenario == "quiet-day")
+    assert doc["quiet_day"] is scenario.endswith("quiet-day")
 
 
 def test_deterministic_with_seed(tmp_path):
@@ -83,7 +83,7 @@ def test_privacy_trap_leaks_nothing(sim_home):
     assert any("payload" in k for k in texts), "the prompt payload log is part of the check"
     con = db.connect(Paths(sim_home).db)
     try:
-        for t in ("silver_story_beats", "silver_cast_appearances", "gold_daily_metrics", "gold_episodes", "gold_story_photos"):
+        for t in ("silver_story_beats", "silver_cast_appearances", "gold_daily_metrics", "gold_episodes", "gold_story_photos", "silver_voice_insights"):
             texts[t] = json.dumps(con.execute(f"SELECT * FROM {t}").fetchall(), default=str)
     finally:
         con.close()

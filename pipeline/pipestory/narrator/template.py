@@ -144,9 +144,13 @@ def template_episode(inp: dict) -> dict:
     strongest = by_id.get(inp.get("strongest_beat_id") or "") or (beats[0] if beats else None)
     quiet = inp.get("quiet_day") or not beats
 
+    recent = inp.get("recent_notes") or []
     if prev:
         p = prev[0]
         previously = f"Last time, in \"{p['title']}\": {p.get('dek') or 'the story went on'}"
+        promise = next((x for n in recent[:1] for x in n.get("promises", [])), None)
+        if promise:
+            previously += f" And you promised: \"{promise}\""
     else:
         previously = "This is the pilot. Every story has to start somewhere, and yours starts here."
 
@@ -181,6 +185,17 @@ def template_episode(inp: dict) -> dict:
             "prediction": "My prediction: the best part of today never touched a keyboard.",
         }
         learned = ["Some days belong to the world away from the screen, and that is a good thing."]
+        notes = inp.get("notes_today") or []
+        if notes:
+            n = notes[-1]
+            feel = {"positive": "and it sounded like a good one", "negative": "and it sounded like a hard one", "mixed": "and it sounded like a bit of everything"}.get(n.get("mood") or "", "")
+            hook = f"At {n['time']} you told the story yourself, {feel}. The screen only saw the edges of today.".replace(", .", ".")
+            dek = "A quiet day on screen, told in your own words."
+            title = "In Your Own Words"
+            promise = next((p for x in notes for p in x.get("promises", [])), None)
+            if promise:
+                nxt = {"heading": "A promise on the record", "body": f"You said: \"{promise}\" Tomorrow's episode will check.", "prediction": "My prediction: you keep it, and the screen gets to watch this time."}
+            learned = ["When the screen is quiet, your own words carry the story."]
     else:
         acts = [_act(b, voice) for b in beats]
         s = strongest

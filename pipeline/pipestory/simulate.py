@@ -57,6 +57,10 @@ fake_mode = "echo"
 
 [notify]
 toast = false
+
+# simulated voice notes carry their transcript in <stem>.fake-transcript.txt
+[voice]
+engine = "fake"
 """
 
 VSCODE = "Code.exe"
@@ -114,8 +118,16 @@ class Day:
     rows: list = field(default_factory=list)
     visits: list = field(default_factory=list)
     phone: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
     t: datetime | None = None
     pt: datetime | None = None
+
+    def note(self, hm: str, text: str, kind: str = "voice", language: str | None = None) -> "Day":
+        """A note recorded at local hm (voice: a short silent WAV + its transcript)."""
+        h, m = map(int, hm.split(":"))
+        t = datetime(self.d.year, self.d.month, self.d.day, h, m) + (timedelta(days=1) if h < 4 else timedelta())
+        self.notes.append((t, kind, text, language))
+        return self
 
     def at(self, hm: str) -> "Day":
         h, m = map(int, hm.split(":"))
@@ -230,6 +242,20 @@ def quiet_day(day: Day) -> dict:
     day.at("16:40").seg(CHROME, "Weather - Google Chrome", 6)
     day.visit("https://weather.example.com/jakarta", "Weather")
     return {"beats_required": ["setup"], "beats_forbidden": ["spiral", "post_credits", "turn"], "checks": {"quiet_day": True, "max_screen_min": 59}}
+
+
+NOTE_SAD = (
+    "Honestly I'm exhausted today, the dentist took the whole morning and I felt sad and frustrated about the release. "
+    "The long break in the afternoon was actually a doctor's appointment, not a nap. "
+    "Tomorrow I will finish the partition fix before lunch. Besok aku mau olahraga pagi."
+)
+
+
+def noted_quiet_day(day: Day) -> dict:
+    """A quiet screen day told mostly by the person's voice note (M4)."""
+    spec = quiet_day(day)
+    day.note("21:40", NOTE_SAD, "voice")
+    return spec | {"checks": spec["checks"] | {"notes": 1, "note_mood": "negative", "note_promises": 1}}
 
 
 def late_night(day: Day) -> dict:
@@ -376,6 +402,10 @@ def privacy_trap(day: Day) -> dict:
     day.phone_at("12:10").app("com.acme.vpnclient", f"VPN {s['ipv4']}", 6).app("com.example.notes", f"Notes {s['email']}", 9)
     day.app("org.ci.jenkinsmobile", f"Jenkins {s['internal_host']}", 7).app("com.example.dialer", f"Call {s['phone']}", 5)
     day.app("com.kunzisoft.keepass.free", "KeePassDX", 3).app(IG, "Instagram", 25)  # denylisted package: dropped
+    # a note that says too much: spoken and typed secrets must be scrubbed before any model sees them
+    day.note("18:30", f"Note to self: mail {s['email']} or call {s['phone']}, the key was {s['aws_key']} and the token {s['bearer']}. "
+                      f"Server {s['ipv4']} on {s['internal_host']}. Tomorrow I will rotate them.", "voice")
+    day.note("18:45", f"Also {s['email2']} asked about {s['phone2']}; password {s['password']}.", "text")
     return {"beats_required": ["setup"], "beats_forbidden": [], "checks": {"privacy": True}, "secrets": dict(s)}
 
 
@@ -383,6 +413,7 @@ SCENARIOS = {
     "normal-workday": normal_workday,
     "rabbit-hole-morning": rabbit_hole_morning,
     "quiet-day": quiet_day,
+    "noted-quiet-day": noted_quiet_day,
     "late-night": late_night,
     "meeting-heavy": meeting_heavy,
     "fragmented": fragmented,
@@ -496,6 +527,36 @@ def write_favicons(path: Path, visits: list) -> None:
         con.close()
 
 
+def write_notes(home: Path, d: date, day: Day) -> list[str]:
+    """The day's simulated notes in the NOTES_FORMAT layout (deterministic stems).
+    Voice notes: one second of silence as WAV + the transcript for the fake engine."""
+    import struct  # noqa: PLC0415
+
+    folder = home / "media" / d.isoformat()
+    if folder.exists():
+        for p in folder.glob("note-*"):
+            p.unlink()
+    ids = []
+    for i, (t, kind, text, lang) in enumerate(day.notes):
+        utc = _utc(t)
+        stem = f"note-{utc.strftime('%Y%m%dT%H%M%SZ')}-{day.rng.getrandbits(32):08x}"
+        folder.mkdir(parents=True, exist_ok=True)
+        note = {"v": 1, "note_id": f"{DEVICE}-{stem[5:]}", "device_id": DEVICE, "source": "windows", "kind": kind,
+                "recorded_utc": utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "story_date": d.isoformat(), "language": lang}
+        if kind == "voice":
+            rate, n = 16000, 16000
+            pcm = b"\x00\x00" * n
+            hdr = b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(pcm))
+            (folder / f"{stem}.wav").write_bytes(hdr + pcm)
+            (folder / f"{stem}.fake-transcript.txt").write_text(text, encoding="utf-8")
+            note |= {"audio": f"{stem}.wav", "duration_sec": 1 + i}
+        else:
+            note["text"] = text
+        (folder / f"{stem}.json").write_text(json.dumps(note, ensure_ascii=False, indent=1), encoding="utf-8")
+        ids.append(note["note_id"])
+    return ids
+
+
 def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True, phone: bool = True) -> dict:
     """Write one simulated day into `home`. Returns the manifest (also written to
     simulate/<date>.json). A Chrome History already in the simulated folder is
@@ -525,6 +586,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
             p.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
         write_events(home, PHONE_DEVICE, [(_utc(s), _utc(e), pkg, lb) for s, e, pkg, lb in day.phone], batch_id=f"sim-{d.isoformat()}")
     write_favicons(cd / "Default" / "Favicons", day.visits)
+    note_ids = write_notes(home, d, day)
     screen = sum((e - s).total_seconds() for s, e, _, _, st in day.rows if st in ("active", "passive"))
     manifest = {
         "scenario": scenario,
@@ -538,6 +600,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
         "last_local": day.rows[-1][1].strftime("%H:%M"),
         "spool": str(spool),
         "chrome_user_data": str(cd),
+        "notes": note_ids,
         **spec,
     }
     manifest.setdefault("secrets", {})
@@ -591,6 +654,14 @@ def check_day(con, manifest: dict) -> list[str]:
         probs.append("no rabbit hole in the browsing metrics")
     if c.get("min_app_switches") and m.get("app_switches", 0) < c["min_app_switches"]:
         probs.append(f"app_switches {m.get('app_switches')} < {c['min_app_switches']}")
+    if c.get("notes"):
+        rows = con.execute("SELECT mood, promises FROM silver_voice_insights WHERE story_date = ?", [d]).fetchall()
+        if len(rows) < c["notes"]:
+            probs.append(f"{len(rows)} note(s) with insights < {c['notes']}")
+        if c.get("note_mood") and not any(r[0] == c["note_mood"] for r in rows):
+            probs.append(f"no note with mood {c['note_mood']} ({[r[0] for r in rows]})")
+        if c.get("note_promises") and sum(len(json.loads(r[1] or "[]")) for r in rows) < c["note_promises"]:
+            probs.append("note promises not found")
     if c.get("quiet_day") and t["screen_sec"] >= 3600:
         probs.append("not a quiet day (screen >= 1h)")
     if c.get("last_activity_after_midnight"):

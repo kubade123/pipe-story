@@ -32,6 +32,7 @@ use tauri::{Emitter, Manager};
 mod companion;
 pub mod morning;
 pub mod sync;
+pub mod notes;
 pub mod tracking;
 pub mod tray;
 
@@ -155,6 +156,8 @@ pub fn allowed(args: &[String]) -> bool {
                 | "episodes"
                 | "episode"
                 | "run"
+                | "notes"
+                | "voice"
         )
     )
 }
@@ -560,6 +563,8 @@ pub fn run() {
             apply_app_settings,
             morning_check,
             app_info,
+            notes::write_note_audio,
+            notes::read_note_audio,
             data_folder,
             open_data_folder,
             companion::companion_status,

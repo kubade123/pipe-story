@@ -182,6 +182,18 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
             }
         )
     strongest = max(beats, key=lambda b: (b["strength"], -b["seq"]))["beat_id"] if beats else None
+    from ..notes import for_input  # noqa: PLC0415
+
+    notes_today, recent_notes = for_input(con, cfg, d)
+    moods = [n["mood"] for n in notes_today if n.get("mood")] or [n["mood"] for n in recent_notes[:1] if n.get("mood")]
+    soften = voice == "roast" and bool(moods) and moods[-1] in ("negative", "mixed")
+    extra = {}
+    if notes_today:
+        extra["notes_today"] = notes_today
+    if recent_notes:
+        extra["recent_notes"] = recent_notes
+    if soften:
+        extra["soften"] = True
     return {
         "story_date": d.isoformat(),
         "episode_no": episode_no,
@@ -195,7 +207,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         "strongest_beat_id": strongest,
         "cast": cast,
         "previous_episodes": prev,
-    }
+    } | extra
 
 
 def input_hash(inp: dict) -> str:
@@ -300,7 +312,7 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     }
     payload_path = plog.write("payload", payload)
     log(f"  narrator: prompt payload logged to {payload_path}")
-    if not inp["beats"] and inp["day"].get("screen_min", 0) == 0:
+    if not inp["beats"] and inp["day"].get("screen_min", 0) == 0 and not inp.get("notes_today"):
         return fallback("no screen activity recorded for this day", s=s)
     if s.is_cloud:
         if not s.allow_cloud:
@@ -409,6 +421,7 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "strip": metrics.get("strip", []),
             "key_facts": [],
             "coverage_pct": (metrics.get("coverage") or {}).get("coverage_pct"),
+            "commentary": [{k: n.get(k) for k in ("time", "kind", "text", "mood")} for n in inp.get("notes_today", [])],
             "secrets_sent": 0,
         }
     )

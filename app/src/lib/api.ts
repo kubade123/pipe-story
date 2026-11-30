@@ -2,7 +2,7 @@
 // the pipeline writes (never the DuckDB file) and runs the pipeline CLI (a
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
-import type { Episode, IndexEntry, Voice } from "./types";
+import type { Episode, IndexEntry, Note, NotesProcessResult, Voice, VoiceStatus } from "./types";
 import type {
   CloudPreview,
   CollectorState,
@@ -112,8 +112,50 @@ export async function morningCheck(): Promise<MorningAnswer> {
   return invoke<MorningAnswer>("morning_check");
 }
 
+// ------------------------------------------------------------------- notes --
+
+export const notesList = async (date: string) => (await cli<{ date: string; notes: Note[] }>(["notes", "list", "--date", date, "--json"])).data;
+export const notesAddText = async (date: string, text: string) =>
+  (await cli<{ ok: boolean; note_id?: string; message?: string }>(["notes", "add", "--date", date, "--kind", "text", "--json"], text)).data;
+export const notesAddVoice = async (date: string, stem: string, audio: string, seconds: number) =>
+  (await cli<{ ok: boolean; note_id?: string; message?: string }>(
+    ["notes", "add", "--date", date, "--kind", "voice", "--stem", stem, "--audio", audio, "--duration", String(seconds), "--json"],
+  )).data;
+export const notesDelete = async (id: string) => (await cli<{ ok: boolean }>(["notes", "delete", "--id", id])).data;
+export const voiceStatus = async () => (await cli<VoiceStatus>(["voice", "status"])).data;
+
+/** Lines `progress {...}` become events; the last JSON line is the answer. */
+async function progressJob<T>(args: string[], onProgress: (e: Record<string, unknown>) => void): Promise<T> {
+  if (!inTauri()) return mock.cli<T>(args).then((r) => r.data);
+  let last: T | null = null;
+  const r = await runJob(args, (line) => {
+    if (line.startsWith("progress ")) {
+      try { onProgress(JSON.parse(line.slice(9))); } catch { /* ignore */ }
+    } else if (line.trim().startsWith("{")) {
+      try { last = JSON.parse(line) as T; } catch { /* ignore */ }
+    }
+  });
+  if (last === null) throw new Error((r.stderr || "").trim() || `stopped with code ${r.code}`);
+  return last;
+}
+
+export const notesProcess = (date: string, onProgress: (e: Record<string, unknown>) => void) =>
+  progressJob<NotesProcessResult>(["notes", "process", "--date", date, "--json"], onProgress);
+export const voiceSetup = (model: string, onProgress: (e: Record<string, unknown>) => void) =>
+  progressJob<VoiceStatus>(["voice", "setup", "--model", model], onProgress);
+
+export async function writeNoteAudio(date: string, stem: string, ext: string, data: string): Promise<void> {
+  if (!inTauri()) return;
+  await invoke("write_note_audio", { date, stem, ext, data });
+}
+
+export async function readNoteAudio(date: string, file: string): Promise<{ mime: string; data: string }> {
+  if (!inTauri()) throw new Error("Playing notes needs the PipeStory app.");
+  return invoke("read_note_audio", { date, file });
+}
+
 /** Events from the tray, a second launch and the morning trigger. */
-export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray", fn: (payload: T) => void): Promise<() => void> {
+export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings", fn: (payload: T) => void): Promise<() => void> {
   if (!inTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<T>(name, (e) => fn(e.payload));

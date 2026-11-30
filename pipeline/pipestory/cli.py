@@ -276,6 +276,56 @@ def cmd_simulate(home, a) -> int:
     return code or (4 if probs else 0)
 
 
+def cmd_notes(home, a) -> int:
+    from . import notes
+
+    cfg = Config.load(home)
+    if a.action == "delete":
+        ok = notes.delete(home, a.id or "")
+        _out({"ok": ok})
+        return 0 if ok else 1
+    d = resolve_date(a.date, home) if a.date else None
+    if a.action == "list":
+        d = d or cfg.clock.today()
+        _out({"date": d.isoformat(), "notes": notes.listing(home, cfg, d)})
+        return 0
+    if a.action == "add":
+        if not d:
+            print("error: --date is required", file=sys.stderr)
+            return 2
+        text = None
+        if a.kind == "text":
+            raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode()
+            text = raw.decode("utf-8-sig")
+        try:
+            n = notes.add(home, d, a.kind, text=text, audio=a.audio, duration_sec=a.duration, stem=a.stem)
+        except notes.NoteError as e:
+            _out({"ok": False, "message": str(e)})
+            return 2
+        _out({"ok": True, "note_id": n["note_id"], "date": d.isoformat()})
+        return 0
+    # process: progress lines for the app, JSON summary last
+    res = notes.process(home, cfg, d, log=lambda *x: print(*x, file=sys.stderr), progress=lambda e: print("progress " + json.dumps(e), flush=True))
+    _out(res)
+    return 0 if not res["errors"] else 1
+
+
+def cmd_voice(home, a) -> int:
+    from . import notes, whisper
+
+    model = a.model or notes.voice_cfg(Config.load(home))["whisper_model"]
+    if a.action == "status":
+        _out(whisper.status(home, model if model in whisper.MODELS else whisper.DEFAULT_MODEL))
+        return 0
+    try:
+        st = whisper.setup(home, model, progress=lambda e: print("progress " + json.dumps(e), flush=True))
+    except whisper.WhisperError as e:
+        _out({"ready": False, "message": str(e)})
+        return 1
+    _out(st)
+    return 0
+
+
 def cmd_morning(home, a) -> int:
     from .morning import morning
     from .timeutil import parse_utc
@@ -382,6 +432,18 @@ def _main(argv: list[str] | None, home) -> int:
     rp.add_argument("--no-open", action="store_true", help="do not open the report in a browser")
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
+    nt = sub.add_parser("notes", help="voice and text notes: add (text on stdin), list, process (transcribe + insights), delete")
+    nt.add_argument("action", choices=["add", "list", "process", "delete"])
+    nt.add_argument("--date", help="story date (YYYY-MM-DD, today, yesterday)")
+    nt.add_argument("--kind", choices=["voice", "text"], default="text")
+    nt.add_argument("--stem", help="voice: the note-<...> name the app gave the audio file")
+    nt.add_argument("--audio", help="voice: audio file name in media/<date>/")
+    nt.add_argument("--duration", type=int, help="voice: seconds")
+    nt.add_argument("--id", help="delete: note_id")
+    nt.add_argument("--json", action="store_true")
+    vo = sub.add_parser("voice", help="the local speech model: status, or setup (download whisper.cpp + model, progress lines)")
+    vo.add_argument("action", choices=["status", "setup"])
+    vo.add_argument("--model", help="tiny, base or small (default: [voice] whisper_model)")
     mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
@@ -401,6 +463,10 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_secret(a)
     if a.cmd == "morning":
         return cmd_morning(home, a)
+    if a.cmd == "notes":
+        return cmd_notes(home, a)
+    if a.cmd == "voice":
+        return cmd_voice(home, a)
     if a.cmd == "health":
         from .settings import health
 

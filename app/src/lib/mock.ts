@@ -17,7 +17,9 @@ const defaults: SettingsValues = {
   llm: { provider: "ollama", base_url: "http://localhost:11434", model: "llama3.1:8b", allow_cloud: false },
   narrator: { default_voice: "roast" },
   app: { autostart: true, morning_time: "08:30" },
+  voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
 };
+const notes: Record<string, unknown>[] = [];
 
 // `?configured` skips the first-run wizard in the browser preview (screenshots)
 const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
@@ -67,6 +69,22 @@ export const mock = {
           { id: "today_data", label: "Today's activity", status: "warn", detail: "demo mode", fix: "Open the PipeStory app." },
         ],
       };
+    else if (cmd === "notes" && sub === "list") data = { date: args[3], notes: notes.filter((n) => n.story_date === args[3]) };
+    else if (cmd === "notes" && sub === "add") {
+      const text = (stdin || "").trim();
+      notes.push({
+        note_id: `demo-${notes.length + 1}`, kind: args[5], source: "windows", story_date: args[3], recorded_utc: new Date().toISOString(),
+        time: new Date().toTimeString().slice(0, 5), duration_sec: null, audio: null, text: text || "(a voice note in the demo)",
+        mood: /happy|great|proud|senang/i.test(text) ? "positive" : "neutral", promises: text.match(/tomorrow[^.]*\./i) ?? [], corrections: [],
+        language: "en", state: "ready",
+      });
+      data = { ok: true, note_id: `demo-${notes.length}` };
+    } else if (cmd === "notes" && sub === "delete") {
+      const i = notes.findIndex((n) => n.note_id === args[3]);
+      if (i >= 0) notes.splice(i, 1);
+      data = { ok: i >= 0 };
+    } else if (cmd === "notes" && sub === "process") data = { notes: notes.length, transcribed: 0, insights: 0, needs_conversion: [], needs_model: false, errors: [] };
+    else if (cmd === "voice") data = { ready: true, model: "small", model_label: "small (488 MB, recommended)", download_mb: 0, models: {}, installed_models: ["small"] };
     else data = { ok: true, message: "demo" };
     return { code: 0, data: data as T };
   },

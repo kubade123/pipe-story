@@ -95,3 +95,40 @@ export interface IndexEntry {
   markdown_path: string;
   file: string;
 }
+
+/** `pipestory notes list --date D --json` (scrubbed text only). */
+export interface Note {
+  note_id: string;
+  kind: "voice" | "text";
+  source: string;
+  story_date: string;
+  recorded_utc: string;
+  time: string;
+  duration_sec: number | null;
+  audio: string | null;
+  text: string | null;
+  mood: "positive" | "negative" | "mixed" | "neutral" | null;
+  promises: string[];
+  corrections: string[];
+  language: string | null;
+  state: "ready" | "processing" | "needs_conversion" | "audio_deleted";
+}
+
+export interface NotesProcessResult {
+  notes: number;
+  transcribed: number;
+  insights: number;
+  needs_conversion: string[];
+  needs_model: boolean;
+  errors: string[];
+}
+
+export interface VoiceStatus {
+  ready: boolean;
+  model: string;
+  model_label: string;
+  download_mb: number;
+  models: Record<string, string>;
+  installed_models: string[];
+  message?: string;
+}
