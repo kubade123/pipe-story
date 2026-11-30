@@ -34,17 +34,56 @@ DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PipeStory"
 
 
 class UiTest:
-    def __init__(self, app: str, out: Path, driver_url: str):
+    def __init__(self, app: str, out: Path, driver_url: str, edgedriver: str = "", port: int = 0):
         self.out = out
         self.out.mkdir(parents=True, exist_ok=True)
         self.n = 0
         self.errors: list[dict] = []
         self.steps: list[dict] = []
-        opts = ArgOptions()
-        opts.set_capability("browserName", "wry")
-        opts.set_capability("tauri:options", {"application": app})
-        self.d = webdriver.Remote(command_executor=driver_url, options=opts)
+        self.proc = None
+        if port:
+            self.d = self.attach(app, edgedriver, port)
+        else:
+            opts = ArgOptions()
+            opts.set_capability("browserName", "wry")
+            opts.set_capability("tauri:options", {"application": app})
+            self.d = webdriver.Remote(command_executor=driver_url, options=opts)
         self.d.implicitly_wait(0)
+
+    def attach(self, app: str, edgedriver: str, port: int):
+        """Start the app ourselves with WebView2's remote debugging port open and
+        attach msedgedriver to it (debuggerAddress). Same WebDriver commands as
+        tauri-driver, without its launch handshake."""
+        import urllib.request
+
+        from selenium.webdriver.edge.options import Options as EdgeOptions
+        from selenium.webdriver.edge.service import Service as EdgeService
+
+        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}")
+        self.proc = subprocess.Popen([app], env=env)
+        url = f"http://127.0.0.1:{port}/json/version"
+        deadline = time.time() + 60
+        while True:
+            try:
+                with urllib.request.urlopen(url, timeout=2) as r:
+                    print(f"  WebView2 DevTools: {json.loads(r.read()).get('Browser')}")
+                    break
+            except OSError:
+                if self.proc.poll() is not None:
+                    raise RuntimeError(f"the app exited with code {self.proc.returncode} before opening the debugging port")
+                if time.time() > deadline:
+                    raise RuntimeError(f"no WebView2 debugging port on {port} after 60 s")
+                time.sleep(0.5)
+        opts = EdgeOptions()
+        opts.add_experimental_option("debuggerAddress", f"127.0.0.1:{port}")
+        d = webdriver.Edge(service=EdgeService(executable_path=edgedriver) if edgedriver else None, options=opts)
+        # attach to the app page, not a DevTools or service worker target
+        for h in d.window_handles:
+            d.switch_to.window(h)
+            if d.current_url.startswith(("tauri:", "http://tauri.localhost", "https://tauri.localhost")):
+                break
+        print(f"  attached to {d.current_url}")
+        return d
 
     # ------------------------------------------------------------ helpers --
     def shot(self, name: str) -> None:
@@ -253,6 +292,8 @@ class UiTest:
             self.d.quit()
         except WebDriverException:
             pass
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
 
 
 def main() -> int:
@@ -261,9 +302,11 @@ def main() -> int:
     ap.add_argument("--cli", default=r"C:\Program Files\PipeStory\pipestory.exe")
     ap.add_argument("--out", default="ui-screenshots")
     ap.add_argument("--driver-url", default="http://127.0.0.1:4444")
+    ap.add_argument("--attach-port", type=int, default=0, help="start the app with this WebView2 debugging port and attach (no tauri-driver)")
+    ap.add_argument("--edgedriver", default=os.environ.get("EDGEDRIVER", ""))
     a = ap.parse_args()
     out = Path(a.out)
-    t = UiTest(a.app, out, a.driver_url)
+    t = UiTest(a.app, out, a.driver_url, a.edgedriver, a.attach_port)
     failure = None
     try:
         t.wizard()
