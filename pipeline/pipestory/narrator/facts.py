@@ -288,6 +288,24 @@ def clock_phrase(m) -> "ApproxTime | None":
     return ApproxTime(alts, m.group(0).strip())
 
 
+# gue/lo register (docs/I18N.md): "gue" is the narrator commenting, "lo" is the person. The
+# person's recorded actions must never be told as the narrator's own ("gue buka transform.sql").
+R_GUE_ACTS = re.compile(
+    r"\bgue\s+(?:(?:masih|lagi|udah|sudah|baru|terus|sempat|sempet|langsung|akhirnya|cuma|juga|tadi|mulai|balik|tetap|tetep)\s+)*"
+    r"(?:buka|bukain|ngebuka|membuka|mantengin|ngerjain|ngerjakan|mengerjakan|nulis|ngetik|duduk|pindah|balik ke|ngoding|kerja|bekerja|"
+    r"scroll|nge-?scroll|mulai|lanjut|lanjutin|nutup|tutup|klik|ngeklik|bolak-balik|nempel|tenggelam|ngilang|beresin|ngedit|edit|"
+    r"jalanin|ngejalanin|nonton|main|fokus|betah|nyelesaiin|kabur|nyasar|rapat|meeting|login|commit|push|nyoba|coba)\b",
+    re.I,
+)
+
+
+def register_errors(ep: dict, inp: dict) -> list[str]:
+    if inp.get("register") != "gue-lo":
+        return []
+    return [f"{path}: '{m.group(0)}' tells the person's own action as the narrator's; the person is 'lo' (lo buka, lo duduk), 'gue' only comments"
+            for path, text in text_fields(ep) for m in R_GUE_ACTS.finditer(text)]
+
+
 def text_fields(ep: dict) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
 
@@ -358,6 +376,7 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     for path, text in text_fields(ep):
         errs += check_text(path, text, a)
     errs += privacy_errors(ep)
+    errs += register_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}

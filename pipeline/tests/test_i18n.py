@@ -244,3 +244,26 @@ def test_indonesian_voice_guidance_and_register():
     assert "REGISTER" in text and ver.endswith("+gue-lo")
     assert "REGISTER" not in system_prompt("coach", "id", reg="gue-lo")[0]
     assert "in Indonesian" not in system_prompt("roast", "en")[0]
+
+
+def test_gue_lo_never_tells_the_persons_actions_as_the_narrators():
+    """Owner's sample (2026-11-28): 'gue masih mantengin partition.py ... gue duduk di situ'."""
+    inp = {"language": "id", "register": "gue-lo", "beats": [], "cast": []}
+    bad = {"hook": "Jam 11.12 gue masih mantengin partition.py, dan gue duduk di situ sampai siang.", "acts": [], "cast": []}
+    errs = facts.register_errors(bad, inp)
+    assert len(errs) == 2 and "'gue masih mantengin'" in errs[0] and "'gue duduk'" in errs[1]
+    assert any("narrator's" in e for e in facts.check_episode(bad, inp))
+    good = {"hook": "Jam 11.12 lo masih mantengin partition.py. Gue liat lo duduk di situ, dan gue nggak tahu kenapa.", "acts": [], "cast": []}
+    assert facts.register_errors(good, inp) == []
+    assert facts.register_errors(bad, inp | {"register": None}) == []  # aku/kamu: not this rule
+
+
+def test_empty_photo_caption_is_no_caption():
+    from pipestory.narrator.engine import evaluate
+
+    inp = {"episode_no": 1, "language": "en", "beats": [], "cast": [], "day": {}}
+    ep = {"episode_no": 1, "dek": "d", "hook": "h", "previously_on": "p", "cast": [], "title": "A Quiet One",
+          "acts": [{"beat_id": "b", "kicker": "k", "heading": "h", "paragraphs": ["x"], "highlights": [], "receipts": [], "photo_caption": "  "}],
+          "next_time": {"heading": "a", "body": "b", "prediction": "c"}, "learned": []}
+    out, errs = evaluate(json.dumps(ep), inp)
+    assert "photo_caption" not in out["acts"][0] and not any("photo_caption" in e for e in errs)

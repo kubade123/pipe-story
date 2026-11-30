@@ -355,6 +355,10 @@ def evaluate(text: str, inp: dict, instructions: str = "") -> tuple[dict | None,
         ep = parse_json_text(text)
     except ValueError as e:
         return None, [f"not valid JSON: {e}"]
+    # an empty photo caption means "no caption" (the card shows "<app> at HH:MM"): not worth a paid retry
+    for act in ep.get("acts") or [] if isinstance(ep, dict) else []:
+        if isinstance(act, dict) and isinstance(act.get("photo_caption"), str) and not act["photo_caption"].strip():
+            del act["photo_caption"]
     errs = schema_errors(ep)
     if errs:
         return ep, errs
