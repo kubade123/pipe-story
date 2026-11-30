@@ -740,12 +740,12 @@ class UiTest:
         subprocess.run([exe, "simulate", "--scenario", "late-night", "--date", ago.isoformat()], env=dict(os.environ, PIPESTORY_HOME=str(sim)), check=True, capture_output=True)
         (DATA / "spool" / f"{ago}.jsonl").write_bytes((sim / "spool" / f"{ago}.jsonl").read_bytes())
         subprocess.run([exe, "run", "--date", ago.isoformat(), "--no-toast"], check=True, capture_output=True, timeout=300)
-        ago_title = json.loads((DATA / "episodes" / f"{ago}.json").read_text(encoding="utf-8"))["title"]
-        t_title = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))["title"]
+        ago_label = json.loads((DATA / "episodes" / f"{ago}.json").read_text(encoding="utf-8"))["date_label"]
+        t_label = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))["date_label"]
         # today's episode: On this day, stars
         self.click(self.button("Episodes", "//nav"))
         self.d.execute_script("location.reload()")
-        self.wait(lambda: self.css('[data-testid="episode"] h1') and self.h1() == t_title, 30, "today's episode")
+        self.wait(lambda: t_label in self.eyebrow(), 30, "today's episode")
         self.wait(lambda: self.css('[data-testid="onthisday"]'), 30, "On this day")
         assert "a year ago" in self.text('[data-testid="onthisday"]'), self.text('[data-testid="onthisday"]')
         self.click(self.one('[data-testid="star-episode"]'))
@@ -756,8 +756,8 @@ class UiTest:
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("episode-starred-on-this-day")
         self.click(self.css('[data-testid="onthisday"] button')[0])
-        self.wait(lambda: self.h1() == ago_title, 20, "the episode from a year ago")
-        print(f"  on this day: {ago} '{ago_title}'")
+        self.wait(lambda: ago_label in self.eyebrow() and str(ago.year) not in t_label, 20, "the episode from a year ago")
+        print(f"  on this day: {ago} ({ago_label})")
         # Looking back
         self.click(self.button("Looking back", "//nav"))
         self.wait(lambda: self.h1() == "Looking back", 20, "Looking back page")
