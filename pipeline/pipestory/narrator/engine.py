@@ -515,7 +515,8 @@ def tidy(ep: dict, inp: dict) -> dict:
         if c["cast_id"] in names:
             c["name"], c["role"] = names[c["cast_id"]]["name"], names[c["cast_id"]]["role"]
         elif c["cast_id"] == "you":
-            c["name"], c["role"] = i18n.t("story.template.you", inp.get("language") or "en"), "hero"
+            you = i18n.t("story.template.you", inp.get("language") or "en")
+            c["name"], c["role"] = ("Lo" if inp.get("register") == "gue-lo" else you), "hero"
     for a in ep.get("acts", []):
         body = " ".join(a["paragraphs"])
         a["highlights"] = [h for h in a.get("highlights", []) if h and h in body]

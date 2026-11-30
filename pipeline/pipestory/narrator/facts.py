@@ -294,7 +294,7 @@ R_GUE_ACTS = re.compile(
     r"\bgue\s+(?:(?:masih|lagi|udah|sudah|baru|terus|sempat|sempet|langsung|akhirnya|cuma|juga|tadi|mulai|balik|tetap|tetep)\s+)*"
     r"(?:buka|bukain|ngebuka|membuka|mantengin|ngerjain|ngerjakan|mengerjakan|nulis|ngetik|duduk|pindah|balik ke|ngoding|kerja|bekerja|"
     r"scroll|nge-?scroll|mulai|lanjut|lanjutin|nutup|tutup|klik|ngeklik|bolak-balik|nempel|tenggelam|ngilang|beresin|ngedit|edit|"
-    r"jalanin|ngejalanin|nonton|main|fokus|betah|nyelesaiin|kabur|nyasar|rapat|meeting|login|commit|push|nyoba|coba)\b",
+    r"jalanin|ngejalanin|fokus|betah|nyelesaiin|nyasar|rapat|meeting|login|commit|push)\b",
     re.I,
 )
 

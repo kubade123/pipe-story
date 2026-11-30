@@ -319,7 +319,7 @@ def test_one_register_per_episode():
     for reg, flagged in (("aku-kamu", "'lo'"), ("gue-lo", "'kamu'")):
         errs = facts.register_errors(mixed, {"register": reg})
         assert len(errs) == 1 and flagged in errs[0] and "mixes registers" in errs[0], errs
-    assert facts.register_errors({"hook": "Gue liat lo buka report.sql, lo santai banget.", "acts": []}, {"register": "gue-lo"}) == []
+    assert facts.register_errors({"hook": "Gue liat lo buka report.sql, lo santai banget. Gue cuma nonton.", "acts": []}, {"register": "gue-lo"}) == []
     assert facts.register_errors({"hook": "Aku lihat kamu buka report.sql.", "acts": []}, {"register": "aku-kamu"}) == []
     # a note quoted word for word keeps its own pronouns
     assert facts.register_errors({"hook": 'Kamu bilang: "gue capek banget".', "acts": []}, {"register": "aku-kamu"}) == []
@@ -352,3 +352,11 @@ def test_register_is_picked_once(home):
     cfg.narrator = {"id_register": "aku-kamu"}
     assert episode_register(cfg, home, "roast", "id", st) == "aku-kamu"  # an explicit Roast setting wins
     assert "at least one short English word" in __import__("pipestory.style", fromlist=["x"]).prompt_section(st, "coach")
+
+
+def test_cast_name_follows_the_register():
+    from pipestory.narrator.engine import tidy
+
+    ep = {"cast": [{"cast_id": "you", "name": "Kamu", "role": "hero", "line": "x"}], "acts": []}
+    assert tidy(ep, {"cast": [], "beats": [], "language": "id", "register": "gue-lo"})["cast"][0]["name"] == "Lo"
+    assert tidy(ep, {"cast": [], "beats": [], "language": "id", "register": "aku-kamu"})["cast"][0]["name"] == "Kamu"
