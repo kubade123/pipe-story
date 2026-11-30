@@ -100,3 +100,26 @@ def test_cli_simulate_and_build(sim_home, capsys):
     out = capsys.readouterr().out
     assert "beats as expected" in out and "chrome:" in out
     assert main(["simulate", "--scenario", "nope"]) == 2
+
+
+def test_privacy_trap_full_prompt(sim_home):
+    """The exact text the storyteller gets (system prompt + INPUT) for privacy-trap,
+    in every voice: none of the 16 seeded secrets, no IPv4/IPv6 literal."""
+    from pipestory.config import Config
+    from pipestory.narrator.engine import build_input, system_prompt, user_message
+    from pipestory.scrub import R_IPV4, R_IPV6, _is_ipv6, _valid_ipv4
+
+    m, problems, _ = build(sim_home, "privacy-trap")
+    assert problems == [] and len(m["secrets"]) == 16
+    con = db.connect(Paths(sim_home).db)
+    try:
+        for voice in ("roast", "coach", "noir"):
+            inp = build_input(con, Config.load(sim_home), D, voice, 1)
+            prompt = system_prompt(voice)[0] + "\n" + user_message(inp)
+            assert find_secrets({"prompt": prompt}, m["secrets"]) == []
+            ips = [x.group(0) for x in R_IPV4.finditer(prompt) if _valid_ipv4(x.group(0))]
+            ips += [x.group(0) for x in R_IPV6.finditer(prompt) if _is_ipv6(x.group(0))]
+            assert ips == []
+            assert "corp.acme.local" not in prompt.lower()
+    finally:
+        con.close()

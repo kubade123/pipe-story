@@ -310,6 +310,7 @@ def privacy_trap(day: Day) -> dict:
     day.seg("WindowsTerminal.exe", f"psql postgres://admin:{s['password']}@{s['internal_host']}:5432/prod", 9)
     day.seg("WindowsTerminal.exe", f"curl -H 'Authorization: Bearer {s['bearer']}' https://{s['ipv4_2']}/health", 4)
     day.seg("WindowsTerminal.exe", f"ping {s['ipv6']}", 2)
+    day.seg(VSCODE, vscode(f"hosts-{s['ipv4']}.md", s["internal_host"]), 4)  # an IP inside a file name, a host as the project
     day.seg("OUTLOOK.EXE", f"Re: access for {s['email']} - Outlook", 10)
     day.seg("slack.exe", f"DM with {s['email2']} - call me at {s['phone']} - Slack", 6)
     day.seg(CHROME, f"Debugger - jwt {s['jwt']} - Google Chrome", 5)
