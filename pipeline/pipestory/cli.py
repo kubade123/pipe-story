@@ -1,13 +1,15 @@
-"""Command line: `pipestory run|report|ops --date YYYY-MM-DD|today|yesterday`."""
+"""Command line: `pipestory run|episode|episodes|report|ops --date YYYY-MM-DD|today|yesterday`."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 from datetime import date, timedelta
 
 from . import __version__, db
-from .config import Config, Paths, data_home
+from .config import Config, ConfigError, Paths, data_home
 
 
 def resolve_date(s: str, home) -> date:
@@ -58,25 +60,325 @@ def cmd_ops(home, d: date) -> int:
         con.close()
 
 
+def _episode_args(sp, with_force=True):
+    sp.add_argument("--voice", choices=["roast", "coach", "noir"], help="narrator voice (default: [narrator] default_voice, else roast)")
+    sp.add_argument("--no-toast", action="store_true", help="do not show the Windows toast")
+    sp.add_argument("--approve-cloud", action="store_true", help="approve sending the logged payload to the configured cloud LLM (asked once)")
+
+
+def cmd_episode(home, d: date, a) -> int:
+    from .narrator.engine import EpisodeError, build_episode
+
+    log = (lambda *x: print(*x, file=sys.stderr)) if a.json else print
+    try:
+        res = build_episode(home, d, voice=a.voice, force=a.force, approve_cloud=a.approve_cloud, log=log, toast=not a.no_toast)
+    except EpisodeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        sys.stdout.write(json.dumps(res.doc) + "\n")  # ASCII-only: safe in any console code page
+    return 0
+
+
+def _out(obj) -> None:
+    sys.stdout.write(json.dumps(obj) + "\n")  # ASCII JSON: safe in every console code page
+
+
+def _stdin_json() -> dict:
+    raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode()
+    text = raw.decode("utf-8-sig").strip()
+    return json.loads(text) if text else {}
+
+
+def cmd_config_json(home, action: str) -> int:
+    from . import settings
+
+    if action == "show":
+        _out(settings.show(home))
+        return 0
+    if action == "reset":
+        _out(settings.reset(home))
+        return 0
+    try:
+        values = _stdin_json()
+    except ValueError as e:
+        _out({"ok": False, "errors": {"_": f"the app sent settings that are not JSON ({e})"}})
+        return 2
+    res = settings.save(home, values)
+    _out(res)
+    return 0 if res["ok"] else 2
+
+
+def cmd_llm_stdin(home, a, llm_cfg: dict | None = None) -> int:
+    """llm-check / llm-models for the app, optionally on unsaved form values."""
+    from .narrator.providers import LLMSettings, ProviderError, check, list_models
+
+    try:
+        llm = _stdin_json() if a.stdin else dict(llm_cfg or {})
+        if isinstance(llm.get("llm"), dict):
+            llm = llm["llm"]
+        s = LLMSettings.from_config(llm)
+    except (ValueError, ProviderError) as e:
+        _out({"ok": False, "code": 1, "message": str(e), "models": []})
+        return 1
+    if a.cmd == "llm-models":
+        ok, models, msg = list_models(s)
+        _out({"ok": ok, "models": models, "message": msg})
+        return 0 if ok else 1
+    code, msg = check(s)
+    _out({"ok": code == 0, "code": code, "message": msg, "provider": s.provider, "model": s.model, "base_url": s.base_url, "is_cloud": s.is_cloud})
+    return code
+
+
+def cmd_secret(a) -> int:
+    from .secrets import SecretStoreError, delete_secret, get_secret, set_secret
+
+    try:
+        if a.action == "set":
+            raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode()
+            set_secret(a.provider, raw.decode("utf-8-sig").strip())
+            _out({"ok": True, "stored": True})
+        elif a.action == "delete":
+            _out({"ok": True, "stored": False, "deleted": delete_secret(a.provider)})
+        else:
+            _out({"ok": True, "stored": bool(get_secret(a.provider))})
+        return 0
+    except SecretStoreError as e:
+        _out({"ok": False, "message": str(e)})
+        return 1
+
+
+def cmd_cloud_preview(home, cfg) -> int:
+    from .narrator.engine import EpisodeError, PromptLog, build_input, cloud_approved, default_voice, episode_number, system_prompt, user_message, load_schema
+    from .narrator.providers import LLMSettings, make_provider
+
+    s = LLMSettings.from_config(cfg.llm)
+    paths = Paths(home)
+    res = {"provider": s.provider, "model": s.model, "base_url": s.base_url, "is_cloud": s.is_cloud, "approved": cloud_approved(paths, s), "date": None, "payload": None, "message": ""}
+    if not paths.db.exists():
+        res["message"] = "Build a day first: the preview shows the exact data of your newest day."
+        _out(res)
+        return 0
+    con = db.connect(paths.db)
+    try:
+        row = con.execute("SELECT max(story_date) FROM gold_daily_metrics").fetchone()
+        if not row or not row[0]:
+            res["message"] = "Build a day first: the preview shows the exact data of your newest day."
+            _out(res)
+            return 0
+        d = row[0]
+        voice = default_voice(cfg)
+        inp = build_input(con, cfg, d, voice, episode_number(con, d))
+    except EpisodeError as e:
+        res["message"] = str(e)
+        _out(res)
+        return 0
+    finally:
+        con.close()
+    system, _ = system_prompt(voice)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
+    prov = make_provider(s)
+    payload = {"provider": s.provider, "model": s.model, "endpoint": prov.endpoint, "leaves_this_pc": s.is_cloud, "request": prov.request_body(messages, load_schema())}
+    p = PromptLog(paths, d, voice).write("preview", payload)
+    res.update({"date": d.isoformat(), "payload": payload, "payload_file": str(p)})
+    _out(res)
+    return 0
+
+
+def cmd_cloud_approve(home, cfg) -> int:
+    from .narrator.engine import record_approval
+    from .narrator.providers import LLMSettings
+
+    s = LLMSettings.from_config(cfg.llm)
+    paths = Paths(home)
+    logs = sorted(paths.prompt_logs.glob("*/*-preview.json")) if paths.prompt_logs.exists() else []
+    record_approval(paths, s, logs[-1] if logs else Path("(preview in the app)"))
+    _out({"ok": True, "approved": True, "provider": s.provider, "base_url": s.base_url})
+    return 0
+
+
+def cmd_config_check(home, cfg: Config) -> int:
+    from .narrator.engine import default_voice
+    from .narrator.providers import LLMSettings, ProviderError
+
+    p = Paths(home)
+    toml = home / "pipestory.toml"
+    print(f"settings file: {toml}" + ("" if toml.exists() else " (not created yet: defaults in use)"))
+    print(f"  timezone={cfg.timezone} day_start={cfg.day_start} ({cfg.clock.tz.label()})")
+    prof = cfg.profile or {}
+    print(f"  profile: name={prof.get('name') or '-'} role={prof.get('role') or '-'} city={prof.get('city') or '-'} weekly_goal={prof.get('weekly_goal') or '-'}")
+    print(f"  narrator voice: {default_voice(cfg)}")
+    print(f"  stories folder: {p.stories(cfg)}")
+    print(f"  work domains: {', '.join(cfg.work_allowlist_domains)}")
+    try:
+        s = LLMSettings.from_config(cfg.llm)
+    except ProviderError as e:
+        print(f"problem: {e}")
+        return 3
+    print(f"  llm: provider={s.provider} model={s.model} base_url={s.base_url or '-'} allow_cloud={str(s.allow_cloud).lower()}")
+    print("ok: pipestory.toml is valid" + (f" ({len(cfg.load_warnings)} note(s) above)" if cfg.load_warnings else ""))
+    return 0
+
+
+def cmd_episodes(home, as_json: bool) -> int:
+    from .narrator.engine import write_index
+
+    con = db.connect(Paths(home).db)
+    try:
+        p = write_index(con, Paths(home))
+    finally:
+        con.close()
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if as_json:
+        sys.stdout.write(json.dumps(data) + "\n")
+    else:
+        for e in data["episodes"]:
+            print(f"  ep{e['episode_no']:<4} {e['story_date']}  {e['voice']:<6} {e['validation_status']:<9} {e['title']}")
+        if not data["episodes"]:
+            print("no episodes yet")
+    return 0
+
+
+def _utf8_streams() -> None:
+    """Never crash on printing: Windows PowerShell 5.1 captures our output with a
+    legacy code page. Pipes get UTF-8; anything unencodable is replaced."""
+    for st in (sys.stdout, sys.stderr):
+        try:
+            if not st.isatty():
+                st.reconfigure(encoding="utf-8", errors="replace")
+            else:
+                st.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+def log_crash(home, argv) -> str:
+    """Full traceback to logs/pipeline.log; returns where it went."""
+    import traceback
+    from datetime import datetime
+
+    text = f"--- {datetime.now().isoformat(timespec='seconds')} pipestory {__version__} {' '.join(argv or sys.argv[1:])}\n{traceback.format_exc()}\n"
+    for d in ([home / "logs"] if home else []) + [Path.home()]:
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / "pipeline.log"
+            with p.open("a", encoding="utf-8") as f:
+                f.write(text)
+            return str(p)
+        except OSError:
+            continue
+    return "(could not write a log file)"
+
+
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="pipestory", description="PipeStory pipeline (M1)")
+    """Every command: no Python traceback for the owner. Known problems are
+    explained in one or two sentences; anything else is logged in full."""
+    _utf8_streams()
+    home = None
+    try:
+        home = data_home()
+        return _main(argv, home)
+    except SystemExit:
+        raise
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 130
+    except ConfigError as e:
+        print(f"Settings problem: {e}", file=sys.stderr)
+        print(f"Fix pipestory.toml in {home} (or delete it to use the defaults) and try again.", file=sys.stderr)
+        return 3
+    except Exception as e:  # noqa: BLE001 - last line of defence
+        where = log_crash(home, argv)
+        print(f"PipeStory hit an unexpected problem: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f"The technical details are in {where}. Please send that file back with what you were doing.", file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None, home) -> int:
+    p = argparse.ArgumentParser(prog="pipestory", description="PipeStory pipeline (M2)")
     p.add_argument("--version", action="version", version=f"pipestory {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="build bronze -> silver -> gold for one story day")
     r.add_argument("--date", required=True, help="YYYY-MM-DD, today or yesterday")
     r.add_argument("--force", action="store_true", help="rebuild even if the day is already built")
+    r.add_argument("--no-episode", action="store_true", help="build the data only, no episode")
+    _episode_args(r)
+    e = sub.add_parser("episode", help="(re)generate only the episode for one story day")
+    e.add_argument("--date", required=True)
+    e.add_argument("--force", action="store_true", help="regenerate even if an episode for this voice is up to date")
+    e.add_argument("--json", action="store_true", help="print the episode JSON to stdout (logs go to stderr)")
+    _episode_args(e)
+    cf = sub.add_parser("config", help="check, show, save (JSON on stdin) or reset pipestory.toml")
+    cf.add_argument("action", choices=["check", "show", "save", "reset"])
+    cf.add_argument("--json", action="store_true")
+    lc = sub.add_parser("llm-check", help="check that the configured LLM is reachable (sends no episode data)")
+    lc.add_argument("--json", action="store_true")
+    lc.add_argument("--stdin", action="store_true", help="read [llm] settings to test as JSON from stdin (unsaved form values)")
+    lm = sub.add_parser("llm-models", help="list the models the configured LLM endpoint offers")
+    lm.add_argument("--stdin", action="store_true")
+    hc = sub.add_parser("health", help="checks for the app's Health page (JSON)")
+    hc.add_argument("--json", action="store_true")
+    cp = sub.add_parser("cloud-preview", help="build (not send) the exact cloud payload for the newest built day")
+    cp.add_argument("--json", action="store_true")
+    sub.add_parser("cloud-approve", help="approve sending payloads to the configured cloud LLM")
+    sc = sub.add_parser("secret", help="store the LLM API key in Windows Credential Manager (key on stdin)")
+    sc.add_argument("action", choices=["set", "delete", "status"])
+    sc.add_argument("--provider", required=True, choices=["openai_compatible", "anthropic"])
+    ls = sub.add_parser("episodes", help="list episodes (and refresh episodes/index.json)")
+    ls.add_argument("--json", action="store_true")
     rp = sub.add_parser("report", help="write (and open) the HTML report for one story day")
     rp.add_argument("--date", required=True)
     rp.add_argument("--no-open", action="store_true", help="do not open the report in a browser")
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
     a = p.parse_args(argv)
-    home = data_home()
+    if a.cmd == "config" and a.action in ("show", "save", "reset"):
+        return cmd_config_json(home, a.action)
+    if a.cmd == "secret":
+        return cmd_secret(a)
+    if a.cmd == "health":
+        from .settings import health
+
+        _out(health(home))
+        return 0
+    if a.cmd in ("llm-check", "llm-models") and getattr(a, "stdin", False):
+        return cmd_llm_stdin(home, a)
+    cfg = Config.load(home)  # a settings problem stops here with a plain message
+    for w in cfg.load_warnings:
+        print(f"note: {w}", file=sys.stderr)
+    if a.cmd == "config":
+        return cmd_config_check(home, cfg)
+    if a.cmd == "episodes":
+        return cmd_episodes(home, a.json)
+    if a.cmd == "llm-models":
+        return cmd_llm_stdin(home, a, cfg.llm)
+    if a.cmd == "cloud-preview":
+        return cmd_cloud_preview(home, cfg)
+    if a.cmd == "cloud-approve":
+        return cmd_cloud_approve(home, cfg)
+    if a.cmd == "llm-check" and a.json:
+        return cmd_llm_stdin(home, a, cfg.llm)
+    if a.cmd == "llm-check":
+        from .narrator.providers import LLMSettings, ProviderError, check
+
+        try:
+            s = LLMSettings.from_config(cfg.llm)
+        except ProviderError as e:
+            print(f"llm: {e}")
+            return 1
+        code, msg = check(s)
+        where = "leaves this PC" if s.is_cloud else "local"
+        print(f"llm: provider={s.provider} model={s.model} base_url={s.base_url or '-'} ({where}, allow_cloud={str(s.allow_cloud).lower()})")
+        print(("ok: " if code == 0 else "problem: ") + msg)
+        return code
     d = resolve_date(a.date, home)
     if a.cmd == "run":
         from .run import run
 
-        return run(home, d, force=a.force)
+        opts = {"voice": a.voice, "toast": not a.no_toast, "approve_cloud": a.approve_cloud}
+        return run(home, d, force=a.force, episode=not a.no_episode, ep_opts=opts)
+    if a.cmd == "episode":
+        return cmd_episode(home, d, a)
     if a.cmd == "report":
         from .report import write_report
 

@@ -1,0 +1,27 @@
+{
+ "schema": "pipestory.index/1",
+ "episodes": [
+  {
+   "story_date": "2026-11-28",
+   "episode_no": 2,
+   "title": "The Edges of Today",
+   "dek": "A quiet day on screen. The rest of the story is yours to tell.",
+   "date_label": "Saturday, 28 November",
+   "voice": "roast",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep02.md",
+   "file": "2026-11-28.json"
+  },
+  {
+   "story_date": "2026-11-27",
+   "episode_no": 1,
+   "title": "The Byzantine Morning",
+   "dek": "In which our data engineer loses a morning to Reddit, wins the afternoon in VS Code, and refuses to let the day end.",
+   "date_label": "Friday, 27 November",
+   "voice": "roast",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md",
+   "file": "2026-11-27.json"
+  }
+ ]
+}

@@ -10,3 +10,17 @@ internal_hostnames = ["corp.acme.local"]
 
 [profile]
 name = "test"
+role = "data engineer"
+city = "Jakarta"
+weekly_goal = "ship the partition fix"
+inside_jokes = ["nothing named FINAL is ever final"]
+avoid_topics = ["salary"]
+
+# CI never calls a real LLM: the fake provider returns recorded fixture JSON
+# (tests/fixtures/llm/<date>.<voice>.json) or an episode built from the input.
+[llm]
+provider = "fake"
+fake_mode = "echo"
+
+[notify]
+toast = false

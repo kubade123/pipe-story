@@ -41,9 +41,17 @@ jobs:
       - name: pytest
         working-directory: pipeline
         run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: app (npm ci, svelte-check, vitest, vite build)
+        working-directory: app
+        run: npm ci && npm run check && npm test && npm run build
 
   windows:
-    name: windows (build, test, package, smoke)
+    name: windows (build, test, installer, package, smoke)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +59,9 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: collector
+          workspaces: |
+            collector
+            app/src-tauri
       - name: cargo clippy (Windows code paths)
         working-directory: collector
         run: cargo clippy --all-targets -- -D warnings
@@ -65,15 +75,47 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pipeline
-        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build]"
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build,anthropic]"
       - name: pytest
         working-directory: pipeline
         run: python -m pytest -q
       - name: PyInstaller build
         run: >
           pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb
+          --collect-data pipestory --collect-all jsonschema --collect-all jsonschema_specifications
+          --hidden-import anthropic --collect-submodules anthropic
           --distpath dist --workpath build/pyi --specpath build/pyi pipeline/pyinstaller_entry.py
-      - name: Smoke test (collector 30 s, pipeline, report)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: app (npm ci, svelte-check, vitest)
+        working-directory: app
+        run: npm ci && npm run check && npm test
+      - name: app cargo test + clippy (pipestory.exe staged as the sidecar first)
+        working-directory: app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
+          Copy-Item ..\dist\pipestory.exe src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
+          Copy-Item ..\collector\target\release\pipestory-collector.exe src-tauri\binaries\pipestory-collector-x86_64-pc-windows-msvc.exe
+          npm run build
+          Push-Location src-tauri
+          cargo clippy --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
+          cargo test
+          if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+          Pop-Location
+      - name: Tauri installer (NSIS, per-machine) with pipestory.exe and the collector as sidecars
+        working-directory: app
+        shell: pwsh
+        run: |
+          npx tauri build --bundles nsis
+          $inst = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter '*-setup.exe'
+          if (-not $inst) { throw 'installer missing' }
+          Write-Host "installer: $($inst.Name) ($($inst.Length) bytes)"
+      - name: Smoke test (collector 30 s, run, episode, Markdown; fake LLM)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -82,6 +124,10 @@ jobs:
           $exe = Resolve-Path 'dist\pipestory.exe'
           $out = Join-Path $env:RUNNER_TEMP 'collector.out'
           $err = Join-Path $env:RUNNER_TEMP 'collector.err'
+
+          New-Item -ItemType Directory -Force $env:PIPESTORY_HOME | Out-Null
+          # CI never calls a real LLM: the fake provider writes the episode.
+          Set-Content (Join-Path $env:PIPESTORY_HOME 'pipestory.toml') "[profile]`nrole = `"data engineer`"`n`n[llm]`nprovider = `"fake`"`n`n[notify]`ntoast = false`n"
 
           $p = Start-Process -FilePath $col -ArgumentList '--console' -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
           Start-Sleep -Seconds 5
@@ -116,16 +162,131 @@ jobs:
           $report = Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'reports') -Filter '*.html'
           if (-not $report) { throw 'HTML report missing' }
           Write-Host "report OK: $($report.Name) ($($report.Length) bytes)"
-      - name: Package pipestory-m1-windows.zip
+
+          # M2: the run above also wrote the episode (fake provider)
+          $md = Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'stories') -Filter '*-ep01.md'
+          if (-not $md) { throw 'episode Markdown missing' }
+          Get-Content $md.FullName -TotalCount 14
+          $doc = (& $exe episode --date today --json) | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "pipestory episode failed ($LASTEXITCODE)" }
+          Write-Host "episode $($doc.episode_no): $($doc.title) [$($doc.validation_status)] via $($doc.model)"
+          if ($doc.mode -ne 'story' -or $doc.episode_no -ne 1) { throw 'unexpected episode JSON' }
+          $noir = (& $exe episode --date today --voice noir --json) | ConvertFrom-Json
+          if ($noir.voice -ne 'noir') { throw 'voice switch failed' }
+          & $exe llm-check
+          if ($LASTEXITCODE -ne 0) { throw 'llm-check failed for the fake provider' }
+          if (-not (Test-Path (Join-Path $env:PIPESTORY_HOME 'episodes\index.json'))) { throw 'episodes/index.json missing' }
+          if (-not (Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'logs\prompts') -Recurse -Filter '*-payload.json')) { throw 'prompt payload log missing' }
+          # the bundled sidecar answers too
+          $side = Get-ChildItem 'app\src-tauri\target\release' -Filter 'pipestory.exe' | Select-Object -First 1
+          if ($side) { & $side.FullName --version }
+      - name: Installer test (silent per-machine install, sidecars, uninstall keeps data)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
+          $p = Start-Process -FilePath $inst.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          $dir = Join-Path $env:ProgramFiles 'PipeStory'
+          Get-ChildItem $dir | Format-Table Name, Length
+          foreach ($f in 'pipestory-app.exe', 'pipestory.exe', 'pipestory-collector.exe', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" }
+          }
+          $data = Join-Path $env:LOCALAPPDATA 'PipeStory'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'keep-me.txt') 'journal'
+          $v = Start-Process -FilePath (Join-Path $dir 'pipestory.exe') -ArgumentList '--version' -Wait -PassThru -NoNewWindow
+          if ($v.ExitCode -ne 0) { throw 'installed pipestory.exe does not run' }
+          if (-not (Test-Path 'Registry::HKEY_CLASSES_ROOT\pipestory')) { Write-Host 'note: pipestory:// scheme not found under HKCR' }
+          $u = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
+          if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
+          Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
+      - name: Package pipestory-m2-windows.zip
         shell: pwsh
         run: |
-          $pkg = 'pkg\pipestory-m1-windows'
-          New-Item -ItemType Directory -Force $pkg | Out-Null
-          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m1-check.ps1, docs\TESTING-M1.md $pkg
-          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m1-windows.zip -Force
-          Get-ChildItem $pkg | Format-Table Name, Length
+          $pkg = 'pkg\pipestory-m2-windows'
+          $dev = Join-Path $pkg 'developer-tools'
+          New-Item -ItemType Directory -Force $dev | Out-Null
+          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
+          Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
+          Copy-Item docs\TESTING-M2.md $pkg
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m2-windows.zip -Force
+          Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
+      - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+          $pkg = (Resolve-Path 'pkg\pipestory-m2-windows\developer-tools').Path
+          $exe = Join-Path $pkg 'pipestory.exe'
+          function Run([string]$file, [string[]]$argList, [int[]]$expect) {
+            $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')
+            $p = Start-Process -FilePath $file -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError "$o.err"
+            $text = ((Get-Content $o -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content "$o.err" -Raw -ErrorAction SilentlyContinue))
+            Write-Host "---- $(Split-Path $file -Leaf) $($argList -join ' ') -> exit $($p.ExitCode)"
+            Write-Host $text
+            if ($text -match 'Traceback|NativeCommandError') { throw "a traceback or NativeCommandError reached the owner" }
+            if ($expect -notcontains $p.ExitCode) { throw "expected exit $($expect -join '/') but got $($p.ExitCode)" }
+            return $text
+          }
+          function Ps51([string]$script, [string[]]$more, [int[]]$expect) {
+            return Run 'powershell.exe' (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg $script)) + $more) $expect
+          }
+          function New-Home([string]$name) { $h = Join-Path $env:RUNNER_TEMP $name; New-Item -ItemType Directory -Force $h | Out-Null; $env:PIPESTORY_HOME = $h; return $h }
+
+          # 1. No settings yet: m2-check creates pipestory.toml (UTF-8 without BOM); Ollama is not running -> plain message, exit 1
+          $h = New-Home 'ps51-fresh'
+          $t = Ps51 'm2-check.ps1' @('-LlmOnly') @(1)
+          if ($t -notmatch 'Ollama is not reachable') { throw 'missing the plain Ollama message' }
+          $b = [IO.File]::ReadAllBytes((Join-Path $h 'pipestory.toml'))
+          if ($b[0] -eq 0xEF) { throw 'm2-check wrote a BOM' }
+
+          # 2. What the owner had: a file written by Windows PowerShell 5.1 Set-Content -Encoding UTF8 (BOM)
+          $h = New-Home 'ps51-bom'
+          Set-Content -Path (Join-Path $h 'pipestory.toml') -Encoding UTF8 -Value "[profile]`r`nname = `"Budi`"`r`n`r`n[llm]`r`nprovider = `"fake`"`r`n"
+          $null = Ps51 'm2-check.ps1' @('-LlmOnly') @(0)
+
+          # 3. UTF-16 (PowerShell 5.1 Out-File default) with a pasted ```toml fence and a Windows path
+          $h = New-Home 'ps51-utf16'
+          "``````toml`r`nstories_dir = `"C:\Users\runneradmin\Obsidian\PipeStory`"`r`n[llm]`r`nprovider = `"fake`"`r`n``````" | Out-File (Join-Path $h 'pipestory.toml')
+          $t = Run $exe @('config', 'check') @(0)
+          if ($t -notmatch 'C:\\Users\\runneradmin\\Obsidian\\PipeStory') { throw 'Windows path not read' }
+
+          # 4. A broken file: plain message naming the line, exit 3
+          $h = New-Home 'ps51-broken'
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = ollama`n")
+          $t = Run $exe @('llm-check') @(3)
+          if ($t -notmatch 'line 2') { throw 'error does not name the line' }
+          $t = Ps51 'm2-check.ps1' @('-LlmOnly') @(3)
+          if ($t -notmatch 'notepad') { throw 'm2-check gave no next step' }
+
+          # 5. pipestory.exe llm-check: nothing listening, then a tiny mock OpenAI-compatible server
+          $h = New-Home 'ps51-net'
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"openai_compatible`"`nbase_url = `"http://127.0.0.1:18089/v1`"`nmodel = `"mock-model`"`nallow_cloud = true`n")
+          $t = Run $exe @('llm-check') @(1)
+          if ($t -notmatch 'not reachable') { throw 'no plain unreachable message' }
+          [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"ollama`"`nbase_url = `"http://127.0.0.1:18089`"`n")
+          $null = Run $exe @('llm-check') @(1)
+          $mock = Start-Process -FilePath python -ArgumentList @('pipeline\tests\mock_openai_server.py', '18089') -PassThru -NoNewWindow
+          Start-Sleep -Seconds 3
+          try {
+            [IO.File]::WriteAllText((Join-Path $h 'pipestory.toml'), "[llm]`nprovider = `"openai_compatible`"`nbase_url = `"http://127.0.0.1:18089/v1`"`nmodel = `"mock-model`"`nallow_cloud = true`n")
+            $t = Run $exe @('llm-check') @(0)
+            if ($t -notmatch 'lists mock-model') { throw 'mock server model not listed' }
+          } finally { Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue }
+
+          # 6. The owner scripts end to end on the smoke day (fake LLM), unattended, under 5.1
+          $env:PIPESTORY_HOME = Join-Path $env:RUNNER_TEMP 'pipestory-smoke'
+          $t = Ps51 'm2-check.ps1' @('-Day', 'today', '-Unattended') @(0)
+          if ($t -notmatch 'Episode 1') { throw 'm2-check did not show the episode' }
+          Copy-Item scripts\m1-check.ps1 $pkg
+          $null = Ps51 'm1-check.ps1' @('-Day', 'today', '-Unattended') @(0)
+          Remove-Item (Join-Path $pkg 'm1-check.ps1')
       - uses: actions/upload-artifact@v4
         with:
-          name: pipestory-m1-windows
-          path: pkg/pipestory-m1-windows.zip
+          name: pipestory-m2-windows
+          path: pkg/pipestory-m2-windows.zip
           if-no-files-found: error

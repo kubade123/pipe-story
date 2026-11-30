@@ -37,7 +37,9 @@ R_SECRET_COLON = re.compile(
     rf"\b([A-Za-z0-9_.-]*(?:{_STRONG})[A-Za-z0-9_.-]*)\s*(:)\s*(\"[^\"]*\"|'[^']*'|[^\s&;,]+)", re.I
 )
 R_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-R_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# Not part of a longer dotted number (1.2.3.4.5), but a trailing ".md" or a sentence's
+# full stop still ends an address: "notes-10.20.30.40.md" must be scrubbed too.
+R_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d)(?!\.\d)")
 R_IPV6 = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])")
 R_PHONE = re.compile(r"(?<![\w])(\+?\(?\d[\d().\s-]{7,}\d)(?![\w])")
 R_HOSTLIKE = re.compile(r"\b[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+\b")

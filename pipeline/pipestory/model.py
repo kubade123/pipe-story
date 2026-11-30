@@ -351,6 +351,40 @@ def _local(cfg: Config, t: datetime | None) -> str | None:
     return cfg.clock.tz.to_local(t).strftime("%H:%M") if t else None
 
 
+def day_strip(con, cfg: Config, d: date) -> list[list]:
+    """The 04:00 -> 04:00 band for the episode view: [start_min, end_min, app_key,
+    state] in minutes from the day start, neighbours of the same app and state
+    merged. App keys only, never titles."""
+    start, _ = cfg.clock.bounds(d)
+    out: list[list] = []
+    for s, e, app, state in con.execute(
+        "SELECT start_utc, end_utc, app_key, state FROM silver_activity_timeline WHERE story_date = ? "
+        "AND state IN ('active','passive','idle','locked') ORDER BY start_utc",
+        [d],
+    ).fetchall():
+        a = round((s - start).total_seconds() / 60, 1)
+        b = round((e - start).total_seconds() / 60, 1)
+        key = app if state in ("active", "passive", "idle") else None
+        if out and out[-1][2] == key and out[-1][3] == state and a - out[-1][1] <= 1:
+            out[-1][1] = b
+        else:
+            out.append([a, b, key, state])
+    return out
+
+
+def story_summary(con, d: date) -> dict:
+    beats = con.execute(
+        "SELECT beat_id, beat_type, start_local, end_local, duration_sec, strength FROM silver_story_beats WHERE story_date = ? ORDER BY seq", [d]
+    ).fetchall()
+    cast = con.execute(
+        "SELECT cast_id, role FROM silver_cast_appearances WHERE story_date = ? AND role IN ('villain','temptation','sidekick') ORDER BY role", [d]
+    ).fetchall()
+    return {
+        "beats": [{"beat_id": b, "type": t, "start": s, "end": e, "duration_sec": int(du), "strength": int(st)} for b, t, s, e, du, st in beats],
+        "cast": {r: c for c, r in cast},
+    }
+
+
 def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: date, sources: dict) -> StepResult:
     clock = cfg.clock
     start, end = clock.bounds(d)
@@ -427,6 +461,8 @@ def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: da
         "data_quality": [{"check": c, "status": s, "value": v, "threshold": t} for c, s, v, t in dq],
         "scrubber": {"total": scrubber.total(), "by_rule": scrubber.stats()},
         "sources": sources,
+        "story": story_summary(con, d),
+        "strip": day_strip(con, cfg, d),
     }
     con.execute("BEGIN")
     con.execute("DELETE FROM gold_daily_metrics WHERE story_date = ?", [d])

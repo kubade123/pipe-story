@@ -1,0 +1,156 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import DayStrip from "./DayStrip.svelte";
+  import { markPieces, ROLE_LABEL } from "./text";
+  import type { Episode, Voice } from "./types";
+
+  let {
+    episode,
+    busyVoice = null,
+    error = null,
+    onvoice,
+  }: { episode: Episode; busyVoice?: Voice | null; error?: string | null; onvoice?: (v: Voice) => void } = $props();
+
+  const VOICES: { id: Voice; label: string }[] = [
+    { id: "roast", label: "Roast" },
+    { id: "coach", label: "Coach" },
+    { id: "noir", label: "Noir" },
+  ];
+  const beatTime = $derived(new Map(episode.beats.map((b) => [b.beat_id, b.start])));
+  const hookParas = $derived(episode.hook.split(/\n+/).filter(Boolean));
+
+  let story: HTMLElement | undefined = $state();
+  let fill: HTMLElement | undefined = $state();
+  let armed = $state(false);
+
+  // Motion: rail fill and act dots light up while reading. With reduced motion
+  // (or no IntersectionObserver) everything is shown as already read.
+  onMount(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
+    const chapters = () => story?.querySelectorAll<HTMLElement>(".chapter") ?? [];
+    if (reduce || !("IntersectionObserver" in window)) {
+      chapters().forEach((c) => c.classList.add("seen"));
+      return;
+    }
+    armed = true;
+    const io = new IntersectionObserver(
+      (es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } }),
+      { rootMargin: "0px 0px -25% 0px" },
+    );
+    chapters().forEach((c) => io.observe(c));
+    const onScroll = () => {
+      if (!story || !fill) return;
+      const r = story.getBoundingClientRect();
+      const p = (innerHeight * 0.6 - r.top) / r.height;
+      fill.style.transform = `scaleY(${Math.max(0, Math.min(1, p))})`;
+    };
+    addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => { io.disconnect(); removeEventListener("scroll", onScroll); };
+  });
+</script>
+
+<article class="col" class:armed data-testid="episode">
+  <header class="hero">
+    <div class="eyebrow"><b>Episode {episode.episode_no}</b> · {episode.date_label}{episode.quiet_day ? " · Quiet day" : ""}</div>
+    <h1>{episode.title}</h1>
+    <p class="dek">{episode.dek}</p>
+    <div class="byline">
+      <div class="avatar" aria-hidden="true">P</div>
+      <div>Narrated by PipeStory<br />{episode.validation_status === "template" ? "Template episode" : `Written by ${episode.model}`}</div>
+      <div class="persona" role="group" aria-label="Narrator voice">
+        {#each VOICES as v (v.id)}
+          <button
+            type="button"
+            class="pill"
+            aria-pressed={episode.voice === v.id}
+            disabled={busyVoice !== null}
+            onclick={() => episode.voice !== v.id && onvoice?.(v.id)}>{v.label}</button>
+        {/each}
+      </div>
+    </div>
+    {#if busyVoice}
+      <p class="notice" role="status">Rewriting this episode in the {busyVoice} voice… with a local model this can take a minute or two.</p>
+    {:else if error}
+      <p class="notice err" role="alert">{error}</p>
+    {:else if episode.validation_status === "template" && episode.fallback_reason}
+      <p class="notice">Template episode: {episode.fallback_reason}</p>
+    {/if}
+  </header>
+
+  <section class="coldopen" aria-label="Opening">
+    {#each hookParas as p, i (i)}<p>{p}</p>{/each}
+  </section>
+
+  <div class="prev">
+    <span class="eyebrow">Previously on PipeStory</span>
+    {episode.previously_on}
+  </div>
+
+  {#if episode.cast.length}
+    <div class="cast">
+      <div class="eyebrow">Starring</div>
+      <div class="cast-list">
+        {#each episode.cast as c (c.cast_id)}
+          {@const det = episode.cast_details?.[c.cast_id]}
+          <div class="role">
+            <span>{ROLE_LABEL[c.role] ?? c.role}</span>
+            <b>{c.name}</b>
+            {c.line}
+            {#if det?.appearances}<small>{det.appearances} {det.appearances === 1 ? "episode" : "episodes"}</small>{/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <div class="strip">
+    <div class="stats">
+      {#each episode.stats as s (s.label)}<div><b>{s.value}</b>{s.label}</div>{/each}
+    </div>
+    {#if episode.strip.length}<DayStrip strip={episode.strip} />{/if}
+  </div>
+
+  {#if episode.acts.length}
+    <section class="story" aria-label="The day, act by act" bind:this={story}>
+      <div class="rail" aria-hidden="true"><i bind:this={fill}></i></div>
+      {#each episode.acts as act (act.beat_id)}
+        <article class="chapter">
+          <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
+          <div class="body">
+            <div class="kicker">{act.kicker}</div>
+            <h2>{act.heading}</h2>
+            {#each act.paragraphs as p, i (i)}
+              <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>
+            {/each}
+            {#if act.receipts.length}
+              <div class="receipts">{#each act.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>
+            {/if}
+          </div>
+        </article>
+      {/each}
+    </section>
+  {/if}
+
+  <aside class="next" aria-label="Next episode">
+    <div class="eyebrow">Next time, on PipeStory</div>
+    <h3>{episode.next_time.heading}</h3>
+    <p>{episode.next_time.body}</p>
+    <div class="hand">{episode.next_time.prediction}</div>
+  </aside>
+
+  {#if episode.learned.length}
+    <aside class="notes" aria-label="What I've learned about you">
+      <h3>What I've learned about you</h3>
+      <ul>{#each episode.learned as l, i (i)}<li>{l}</li>{/each}</ul>
+    </aside>
+  {/if}
+
+  <footer>
+    <div>
+      Built from gold_daily_metrics for {episode.story_date}{episode.coverage_pct != null ? ` · coverage ${episode.coverage_pct}%` : ""} ·
+      {episode.secrets_sent} secrets sent · narrator {episode.validation_status}
+    </div>
+    <div>Saved to {episode.markdown_path}</div>
+  </footer>
+</article>

@@ -1,0 +1,197 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConfigShow } from "../lib/settings-types";
+
+const base: ConfigShow = {
+  path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\pipestory.toml",
+  exists: true,
+  data_home: "C:\\Users\\you\\AppData\\Local\\PipeStory",
+  ok: true,
+  error: null,
+  warnings: [],
+  values: {
+    timezone: "system",
+    day_start: "04:00",
+    passive_apps: [],
+    passive_title_patterns: [],
+    denylist_apps: ["KeePassXC.exe"],
+    denylist_domains: [],
+    denylist_title_patterns: [],
+    work_allowlist_domains: ["github.com"],
+    internal_hostnames: [],
+    stories_dir: "",
+    profile: { name: "Budi", role: "data engineer", city: "Jakarta", weekly_goal: "", inside_jokes: [], avoid_topics: ["salary"] },
+    llm: { provider: "ollama", base_url: "http://localhost:11434", model: "llama3.1:8b", allow_cloud: false },
+    narrator: { default_voice: "roast" },
+  },
+  provider_defaults: {
+    ollama: { base_url: "http://localhost:11434", model: "llama3.1:8b" },
+    openai_compatible: { base_url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+    anthropic: { base_url: "https://api.anthropic.com", model: "claude-sonnet-5-5" },
+    none: { base_url: "", model: "template" },
+  },
+  stories_dir_effective: "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories",
+  api_key_stored: { openai_compatible: false, anthropic: false },
+  cloud: { is_cloud: false, approved: false },
+};
+
+const api = vi.hoisted(() => ({
+  configShow: vi.fn(),
+  configSave: vi.fn(),
+  configReset: vi.fn(),
+  llmCheck: vi.fn(),
+  llmModels: vi.fn(),
+  cloudPreview: vi.fn(),
+  cloudApprove: vi.fn(),
+  secretSet: vi.fn(),
+  secretDelete: vi.fn(),
+  openDataFolder: vi.fn(),
+  health: vi.fn(),
+  collector: vi.fn(),
+  listEpisodes: vi.fn(),
+  runJob: vi.fn(),
+}));
+vi.mock("../lib/api", () => api);
+
+import Health from "../lib/Health.svelte";
+import Settings from "../lib/Settings.svelte";
+import Wizard from "../lib/Wizard.svelte";
+
+beforeEach(() => {
+  Object.values(api).forEach((f) => f.mockReset());
+  api.configShow.mockResolvedValue(structuredClone(base));
+  api.llmModels.mockResolvedValue({ ok: true, models: ["llama3.1:8b", "qwen2.5:7b"], message: "2 model(s) pulled in Ollama" });
+  api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
+  api.listEpisodes.mockResolvedValue([{ story_date: "2026-11-27" }]);
+});
+
+describe("Settings", () => {
+  it("shows the current values and saves them", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
+    expect(name.value).toBe("Budi");
+    expect((screen.getByLabelText(/never mention/) as HTMLTextAreaElement).value).toBe("salary");
+    expect((screen.getByLabelText("Your data and settings") as HTMLInputElement).value).toContain("PipeStory");
+    await fireEvent.input(name, { target: { value: "Budi S" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(api.configSave.mock.calls[0][0].profile.name).toBe("Budi S");
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("shows field errors next to the field", async () => {
+    api.configSave.mockResolvedValue({ ok: false, errors: { "llm.base_url": "Use an address like http://localhost:11434", timezone: "Use \"system\"" } });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(await screen.findByText("Use an address like http://localhost:11434")).toBeTruthy();
+    expect(screen.getByText("Some fields need a fix (marked in red).")).toBeTruthy();
+  });
+
+  it("offers a reset when the file is broken", async () => {
+    api.configShow.mockResolvedValueOnce({ ...structuredClone(base), ok: false, error: "pipestory.toml has a mistake at line 1, column 1" });
+    api.configReset.mockResolvedValue({ ok: true, backup: "pipestory.toml.broken-1" });
+    render(Settings);
+    expect(await screen.findByText(/line 1, column 1/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Reset to defaults (keep a backup)" }));
+    await waitFor(() => expect(api.configReset).toHaveBeenCalled());
+    expect(await screen.findByText(/pipestory.toml.broken-1/)).toBeTruthy();
+  });
+
+  it("storyteller: 9router defaults, model list, cloud approval and test connection", async () => {
+    api.llmCheck.mockResolvedValue({ ok: false, code: 3, message: "needs allow_cloud" });
+    api.cloudPreview.mockResolvedValue({ provider: "openai_compatible", base_url: "", is_cloud: true, approved: false, date: "2026-11-27", payload: { request: { model: "m" } }, message: "" });
+    api.cloudApprove.mockResolvedValue({ ok: true });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByLabelText(/9router \/ OpenAI-compatible/));
+    expect((screen.getByLabelText("Address") as HTMLInputElement).value).toBe("http://localhost:20128/v1");
+    await waitFor(() => expect(api.llmModels).toHaveBeenCalled());
+    await fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText(/needs allow_cloud/)).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText(/Allow sending/));
+    await fireEvent.click(screen.getByRole("button", { name: "Show what would be sent" }));
+    expect(await screen.findByLabelText("Exact data that would be sent")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /I approve/ }));
+    expect(await screen.findByText("Approved for this service.")).toBeTruthy();
+  });
+
+  it("stores an API key through the Credential Manager command, not the form", async () => {
+    api.secretSet.mockResolvedValue({ ok: true });
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByLabelText(/Claude \(Anthropic API\)/));
+    const model = screen.getByLabelText("Model") as HTMLSelectElement;
+    expect(model.value).toBe("claude-haiku-5-5");
+    expect([...model.options].map((o) => o.value)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]);
+    expect(screen.getByText(/about \$0.003 per episode/)).toBeTruthy();
+    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("medium");
+    await fireEvent.input(screen.getByLabelText("API key"), { target: { value: "sk-ant-not-real" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(api.secretSet).toHaveBeenCalledWith("anthropic", "sk-ant-not-real"));
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(JSON.stringify(api.configSave.mock.calls[0][0])).not.toContain("sk-ant");
+    expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" });
+  });
+});
+
+describe("Health", () => {
+  it("shows checks with fixes and builds an episode with live output", async () => {
+    api.health.mockResolvedValue({
+      today: "2026-11-30",
+      data_home: "x",
+      checks: [
+        { id: "settings", label: "Settings file", status: "ok", detail: "pipestory.toml is valid", fix: "" },
+        { id: "llm", label: "Storyteller (LLM)", status: "fail", detail: "Ollama is not reachable", fix: "Open Settings > Storyteller." },
+      ],
+    });
+    api.collector.mockResolvedValueOnce({ running: false, exe: "c", log: "l" }).mockResolvedValue({ running: true, exe: "c", log: "l" });
+    api.runJob.mockImplementation(async (_args: string[], onLine: (l: string) => void) => {
+      onLine("silver_story_beats ok");
+      return { code: 1, stderr: "Settings problem: line 2" };
+    });
+    render(Health);
+    expect(await screen.findByText("Ollama is not reachable")).toBeTruthy();
+    expect(screen.getByText("Open Settings > Storyteller.")).toBeTruthy();
+    await fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    expect(await screen.findByText(/Running: your screen activity/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Build today's episode" }));
+    expect(await screen.findByText("Settings problem: line 2")).toBeTruthy();
+    expect(screen.getByText(/silver_story_beats ok/)).toBeTruthy();
+    expect(api.runJob.mock.calls[0][0]).toEqual(["run", "--date", "today", "--force"]);
+  });
+});
+
+describe("First-run wizard", () => {
+  it("walks storyteller -> profile -> privacy -> start recording and saves", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    const ondone = vi.fn();
+    render(Wizard, { ondone });
+    expect(await screen.findByText(/step 1 of 4/)).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText(/No LLM/));
+    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByLabelText("Name")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByLabelText(/Websites that are work/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(api.configSave.mock.calls[0][0].llm.provider).toBe("none");
+    api.collector.mockResolvedValue({ running: true, exe: "c", log: "l" });
+    await fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
+    expect(await screen.findByText(/Recording is running/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(ondone).toHaveBeenCalled());
+  });
+
+  it("jumps back to the step with an invalid field", async () => {
+    api.configSave.mockResolvedValue({ ok: false, errors: { "llm.base_url": "Use an address like http://localhost:11434" } });
+    render(Wizard, { ondone: vi.fn() });
+    await screen.findByText(/step 1 of 4/);
+    for (let i = 0; i < 3; i++) await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText(/step 1 of 4/)).toBeTruthy();
+    expect(screen.getByText("Use an address like http://localhost:11434")).toBeTruthy();
+  });
+});

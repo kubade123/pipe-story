@@ -46,6 +46,21 @@ SCHEMA = [
         active_sec INTEGER, passive_sec INTEGER, idle_sec INTEGER, switch_count INTEGER)""",
     """CREATE TABLE IF NOT EXISTS gold_daily_metrics (
         story_date DATE PRIMARY KEY, metrics_json JSON, coverage_pct DOUBLE, built_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_cast_appearances (
+        story_date DATE, cast_id VARCHAR, kind VARCHAR, ref_key VARCHAR, display_name VARCHAR, role VARCHAR,
+        active_sec INTEGER, visits INTEGER, segments INTEGER, first_utc TIMESTAMP, last_utc TIMESTAMP, reason VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS dim_cast_member (
+        cast_id VARCHAR PRIMARY KEY, kind VARCHAR, ref_key VARCHAR, display_name VARCHAR, role VARCHAR,
+        appearances INTEGER, first_seen DATE, last_seen DATE, role_counts VARCHAR)""",
+    """CREATE TABLE IF NOT EXISTS silver_story_beats (
+        beat_id VARCHAR, story_date DATE, beat_type VARCHAR, seq INTEGER, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        duration_sec INTEGER, start_local VARCHAR, end_local VARCHAR, apps JSON, titles JSON, receipts JSON,
+        cast_ids JSON, evidence VARCHAR, strength INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS gold_episodes (
+        story_date DATE PRIMARY KEY, mode VARCHAR, episode_no INTEGER, title VARCHAR, voice VARCHAR,
+        episode_json JSON, episode_markdown VARCHAR, validation_status VARCHAR, validation_notes JSON,
+        provider VARCHAR, model VARCHAR, prompt_version VARCHAR, input_hash VARCHAR, markdown_path VARCHAR,
+        user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
@@ -64,6 +79,8 @@ PARTITIONED = [
     "fct_app_usage_daily",
     "fct_activity_hourly",
     "gold_daily_metrics",
+    "silver_cast_appearances",
+    "silver_story_beats",
 ]
 
 

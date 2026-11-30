@@ -1,0 +1,132 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import EpisodeView from "./lib/Episode.svelte";
+  import Health from "./lib/Health.svelte";
+  import Settings from "./lib/Settings.svelte";
+  import Wizard from "./lib/Wizard.svelte";
+  import { configShow, getEpisode, initialDate, listEpisodes, regenerate } from "./lib/api";
+  import { shortDate } from "./lib/text";
+  import type { Episode, IndexEntry, Voice } from "./lib/types";
+
+  type Theme = "system" | "light" | "dark";
+  type View = "episodes" | "health" | "settings" | "setup";
+
+  let view: View = $state("episodes");
+
+  let episodes: IndexEntry[] = $state([]);
+  let current: Episode | null = $state(null);
+  let selected: string | null = $state(null);
+  let loading = $state(true);
+  let busyVoice: Voice | null = $state(null);
+  let error: string | null = $state(null);
+  let theme: Theme = $state("system");
+  let progress: HTMLElement | undefined = $state();
+
+  function applyTheme(t: Theme) {
+    theme = t;
+    if (t === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("pipestory.theme", t); } catch { /* storage may be unavailable */ }
+  }
+  const nextTheme: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
+
+  async function open(date: string) {
+    selected = date;
+    error = null;
+    try {
+      current = await getEpisode(date);
+      scrollTo({ top: 0 });
+    } catch (e) {
+      current = null;
+      error = String(e);
+    }
+  }
+
+  async function refresh() {
+    episodes = await listEpisodes().catch(() => []);
+  }
+
+  async function onvoice(voice: Voice) {
+    if (!current) return;
+    busyVoice = voice;
+    error = null;
+    try {
+      current = await regenerate(current.story_date, voice);
+      await refresh();
+    } catch (e) {
+      error = `Could not switch voice: ${e}`;
+    } finally {
+      busyVoice = null;
+    }
+  }
+
+  onMount(() => {
+    let saved: Theme = "system";
+    try { saved = (localStorage.getItem("pipestory.theme") as Theme) || "system"; } catch { /* ignore */ }
+    applyTheme(saved);
+    (async () => {
+      // first run: no settings saved yet -> setup wizard
+      try {
+        const cfg = await configShow();
+        if (!cfg.exists) view = "setup";
+      } catch {
+        /* the episode view still works */
+      }
+      await refresh();
+      const want = await initialDate().catch(() => null);
+      const date = want && episodes.some((e) => e.story_date === want) ? want : episodes[0]?.story_date;
+      if (date) await open(date);
+      loading = false;
+    })();
+    const onScroll = () => {
+      const d = document.documentElement, max = d.scrollHeight - innerHeight;
+      if (progress) progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+    };
+    addEventListener("scroll", onScroll, { passive: true });
+    return () => removeEventListener("scroll", onScroll);
+  });
+</script>
+
+<div class="bar gutter">
+  <div class="bar-in">
+    <div class="logo">Pipe<span>Story</span></div>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" class="pill" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>Episodes</button>
+      <button type="button" class="pill" aria-current={view === "health"} onclick={() => (view = "health")}>Health</button>
+      <button type="button" class="pill" aria-current={view === "settings" || view === "setup"} onclick={() => (view = "settings")}>Settings</button>
+    </nav>
+    {#if view === "episodes"}
+    <nav class="daynav" aria-label="Episodes, newest first">
+      {#each episodes as e (e.story_date)}
+        <button type="button" class="pill" aria-current={e.story_date === selected} title={e.title} onclick={() => open(e.story_date)}>
+          Ep. {e.episode_no} · {shortDate(e.story_date)}
+        </button>
+      {/each}
+    </nav>
+    {/if}
+    <button type="button" class="pill" onclick={() => applyTheme(nextTheme[theme])} aria-label="Theme: {theme}. Change theme">
+      {theme === "system" ? "◐ Auto" : theme === "light" ? "☀ Light" : "☾ Dark"}
+    </button>
+  </div>
+  <div class="progress" bind:this={progress}></div>
+</div>
+
+<main class="gutter">
+  {#if view === "setup"}
+    <Wizard ondone={() => (view = "health")} />
+  {:else if view === "health"}
+    <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
+  {:else if view === "settings"}
+    <Settings />
+  {:else if current}
+    <EpisodeView episode={current} {busyVoice} {error} {onvoice} />
+  {:else if loading}
+    <p class="empty" role="status">Loading episodes…</p>
+  {:else}
+    <div class="empty col">
+      <p>No episodes yet.</p>
+      <p>Open <button type="button" class="linkish" onclick={() => (view = "health")}>Health</button> and press "Build today's episode".</p>
+      {#if error}<p class="notice err">{error}</p>{/if}
+    </div>
+  {/if}
+</main>
