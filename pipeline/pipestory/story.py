@@ -19,6 +19,8 @@ from .config import Config
 from .ingest import StepResult
 from .patterns import domain_matches
 from .scrub import Scrubber
+from .sources import android
+from .sources.android import PC_SQL, PHONE_SQL
 
 # ----------------------------------------------------------- formatting ----
 
@@ -65,6 +67,8 @@ FRIENDLY_APPS = {
 def app_name(app_key: str | None) -> str:
     if not app_key:
         return "unknown app"
+    if android.is_package(app_key):
+        return android.display_name(app_key)
     return FRIENDLY_APPS.get(app_key.lower()) or re.sub(r"\.exe$", "", app_key, flags=re.I)
 
 
@@ -178,12 +182,22 @@ def cast_id(kind: str, ref: str) -> str:
     return f"{kind}:{ref.lower()}"
 
 
-def _timeline(con, d: date):
+def _timeline(con, d: date, where: str = PC_SQL):
+    """The PC timeline (default) or the phone's (`where=PHONE_SQL`)."""
     return con.execute(
         "SELECT segment_id, start_utc, end_utc, app_key, title_scrubbed, state, duration_sec FROM silver_activity_timeline "
-        "WHERE story_date = ? ORDER BY start_utc, segment_id",
+        f"WHERE story_date = ? AND {where} ORDER BY start_utc, segment_id",
         [d],
     ).fetchall()
+
+
+def phone_label(app_key: str | None) -> str:
+    """How a phone app appears among PC apps in a beat: 'Instagram (phone)'."""
+    return f"{app_name(app_key)} (phone)"
+
+
+PHONE_GAP = timedelta(minutes=3)
+PHONE_BINGE_MIN = timedelta(minutes=30)
 
 
 def collect_appearances(con, cfg: Config, scrubber: Scrubber, d: date) -> dict[str, Appearance]:
@@ -211,6 +225,10 @@ def collect_appearances(con, cfg: Config, scrubber: Scrubber, d: date) -> dict[s
         p = project_in(title)
         if p:
             touch("project", p, p, s, e, dur, segs=1)
+    # phone apps (Android companion): characters too, by launcher name
+    for _sid, s, e, app, _title, state, dur in _timeline(con, d, PHONE_SQL):
+        if state == "active" and app:
+            touch("app", app, app_name(app), s, e, dur, segs=1)
     # domains: visits (already denylisted at ingest), attributed foreground seconds
     att = dict(
         con.execute(
@@ -236,19 +254,21 @@ def collect_appearances(con, cfg: Config, scrubber: Scrubber, d: date) -> dict[s
 
 def assign_roles(cfg: Config, apps: dict[str, Appearance]) -> None:
     """Deterministic day roles (docs/NARRATOR.md §Cast):
-    sidekick   = app with the most active seconds;
+    sidekick   = PC app with the most active seconds (a phone app never is);
     villain    = the file (else project) you came back to most: >= 2 separate
                  active segments, ties by time; else the work domain with the most
                  visits (>= 3);
     temptation = the non-work domain with the most visits (>= 2) or >= 10 min in
-                 front; ties by foreground time, then name;
-    place      = other apps with >= 10 min, other projects, files with >= 30 min,
+                 front; ties by foreground time, then name; with no such domain,
+                 the phone app with the most time (>= 10 min);
+    place      = other apps (PC or phone) with >= 10 min, other projects, files with >= 30 min,
                  work domains with >= 2 visits;
     extra      = everything else."""
     def by(kind):
         return [a for a in apps.values() if a.kind == kind]
 
-    app_list = sorted(by("app"), key=lambda a: (-a.active_sec, a.cast_id))
+    phone_apps = sorted((a for a in by("app") if android.is_package(a.ref_key)), key=lambda a: (-a.active_sec, a.cast_id))
+    app_list = sorted((a for a in by("app") if not android.is_package(a.ref_key)), key=lambda a: (-a.active_sec, a.cast_id))
     side = next((a for a in app_list if a.ref_key.lower() not in ("applicationframehost.exe",)), None)
     if side and side.active_sec > 0:
         side.role, side.reason = "sidekick", "most time on screen"
@@ -273,6 +293,10 @@ def assign_roles(cfg: Config, apps: dict[str, Appearance]) -> None:
     )
     if temp:
         temp[0].role, temp[0].reason = "temptation", f"{temp[0].visits} visits"
+    elif phone_apps and phone_apps[0].active_sec >= MIN_PLACE_APP_SEC:
+        # no web temptation: the phone app that took the most time
+        temp_app = phone_apps[0]
+        temp_app.role, temp_app.reason = "temptation", f"{fmt_dur(temp_app.active_sec)} on the phone"
     for a in apps.values():
         if a.role != "extra":
             continue
@@ -357,6 +381,21 @@ def _ov(s, e, a, b) -> int:
     return max(0, int((min(e, b) - max(s, a)).total_seconds()))
 
 
+def _union_sec(spans, a, b) -> int:
+    """Seconds covered by any of `spans` inside [a, b] (PC and phone may overlap)."""
+    total, cur_s, cur_e = 0, None, None
+    for s, e in sorted((max(s, a), min(e, b)) for s, e in spans if min(e, b) > max(s, a)):
+        if cur_e is None or s > cur_e:
+            if cur_e is not None:
+                total += int((cur_e - cur_s).total_seconds())
+            cur_s, cur_e = s, e
+        else:
+            cur_e = max(cur_e, e)
+    if cur_e is not None:
+        total += int((cur_e - cur_s).total_seconds())
+    return total
+
+
 def build_story_beats(con, cfg: Config, d: date) -> StepResult:
     tz = cfg.clock.tz
     day_start, day_end = cfg.clock.bounds(d)
@@ -365,6 +404,8 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
         return tz.to_local(t).strftime("%H:%M")
 
     tl = _timeline(con, d)
+    android.load_labels(con)
+    ptl = [r for r in _timeline(con, d, PHONE_SQL) if r[5] == "active" and r[3]]  # phone sessions
     present = [r for r in tl if r[5] in ("active", "passive")]
     active = [r for r in tl if r[5] == "active"]
     arcs = con.execute(
@@ -460,6 +501,40 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
             }
             beats.append(Beat("spiral", s, e, r, "switching", 70, int((e - s).total_seconds())))
 
+    # spiral from the phone: an evening binge (sessions <= 3 min apart, >= 30 min of
+    # phone time before 23:00) when the PC had no spiral
+    late_start = tz.from_local(datetime.combine(d, datetime.min.time()) + timedelta(hours=LATE_HOUR))
+    if ptl and not any(b.beat_type == "spiral" for b in beats):
+        runs: list[list] = []
+        for x in ptl:
+            if runs and x[1] - max(y[2] for y in runs[-1]) <= PHONE_GAP:
+                runs[-1].append(x)
+            else:
+                runs.append([x])
+        best = None
+        for run in runs:
+            s, e = run[0][1], min(max(y[2] for y in run), late_start)
+            if e <= s:
+                continue
+            sec = sum(_ov(y[1], y[2], s, e) for y in run)
+            if sec >= PHONE_BINGE_MIN.total_seconds() and (best is None or sec > best[3]):
+                best = (run, s, e, sec)
+        if best:
+            run, s, e, sec = best
+            per: Counter = Counter()
+            for y in run:
+                per[y[3]] += _ov(y[1], y[2], s, e)
+            hops = sum(1 for i in range(1, len(run)) if run[i][3] != run[i - 1][3])
+            r = base(s, e) | {
+                "device": "phone",
+                "phone_time": fmt_dur(sec),
+                "phone_time_min": minutes(sec),
+                "apps_involved": len([a for a, v in per.items() if v]),
+                "app_hops": hops,
+                "top_phone_apps": [app_name(a) for a, v in per.most_common(3) if v],
+            }
+            beats.append(Beat("spiral", s, e, r, "phone", 65 + minutes(sec) // 15, int(sec)))
+
     # interlude: longest away gap (>= 15 min) between first and last presence, starting in waking hours
     if present:
         merged: list[list] = []
@@ -486,6 +561,15 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
                 r["locked"] = fmt_dur(locked)
             if nodata > 60:
                 r["asleep_or_off"] = fmt_dur(nodata)
+            # what the phone did while the PC was away
+            per_ph: Counter = Counter()
+            for x in ptl:
+                per_ph[x[3]] += _ov(x[1], x[2], s, e)
+            psec = sum(per_ph.values())
+            if psec >= 60:
+                r["phone_during"] = fmt_dur(psec)
+                r["phone_during_min"] = minutes(psec)
+                r["phone_apps"] = [app_name(a) for a, v in per_ph.most_common(3) if v]
             beats.append(Beat("interlude", s, e, r, "gap", 30 + min(minutes((e - s).total_seconds()) // 30, 20), int((e - s).total_seconds())))
 
     # turn: start of the longest focus arc (if it is not the first arc)
@@ -535,16 +619,22 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
              "peak_arc_active": fmt_dur(a[5]), "peak_arc_active_min": minutes(a[5])}
         beats.append(Beat("breakthrough", a[2], a[2], r, a[0], 60, 0))
 
-    # post-credits: activity after 23:00 local
-    late_start = tz.from_local(datetime.combine(d, datetime.min.time()) + timedelta(hours=LATE_HOUR))
-    late = [x for x in present if x[2] > late_start and x[1] < day_end]
+    # post-credits: activity after 23:00 local, on the PC or the phone
+    late_pc = [x for x in present if x[2] > late_start and x[1] < day_end]
+    late_ph = [x for x in ptl if x[2] > late_start and x[1] < day_end]
+    late = sorted(late_pc + late_ph, key=lambda x: x[1])
+    firsts = [x[1] for x in present[:1] + ptl[:1]]
     # a post-credits scene needs a show before it: skip when the whole day started after 23:00
-    if late and present and present[0][1] < late_start:
+    if late and firsts and min(firsts) < late_start:
         s = max(late[0][1], late_start)
         e = min(max(x[2] for x in late), day_end)
-        sec = sum(_ov(x[1], x[2], late_start, day_end) for x in late)
+        sec = _union_sec([(x[1], x[2]) for x in late], late_start, day_end)
         r = base(s, e) | {"after_23_time": fmt_dur(sec), "after_23_min": minutes(sec), "last_activity": hm(e)}
-        beats.append(Beat("post_credits", s, e, r, "late", 40 + minutes(sec) // 15, sec))
+        if late_ph:
+            psec = sum(_ov(x[1], x[2], late_start, day_end) for x in late_ph)
+            r["phone_after_23"] = fmt_dur(psec)
+            r["phone_after_23_min"] = minutes(psec)
+        beats.append(Beat("post_credits", s, e, r, "late" if late_pc else "late_phone", 40 + minutes(sec) // 15, sec))
 
     # enrich: apps, titles and cast in each beat window
     cast_rows = con.execute("SELECT cast_id, kind, ref_key FROM silver_cast_appearances WHERE story_date = ?", [d]).fetchall()
@@ -553,14 +643,18 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
         s, e = b.start, b.end if b.end > b.start else b.start + timedelta(minutes=1)
         if b.beat_type == "breakthrough" and b.end == b.start:
             s, e = b.start - timedelta(minutes=15), b.start
-        per_app: Counter = Counter()
+        per_app: Counter = Counter()  # (on_phone, app_key) -> seconds
         per_title: Counter = Counter()
         ids: list[str] = []
+        for x in ptl:
+            ov = _ov(x[1], x[2], s, e)
+            if ov:
+                per_app[(True, x[3])] += ov
         for x in present:
             ov = _ov(x[1], x[2], s, e)
             if not ov:
                 continue
-            per_app[x[3]] += ov
+            per_app[(False, x[3])] += ov
             t = clean_title(x[4])
             if t:
                 per_title[t] += ov
@@ -572,9 +666,9 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
         for vt, dom in visits:
             if s <= vt <= e and dom:
                 ids.append(cast_id("domain", dom))
-        ids += [cast_id("app", a) for a, _ in per_app.most_common() if a]
+        ids += [cast_id("app", a) for (_ph, a), _ in per_app.most_common() if a]
         known = {r[0] for r in cast_rows}
-        b.apps = [app_name(a) for a, _ in per_app.most_common(3) if a]
+        b.apps = [phone_label(a) if ph else app_name(a) for (ph, a), _ in per_app.most_common(3) if a]
         b.titles = [t for t, _ in per_title.most_common(3)]
         b.cast_ids = list(dict.fromkeys(i for i in ids if i in known))
         if b.apps:
@@ -670,5 +764,7 @@ def load_cast(con, d: date) -> list[dict]:
             item["today"]["returns"] = int(segs)
         if reason:
             item["why"] = reason
+        if kind == "app" and android.is_package(cid.split(":", 1)[1]):
+            item["device"] = "phone"
         out.append(item)
     return out

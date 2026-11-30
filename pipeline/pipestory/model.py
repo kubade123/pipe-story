@@ -13,6 +13,8 @@ from .config import Config
 from .ingest import StepResult, now_utc
 from .patterns import app_matches, domain_matches
 from .scrub import Scrubber
+from .sources import android
+from .sources.android import PC_SQL
 
 FOCUS_GAP = timedelta(minutes=10)
 CHAIN_GAP = timedelta(minutes=15)
@@ -44,7 +46,10 @@ def build_dims(con, cfg: Config, device_id: str) -> StepResult:
     devices = {r[0] for r in con.execute("SELECT DISTINCT device_id FROM bronze_window_segments").fetchall()}
     devices.add(device_id)
     host = socket.gethostname()
-    dev_rows = [(dv, "windows", host if dv == device_id else None) for dv in sorted(x for x in devices if x)]
+    dev_rows = [
+        (dv, "android" if android.is_phone(dv) else "windows", host if dv == device_id else None) for dv in sorted(x for x in devices if x)
+    ]
+    android.load_labels(con)
     apps = {r[0] for r in con.execute("SELECT DISTINCT app_key FROM bronze_window_segments WHERE app_key IS NOT NULL").fetchall()}
     apps |= set(cfg.passive_apps) | set(cfg.app_categories)
     seen: dict[str, str] = {}
@@ -52,7 +57,13 @@ def build_dims(con, cfg: Config, device_id: str) -> StepResult:
         seen.setdefault(a.lower(), a)
     cats = {k.lower(): v for k, v in cfg.app_categories.items()}
     app_rows = [
-        (a, re.sub(r"\.exe$", "", a, flags=re.I), cats.get(a.lower()), app_matches(cfg.passive_apps, a)) for a in sorted(seen.values())
+        (
+            a,
+            android.display_name(a) if android.is_package(a) else re.sub(r"\.exe$", "", a, flags=re.I),
+            cats.get(a.lower()) or ("phone" if android.is_package(a) else None),
+            app_matches(cfg.passive_apps, a),
+        )
+        for a in sorted(seen.values())
     ]
     doms = {r[0] for r in con.execute("SELECT DISTINCT domain FROM bronze_chrome_visits WHERE domain IS NOT NULL").fetchall()}
     doms |= {p.lower() for p in cfg.work_allowlist_domains if "*" not in p and "?" not in p}
@@ -145,7 +156,7 @@ def build_focus_arcs(con, d: date) -> StepResult:
     """Runs of active segments where the time between them stays under 10 min."""
     rows = con.execute(
         "SELECT device_id, start_utc, end_utc, app_key, duration_sec FROM silver_activity_timeline "
-        "WHERE story_date = ? AND state = 'active' ORDER BY device_id, start_utc",
+        f"WHERE story_date = ? AND state = 'active' AND {PC_SQL} ORDER BY device_id, start_utc",
         [d],
     ).fetchall()
     arcs: list[list] = []
@@ -287,7 +298,7 @@ def coverage(con, d: date) -> tuple[float | None, int, int]:
     named app. Locked and paused time are excluded."""
     unlocked, attributed = con.execute(
         "SELECT coalesce(sum(duration_sec),0), coalesce(sum(duration_sec) FILTER (WHERE app_key IS NOT NULL AND lower(app_key) NOT IN "
-        "('applicationframehost.exe')),0) FROM silver_activity_timeline WHERE story_date = ? AND state IN ('active','idle','passive')",
+        f"('applicationframehost.exe')),0) FROM silver_activity_timeline WHERE story_date = ? AND state IN ('active','idle','passive') AND {PC_SQL}",
         [d],
     ).fetchone()
     pct = round(100.0 * attributed / unlocked, 2) if unlocked else None
@@ -351,15 +362,16 @@ def _local(cfg: Config, t: datetime | None) -> str | None:
     return cfg.clock.tz.to_local(t).strftime("%H:%M") if t else None
 
 
-def day_strip(con, cfg: Config, d: date) -> list[list]:
+def day_strip(con, cfg: Config, d: date, where: str = PC_SQL) -> list[list]:
     """The 04:00 -> 04:00 band for the episode view: [start_min, end_min, app_key,
     state] in minutes from the day start, neighbours of the same app and state
-    merged. App keys only, never titles."""
+    merged. App keys only, never titles. PC devices by default; the phone has its own
+    strip (`where=android.PHONE_SQL`)."""
     start, _ = cfg.clock.bounds(d)
     out: list[list] = []
     for s, e, app, state in con.execute(
         "SELECT start_utc, end_utc, app_key, state FROM silver_activity_timeline WHERE story_date = ? "
-        "AND state IN ('active','passive','idle','locked') ORDER BY start_utc",
+        f"AND state IN ('active','passive','idle','locked') AND {where} ORDER BY start_utc",
         [d],
     ).fetchall():
         a = round((s - start).total_seconds() / 60, 1)
@@ -389,22 +401,22 @@ def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: da
     clock = cfg.clock
     start, end = clock.bounds(d)
     totals = dict(
-        con.execute("SELECT state, sum(duration_sec) FROM silver_activity_timeline WHERE story_date = ? GROUP BY state", [d]).fetchall()
+        con.execute(f"SELECT state, sum(duration_sec) FROM silver_activity_timeline WHERE story_date = ? AND {PC_SQL} GROUP BY state", [d]).fetchall()
     )
     tot = {f"{s}_sec": int(totals.get(s) or 0) for s in ("active", "passive", "idle", "locked", "paused")}
     tot["screen_sec"] = tot["active_sec"] + tot["passive_sec"]
     tot["tracked_sec"] = sum(int(v or 0) for v in totals.values())
     first, last = con.execute(
-        "SELECT min(start_utc), max(end_utc) FROM silver_activity_timeline WHERE story_date = ? AND state IN ('active','passive')", [d]
+        f"SELECT min(start_utc), max(end_utc) FROM silver_activity_timeline WHERE story_date = ? AND state IN ('active','passive') AND {PC_SQL}", [d]
     ).fetchone()
     apps = con.execute(
         "SELECT f.app_key, coalesce(a.display_name, f.app_key), sum(f.active_sec), sum(f.passive_sec), sum(f.idle_sec), sum(f.late_night_sec) "
-        "FROM fct_app_usage_daily f LEFT JOIN dim_app a ON a.app_key = f.app_key WHERE f.story_date = ? "
+        "FROM fct_app_usage_daily f LEFT JOIN dim_app a ON a.app_key = f.app_key WHERE f.story_date = ? AND f.device_id NOT LIKE 'android-%' "
         "GROUP BY 1,2 ORDER BY sum(f.active_sec) + sum(f.passive_sec) DESC, 1 LIMIT 15",
         [d],
     ).fetchall()
-    switches = con.execute("SELECT coalesce(sum(switch_count),0) FROM fct_activity_hourly WHERE story_date = ?", [d]).fetchone()[0]
-    late = con.execute("SELECT coalesce(sum(late_night_sec),0) FROM fct_app_usage_daily WHERE story_date = ?", [d]).fetchone()[0]
+    switches = con.execute(f"SELECT coalesce(sum(switch_count),0) FROM fct_activity_hourly WHERE story_date = ? AND {PC_SQL}", [d]).fetchone()[0]
+    late = con.execute(f"SELECT coalesce(sum(late_night_sec),0) FROM fct_app_usage_daily WHERE story_date = ? AND {PC_SQL}", [d]).fetchone()[0]
     arcs = con.execute(
         "SELECT start_utc, end_utc, primary_app, active_sec, switch_count FROM silver_focus_arcs WHERE story_date = ? ORDER BY active_sec DESC, start_utc",
         [d],
@@ -464,6 +476,12 @@ def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: da
         "story": story_summary(con, d),
         "strip": day_strip(con, cfg, d),
     }
+    # Android companion: phone time stays separate from the PC totals (never double-counted)
+    late_start = clock.tz.from_local(datetime.combine(d, datetime.min.time()) + timedelta(hours=23))
+    phone = android.phone_summary(con, cfg, d, late_start, end)
+    if phone:
+        metrics["phone"] = phone
+        metrics["phone_strip"] = day_strip(con, cfg, d, android.PHONE_SQL)
     con.execute("BEGIN")
     con.execute("DELETE FROM gold_daily_metrics WHERE story_date = ?", [d])
     con.execute("INSERT INTO gold_daily_metrics VALUES (?,?,?,?)", [d, json.dumps(metrics), pct, now_utc()])

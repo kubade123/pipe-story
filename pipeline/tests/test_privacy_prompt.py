@@ -17,6 +17,7 @@ from pipestory.config import Config, Paths
 from pipestory.narrator.engine import build_input, system_prompt, user_message
 from pipestory.run import run
 from pipestory.scrub import R_IPV4, R_IPV6, _is_ipv6, _valid_ipv4
+from pipestory.sources.android import write_events
 
 D = date(2026, 11, 27)
 SECRETS = {
@@ -56,6 +57,18 @@ def full_prompt(home) -> str:
             f.write(json.dumps({"v": 1, "device_id": "win-test000000001", "source": "windows", "start_utc": f"2026-11-27T{s}:00Z",
                                 "end_utc": f"2026-11-27T{e}:00Z", "app_key": app, "window_title": title, "state": "active",
                                 "story_date": str(D), "end_reason": "change"}) + "\n")
+    # Android companion: phone apps whose launcher labels carry the same secrets
+    from datetime import datetime  # noqa: PLC0415
+
+    phone = [
+        ("05:00", "05:20", "com.acme.vpnclient", f"VPN {S['ipv4']}"),
+        ("05:21", "05:40", "com.example.notes", f"Notes {S['email']}"),
+        ("05:41", "06:00", "org.ci.jenkinsmobile", f"Jenkins {S['internal_host']}"),
+        ("06:01", "06:20", "com.example.dialer", f"Call {S['phone']}"),
+        ("06:21", "06:50", "com.example.keys", f"Keys {S['aws_key']} {S['api_key']}"),
+    ]
+    write_events(home, "android-00000000000000aa",
+                 [(datetime.fromisoformat(f"2026-11-27T{a}:00"), datetime.fromisoformat(f"2026-11-27T{b}:00"), pkg, lb) for a, b, pkg, lb in phone])
     hist = home.parent / "Chrome" / "User Data" / "Default" / "History"
     hist.unlink()
     make_history(hist, DEFAULT_VISITS + HOLE_VISITS)
@@ -67,6 +80,7 @@ def full_prompt(home) -> str:
         con.close()
     rh = next(b for b in inp["beats"] if b["type"] == "spiral")
     assert rh["receipts"]["pages"] >= 5, "the rabbit hole with the secret hosts is in the prompt"
+    assert inp["day"].get("phone_time") and inp["day"].get("phone_top_apps"), "the phone apps with the secret labels are in the prompt"
     return system_prompt("roast")[0] + "\n" + user_message(inp)
 
 

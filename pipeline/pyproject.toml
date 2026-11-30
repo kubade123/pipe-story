@@ -18,7 +18,7 @@ anthropic = ["anthropic>=2.14,<3"]  # output_config (effort, json_schema format)
 pipestory = "pipestory.cli:main"
 
 [tool.setuptools]
-packages = ["pipestory", "pipestory.narrator"]
+packages = ["pipestory", "pipestory.narrator", "pipestory.sources"]
 
 [tool.setuptools.package-data]
 "pipestory.narrator" = ["episode.schema.json", "prompts/*.md"]

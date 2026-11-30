@@ -12,6 +12,7 @@ from . import db, ingest, model, story
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
+from .sources import android
 
 
 def device_id(paths: Paths) -> str:
@@ -112,6 +113,8 @@ def run(
         r = rec.step("ingest_chrome", lambda: ingest.ingest_chrome(con, cfg, chrome_dir or chrome_user_data_dir(), dev, d))
         sources["chrome_visits"] = r.rows_out if r else 0
         sources["chrome_profiles"] = r.extra.get("profiles", 0) if r else 0
+        r = rec.step("ingest_android", lambda: android.ingest_android(con, cfg, home, scrubber, d))
+        sources["android_sessions"] = r.rows_out if r else 0
         rec.step("dims", lambda: model.build_dims(con, cfg, dev))
         r = rec.step("silver_activity_timeline", lambda: model.build_timeline(con, cfg, scrubber, d))
         overlaps = r.extra.get("overlaps_trimmed", 0) if r else 0

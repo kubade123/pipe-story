@@ -1,0 +1,164 @@
+# PipeStory Android companion — design
+
+Status: v0.5 preview. Owner's choice: **companion**. The PC stays the brain (collector,
+DuckDB pipeline, narrator); the phone reads episodes, records notes and contributes
+phone screen time. Nothing goes through a cloud: phone and PC talk directly over the
+local network, TLS-pinned.
+
+```
+ Android phone (PipeStory companion)                 Windows PC (PipeStory app)
+ ┌──────────────────────────────────┐   Wi-Fi/LAN   ┌────────────────────────────────────┐
+ │ UsageStatsManager ─┐              │  HTTPS, cert  │ sync service (Rust, in the app;     │
+ │ notes (text/voice) ├─► queue ─► WorkManager ────► │  only while "Phone companion" is on)│
+ │ episode cache  ◄───┘   (files)   │  pinned by    │   ├─ inbox/android/<dev>/*.jsonl ──► pipeline: bronze (source=android)
+ │ Svelte UI (shared journal look)  │  SHA-256      │   ├─ inbox/notes/<id>.json|.m4a ───► M4 note ingest
+ └──────────────────────────────────┘               │   └─ episodes/*.json (read only) ──► phone reader
+                                                    └────────────────────────────────────┘
+```
+
+## 1. Screens (phone)
+
+| Screen | What it shows |
+|---|---|
+| Pair | "Scan the QR code on your PC" (camera asked for here only), or "Enter code" (paste the text under the QR). Explains what pairing does. |
+| Episodes | The episodes the PC has written, newest first (cached on the phone, readable offline). |
+| Reader | One episode in the same journal style as the desktop (shared `Episode.svelte`, phone layout). The voice switch is hidden: voices are rewritten on the PC. |
+| Note | Record a voice note (mic asked for here only; max 10 min) or type a text note, for a chosen day (default: yesterday's episode day). |
+| Sync | PC name and address, last sync, queued items, "Sync now", the last error in plain words. |
+| Settings | Pause phone tracking, Usage Access status, notifications (optional), "What is collected", Unpair. |
+
+## 2. What the phone collects and sends
+
+| Data | Source | Sent as | Never |
+|---|---|---|---|
+| Foreground app sessions | `UsageStatsManager.queryEvents` (`ACTIVITY_RESUMED`/`PAUSED`, `SCREEN_INTERACTIVE`/`NON_INTERACTIVE`) | `{id, package, label, start_ms, end_ms}` per session; `label` is the launcher name ("Instagram") | notification content, text, URLs, window titles, keystrokes |
+| Text notes | typed by you | `{note_id, kind:"text", story_date, created_utc, text}` | — |
+| Voice notes | `MediaRecorder` (AAC/m4a mono 32 kbps), only while you hold "Record" | metadata + audio bytes | background audio, wake word |
+| Device | generated once | `device_id = "android-" + 16 hex`, a name you can change ("Pixel 8") | IMEI, phone number, accounts |
+
+Sessions shorter than 5 s, the launcher, System UI and PipeStory itself are dropped on the
+phone. Not collected at all: location, contacts, SMS, call log, photos, clipboard, other
+apps' notifications.
+
+## 3. Sync protocol (v1)
+
+HTTPS (TLS 1.3, rustls) on a random high port (default 47823) of the PC's LAN address.
+JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
+
+| Call | Body → answer |
+|---|---|
+| `POST /v1/pair` | `{secret, device_id, device_name, app_version}` → `{token, pc_id, pc_name}`. The secret is one-time, expires after 10 minutes, and dies after 5 wrong tries. |
+| `GET /v1/status` | → `{pc_name, server_time_utc, device_name, last_upload_utc}` |
+| `POST /v1/usage` | `{batch_id, events:[{id, package, label, start_ms, end_ms}]}` (≤ 5000 events) → `{accepted, duplicates}` |
+| `POST /v1/notes` | `{note_id, kind, story_date, created_utc, text?, duration_sec?, audio_b64?, audio_mime?}` (≤ 12 MB) → `{stored}` |
+| `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
+| `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
+| `POST /v1/unpair` | → `{ok}`; the token stops working |
+
+Idempotency: `batch_id`, event `id` (SHA-1 of device, package, start) and `note_id` (UUID)
+are set on the phone. The PC remembers batch ids and skips repeats; the pipeline dedupes
+events by `id` again at ingest, so a retried upload never doubles screen time.
+
+The PC writes what it receives into its data folder and never touches DuckDB (the
+pipeline stays the single writer):
+
+```
+inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
+inbox/notes/<note_id>.json                          note metadata (+ text)
+inbox/notes/<note_id>.m4a                           voice audio (if any)
+sync/devices.json  sync/cert.pem  sync/key.pem  sync/state.json  logs/sync.log
+```
+
+The note files follow the inbox the desktop M4 code ingests (see `docs/NOTES_FORMAT.md`
+once it lands; the fields above are the companion's contract until then).
+
+## 4. Pairing
+
+1. On the PC: Settings → **Phone companion** → on. The service starts and Settings shows
+   a QR code and, under it, the same text:
+   `pipestory-pair:v1?h=192.168.1.20&p=47823&s=<one-time secret>&f=<SHA-256 of the TLS cert>&n=<PC name>`.
+2. The phone scans it (or the text is pasted), connects to `h:p`, and accepts the TLS
+   certificate **only** if its SHA-256 equals `f`. No CA, no hostname check: the pin is the trust.
+3. `POST /v1/pair` with the secret → a 256-bit device token. The PC stores only the token's
+   SHA-256 in `sync/devices.json`, the phone stores the token in its private app storage.
+4. Unpair from either side: the PC deletes the device (its token stops working at once);
+   the phone calls `/v1/unpair` if it can reach the PC and forgets the PC either way.
+
+Every pairing, failed secret, unpair and rejected connection is a line in `logs/sync.log`
+(no secrets, no tokens).
+
+## 5. Security and privacy
+
+- Off by default. The service only runs while "Phone companion" is on in Settings.
+- Binds to the PC's private LAN address (10/8, 172.16/12, 192.168/16, 169.254/16, IPv6
+  ULA/link-local), never `0.0.0.0` or a public address; connections from non-private
+  addresses are dropped before TLS.
+- Self-signed certificate (ECDSA P-256), generated once on the PC, pinned by SHA-256 on the phone.
+- Rate limits: 10 requests/s per address with bursts of 20; `pair` 5 tries/minute; body
+  caps (usage 2 MB, notes 12 MB); 15 s read timeouts.
+- Phone screen time is treated like PC data before any LLM sees it: package names become
+  app display names, labels go through the same scrubber as window titles, the app and
+  title denylists in `pipestory.toml` apply to packages too, and only gold-level facts
+  reach the narrator. The full-prompt privacy test covers phone data.
+- Episodes sent to the phone are the same scrubbed JSON the desktop shows.
+
+## 6. Battery
+
+- No foreground service, no polling loop. A WorkManager periodic job (every 30 min,
+  `NetworkType.UNMETERED`, battery not low) reads usage events since the last read and
+  uploads the queue. Opening the app or pressing "Sync now" runs a one-off job.
+- UsageStatsManager keeps several days of events, so missed runs lose nothing.
+
+## 7. Permissions (asked only when needed)
+
+| Permission | When | Why we say |
+|---|---|---|
+| Usage Access (`PACKAGE_USAGE_STATS`, special access) | Settings / after pairing, opens the system page | "To count how long you used each app. PipeStory sees app names and times, never what is inside them." |
+| Microphone | when you press Record | "Only while you are recording a note." |
+| Camera | when you press Scan | "Only to read the pairing QR code." |
+| Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
+| Internet / network state | install time (normal) | local network sync only |
+
+No location, contacts, SMS, call log, photos or storage permissions.
+
+## 8. Pipeline
+
+- `pipestory/sources/android.py` reads `inbox/android/*/usage-*.jsonl` for the story day
+  (the files of the day before, the day and the day after, cut to the day's bounds),
+  dedupes by event id, applies the denylists and writes `bronze_window_segments` rows with
+  `source = "android"`, the phone's `device_id`, `app_key = package`, no title and state
+  `active`. Labels go to `dim_app.display_name` (known packages have a built-in name).
+- Silver keeps the phone as its own device: overlaps are trimmed per device, focus arcs,
+  coverage and the desktop totals stay PC-only, so phone time never doubles screen time.
+- Gold adds `phone` to `gold_daily_metrics` (time on the phone, sessions, top apps,
+  after-23:00 time, longest session) and a `phone_strip`.
+- Story: phone apps join the cast (temptation when no web temptation; never the
+  sidekick), post-credits counts phone use after 23:00, the interlude says what the phone
+  did while the PC was away, and an evening phone binge (≥ 30 min) can be the spiral when
+  the PC has none. The narrator input gets `day.phone_*`.
+
+## 9. Failure cases
+
+| Case | Behaviour |
+|---|---|
+| PC off / other network | Items stay queued (files on the phone); Sync shows "PC not reachable" and the time of the last success. |
+| Certificate changed (PC reinstalled, someone in the middle) | Connection refused, "The PC's certificate changed. Pair again." Nothing is sent. |
+| Token revoked on the PC | 401 → "This phone was unpaired on the PC." The queue is kept until you pair again or clear it. |
+| Usage Access revoked | Tracking stops, Settings shows "Usage Access is off" with a button to the system page. |
+| Paused | No usage is read for the paused time (the read window skips it), notes still work. |
+| Clock skew | Events carry UTC ms from the phone; the PC logs skew > 2 min from `/v1/status` and still accepts. |
+| Duplicate upload | Skipped by batch id; event ids deduped at ingest. |
+| PC IP changes (DHCP) | The phone also tries the last known address; if unreachable, re-scan the QR (same pin, no new token needed: pairing again replaces the old token). |
+
+## 10. Build and test
+
+- `mobile/`: Tauri v2 Android app (Svelte UI importing `app/src/lib/Episode.svelte`, its
+  CSS and types) with a Kotlin plugin for UsageStatsManager, WorkManager, recording and QR.
+  minSdk 26, target/compile SDK 35.
+- `app/src-tauri/src/sync/`: the PC sync service (no Tauri types); the desktop app runs it
+  in-process, `mobile/pc-sync/` builds the same code as a Linux/Windows CLI
+  (`pipestory-sync`) for CI and headless use.
+- CI (`.github/workflows/android.yml`): debug APK + signed release APK, then an emulator
+  job that pairs the app with `pipestory-sync`, syncs a simulated phone day and a text
+  note, builds the day with the fake LLM, opens the episode on the phone and saves
+  screenshots of every screen (artifact `android-screenshots`). See `docs/TESTING-ANDROID.md`.

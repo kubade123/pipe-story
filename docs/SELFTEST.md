@@ -50,7 +50,8 @@ the shape of the day.
 | `meeting-heavy` | Teams and Zoom calls (passive) | ≥ 4 h passive, a meeting app on top |
 | `fragmented` | three stretches of 1-3 minute app hops | spiral from app switching |
 | `uwp-and-admin` | Store apps (Calculator, Photos, Spotify), an unresolved ApplicationFrameHost, elevated terminal, mmc, cmd | all those apps counted; coverage below 100 % |
-| `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host | no seeded secret in any prompt or output |
+| `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host; phone apps whose launcher labels carry an IP, email, internal host and phone number, and a denylisted phone package | no seeded secret in any prompt or output |
+| `phone-evening-scroll` | a PC workday that ends mid-afternoon, phone at lunch, then ~4.5 h of Instagram/YouTube/TikTok on the phone until after midnight (Android companion inbox) | setup, interlude with the phone's lunch, spiral from the phone binge, post-credits with phone time after 23:00; a phone app as temptation; PC screen time not doubled |
 
 `pipeline/tests/test_simulate.py` builds every scenario with three seeds and checks the beats,
 the determinism, the spool format and the privacy trap (prompt payload log, episode JSON and

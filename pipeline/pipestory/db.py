@@ -61,6 +61,10 @@ SCHEMA = [
         episode_json JSON, episode_markdown VARCHAR, validation_status VARCHAR, validation_notes JSON,
         provider VARCHAR, model VARCHAR, prompt_version VARCHAR, input_hash VARCHAR, markdown_path VARCHAR,
         user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP)""",
+    # Android companion: launcher labels of phone apps (scrubbed), so package names
+    # become display names (sources/android.py).
+    """CREATE TABLE IF NOT EXISTS dim_android_app (
+        package VARCHAR, label VARCHAR, device_id VARCHAR, last_seen DATE)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
