@@ -1274,6 +1274,8 @@ class UiTest:
         f = DATA / "style" / "id.md"
         assert f.exists() and "kewalahan" in f.read_text(encoding="utf-8")
         self.d.execute_script("const s = document.querySelector('#style-voice'); s.value = 'roast'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        # the card shows while the save is still finishing (button disabled): wait until it is enabled
+        self.wait(lambda: self.one('[data-action="style-preview"]').is_enabled(), 30, "the preview button")
         self.click(self.one('[data-action="style-preview"]'))
         self.wait(lambda: self.css('[data-testid="style-preview"] h4'), 180, "the preview with my style")
         for ep in (DATA / "episodes").rglob("*.json"):
