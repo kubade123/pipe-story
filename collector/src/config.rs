@@ -18,6 +18,8 @@ pub struct Config {
     pub passive_title_patterns: Vec<String>,
     pub denylist_apps: Vec<String>,
     pub denylist_title_patterns: Vec<String>,
+    /// `[screenshots]` (M5, opt-in)
+    pub screenshots: crate::shots::ShotConfig,
 }
 
 impl Default for Config {
@@ -31,6 +33,7 @@ impl Default for Config {
             passive_title_patterns: vec!["YouTube".into(), "Netflix".into()],
             denylist_apps: vec![],
             denylist_title_patterns: vec![],
+            screenshots: crate::shots::ShotConfig::default(),
         }
     }
 }

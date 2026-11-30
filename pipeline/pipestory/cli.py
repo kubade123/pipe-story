@@ -444,6 +444,12 @@ def _main(argv: list[str] | None, home) -> int:
     vo = sub.add_parser("voice", help="the local speech model: status, or setup (download whisper.cpp + model, progress lines)")
     vo.add_argument("action", choices=["status", "setup"])
     vo.add_argument("--model", help="tiny, base or small (default: [voice] whisper_model)")
+    ss = sub.add_parser("screenshots", help="turn screenshots on or off (the tray), or show the setting")
+    ss.add_argument("action", choices=["on", "off", "status"])
+    ph = sub.add_parser("photos", help="screenshots of a day: list, remove one (Remove photo)")
+    ph.add_argument("action", choices=["list", "remove"])
+    ph.add_argument("--date", required=True)
+    ph.add_argument("--shot", help="remove: shot_id")
     mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
@@ -465,6 +471,24 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_morning(home, a)
     if a.cmd == "notes":
         return cmd_notes(home, a)
+    if a.cmd == "screenshots":
+        from . import photos, settings
+
+        if a.action == "status":
+            _out(photos.shot_cfg(Config.load(home)))
+            return 0
+        res = settings.set_screenshots(home, a.action == "on")
+        _out(res)
+        return 0 if res["ok"] else 2
+    if a.cmd == "photos":
+        from . import photos
+
+        d = resolve_date(a.date, home)
+        if a.action == "remove":
+            _out(photos.remove_and_patch(home, d, a.shot or ""))
+            return 0
+        _out({"date": d.isoformat(), "shots": [{k: s.get(k) for k in ("shot_id", "captured_utc", "app_key", "trigger", "image", "ocr_redactions")} for s in photos.scan(home, d)]})
+        return 0
     if a.cmd == "voice":
         return cmd_voice(home, a)
     if a.cmd == "health":

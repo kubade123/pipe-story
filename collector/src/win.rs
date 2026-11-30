@@ -101,6 +101,13 @@ impl Win {
     }
 
     pub fn sample(&self) -> Sample {
+        sample_now()
+    }
+}
+
+/// What is in front right now (also usable without a running collector).
+pub fn sample_now() -> Sample {
+    {
         unsafe {
             let idle_secs = idle_seconds();
             let mut locked = input_desktop_locked();

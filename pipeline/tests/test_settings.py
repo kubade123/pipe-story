@@ -72,7 +72,7 @@ def test_save_writes_utf8_without_bom_and_keeps_unknown_keys(tmp_path, monkeypat
     raw = (tmp_path / "pipestory.toml").read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw
     t = tomllib.loads(raw.decode())
-    assert t["poll_seconds"] == 5 and t["screenshots"] == {"enabled": False}  # unknown keys kept
+    assert t["poll_seconds"] == 5 and t["screenshots"]["enabled"] is False  # unknown keys kept, screenshots stay off (M5: a known section)
     assert t["llm"] == {"num_ctx": 4096, "provider": "openai_compatible", "base_url": "http://localhost:20128/v1", "model": "cc/claude-sonnet-5-5", "allow_cloud": True}
     assert "api_key_env" not in t["llm"]  # cleared field does not come back
     assert t["denylist_domains"] == ["mybank.co.id", "bank.example.com"]
