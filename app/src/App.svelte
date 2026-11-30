@@ -172,7 +172,7 @@
     <Settings onsaved={() => applyAppSettings().catch(() => null)} />
   {:else if current}
     {#key `${current.story_date}/${current.voice}/${current.generated_at}`}
-      <EpisodeView episode={current} {busyVoice} {error} {onvoice} prev={prevEp} next={nextEp} onnav={open} />
+      <EpisodeView episode={current} {busyVoice} {error} {onvoice} prev={prevEp} next={nextEp} onnav={open} onphotoremoved={() => current && open(current.story_date)} />
     {/key}
   {:else if loading}
     <p class="empty" role="status">Loading episodes…</p>

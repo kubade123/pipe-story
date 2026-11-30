@@ -4,6 +4,7 @@
   import type { ConfigShow, SettingsValues } from "./settings-types";
   import AppFields from "./settings/AppFields.svelte";
   import VoiceFields from "./settings/VoiceFields.svelte";
+  import ScreenshotFields from "./settings/ScreenshotFields.svelte";
   import DayFields from "./settings/DayFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
@@ -26,6 +27,7 @@
       const v = $state.snapshot(info.values) as SettingsValues;
       v.app ??= { autostart: true, morning_time: "08:30" };
       v.voice ??= { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 };
+      v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" };
       values = v;
       loadError = "";
     } catch (e) {
@@ -90,6 +92,7 @@
       <PrivacyFields bind:values {errors} />
       <AppFields bind:values {errors} />
       <VoiceFields bind:values {errors} />
+      <ScreenshotFields bind:values {errors} />
       <fieldset class="group">
         <legend>Folders</legend>
         <label for="f-data">Your data and settings</label>

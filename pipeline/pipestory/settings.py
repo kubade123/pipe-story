@@ -379,6 +379,15 @@ def health(home: Path) -> dict:
         checks.append(_check("llm", "Storyteller (LLM)", "ok" if code == 0 else "warn" if code in (2, 3) else "fail", msg, fix))
     except ProviderError as e:
         checks.append(_check("llm", "Storyteller (LLM)", "fail", str(e), "Open Settings > Storyteller."))
+    # screenshots (M5)
+    from .photos import scan, shot_cfg  # noqa: PLC0415
+
+    sc = shot_cfg(cfg)
+    if sc.get("enabled"):
+        n = len(scan(home, today))
+        checks.append(_check("screenshots", "Screenshots", "ok", f"on: {n} candidate(s) today (blurred and filtered on this PC; 3-6 kept per episode)"))
+    else:
+        checks.append(_check("screenshots", "Screenshots", "ok", "off (optional; Settings > Screenshots or the tray)"))
     # last pipeline run and episodes
     checks.append(_last_run(paths))
     return {"data_home": str(home), "today": today.isoformat(), "checks": checks}

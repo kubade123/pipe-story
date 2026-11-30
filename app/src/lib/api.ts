@@ -154,8 +154,18 @@ export async function readNoteAudio(date: string, file: string): Promise<{ mime:
   return invoke("read_note_audio", { date, file });
 }
 
+// ------------------------------------------------------------------ photos --
+
+export async function readShot(date: string, image: string): Promise<string> {
+  if (!inTauri()) throw new Error("Screenshots need the PipeStory app.");
+  return invoke<string>("read_shot", { date, file: image });
+}
+
+export const photoRemove = async (date: string, shotId: string) =>
+  (await cli<{ ok: boolean; removed: boolean; episodes_updated: number }>(["photos", "remove", "--date", date, "--shot", shotId])).data;
+
 /** Events from the tray, a second launch and the morning trigger. */
-export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings", fn: (payload: T) => void): Promise<() => void> {
+export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed", fn: (payload: T) => void): Promise<() => void> {
   if (!inTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<T>(name, (e) => fn(e.payload));

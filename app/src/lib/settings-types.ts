@@ -28,6 +28,14 @@ export interface SettingsValues {
   narrator: { default_voice: "roast" | "coach" | "noir" };
   notify?: { toast?: boolean };
   app?: { autostart?: boolean; morning_time?: string };
+  screenshots?: {
+    enabled?: boolean;
+    max_per_day?: number;
+    polaroid_filter?: boolean;
+    exclude_apps: string[];
+    exclude_title_patterns: string[];
+    ocr_to_storyteller?: "local_only" | "allowed" | "never";
+  };
   voice?: { enabled?: boolean; whisper_model?: "tiny" | "base" | "small"; keep_audio_days?: number; max_minutes?: number };
   [k: string]: unknown;
 }

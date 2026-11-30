@@ -15,6 +15,7 @@
     prev = null,
     next = null,
     onnav,
+    onphotoremoved,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -24,7 +25,14 @@
     prev?: IndexEntry | null;
     next?: IndexEntry | null;
     onnav?: (date: string) => void;
+    onphotoremoved?: () => void;
   } = $props();
+
+  async function removePhoto(shotId: string) {
+    const { photoRemove } = await import("./api");
+    await photoRemove(episode.story_date, shotId);
+    onphotoremoved?.();
+  }
 
   const VOICES: { id: Voice; label: string }[] = [
     { id: "roast", label: "Roast" },
@@ -159,7 +167,7 @@
             {/each}
             {#if photosByBeat.get(act.beat_id)?.length}
               <div class="photos">
-                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} />{/each}
+                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} date={episode.story_date} onremove={removePhoto} />{/each}
               </div>
             {/if}
             {#if act.receipts.length}

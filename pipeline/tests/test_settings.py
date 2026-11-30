@@ -145,7 +145,7 @@ def test_health(home, monkeypatch, capsys):
     run(home, date(2026, 11, 27), log=lambda *_: None)
     code, h = call(capsys, monkeypatch, ["health", "--json"])
     ids = {c["id"]: c for c in h["checks"]}
-    assert set(ids) == {"settings", "today_data", "chrome", "llm", "last_run"}
+    assert set(ids) == {"settings", "today_data", "chrome", "llm", "screenshots", "last_run"}
     assert ids["settings"]["status"] == "ok" and ids["llm"]["status"] == "ok"
     assert ids["chrome"]["status"] == "ok" and "2 Chrome profile" in ids["chrome"]["detail"]
     assert ids["last_run"]["status"] == "ok" and "day 2026-11-27" in ids["last_run"]["detail"]

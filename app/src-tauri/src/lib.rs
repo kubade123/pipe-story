@@ -158,6 +158,8 @@ pub fn allowed(args: &[String]) -> bool {
                 | "run"
                 | "notes"
                 | "voice"
+                | "photos"
+                | "screenshots"
         )
     )
 }
@@ -565,6 +567,7 @@ pub fn run() {
             app_info,
             notes::write_note_audio,
             notes::read_note_audio,
+            notes::read_shot,
             data_folder,
             open_data_folder,
             companion::companion_status,

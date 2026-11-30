@@ -47,6 +47,7 @@ export interface Photo {
   caption: string;
   app?: string | null;
   image?: string | null;
+  shot_id?: string;
 }
 
 export interface Episode {

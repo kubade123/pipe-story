@@ -20,7 +20,7 @@ USAGE:
   pipestory-collector status               show whether the collector is running
   pipestory-collector pause [--minutes N]  pause tracking (default: until resumed)
   pipestory-collector resume               resume tracking
-  pipestory-collector shot                 screenshot the window in front now (if screenshots are on)
+  pipestory-collector shot [--window T]    screenshot the window in front (or the one whose title has T) now
   pipestory-collector --version
 
 Data folder: %LOCALAPPDATA%\\PipeStory (override with PIPESTORY_HOME).
@@ -107,7 +107,8 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             }
             "shot" => {
                 platform::attach(false, false);
-                platform::shot_now(&home)
+                let window = args.iter().position(|a| a == "--window").and_then(|i| args.get(i + 1)).cloned();
+                platform::shot_now(&home, window.as_deref())
             }
             "resume" => {
                 platform::attach(false, false);
@@ -349,7 +350,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                     capture::init_winrt();
                     self.winrt = true;
                 }
-                let saved = match take(home, t, day, app, trig, &self.cfg, device_id) {
+                let saved = match take(home, t, day, app, trig, &self.cfg, device_id, None) {
                     Ok(p) => {
                         log(home, console, &format!("shot saved ({}, {app}): {}", trig.as_str(), p.display()));
                         true
@@ -363,6 +364,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             }
         }
 
+        #[allow(clippy::too_many_arguments)]
         fn take(
             home: &Path,
             t: DateTime<Utc>,
@@ -371,13 +373,20 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             trig: Trigger,
             cfg: &ShotConfig,
             device_id: &str,
+            hwnd: Option<windows::Win32::Foundation::HWND>,
         ) -> Result<std::path::PathBuf, String> {
-            // the window must still be the one we decided on
-            let now = win::sample_now();
-            if now.exe.as_deref() != Some(app) {
-                return Err("the window changed".into());
-            }
-            let img = capture::capture(capture::foreground())?;
+            let hwnd = match hwnd {
+                Some(h) => h,
+                None => {
+                    // the window must still be the one we decided on
+                    let now = win::sample_now();
+                    if now.exe.as_deref() != Some(app) {
+                        return Err("the window changed".into());
+                    }
+                    capture::foreground()
+                }
+            };
+            let img = capture::capture(hwnd)?;
             let words = capture::ocr(&img)?; // no OCR = not sure what is on it: drop
             let seed = t.timestamp() as u64;
             let p = shots::process(img, &words, cfg.polaroid_filter, seed).map_err(|e| e.to_string())?;
@@ -387,7 +396,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
 
         /// `pipestory-collector shot`: one screenshot of the window in front, with
         /// the same exclusions, OCR blur and drop rules. JSON on stdout.
-        pub fn shot_now(home: &Path) -> i32 {
+        pub fn shot_now(home: &Path, window: Option<&str>) -> i32 {
             let settings = match Config::load(&paths::config_path(home)).and_then(|c| c.settings()) {
                 Ok(s) => s,
                 Err(e) => {
@@ -400,7 +409,21 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                 println!("{}", serde_json::json!({"ok": false, "reason": "screenshots are off"}));
                 return 3;
             }
-            let s = win::sample_now();
+            let mut s = win::sample_now();
+            let mut hwnd = None;
+            if let Some(needle) = window {
+                match win::find_window(needle) {
+                    Some((h, exe, title)) => {
+                        hwnd = Some(h);
+                        s.exe = exe;
+                        s.title = title;
+                    }
+                    None => {
+                        println!("{}", serde_json::json!({"ok": false, "reason": "no such window"}));
+                        return 6;
+                    }
+                }
+            }
             let app = s.exe.clone().unwrap_or_default();
             if let Some(why) = shots::excluded(
                 s.exe.as_deref(),
@@ -417,7 +440,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             let device_id = paths::device_id(home).unwrap_or_else(|_| "unknown".into());
             let t = Utc::now();
             let day = story_date(settings.tz, settings.day_start, t);
-            match take(home, t, day, &app, Trigger::Manual, &cfg, &device_id) {
+            match take(home, t, day, &app, Trigger::Manual, &cfg, &device_id, hwnd) {
                 Ok(p) => {
                     let meta: serde_json::Value = std::fs::read(&p)
                         .ok()
@@ -463,7 +486,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             eprintln!("pipestory-collector is not running (collection is Windows-only)");
             1
         }
-        pub fn shot_now(_home: &Path) -> i32 {
+        pub fn shot_now(_home: &Path, _window: Option<&str>) -> i32 {
             eprintln!("screenshots are only supported on Windows");
             1
         }
