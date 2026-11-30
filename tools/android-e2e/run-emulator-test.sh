@@ -17,5 +17,7 @@ trap 'kill $SYNC_PID 2>/dev/null || true; cp "$HOME_PC/logs/sync.log" "$OUT/" 2>
 for _ in $(seq 1 50); do [ -s "$HOME_PC/pair.txt" ] && break; sleep 0.2; done
 cat "$OUT/pipestory-sync.out"
 adb wait-for-device
+# test hooks of the release APK (WebView DevTools, simulated phone day): adb-only property
+adb shell setprop debug.pipestory.test 1
 python tools/android-e2e/android_test.py --apk "$APK" --sync-bin "$SYNC" --home "$HOME_PC" \
   --pair-file "$HOME_PC/pair.txt" --date "$DAY" --out "$OUT"

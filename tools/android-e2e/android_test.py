@@ -5,7 +5,8 @@
 
 PC side, in this process's machine: `pipestory-sync serve` on 127.0.0.1 (the emulator
 reaches it as 10.0.2.2) and the pipeline with the fake LLM. Phone side: the debug APK on
-a running emulator, driven through the WebView DevTools protocol (debug builds only).
+the signed release APK on a running emulator, driven through the WebView DevTools
+protocol, which the app opens only when `adb shell setprop debug.pipestory.test 1` is set.
 
 Steps: pair with the code the PC printed -> Usage Access card -> grant Usage Access ->
 queue a simulated phone evening (debug-only call) and real usage (Settings app) -> save
@@ -219,7 +220,7 @@ class Run:
         st = p.phone("state", {})
         self.expect(st["paired"] and st["usage_access"], "the phone is paired and has Usage Access")
         q = p.phone("simulateDay", {"date": day, "offset_min": 420})
-        self.expect(q["queued"] == 15, "15 simulated phone sessions queued (debug build)")
+        self.expect(q["queued"] == 15, "15 simulated phone sessions queued (test hook)")
 
         # 3. a text note
         p.click("Note")
