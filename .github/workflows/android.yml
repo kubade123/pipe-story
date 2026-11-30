@@ -4,10 +4,24 @@ name: android
 # (debug + signed release APK) and an emulator end-to-end test against the sync
 # service and the pipeline (fake LLM). CI never calls a real LLM.
 
+# Runs only when the phone app, the desktop app (sync service, shared UI), the pipeline
+# or this test changed; superseded runs are cancelled (concurrency below).
 on:
   pull_request:
+    paths:
+      - "mobile/**"
+      - "app/**"
+      - "pipeline/**"
+      - "tools/android-e2e/**"
+      - ".github/workflows/android.yml"
   push:
     branches: [main]
+    paths:
+      - "mobile/**"
+      - "app/**"
+      - "pipeline/**"
+      - "tools/android-e2e/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
