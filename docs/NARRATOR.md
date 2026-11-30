@@ -47,7 +47,7 @@ One JSON document: `story_date, episode_no, voice, quiet_day, profile, day, beat
 
 `narrator/prompts/base.md` (rules + output format) + one voice file: `roast.md` (default), `coach.md`, `noir.md`. Each file starts with `version: …`; `prompt_version` stored per episode is `base-N+voice-N`. Bump the version when a prompt changes. The output schema is `narrator/episode.schema.json` (JSON Schema 2020-12); keys are requested in order with `title` last.
 
-Titles are written in the voice's own style (base-4 / voice-3): each voice file has a `TITLE:` line (roast: a punchline; coach: a plain game-tape headline; noir: a pulp case-file name), because the live check showed the three voices giving one day near-identical titles. `tools/story-eval` measures title similarity across voices for the same day (docs/SELFTEST.md).
+Titles are written in the voice's own style (base-4 / voice-3): each voice file has a `TITLE:` line (roast: a punchline; coach: a plain game-tape headline; noir: a pulp case-file name), because the live check showed the three voices giving one day near-identical titles. Since base-5 a title must also not reuse a key phrase or the opening pattern of the titles in `previous_episodes` (the last 7). `tools/story-eval` measures title similarity across voices for the same day and title repeats within a voice across days (docs/SELFTEST.md).
 
 ## 7. Validation (FR-07)
 

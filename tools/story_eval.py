@@ -188,6 +188,29 @@ def title_similarity(titles: list[str]) -> dict:
     }
 
 
+def content_words(t: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9']+", (t or "").lower()) if w not in STOP]
+
+
+def is_repeat(a: str, b: str) -> bool:
+    """Two titles of one voice on different days that say the same thing: half of
+    their content words shared, or a shared two-word phrase ("scenic route")."""
+    wa, wb = set(content_words(a)), set(content_words(b))
+    if wa | wb and len(wa & wb) / len(wa | wb) >= 0.5:
+        return True
+    pa, pb = content_words(a), content_words(b)
+    return bool({tuple(pa[i:i + 2]) for i in range(len(pa) - 1)} & {tuple(pb[i:i + 2]) for i in range(len(pb) - 1)})
+
+
+def title_repeats(runs: list[dict]) -> dict:
+    """Per voice, pairs of titles across the simulated days that repeat each other."""
+    out = {}
+    for v in VOICES:
+        ts = [(r["scenario"], r["title"]) for r in runs if r["voice"] == v and r.get("title") and r.get("status") in ("passed", "retried")]
+        out[v] = [[a, b] for (_, a), (_, b) in itertools.combinations(ts, 2) if is_repeat(a, b)]
+    return {"pairs": sum(len(x) for x in out.values()), "per_voice": out}
+
+
 def mean(xs):
     xs = [x for x in xs if x is not None]
     return round(sum(xs) / len(xs), 3) if xs else None
@@ -216,33 +239,40 @@ def evaluate(args) -> tuple[dict, Path]:
     d = date.fromisoformat(args.date)
     runs, days = [], {}
     quiet = lambda *a, **k: None  # noqa: E731
-    for sc in scenarios:
-        home = homes / sc
-        m = simulate(home, sc, d, args.seed)
-        os.environ["PIPESTORY_HOME"] = str(home)
-        os.environ["PIPESTORY_CHROME_USER_DATA"] = str(chrome_dir(home))
-        rc = run_day(home, d, force=True, log=quiet, chrome_dir=chrome_dir(home), episode=False)
-        con = db.connect(Paths(home).db)
-        try:
-            probs = check_day(con, m)
-        finally:
-            con.close()
-        days[sc] = {"build_exit": rc, "beat_problems": probs, "secrets": m.get("secrets", {})}
-        (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort), encoding="utf-8")
-        cfg = Config.load(home)
-        s = prov.LLMSettings.from_config(cfg.llm)
-        if s.is_cloud:
-            engine.record_approval(Paths(home), s, Path("tools/story-eval (simulated data only)"))
-        for v in voices:
-            r = {"scenario": sc, "voice": v, "status": "skipped", "title": "", "dek": "", "hook": "", "violations": [], "fallback_reason": None,
-                 "calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "doc": None}
+    # One home per voice; the scenarios are consecutive days in it, so each episode
+    # sees that voice's earlier episodes (previous_episodes: titles, next-time) as in real use.
+    from datetime import timedelta  # noqa: PLC0415
+
+    for v in voices:
+        home = homes / v
+        for i, sc in enumerate(scenarios):
+            di = d + timedelta(days=i)
+            m = simulate(home, sc, di, args.seed)
+            os.environ["PIPESTORY_HOME"] = str(home)
+            os.environ["PIPESTORY_CHROME_USER_DATA"] = str(chrome_dir(home))
+            rc = run_day(home, di, force=True, log=quiet, chrome_dir=chrome_dir(home), episode=False)
+            con = db.connect(Paths(home).db)
+            try:
+                probs = check_day(con, m)
+            finally:
+                con.close()
+            prev = days.get(sc, {"build_exit": 0, "beat_problems": [], "secrets": {}})
+            days[sc] = {"build_exit": max(rc, prev["build_exit"]), "beat_problems": sorted(set(prev["beat_problems"]) | set(probs)),
+                        "secrets": m.get("secrets", {}) or prev["secrets"], "date": str(di)}
+            if i == 0:
+                (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort), encoding="utf-8")
+                s = prov.LLMSettings.from_config(Config.load(home).llm)
+                if s.is_cloud:
+                    engine.record_approval(Paths(home), s, Path("tools/story-eval (simulated data only)"))
+            r = {"scenario": sc, "voice": v, "date": str(di), "status": "skipped", "title": "", "dek": "", "hook": "", "violations": [],
+                 "fallback_reason": None, "calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "doc": None}
             if guard.stopped:
                 r["fallback_reason"] = guard.stopped
                 runs.append(r)
                 continue
             n0 = len(counter["calls"])
             try:
-                res = engine.build_episode(home, d, voice=v, force=True, toast=False, log=quiet)
+                res = engine.build_episode(home, di, voice=v, force=True, toast=False, log=quiet)
                 doc = res.doc
             except engine.EpisodeError as e:
                 r.update(status="error", fallback_reason=str(e))
@@ -268,6 +298,8 @@ def evaluate(args) -> tuple[dict, Path]:
             )
             runs.append(r)
             print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f}  {r['title']}", flush=True)
+    order = {sc: i for i, sc in enumerate(scenarios)}
+    runs.sort(key=lambda r: (order[r["scenario"]], voices.index(r["voice"])))
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
     if args.compare:
         try:
@@ -336,6 +368,7 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
             "pairs": sum(d["pairs"] for d in diversity.values()),
             "per_scenario": diversity,
         },
+        "title_repeats": title_repeats(runs),
         "templates": [{"scenario": r["scenario"], "voice": r["voice"], "reason": r["fallback_reason"], "violations": r["violations"]}
                       for r in runs if r["status"] == "template"],
         "runs": [{k: v for k, v in r.items() if k != "doc"} for r in runs],
@@ -347,9 +380,11 @@ def compare(old: dict, new: dict) -> dict:
     return {
         "before": {"prompts": old.get("prompt_version"), "mean_jaccard": o.get("mean_jaccard"), "mean_char": o.get("mean_char"),
                    "identical_pairs": o.get("identical_pairs"), "pass_rate": (old.get("aggregate") or {}).get("pass_rate"),
+                   "title_repeats": title_repeats(old.get("runs") or [])["pairs"],
                    "titles": {s: d.get("titles") for s, d in (o.get("per_scenario") or {}).items()}},
         "after": {"prompts": new.get("prompt_version"), "mean_jaccard": n["mean_jaccard"], "mean_char": n["mean_char"],
-                  "identical_pairs": n["identical_pairs"], "pass_rate": new["aggregate"]["pass_rate"]},
+                  "identical_pairs": n["identical_pairs"], "pass_rate": new["aggregate"]["pass_rate"],
+                  "title_repeats": new["title_repeats"]["pairs"]},
     }
 
 
@@ -441,16 +476,22 @@ def render_html(s: dict, runs: list[dict]) -> str:
     out.append("</table></div>")
     if s.get("compare") and "before" in s["compare"]:
         c = s["compare"]
-        out.append("<h2>Before / after the voice-title prompt change</h2><table><tr><th></th><th>prompts</th><th class=num>word Jaccard</th><th class=num>char</th><th class=num>identical pairs</th><th class=num>pass rate</th></tr>")
+        out.append("<h2>Before / after the voice-title prompt change</h2><table><tr><th></th><th>prompts</th><th class=num>word Jaccard</th><th class=num>char</th><th class=num>identical pairs</th><th class=num>title repeats</th><th class=num>pass rate</th></tr>")
         for k in ("before", "after"):
             x = c[k]
-            out.append(f"<tr><td>{k}</td><td>{e(x['prompts'])}</td><td class=num>{e(x['mean_jaccard'])}</td><td class=num>{e(x['mean_char'])}</td><td class=num>{e(x['identical_pairs'])}</td><td class=num>{pct(x['pass_rate'])}</td></tr>")
+            out.append(f"<tr><td>{k}</td><td>{e(x['prompts'])}</td><td class=num>{e(x['mean_jaccard'])}</td><td class=num>{e(x['mean_char'])}</td><td class=num>{e(x['identical_pairs'])}</td><td class=num>{e(x.get('title_repeats'))}</td><td class=num>{pct(x['pass_rate'])}</td></tr>")
         out.append("</table>")
         if c["before"].get("titles"):
             out.append("<details><summary>Titles before</summary><table>")
             for sc, t in c["before"]["titles"].items():
                 out.append(f"<tr><td>{e(sc)}</td>" + "".join(f"<td>{e((t or {}).get(v))}</td>" for v in VOICES) + "</tr>")
             out.append("</table></details>")
+    tr = s["title_repeats"]
+    out.append(f"<h2>Title repeats across days (same voice)</h2><p>{tr['pairs']} pair(s) of titles of one voice repeat each other "
+               "(half the content words shared, or a shared two-word phrase).</p><ul>")
+    for v, pairs in tr["per_voice"].items():
+        out += [f"<li>{e(v)}: “{e(a)}” / “{e(b)}”</li>" for a, b in pairs]
+    out.append("</ul>")
     out.append(f"<h2>Privacy check</h2><p class={leak_cls}>{pv['leaks']} leak(s): {pv['secrets_seeded']} secrets seeded in privacy-trap (tokens, emails, phone numbers, IPs, query secrets, internal host) "
                f"were searched in {pv['files_scanned']} files, including every prompt payload and LLM answer ({pv['prompt_files_scanned']} prompt logs).</p>")
     for h_ in pv["hits"]:
@@ -497,10 +538,11 @@ def main(argv=None) -> int:
         print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
+    print(f"  title repeats across days (same voice): {s['title_repeats']['pairs']} pair(s)")
     print(f"  title similarity across voices: word Jaccard {td['mean_jaccard']}, char {td['mean_char']}, identical {td['identical_pairs']}/{td['pairs']}")
     if s.get("compare", {}).get("before"):
         b = s["compare"]["before"]
-        print(f"  before ({b['prompts']}): word Jaccard {b['mean_jaccard']}, char {b['mean_char']}, identical {b['identical_pairs']}")
+        print(f"  before ({b['prompts']}): word Jaccard {b['mean_jaccard']}, char {b['mean_char']}, identical {b['identical_pairs']}, repeats {b['title_repeats']}")
     print(f"report: {out / 'report.html'}")
     bad = pv["leaks"] > 0 or any(d["beat_problems"] for d in s["days"].values())
     return 1 if bad else 0

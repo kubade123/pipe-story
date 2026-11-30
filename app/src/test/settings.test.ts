@@ -186,6 +186,21 @@ describe("First-run wizard", () => {
     await waitFor(() => expect(ondone).toHaveBeenCalled());
   });
 
+  it("shows the storyteller choices at once with settings App already loaded", () => {
+    api.collector.mockReturnValue(new Promise(() => {})); // a slow recorder check must not block step 1
+    render(Wizard, { ondone: vi.fn(), initial: structuredClone(base) });
+    // synchronously: no await, no second config call
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getByLabelText(/No LLM/)).toBeTruthy();
+    expect(api.configShow).not.toHaveBeenCalled();
+  });
+
+  it("loads the settings itself when started without them", async () => {
+    render(Wizard, { ondone: vi.fn() });
+    expect(screen.getByRole("status").textContent).toMatch(/Loading your settings/);
+    expect(await screen.findAllByRole("radio")).toHaveLength(4);
+  });
+
   it("jumps back to the step with an invalid field", async () => {
     api.configSave.mockResolvedValue({ ok: false, errors: { "llm.base_url": "Use an address like http://localhost:11434" } });
     render(Wizard, { ondone: vi.fn() });

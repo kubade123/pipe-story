@@ -62,7 +62,8 @@ like everywhere else.
 
 ## 2. Live story evaluation: `tools/story-eval`
 
-Runs on the VPS only. For each scenario × voice (roast, coach, noir) it simulates the day,
+Runs on the VPS only. For each voice (roast, coach, noir) it builds the scenarios as consecutive
+days in one home (so every episode sees that voice's earlier episodes, as in real use), simulates each day,
 builds it with the real pipeline and writes the episode with provider `anthropic`, model
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
@@ -98,7 +99,8 @@ usage of every call, including retries.
   of every scenario. Must be 0;
 - title diversity: for each day, the mean pairwise similarity of the three voices' titles
   (word Jaccard on content words, and a character ratio; 1.0 = identical) and the number of
-  identical pairs. With `--compare`, a before/after table. `selftest.sh --live` compares
+  identical pairs; title repeats: pairs of one voice's titles on different days that share half
+  their content words or a two-word phrase. With `--compare`, a before/after table. `selftest.sh --live` compares
   with the newest `selftest-report/*-baseline` run automatically.
 
 Exit code 1 on a privacy leak or a simulated day without its beats.

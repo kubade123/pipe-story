@@ -141,24 +141,53 @@ class UiTest:
     def h1(self) -> str:
         return self.one("h1").text.strip()
 
+    def shown(self, sel: str) -> list:
+        return [e for e in self.css(sel) if e.is_displayed()]
+
+    def expect(self, checks: dict, timeout=5, what="content") -> None:
+        """{css selector: minimum number of VISIBLE elements}; fails with what is missing."""
+        try:
+            self.wait(lambda: all(len(self.shown(k)) >= n for k, n in checks.items()), timeout, what)
+        except AssertionError:
+            have = {k: len(self.shown(k)) for k in checks}
+            raise AssertionError(f"{what}: expected at least {checks}, visible {have}") from None
+
+    def no_active_nav(self) -> None:
+        tabs = self.css('nav[aria-label="Sections"]')
+        active = [b.text for b in self.css('nav[aria-label="Sections"] button[aria-current="true"]')]
+        assert not tabs or not active, f"the wizard shows section tabs with {active} active"
+
     # -------------------------------------------------------------- steps --
     def wizard(self) -> None:
         self.one('section[aria-label="First-time setup"]', 30)
         self.wait(lambda: self.h1() == "Storyteller", what="wizard step 1")
+        # the choices come with the step, not seconds later (2 s for rendering only)
+        self.expect({"label.choice": 4}, 2, "storyteller choices on step 1")
+        labels = [e.text.split("\n")[0] for e in self.shown("label.choice")]
+        assert any("No LLM" in t for t in labels) and any("Ollama" in t for t in labels), labels
+        self.expect({".savebar button.primary": 1}, 2, "Next button")
+        self.no_active_nav()
         self.shot("wizard-1-storyteller")
         # the radio itself is visually hidden; the user clicks its label card
         self.click(self.wait(lambda: (self.d.find_elements(By.XPATH, "//label[.//input[@name='provider' and @value='none']]") or [None])[0], 20, "No LLM choice"))
         self.wait(lambda: self.one('input[name="provider"][value="none"]').is_selected(), 10, "No LLM selected")
         self.button("Next").click()
         self.wait(lambda: self.h1() == "About you", what="wizard step 2")
+        self.expect({"#p-name": 1, "#p-role": 1, "#p-city": 1, "#p-goal": 1, "#p-jokes": 1, "#p-avoid": 1}, 5, "profile fields on step 2")
         self.type_into("#p-name", "CI Tester")
+        self.no_active_nav()
         self.shot("wizard-2-about-you")
         self.button("Next").click()
         self.wait(lambda: self.h1() == "Privacy", what="wizard step 3")
+        self.expect({"#pv-apps": 1, "#pv-titles": 1, "#pv-doms": 1, "#pv-work": 1, "#pv-int": 1}, 5, "privacy fields on step 3")
+        self.no_active_nav()
         self.shot("wizard-3-privacy")
         self.button("Next").click()  # saves the settings
         self.wait(lambda: self.h1() == "Start recording", 30, "wizard step 4")
-        assert self.button("Start recording"), "no Start recording button"
+        b = self.button("Start recording", timeout=30)  # after the recorder status check
+        assert b.is_displayed() and b.is_enabled(), "Start recording is not usable"
+        self.expect({".savebar button.primary": 1}, 2, "Finish button")
+        self.no_active_nav()
         self.shot("wizard-4-start-recording")
         self.button("Finish").click()
         self.wait(lambda: self.h1() == "Health check", 30, "Health after the wizard")
@@ -168,7 +197,7 @@ class UiTest:
     def settings(self) -> None:
         self.click(self.button("Settings", "//nav"))
         self.wait(lambda: self.h1() == "Settings", what="Settings page")
-        self.one("#d-tz")
+        self.expect({"label.choice": 4, "#p-name": 1, "#d-start": 1, "#d-tz": 1, "#d-voice": 1, "#pv-doms": 1, "#f-data": 1, ".savebar button[type=submit]": 1}, 30, "Settings fields")
         self.shot("settings-loaded")
         bad = {
             "#d-tz": "Mars/Olympus",
@@ -185,6 +214,7 @@ class UiTest:
         assert all(msgs.values()), f"empty inline error: {msgs}"
         status = self.text('.savebar [role="status"]')
         assert "need a fix" in status, f"unexpected save status {status!r}"
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", self.d.find_element(By.ID, "err-timezone"))
         self.shot("settings-invalid-values")
         before = (DATA / "pipestory.toml").read_bytes()
         assert b"Mars/Olympus" not in before, "invalid values were written"
@@ -230,9 +260,12 @@ class UiTest:
         assert st.get("Settings file") == "ok", st
         assert st.get("Storyteller (LLM)") == "ok", f"the fake storyteller should be ok: {st}"
         assert "Today's activity" in st and "Chrome history" in st and "Last episode build" in st, st
+        self.expect({"ul.checks li.check": 6, "ul.checks li.check p": 6}, 5, "health check details")
+        self.button("Build today's episode")
         self.shot("health-initial")
         self.click(self.button("Start", "//ul[@class='checks']"))
         self.button("Stop", "//ul[@class='checks']", 30)
+        assert "Running" in self.css("ul.checks li.check")[0].text, self.css("ul.checks li.check")[0].text
         self.shot("collector-running")
         print("  collector running; recording 30 s")
         time.sleep(30)
@@ -243,6 +276,7 @@ class UiTest:
         st = self.health()
         print(f"  health after recording: {st}")
         assert st.get("Today's activity") in ("ok", "warn"), f"nothing recorded in 30 s: {st}"
+        assert st.get("Collector") == "fail" and "Not running" in self.css("ul.checks li.check")[0].text, st
         self.shot("collector-stopped")
 
     def add_simulated_morning(self, exe: str) -> None:
@@ -260,24 +294,33 @@ class UiTest:
             f.write(lines)
         print(f"  added {len(lines.splitlines())} simulated segments to {spool.name}")
 
+    def check_episode(self, voice: str) -> None:
+        self.expect({'[data-testid="episode"] h1': 1, "p.dek": 1, "section.coldopen p": 1, "section.story article.chapter": 1, ".persona button": 3}, 30, f"{voice} episode")
+        title = self.shown('[data-testid="episode"] h1')[0].text.strip()
+        hook = self.text("section.coldopen")
+        acts = self.shown("section.story article.chapter")
+        pressed = [b.text for b in self.css(".persona button") if b.get_attribute("aria-pressed") == "true"]
+        print(f"  {voice}: {title!r}, hook {len(hook)} chars, {len(acts)} act(s)")
+        assert title and len(hook) > 20 and acts, "episode view is missing the title, the hook or acts"
+        assert pressed == [voice.capitalize()], f"voice buttons pressed: {pressed}"
+
     def build_episode(self) -> None:
         self.health()
         self.click(self.button("Build today's episode"))
-        self.wait(lambda: "working" in self.text(".job") or "done" in self.text(".job"), 30, "build started")
-        self.shot("build-running")
+        self.wait(lambda: "working" in self.text(".job") or "done" in self.text(".job") or self.css('[data-testid="episode"]'), 30, "build started")
+        if self.shown(".job"):
+            self.expect({".job pre.log": 1}, 5, "build log")
+            self.shot("build-running")
         self.wait(lambda: ("done" in self.text(".job p") or "did not finish" in self.text(".job p")) or self.css('[data-testid="episode"]'), 300, "build finished")
         assert not self.css(".job .notice.err"), f"build failed: {self.text('.job')}"
-        art = self.one('[data-testid="episode"]', 60)
-        title = art.find_element(By.TAG_NAME, "h1").text.strip()
-        hook = self.text("section.coldopen")
-        acts = self.css("section.story article.chapter")
-        print(f"  episode: {title!r}, hook {len(hook)} chars, {len(acts)} act(s)")
-        assert title and hook and acts, "episode view is missing the title, the hook or acts"
+        self.one('[data-testid="episode"]', 60)
+        self.check_episode("roast")
         self.shot("episode-view")
         self.click(self.button("Coach", "//div[@class='persona']"))
         self.wait(lambda: self.button("Coach", "//div[@class='persona']").get_attribute("aria-pressed") == "true", 120, "coach voice")
         assert not self.css('[data-testid="episode"] .notice.err'), self.text('[data-testid="episode"] .notice')
         self.d.execute_script("window.scrollTo(0, 0)")
+        self.check_episode("coach")
         self.shot("episode-voice-coach")
 
     def data_folder_button(self) -> None:

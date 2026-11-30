@@ -54,8 +54,10 @@ def test_cost_guard_max_calls(tmp_path):
     (run,) = list(tmp_path.iterdir())
     s = json.loads((run / "summary.json").read_text(encoding="utf-8"))
     assert s["guard"]["calls"] == 4 and "max-calls 4" in s["guard"]["stopped"]
-    st = [r["status"] for r in s["runs"]]
-    assert st[:4] == ["passed"] * 4 and set(st[4:]) <= {"guard-stopped", "skipped"} and len(st) == 6
+    st = {(r["scenario"], r["voice"]): r["status"] for r in s["runs"]}
+    assert len(st) == 6 and sum(x == "passed" for x in st.values()) == 4
+    # voices run in order, each over consecutive days: noir is the one the guard stopped
+    assert {st[("quiet-day", "noir")], st[("late-night", "noir")]} <= {"guard-stopped", "skipped"}
 
 
 def test_title_similarity():

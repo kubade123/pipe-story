@@ -6,12 +6,14 @@
   import Wizard from "./lib/Wizard.svelte";
   import { configShow, getEpisode, initialDate, listEpisodes, regenerate } from "./lib/api";
   import { shortDate } from "./lib/text";
+  import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Voice } from "./lib/types";
 
   type Theme = "system" | "light" | "dark";
   type View = "episodes" | "health" | "settings" | "setup";
 
   let view: View = $state("episodes");
+  let setupInfo: ConfigShow | null = $state(null);
 
   let episodes: IndexEntry[] = $state([]);
   let current: Episode | null = $state(null);
@@ -68,7 +70,10 @@
       // first run: no settings saved yet -> setup wizard
       try {
         const cfg = await configShow();
-        if (!cfg.exists) view = "setup";
+        if (!cfg.exists) {
+          setupInfo = cfg;
+          view = "setup";
+        }
       } catch {
         /* the episode view still works */
       }
@@ -90,11 +95,13 @@
 <div class="bar gutter">
   <div class="bar-in">
     <div class="logo">Pipe<span>Story</span></div>
+    {#if view !== "setup"}
     <nav class="tabs" aria-label="Sections">
       <button type="button" class="pill" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>Episodes</button>
       <button type="button" class="pill" aria-current={view === "health"} onclick={() => (view = "health")}>Health</button>
-      <button type="button" class="pill" aria-current={view === "settings" || view === "setup"} onclick={() => (view = "settings")}>Settings</button>
+      <button type="button" class="pill" aria-current={view === "settings"} onclick={() => (view = "settings")}>Settings</button>
     </nav>
+    {/if}
     {#if view === "episodes"}
     <nav class="daynav" aria-label="Episodes, newest first">
       {#each episodes as e (e.story_date)}
@@ -113,7 +120,7 @@
 
 <main class="gutter">
   {#if view === "setup"}
-    <Wizard ondone={() => (view = "health")} />
+    <Wizard initial={setupInfo} ondone={() => (view = "health")} />
   {:else if view === "health"}
     <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
   {:else if view === "settings"}
