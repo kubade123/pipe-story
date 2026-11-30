@@ -8,12 +8,19 @@
 //! * Opens on the episode named in a `pipestory://episode/YYYY-MM-DD` link
 //!   (the toast's click target). The installer registers the scheme.
 //!
-//! No tray, autostart or collector yet (M3).
+//! * Settings, Health and the first-run wizard talk to the same CLI with JSON
+//!   (`config show|save|reset`, `llm-check --json`, `health --json`, ...); the
+//!   app never edits pipestory.toml itself.
+//! * Starts, stops and checks the bundled collector (`pipestory-collector.exe`).
+//!
+//! No tray, autostart or morning trigger yet (M3).
 
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-use serde_json::Value;
+use serde_json::{json, Value};
+use tauri::Emitter;
 
 /// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
@@ -80,18 +87,19 @@ fn get_episode(date: String) -> Result<Value, String> {
 }
 
 /// The pipeline CLI: PIPESTORY_CLI, else the sidecar next to this exe, else PATH.
-fn pipeline_cli() -> PathBuf {
-    if let Some(p) = std::env::var_os("PIPESTORY_CLI") {
+/// A bundled sidecar: the env override, else next to this exe, else PATH.
+fn sidecar(env: &str, stem: &str) -> PathBuf {
+    if let Some(p) = std::env::var_os(env) {
         return PathBuf::from(p);
     }
     let name = if cfg!(windows) {
-        "pipestory.exe"
+        format!("{stem}.exe")
     } else {
-        "pipestory"
+        stem.to_string()
     };
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let p = dir.join(name);
+            let p = dir.join(&name);
             if p.exists() {
                 return p;
             }
@@ -100,19 +108,222 @@ fn pipeline_cli() -> PathBuf {
     PathBuf::from(name)
 }
 
-fn run_cli(args: &[&str]) -> Result<Value, String> {
-    let cli = pipeline_cli();
-    let mut cmd = Command::new(&cli);
-    cmd.args(args);
+fn pipeline_cli() -> PathBuf {
+    sidecar("PIPESTORY_CLI", "pipestory")
+}
+
+fn collector_exe() -> PathBuf {
+    sidecar("PIPESTORY_COLLECTOR", "pipestory-collector")
+}
+
+/// No console window for child processes; unbuffered Python output.
+fn hidden(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd.env("PYTHONUNBUFFERED", "1")
+}
+
+/// Subcommands the UI may run. Everything else is refused.
+pub fn allowed(args: &[String]) -> bool {
+    matches!(
+        args.first().map(String::as_str),
+        Some(
+            "config"
+                | "llm-check"
+                | "llm-models"
+                | "health"
+                | "cloud-preview"
+                | "cloud-approve"
+                | "secret"
+                | "episodes"
+                | "episode"
+                | "run"
+        )
+    )
+}
+
+/// The JSON answer is the last stdout line that starts with `{`.
+pub fn last_json(stdout: &str) -> Value {
+    stdout
+        .lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with('{'))
+        .and_then(|l| serde_json::from_str::<Value>(l).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn cli_capture(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
+    let exe = pipeline_cli();
+    let mut cmd = Command::new(&exe);
+    hidden(&mut cmd)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot start the pipeline ({}): {e}", exe.display()))?;
+    if let Some(mut si) = child.stdin.take() {
+        let _ = si.write_all(stdin.unwrap_or("").as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    Ok(json!({
+        "code": out.status.code().unwrap_or(-1),
+        "json": last_json(&stdout),
+        "stdout": stdout,
+        "stderr": String::from_utf8_lossy(&out.stderr),
+    }))
+}
+
+/// Run the pipeline CLI (allowlisted subcommands) with optional stdin.
+#[tauri::command]
+async fn cli(args: Vec<String>, stdin: Option<String>) -> Result<Value, String> {
+    if !allowed(&args) {
+        return Err("not allowed".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || cli_capture(&args, stdin.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Long jobs (building a day): stdout lines go to the UI as `pipeline-output` events.
+#[tauri::command]
+async fn cli_stream(
+    app: tauri::AppHandle,
+    job: String,
+    args: Vec<String>,
+) -> Result<Value, String> {
+    if !allowed(&args) {
+        return Err("not allowed".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = pipeline_cli();
+        let mut cmd = Command::new(&exe);
+        hidden(&mut cmd)
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("cannot start the pipeline ({}): {e}", exe.display()))?;
+        let mut err = child.stderr.take().ok_or("no stderr")?;
+        let err_thread = std::thread::spawn(move || {
+            let mut s = Vec::new();
+            let _ = err.read_to_end(&mut s);
+            String::from_utf8_lossy(&s).to_string()
+        });
+        if let Some(out) = child.stdout.take() {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                let _ = app.emit("pipeline-output", json!({ "job": job, "line": line }));
+            }
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let stderr = err_thread.join().unwrap_or_default();
+        Ok(json!({ "code": status.code().unwrap_or(-1), "stderr": stderr }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn collector_running(exe: &Path) -> bool {
+    let mut c = Command::new(exe);
+    hidden(&mut c)
+        .arg("status")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    c.status().map(|s| s.success()).unwrap_or(false)
+}
+
+/// `status`, `start` (detached, survives the app) or `stop` the collector.
+#[tauri::command]
+async fn collector(action: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = collector_exe();
+        match action.as_str() {
+            "status" => {}
+            "start" => {
+                if !collector_running(&exe) {
+                    let mut c = Command::new(&exe);
+                    hidden(&mut c)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null());
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        const DETACHED_PROCESS: u32 = 0x0000_0008;
+                        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+                        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                        c.creation_flags(
+                            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
+                        );
+                    }
+                    c.spawn().map_err(|e| {
+                        format!("cannot start the collector ({}): {e}", exe.display())
+                    })?;
+                    for _ in 0..20 {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        if collector_running(&exe) {
+                            break;
+                        }
+                    }
+                }
+            }
+            "stop" => {
+                let mut c = Command::new(&exe);
+                hidden(&mut c)
+                    .arg("stop")
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                let _ = c.status();
+            }
+            _ => return Err("unknown action".into()),
+        }
+        let log = data_home().join("logs").join("collector.log");
+        Ok(json!({
+            "running": collector_running(&exe),
+            "exe": exe.display().to_string(),
+            "log": log.display().to_string(),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn data_folder() -> String {
+    data_home().display().to_string()
+}
+
+#[tauri::command]
+fn open_data_folder() -> Result<(), String> {
+    let p = data_home();
+    std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    Command::new(opener)
+        .arg(&p)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("cannot open {}: {e}", p.display()))
+}
+
+fn run_cli(args: &[&str]) -> Result<Value, String> {
+    let exe = pipeline_cli();
+    let mut cmd = Command::new(&exe);
+    hidden(&mut cmd).args(args);
     let out = cmd
         .output()
-        .map_err(|e| format!("cannot start the pipeline ({}): {e}", cli.display()))?;
+        .map_err(|e| format!("cannot start the pipeline ({}): {e}", exe.display()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let tail: Vec<&str> = err.lines().rev().take(4).collect();
@@ -168,7 +379,12 @@ pub fn run() {
             list_episodes,
             get_episode,
             regenerate_episode,
-            initial_date
+            initial_date,
+            cli,
+            cli_stream,
+            collector,
+            data_folder,
+            open_data_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running PipeStory");
@@ -190,6 +406,19 @@ mod tests {
         assert_eq!(date_from_link("pipestory://episode/..%2F"), None);
         assert_eq!(date_from_link("C:\\x.md"), None);
         assert!(valid_voice("noir") && !valid_voice("--force"));
+    }
+
+    #[test]
+    fn only_known_subcommands() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(allowed(&a(&["config", "show"])) && allowed(&a(&["run", "--date", "today"])));
+        assert!(!allowed(&a(&["ops"])) && !allowed(&a(&["--version"])) && !allowed(&[]));
+    }
+
+    #[test]
+    fn last_json_line() {
+        assert_eq!(last_json("note: x\n{\"ok\": true}\n")["ok"], json!(true));
+        assert_eq!(last_json("no json"), Value::Null);
     }
 
     #[test]

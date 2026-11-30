@@ -99,6 +99,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
           Copy-Item ..\dist\pipestory.exe src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
+          Copy-Item ..\collector\target\release\pipestory-collector.exe src-tauri\binaries\pipestory-collector-x86_64-pc-windows-msvc.exe
           npm run build
           Push-Location src-tauri
           cargo clippy --all-targets -- -D warnings
@@ -106,7 +107,7 @@ jobs:
           cargo test
           if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
           Pop-Location
-      - name: Tauri installer (NSIS) with pipestory.exe as sidecar
+      - name: Tauri installer (NSIS, per-machine) with pipestory.exe and the collector as sidecars
         working-directory: app
         shell: pwsh
         run: |
@@ -179,22 +180,47 @@ jobs:
           # the bundled sidecar answers too
           $side = Get-ChildItem 'app\src-tauri\target\release' -Filter 'pipestory.exe' | Select-Object -First 1
           if ($side) { & $side.FullName --version }
+      - name: Installer test (silent per-machine install, sidecars, uninstall keeps data)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
+          $p = Start-Process -FilePath $inst.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          $dir = Join-Path $env:ProgramFiles 'PipeStory'
+          Get-ChildItem $dir | Format-Table Name, Length
+          foreach ($f in 'pipestory-app.exe', 'pipestory.exe', 'pipestory-collector.exe', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing in $dir" }
+          }
+          $data = Join-Path $env:LOCALAPPDATA 'PipeStory'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'keep-me.txt') 'journal'
+          $v = Start-Process -FilePath (Join-Path $dir 'pipestory.exe') -ArgumentList '--version' -Wait -PassThru -NoNewWindow
+          if ($v.ExitCode -ne 0) { throw 'installed pipestory.exe does not run' }
+          if (-not (Test-Path 'Registry::HKEY_CLASSES_ROOT\pipestory')) { Write-Host 'note: pipestory:// scheme not found under HKCR' }
+          $u = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
+          if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
+          Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
       - name: Package pipestory-m2-windows.zip
         shell: pwsh
         run: |
           $pkg = 'pkg\pipestory-m2-windows'
-          New-Item -ItemType Directory -Force $pkg | Out-Null
+          $dev = Join-Path $pkg 'developer-tools'
+          New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
-          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1, docs\TESTING-M2.md $pkg
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
+          Copy-Item docs\TESTING-M2.md $pkg
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
           Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m2-windows.zip -Force
-          Get-ChildItem $pkg | Format-Table Name, Length
+          Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
       - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-          $pkg = (Resolve-Path 'pkg\pipestory-m2-windows').Path
+          $pkg = (Resolve-Path 'pkg\pipestory-m2-windows\developer-tools').Path
           $exe = Join-Path $pkg 'pipestory.exe'
           function Run([string]$file, [string[]]$argList, [int[]]$expect) {
             $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')

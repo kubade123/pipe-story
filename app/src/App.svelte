@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import EpisodeView from "./lib/Episode.svelte";
-  import { getEpisode, initialDate, listEpisodes, regenerate } from "./lib/api";
+  import Health from "./lib/Health.svelte";
+  import Settings from "./lib/Settings.svelte";
+  import Wizard from "./lib/Wizard.svelte";
+  import { configShow, getEpisode, initialDate, listEpisodes, regenerate } from "./lib/api";
   import { shortDate } from "./lib/text";
   import type { Episode, IndexEntry, Voice } from "./lib/types";
 
   type Theme = "system" | "light" | "dark";
+  type View = "episodes" | "health" | "settings" | "setup";
+
+  let view: View = $state("episodes");
 
   let episodes: IndexEntry[] = $state([]);
   let current: Episode | null = $state(null);
@@ -59,6 +65,13 @@
     try { saved = (localStorage.getItem("pipestory.theme") as Theme) || "system"; } catch { /* ignore */ }
     applyTheme(saved);
     (async () => {
+      // first run: no settings saved yet -> setup wizard
+      try {
+        const cfg = await configShow();
+        if (!cfg.exists) view = "setup";
+      } catch {
+        /* the episode view still works */
+      }
       await refresh();
       const want = await initialDate().catch(() => null);
       const date = want && episodes.some((e) => e.story_date === want) ? want : episodes[0]?.story_date;
@@ -77,6 +90,12 @@
 <div class="bar gutter">
   <div class="bar-in">
     <div class="logo">Pipe<span>Story</span></div>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" class="pill" aria-current={view === "episodes"} onclick={() => (view = "episodes")}>Episodes</button>
+      <button type="button" class="pill" aria-current={view === "health"} onclick={() => (view = "health")}>Health</button>
+      <button type="button" class="pill" aria-current={view === "settings" || view === "setup"} onclick={() => (view = "settings")}>Settings</button>
+    </nav>
+    {#if view === "episodes"}
     <nav class="daynav" aria-label="Episodes, newest first">
       {#each episodes as e (e.story_date)}
         <button type="button" class="pill" aria-current={e.story_date === selected} title={e.title} onclick={() => open(e.story_date)}>
@@ -84,6 +103,7 @@
         </button>
       {/each}
     </nav>
+    {/if}
     <button type="button" class="pill" onclick={() => applyTheme(nextTheme[theme])} aria-label="Theme: {theme}. Change theme">
       {theme === "system" ? "◐ Auto" : theme === "light" ? "☀ Light" : "☾ Dark"}
     </button>
@@ -92,14 +112,20 @@
 </div>
 
 <main class="gutter">
-  {#if current}
+  {#if view === "setup"}
+    <Wizard ondone={() => (view = "health")} />
+  {:else if view === "health"}
+    <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
+  {:else if view === "settings"}
+    <Settings />
+  {:else if current}
     <EpisodeView episode={current} {busyVoice} {error} {onvoice} />
   {:else if loading}
     <p class="empty" role="status">Loading episodes…</p>
   {:else}
     <div class="empty col">
       <p>No episodes yet.</p>
-      <p>Build one with <code>m2-check.ps1</code>, or run <code>pipestory run --date yesterday</code>.</p>
+      <p>Open <button type="button" class="linkish" onclick={() => (view = "health")}>Health</button> and press "Build today's episode".</p>
       {#if error}<p class="notice err">{error}</p>{/if}
     </div>
   {/if}

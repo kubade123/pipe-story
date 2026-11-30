@@ -3,7 +3,8 @@
   PipeStory M2 check: collect your screen activity, build the day, write the episode, open it in the app.
 
 .DESCRIPTION
-  Run from the folder you unzipped (pipestory-collector.exe, pipestory.exe and PipeStory-setup.exe sit next to this script):
+  Optional developer tool (the PipeStory app's Health page does the same). Run it from the zip's
+  developer-tools folder (pipestory-collector.exe and pipestory.exe sit next to this script):
 
     powershell -ExecutionPolicy Bypass -File .\m2-check.ps1                 # today: collect now, press Enter when done
     powershell -ExecutionPolicy Bypass -File .\m2-check.ps1 -Start          # start the collector and leave it running
@@ -29,7 +30,8 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $collector = Join-Path $here 'pipestory-collector.exe'
 $pipeline = Join-Path $here 'pipestory.exe'
-$installer = Join-Path $here 'PipeStory-setup.exe'
+$installer = @((Join-Path $here 'PipeStory-setup.exe'), (Join-Path (Split-Path $here -Parent) 'PipeStory-setup.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $installer) { $installer = Join-Path $here 'PipeStory-setup.exe' }
 $dataDir = if ($env:PIPESTORY_HOME) { $env:PIPESTORY_HOME } else { Join-Path $env:LOCALAPPDATA 'PipeStory' }
 $toml = Join-Path $dataDir 'pipestory.toml'
 

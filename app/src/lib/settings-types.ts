@@ -1,0 +1,86 @@
+// JSON shapes of `pipestory config show|save`, `llm-check --json`, `health --json`.
+
+export type Provider = "ollama" | "openai_compatible" | "anthropic" | "none";
+
+export interface LlmValues {
+  provider: Provider;
+  base_url?: string;
+  model?: string;
+  api_key_env?: string;
+  allow_cloud?: boolean;
+  [k: string]: unknown;
+}
+
+export interface SettingsValues {
+  timezone: string;
+  day_start: string;
+  passive_apps: string[];
+  passive_title_patterns: string[];
+  denylist_apps: string[];
+  denylist_domains: string[];
+  denylist_title_patterns: string[];
+  work_allowlist_domains: string[];
+  internal_hostnames: string[];
+  stories_dir: string;
+  profile: { name: string; role: string; city: string; weekly_goal: string; inside_jokes: string[]; avoid_topics: string[] };
+  llm: LlmValues;
+  narrator: { default_voice: "roast" | "coach" | "noir" };
+  notify?: { toast?: boolean };
+  [k: string]: unknown;
+}
+
+export interface ConfigShow {
+  path: string;
+  exists: boolean;
+  data_home: string;
+  ok: boolean;
+  error: string | null;
+  warnings: string[];
+  values: SettingsValues;
+  provider_defaults: Record<string, { base_url: string; model: string; api_key_env?: string }>;
+  stories_dir_effective: string;
+  api_key_stored: Record<string, boolean>;
+  cloud: { is_cloud: boolean; approved: boolean };
+}
+
+export interface SaveResult {
+  ok: boolean;
+  errors: Record<string, string>;
+  path?: string;
+}
+
+export interface LlmCheck {
+  ok: boolean;
+  code: number;
+  message: string;
+  is_cloud?: boolean;
+}
+
+export interface HealthCheck {
+  id: string;
+  label: string;
+  status: "ok" | "warn" | "fail";
+  detail: string;
+  fix: string;
+}
+
+export interface CollectorState {
+  running: boolean;
+  exe: string;
+  log: string;
+}
+
+export interface CloudPreview {
+  provider: string;
+  base_url: string;
+  is_cloud: boolean;
+  approved: boolean;
+  date: string | null;
+  payload: unknown;
+  message: string;
+}
+
+export interface JobResult {
+  code: number;
+  stderr: string;
+}

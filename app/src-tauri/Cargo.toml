@@ -1,6 +1,6 @@
 [package]
 name = "pipestory-app"
-version = "0.2.0"
+version = "0.2.1"
 description = "PipeStory episode viewer (M2)"
 edition = "2021"
 publish = false
