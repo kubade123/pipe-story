@@ -1083,6 +1083,15 @@ class UiTest:
         self.d.execute_script("document.querySelector('[data-testid=\"commentary\"]').scrollIntoView({block: 'center'})")
         assert "rekam catatan suara" in self.text('[data-testid="commentary"]').lower()
         self.shot("id-episode-commentary")
+        # M7: the day's tabs in Indonesian; the Data page of today's (Indonesian) story
+        tabs = [b.text for b in self.shown('[data-testid="mode-tabs"] [role="tab"]')]
+        assert tabs[:4] == ["Cerita", "Data", "Portofolio", "Belajar"], tabs
+        self.mode_tab("data")
+        self.wait(lambda: "angka-angkanya" in self.text('[data-testid="mode-page-data"] h1').lower(), 30, "the Data page in Indonesian")
+        page = json.loads((DATA / "episodes" / "modes" / f"{today}.data.json").read_text(encoding="utf-8"))
+        assert page["language"] == "id" and page["metrics"][0]["label"] == "Waktu layar", (page["language"], page["metrics"][0]["label"])
+        self.shot("id-mode-data")
+        self.click(self.one('[data-testid="mode-tab-story"]'))
         # Looking back
         self.click(self.button("Kilas balik", "//nav"))
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
