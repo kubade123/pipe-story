@@ -271,6 +271,8 @@ class Run:
         # 6. the phone reads it
         p.click("Episodes")
         self.screen("episodes")
+        # the tab syncs once by itself when it opens; Refresh is disabled until that finishes
+        p.wait("[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Refresh' && !b.disabled)", "Refresh enabled", 90)
         p.click("Refresh")
         p.wait("document.body.textContent.includes('Episode 1')", "the episode in the list", 90)
         self.shot("episodes", self.has("Episode 1", ep["title"]))
