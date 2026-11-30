@@ -312,7 +312,25 @@ def evaluate(args) -> tuple[dict, Path]:
             print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f} cards={','.join(r['cards']) or '-'}  {r['title']}", flush=True)
     order = {sc: i for i, sc in enumerate(scenarios)}
     runs.sort(key=lambda r: (order[r["scenario"]], voices.index(r["voice"])))
+    # M6: the recap of the simulated week, written per voice home (one storyteller call each)
+    recaps = {}
+    from pipestory import lookback  # noqa: PLC0415
+
+    for v in voices:
+        home = homes / v
+        if not (home / "episodes").exists():
+            continue
+        os.environ["PIPESTORY_HOME"] = str(home)
+        y, w, _ = d.isocalendar()
+        notes = []
+        try:
+            rc = lookback.summary(home, "month", d.strftime("%Y-%m"), force=True, log=notes.append) if not guard.stopped else None
+        except Exception as e:  # noqa: BLE001
+            rc, notes = None, [f"{type(e).__name__}: {e}"]
+        if rc:
+            recaps[v] = {"title": rc["title"], "arc": rc["arc"], "writer": rc["writer"], "episodes": rc["episode_count"], "notes": notes}
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
+    summary["recaps"] = recaps
     if args.compare:
         try:
             summary["compare"] = compare(json.loads(Path(args.compare).read_text(encoding="utf-8")), summary)
@@ -555,6 +573,8 @@ def main(argv=None) -> int:
         print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
+    for v, rc in s.get("recaps", {}).items():
+        print(f"  recap ({v}): {rc['title']!r} by {rc['writer']}" + (f" ({rc['notes'][0]})" if rc["notes"] else ""))
     nn = s["notes"]
     print(f"  notes: {nn['episodes_with_notes']} episode(s) told with a note; promise called back the next day in {nn['callbacks']}/{nn['callbacks_expected']}")
     c = s["cards"]
