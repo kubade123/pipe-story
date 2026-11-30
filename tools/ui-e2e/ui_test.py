@@ -914,7 +914,8 @@ class UiTest:
         card0 = next(c for c in due0 if c["question"] == q)
         shown_before = self.css('[data-testid="review-card"]')[0].text
         assert card0["answer"] not in shown_before and card0["topic"] not in shown_before, (shown_before, card0["answer"], card0["topic"])
-        assert "DuckDB" in self.text('[data-testid="review-card"] [data-testid="review-label"]'), self.text('[data-testid="review-label"]')
+        label = self.text('[data-testid="review-card"] [data-testid="review-label"]').lower()  # eyebrows are uppercase in CSS
+        assert "duckdb" in label and card0["answer"].lower() not in label, label
         # the learning bar's label is fully inside the bar
         box = self.d.execute_script("const r = document.querySelector('.ratio').getBoundingClientRect(), s = document.querySelector('.ratio span').getBoundingClientRect();"
                                     "return [r.top, r.bottom, s.top, s.bottom];")
