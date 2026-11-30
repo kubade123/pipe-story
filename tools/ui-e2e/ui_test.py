@@ -1,9 +1,11 @@
 """End-to-end test of the INSTALLED PipeStory app on Windows (CI: windows-latest).
 
-Drives pipestory-app.exe through WebDriver: tauri-driver (port 4444) starts the
-app with msedgedriver as the native WebView2 driver. Run after a silent install:
+Drives pipestory-app.exe through WebDriver (Selenium + msedgedriver). Default in CI:
+--attach-port, which starts the app with WebView2's remote debugging port open and
+attaches msedgedriver to it. Without it, tauri-driver on port 4444 is used.
+Run after a silent install:
 
-    python tools/ui-e2e/ui_test.py --app "C:\\Program Files\\PipeStory\\pipestory-app.exe" --out ui-screenshots
+    python tools/ui-e2e/ui_test.py --attach-port 9223 --edgedriver C:\\path\\msedgedriver.exe --out ui-screenshots
 
 Every step saves a PNG in --out; console errors (collected by the app in
 window.__pipestoryErrors, see app/src/lib/errors.ts) go to console-errors.json

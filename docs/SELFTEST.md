@@ -110,9 +110,15 @@ manual runs (not on pushes to main, to keep CI time down):
 
 1. downloads `pipestory-m2-windows.zip`, installs `PipeStory-setup.exe /S` (per machine, to
    Program Files) with an empty `%LOCALAPPDATA%\PipeStory`;
-2. `tauri-driver` (cargo, cached) with `msedgedriver` of the same version as the WebView2
-   runtime (`msedgedriver.microsoft.com`; the runner's own driver as fallback) drives the
-   installed `pipestory-app.exe` through Selenium (`tools/ui-e2e/ui_test.py`):
+2. `msedgedriver` of the same version as the WebView2 runtime (`msedgedriver.microsoft.com`;
+   the runner's own driver as fallback) drives the installed `pipestory-app.exe` through
+   Selenium (`tools/ui-e2e/ui_test.py --attach-port 9223`): the test starts the app with
+   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` and attaches the
+   driver with `debuggerAddress`. (wry always passes its own WebView2 browser arguments,
+   which makes WebView2 ignore that variable, so tauri-driver could not attach: its
+   msedgedriver failed with "DevToolsActivePort file doesn't exist". The app now builds its
+   main window in `setup` and appends the variable to wry's defaults when it is set; the
+   tauri-driver mode is still in the script, without `--attach-port`.)
    - first-run wizard, all 4 steps (storyteller "No LLM", name, privacy, start recording);
    - Settings: invalid time zone, stories folder, website and a 205-character name → the four
      inline errors; then valid values → "Saved."; `pipestory.toml` must be UTF-8 without BOM
@@ -132,8 +138,8 @@ Each step saves a PNG; artifact **`ui-screenshots`** (with `console-errors.json`
 the app itself (`app/src/lib/errors.ts`: `console.error`, uncaught errors and unhandled
 rejections into `window.__pipestoryErrors`); any entry fails the job.
 
-To run it on a Windows PC: install the app, `cargo install tauri-driver --locked`, download
-the msedgedriver matching `Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'`
-(`pv`), start `tauri-driver --native-driver C:\path\msedgedriver.exe`, then
-`pip install selenium` and `python tools\ui-e2e\ui_test.py`. It uses your real
-`%LOCALAPPDATA%\PipeStory`, so only on a test machine.
+To run it on a Windows PC: install the app, download the msedgedriver matching
+`Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'`
+(`pv`), `pip install selenium`, then
+`python tools\ui-e2e\ui_test.py --attach-port 9223 --edgedriver C:\path\msedgedriver.exe`.
+It uses your real `%LOCALAPPDATA%\PipeStory`, so only on a test machine.

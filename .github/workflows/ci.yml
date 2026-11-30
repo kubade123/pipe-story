@@ -310,14 +310,6 @@ jobs:
           python-version: "3.11"
       - name: Selenium
         run: python -m pip install --upgrade pip && python -m pip install "selenium==4.27.1"
-      - uses: actions/cache@v4
-        id: tauri-driver
-        with:
-          path: ~/.cargo/bin/tauri-driver.exe
-          key: tauri-driver-2.0.4-${{ runner.os }}
-      - name: tauri-driver
-        if: steps.tauri-driver.outputs.cache-hit != 'true'
-        run: cargo install tauri-driver --version 2.0.4 --locked
       - name: msedgedriver matching the WebView2 runtime
         shell: pwsh
         run: |
@@ -350,17 +342,15 @@ jobs:
       - name: UI test (wizard, settings, health, collector, build, voice, data folder)
         shell: pwsh
         run: |
+          # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port
+          # and attaches msedgedriver to it (debuggerAddress); see docs/SELFTEST.md.
           $code = 1
-          $drv = Start-Process -FilePath (Join-Path $env:USERPROFILE '.cargo\bin\tauri-driver.exe') -ArgumentList '--native-driver', $env:EDGEDRIVER -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\tauri-driver.out" -RedirectStandardError "$env:RUNNER_TEMP\tauri-driver.err"
-          Start-Sleep -Seconds 3
           try {
-            python tools\ui-e2e\ui_test.py --app "$env:ProgramFiles\PipeStory\pipestory-app.exe" --cli "$env:ProgramFiles\PipeStory\pipestory.exe" --out ui-screenshots
+            python tools\ui-e2e\ui_test.py --app "$env:ProgramFiles\PipeStory\pipestory-app.exe" --cli "$env:ProgramFiles\PipeStory\pipestory.exe" --out ui-screenshots --attach-port 9223 --edgedriver $env:EDGEDRIVER
             $code = $LASTEXITCODE
           } finally {
-            Stop-Process -Id $drv.Id -Force -ErrorAction SilentlyContinue
             Get-Process pipestory-app -ErrorAction SilentlyContinue | Stop-Process -Force
             & "$env:ProgramFiles\PipeStory\pipestory-collector.exe" stop 2>$null
-            Copy-Item "$env:RUNNER_TEMP\tauri-driver.*" ui-screenshots -ErrorAction SilentlyContinue
             Copy-Item (Join-Path $env:LOCALAPPDATA 'PipeStory\logs') ui-screenshots\app-logs -Recurse -ErrorAction SilentlyContinue
           }
           exit $code

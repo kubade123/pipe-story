@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
@@ -360,19 +360,51 @@ fn initial_date(state: tauri::State<'_, StartupDate>) -> Option<String> {
     state.0.clone()
 }
 
+/// wry always hands WebView2 its own AdditionalBrowserArguments, and then WebView2
+/// ignores the WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS environment variable, which is
+/// how WebDriver (msedgedriver, tauri-driver; the UI end-to-end test) opens the
+/// debugging port. When the variable is set: wry's default arguments plus it.
+/// Unset: None, and wry keeps its defaults.
+pub fn browser_args(env: Option<String>) -> Option<String> {
+    let extra = env?.trim().to_string();
+    if extra.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required {extra}"
+    ))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let startup = std::env::args().skip(1).find_map(|a| date_from_link(&a));
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .manage(StartupDate(startup))
-        .setup(|_app| {
+        .setup(|app| {
             // Installed builds get the scheme from the installer; dev builds register it here.
             #[cfg(all(debug_assertions, windows))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
-                let _ = _app.deep_link().register_all();
+                let _ = app.deep_link().register_all();
             }
+            // The main window ("create": false in tauri.conf.json) is built here so the
+            // WebView2 browser arguments can include WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
+            let cfg = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+                .ok_or("tauri.conf.json has no main window")?;
+            let mut win = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+            if let Some(args) =
+                browser_args(std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok())
+            {
+                win = win.additional_browser_args(&args);
+            }
+            win.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -393,6 +425,15 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webview2_browser_args() {
+        assert_eq!(browser_args(None), None);
+        assert_eq!(browser_args(Some("  ".into())), None);
+        let a = browser_args(Some("--remote-debugging-port=9223".into())).unwrap();
+        assert!(a.starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection "));
+        assert!(a.ends_with(" --remote-debugging-port=9223"));
+    }
 
     #[test]
     fn dates_and_links() {
