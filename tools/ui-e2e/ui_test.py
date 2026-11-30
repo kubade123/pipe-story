@@ -212,8 +212,9 @@ class UiTest:
         return ""
 
     def eyebrow(self) -> str:
+        """The episode's eyebrow, lower case (CSS shows it in capitals)."""
         try:
-            return self.text('[data-testid="episode"] .hero .eyebrow')
+            return self.text('[data-testid="episode"] .hero .eyebrow').lower()
         except StaleElementReferenceException:
             return ""
 
@@ -545,8 +546,8 @@ class UiTest:
         print(f"  morning build of {yday} done in the running app")
         # a toast click for yesterday's episode: second launch with the link
         # episodes are told apart by their date label (two days can share a title)
-        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"]
-        t_label = json.loads((DATA / "episodes" / f"{h['today']}.json").read_text(encoding="utf-8"))["date_label"]
+        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"].lower()
+        t_label = json.loads((DATA / "episodes" / f"{h['today']}.json").read_text(encoding="utf-8"))["date_label"].lower()
         self.wait(lambda: t_label in self.eyebrow(), 20, "today's episode first")
         subprocess.run([app, f"pipestory://episode/{yday}"], timeout=60)
         self.wait(lambda: y_label in self.eyebrow(), 30, "the episode from the link")
