@@ -105,7 +105,9 @@ class UiTest:
         self.one('section[aria-label="First-time setup"]', 30)
         self.wait(lambda: self.h1() == "Storyteller", what="wizard step 1")
         self.shot("wizard-1-storyteller")
-        self.click(self.one('input[name="provider"][value="none"]'))
+        # the radio itself is visually hidden; the user clicks its label card
+        self.click(self.wait(lambda: (self.d.find_elements(By.XPATH, "//label[.//input[@name='provider' and @value='none']]") or [None])[0], 20, "No LLM choice"))
+        self.wait(lambda: self.one('input[name="provider"][value="none"]').is_selected(), 10, "No LLM selected")
         self.button("Next").click()
         self.wait(lambda: self.h1() == "About you", what="wizard step 2")
         self.type_into("#p-name", "CI Tester")
