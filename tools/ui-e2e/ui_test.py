@@ -1031,8 +1031,9 @@ class UiTest:
         self.click(self.css('.persona button[data-voice="mbak-senja"]')[0])
         self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"][aria-pressed="true"]'), 180, "the episode told by the soul")
         self.wait(lambda: "Mbak Senja" in self.text('[data-testid="byline"]'), 30, "the soul in the byline")
-        today = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["today"]
-        doc = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))
+        # the episode on screen (newest), not "today": the story day can turn over at 04:00 during the run
+        shown = json.loads((DATA / "episodes" / "index.json").read_text(encoding="utf-8"))["episodes"][0]["story_date"]
+        doc = json.loads((DATA / "episodes" / f"{shown}.json").read_text(encoding="utf-8"))
         assert doc["voice"] == "mbak-senja" and doc["soul"]["name"] == "Mbak Senja" and doc["soul"]["hash"], doc.get("soul")
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("episode-custom-soul")
