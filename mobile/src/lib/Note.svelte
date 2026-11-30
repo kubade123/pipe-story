@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { defaultNoteDay, recordCancel, recordStart, recordStop, saveNote, type PhoneState } from "./phone";
 
-  let { state: st, onstate }: { state: PhoneState; onstate?: (s: PhoneState) => void } = $props();
-  let day = $state(defaultNoteDay());
+  let { state: st, onstate, forDay = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null } = $props();
+  // from an episode: that episode's day; else the current story day (docs/NOTES_FORMAT.md §3)
+  let day = $state(untrack(() => forDay) ?? defaultNoteDay()); // the parent re-creates this screen when forDay changes
   let text = $state("");
   let recording = $state(false);
   let seconds = $state(0);

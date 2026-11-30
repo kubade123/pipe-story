@@ -67,7 +67,10 @@ pub fn write_atomic(p: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
     }
-    let tmp = p.with_extension("tmp");
+    // `<name>.tmp` next to it: readers (the pipeline) ignore `*.tmp`
+    let mut tmp_name = p.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = p.with_file_name(tmp_name);
     {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(bytes)?;

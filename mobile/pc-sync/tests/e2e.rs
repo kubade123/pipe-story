@@ -253,7 +253,8 @@ fn pair_sync_read_unpair() {
         (Some(dev), Some("com.instagram.android"))
     );
 
-    let note = json!({"note_id": "0b7d2f6e-1111-4222-8333-944455556666", "kind": "text", "story_date": "2026-11-27", "created_utc": "2026-11-28T01:00:00Z", "text": "The 95 minutes was lunch with the team."});
+    // notes land where docs/NOTES_FORMAT.md says: media/<story_date>/note-<recorded>-<hex>.json
+    let note = json!({"note_id": "0b7d2f6e-1111-4222-8333-944455556666", "kind": "text", "story_date": "2026-11-27", "recorded_utc": "2026-11-28T01:00:00Z", "text": "The 95 minutes was lunch with the team."});
     assert_eq!(
         call(
             port,
@@ -268,20 +269,41 @@ fn pair_sync_read_unpair() {
         .0,
         200
     );
-    let n: Value = serde_json::from_str(
-        &std::fs::read_to_string(h.join("inbox/notes/0b7d2f6e-1111-4222-8333-944455556666.json"))
-            .unwrap(),
-    )
-    .unwrap();
+    let p = h.join("media/2026-11-27/note-20261128T010000Z-0b7d2f6e11114222.json");
+    let n: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    assert_eq!(
+        n["note_id"],
+        format!("{dev}-20261128T010000Z-0b7d2f6e11114222")
+    );
     assert_eq!(
         (
+            n["v"].as_u64(),
             n["kind"].as_str(),
             n["source"].as_str(),
             n["device_id"].as_str()
         ),
-        (Some("text"), Some("android"), Some(dev))
+        (Some(1), Some("text"), Some("android"), Some(dev))
     );
-    let voice = json!({"note_id": "aa11", "kind": "voice", "story_date": "2026-11-27", "audio_mime": "audio/mp4", "audio_b64": "AAAAGGZ0eXBtcDQy", "duration_sec": 3});
+    assert_eq!(
+        (
+            n["recorded_utc"].as_str(),
+            n["audio"].is_null(),
+            n["language"].is_null()
+        ),
+        (Some("2026-11-28T01:00:00Z"), true, true)
+    );
+    let (_, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/notes",
+        Some(&token),
+        Some(&note),
+    )
+    .unwrap();
+    assert_eq!(r["duplicate"], true);
+    let voice = json!({"note_id": "aa11bb22cc33", "kind": "voice", "story_date": "2026-11-27", "recorded_utc": "2026-11-28T02:00:00Z", "audio_mime": "audio/mp4", "audio_b64": "AAAAGGZ0eXBtcDQy", "duration_sec": 3});
     assert_eq!(
         call(
             port,
@@ -296,7 +318,23 @@ fn pair_sync_read_unpair() {
         .0,
         200
     );
-    assert!(h.join("inbox/notes/aa11.m4a").exists());
+    let v: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            h.join("media/2026-11-27/note-20261128T020000Z-aa11bb22cc33.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (v["audio"].as_str(), v["duration_sec"].as_u64()),
+        (Some("note-20261128T020000Z-aa11bb22cc33.m4a"), Some(3))
+    );
+    assert!(h
+        .join("media/2026-11-27/note-20261128T020000Z-aa11bb22cc33.m4a")
+        .exists());
+    assert!(std::fs::read_dir(h.join("media/2026-11-27"))
+        .unwrap()
+        .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 
     let (code, eps) = call(port, &pin, false, "GET", "/v1/episodes", Some(&token), None).unwrap();
     assert_eq!(

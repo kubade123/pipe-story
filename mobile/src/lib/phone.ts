@@ -56,11 +56,10 @@ export const saveNote = (kind: "text" | "voice", storyDate: string, text: string
   call<{ note_id: string; state: PhoneState }>("saveNote", { kind, story_date: storyDate, text });
 export const requestNotifications = () => call<{ notifications: boolean }>("requestNotifications");
 
-/** The story day a note is about: yesterday's day (days start at 04:00). */
+/** docs/NOTES_FORMAT.md §3: a note made outside an episode belongs to the current
+ *  story day (local time minus the 04:00 day start): 01:30 on the 28th -> the 27th. */
 export function defaultNoteDay(now = new Date()): string {
-  const d = new Date(now.getTime() - 4 * 3600 * 1000);
-  d.setDate(d.getDate() - 1);
-  return localDate(d);
+  return localDate(new Date(now.getTime() - 4 * 3600 * 1000));
 }
 
 export function localDate(d: Date): string {

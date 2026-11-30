@@ -176,7 +176,7 @@ class Run:
         p.click("Enter code instead")
         p.fill("#paircode", "pipestory-pair:v1?h=10.0.2.2&p=1&s=00&f=00")
         p.click("Pair")
-        p.wait("document.body.innerText.includes('incomplete') || document.body.innerText.includes('fingerprint')", "a refused bad code")
+        p.wait("document.body.innerText.includes('The pairing code is incomplete.')", "a refused bad code")
         self.shot("pair-bad-code", self.has("The pairing code is incomplete."))
         p.fill("#paircode", pair_code)
         p.click("Pair")
@@ -226,8 +226,13 @@ class Run:
         self.expect({"com.instagram.android", "com.zhiliaoapp.musically", "com.google.android.youtube"} <= pk, "the PC inbox has the phone apps")
         self.expect("com.android.settings" in pk, "real UsageStatsManager data arrived (Settings app)")
         self.expect(all(set(r) >= {"id", "device_id", "package", "start_ms", "end_ms"} and "title" not in r for r in rows), "no titles or content in phone events")
-        notes = list((self.home / "inbox" / "notes").glob("*.json"))
-        self.expect(len(notes) == 1 and "lunch with the team" in notes[0].read_text(encoding="utf-8"), "the PC inbox has the text note")
+        # docs/NOTES_FORMAT.md: media/<story_date>/note-<recorded>-<hex>.json, v1 keys
+        notes = list((self.home / "media" / day).glob("note-*.json"))
+        self.expect(len(notes) == 1, f"the note is in media/{day}/")
+        nd = json.loads(notes[0].read_text(encoding="utf-8"))
+        self.expect(re.fullmatch(r"note-\d{8}T\d{6}Z-[0-9a-f]{8,}\.json", notes[0].name), "note file name follows NOTES_FORMAT")
+        self.expect(nd["v"] == 1 and nd["kind"] == "text" and nd["source"] == "android" and nd["story_date"] == day
+                    and nd["note_id"] == f"{nd['device_id']}-{notes[0].stem[5:]}" and "lunch with the team" in nd["text"], "note JSON v1 keys")
 
         # 5. the PC builds the day (fake LLM) with the phone's evening in it
         print(self.pipestory("simulate", "--scenario", "phone-evening-scroll", "--date", day, "--no-phone"), flush=True)
@@ -257,7 +262,7 @@ class Run:
         p.eval("document.querySelector('.chapter')?.scrollIntoView({block: 'start'})")
         self.shot("reader-acts", self.has(ep["acts"][0]["heading"]))
         p.eval("document.querySelector('.next')?.scrollIntoView({block: 'start'})")
-        self.shot("reader-next-time", self.has("Next time, on PipeStory"))
+        self.shot("reader-next-time", self.has("Next time, on PipeStory", "Add a note to this episode"))
         p.click("All episodes")
         self.screen("episodes")
 

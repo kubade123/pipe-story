@@ -252,7 +252,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     } else {
       val t = a.optString("text", "").trim()
       require(t.isNotEmpty()) { "The note is empty." }
-      Sync.queueNote(store, "text", day, t.take(20000), null, null)
+      Sync.queueNote(store, "text", day, t.take(5000), null, null)
     }
     if (store.paired) bg.execute { Sync.run(activity) }
     JSONObject().put("note_id", id).put("state", state())

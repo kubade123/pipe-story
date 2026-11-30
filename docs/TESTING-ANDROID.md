@@ -71,7 +71,7 @@ lists it all. **Settings → Pause phone tracking** stops it; paused time is nev
 
 - **Episodes**: each morning, after your PC writes the day's episode, pull it with **Refresh**.
   Episodes stay on the phone, so you can read them offline.
-- **Note**: pick the day (yesterday by default), then **● Record** (the phone asks for the
+- **Note**: pick the day (today's story day by default; **Add a note to this episode** under an episode uses that episode's day), then **● Record** (the phone asks for the
   microphone the first time; it is on only while you record) or type a text note. Notes wait on
   the phone until it can reach the PC. The PC turns voice notes into text itself.
 - **Sync**: shows when the phone last reached the PC and what is waiting. The phone also syncs

@@ -153,7 +153,7 @@ object Sync {
   fun queueNote(store: Store, kind: String, storyDate: String, text: String?, audio: File?, seconds: Int?): String {
     val id = UUID.randomUUID().toString()
     val n = JSONObject().put("note_id", id).put("kind", kind).put("story_date", storyDate)
-      .put("created_utc", isoUtc(System.currentTimeMillis()))
+      .put("recorded_utc", isoUtc(System.currentTimeMillis())) // docs/NOTES_FORMAT.md v1
     text?.let { n.put("text", it) }
     if (audio != null) {
       val keep = File(store.notesDir, "$id.m4a")

@@ -15,6 +15,7 @@
   let reading: Episode | null = $state(null);
   let readError = $state("");
   let loadError = $state("");
+  let noteDay: string | null = $state(null);
 
   async function refresh() {
     try {
@@ -37,6 +38,7 @@
 
   function go(t: Tab) {
     reading = null;
+    if (t !== "note") noteDay = null;
     tab = t;
     scrollTo({ top: 0 });
   }
@@ -64,11 +66,12 @@
     <div data-screen="reader">
       <button type="button" class="btn back" onclick={() => (reading = null)}>← All episodes</button>
       <main class="gutter"><EpisodeView episode={reading} voices={false} /></main>
+      <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>Add a note to this episode</button></div>
     </div>
   {:else if tab === "episodes"}
     <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} />
   {:else if tab === "note"}
-    <Note state={st} onstate={(s) => (st = s)} />
+    {#key noteDay}<Note state={st} forDay={noteDay} onstate={(s) => (st = s)} />{/key}
   {:else if tab === "sync"}
     <SyncView state={st} onstate={(s) => (st = s)} />
   {:else}

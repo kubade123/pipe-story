@@ -11,7 +11,7 @@ local network, TLS-pinned.
  │ UsageStatsManager ─┐              │  HTTPS, cert  │ sync service (Rust, in the app;     │
  │ notes (text/voice) ├─► queue ─► WorkManager ────► │  only while "Phone companion" is on)│
  │ episode cache  ◄───┘   (files)   │  pinned by    │   ├─ inbox/android/<dev>/*.jsonl ──► pipeline: bronze (source=android)
- │ Svelte UI (shared journal look)  │  SHA-256      │   ├─ inbox/notes/<id>.json|.m4a ───► M4 note ingest
+ │ Svelte UI (shared journal look)  │  SHA-256      │   ├─ media/<day>/note-*.json|.m4a ─► M4 note ingest
  └──────────────────────────────────┘               │   └─ episodes/*.json (read only) ──► phone reader
                                                     └────────────────────────────────────┘
 ```
@@ -32,7 +32,7 @@ local network, TLS-pinned.
 | Data | Source | Sent as | Never |
 |---|---|---|---|
 | Foreground app sessions | `UsageStatsManager.queryEvents` (`ACTIVITY_RESUMED`/`PAUSED`, `SCREEN_INTERACTIVE`/`NON_INTERACTIVE`) | `{id, package, label, start_ms, end_ms}` per session; `label` is the launcher name ("Instagram") | notification content, text, URLs, window titles, keystrokes |
-| Text notes | typed by you | `{note_id, kind:"text", story_date, created_utc, text}` | — |
+| Text notes | typed by you | `{note_id, kind:"text", story_date, recorded_utc, text}` | — |
 | Voice notes | `MediaRecorder` (AAC/m4a mono 32 kbps), only while you hold "Record" | metadata + audio bytes | background audio, wake word |
 | Device | generated once | `device_id = "android-" + 16 hex`, a name you can change ("Pixel 8") | IMEI, phone number, accounts |
 
@@ -50,7 +50,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `POST /v1/pair` | `{secret, device_id, device_name, app_version}` → `{token, pc_id, pc_name}`. The secret is one-time, expires after 10 minutes, and dies after 5 wrong tries. |
 | `GET /v1/status` | → `{pc_name, server_time_utc, device_name, last_upload_utc}` |
 | `POST /v1/usage` | `{batch_id, events:[{id, package, label, start_ms, end_ms}]}` (≤ 5000 events) → `{accepted, duplicates}` |
-| `POST /v1/notes` | `{note_id, kind, story_date, created_utc, text?, duration_sec?, audio_b64?, audio_mime?}` (≤ 12 MB) → `{stored}` |
+| `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}` |
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
 | `POST /v1/unpair` | → `{ok}`; the token stops working |
@@ -64,13 +64,15 @@ pipeline stays the single writer):
 
 ```
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
-inbox/notes/<note_id>.json                          note metadata (+ text)
-inbox/notes/<note_id>.m4a                           voice audio (if any)
+media/<story_date>/note-<recorded>-<hex>.json       the note (docs/NOTES_FORMAT.md v1), written last via .tmp
+media/<story_date>/note-<recorded>-<hex>.m4a        voice audio (if any), written first
 sync/devices.json  sync/cert.der  sync/key.der  sync/state.json  logs/sync.log
 ```
 
-The note files follow the inbox the desktop M4 code ingests (see `docs/NOTES_FORMAT.md`
-once it lands; the fields above are the companion's contract until then).
+Notes follow [NOTES_FORMAT.md](NOTES_FORMAT.md) exactly: `note_id = <device_id>-<stem>`,
+`source = "android"`, the phone decides `story_date` (the episode the note was made from,
+else the current story day with the 04:00 start), text ≤ 5000 characters, audio ≤ 10 min.
+The desktop pipeline ingests and transcribes them; the sync service never writes DuckDB.
 
 ## 4. Pairing
 

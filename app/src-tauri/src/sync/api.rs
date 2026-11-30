@@ -354,24 +354,62 @@ fn usage(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     )
 }
 
+/// `2026-11-28T01:30:45Z` -> `20261128T013045Z` (the note file stem, docs/NOTES_FORMAT.md §1).
+pub fn compact_utc(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let shape = b.len() == 20
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            19 => *c == b'Z',
+            _ => c.is_ascii_digit(),
+        });
+    shape.then(|| s.replace(['-', ':'], ""))
+}
+
+/// A phone note, delivered as docs/NOTES_FORMAT.md v1 says: into
+/// `media/<story_date>/note-<recorded>-<hex>.json` (+ audio with the same stem),
+/// audio first, the JSON last through a `.tmp` rename. The desktop pipeline ingests it.
 fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let (id, kind, day) = (s("note_id"), s("kind"), s("story_date"));
-    if !valid_id(&id, 64) || !valid_date(&day) || !matches!(kind.as_str(), "text" | "voice") {
+    let hex: String = id
+        .chars()
+        .filter(|c| *c != '-')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let recorded = if s("recorded_utc").is_empty() {
+        s("created_utc")
+    } else {
+        s("recorded_utc")
+    };
+    let Some(compact) = compact_utc(&recorded) else {
+        return err(400, "bad recorded_utc");
+    };
+    if !valid_id(&id, 64)
+        || hex.len() < 8
+        || !hex.bytes().all(|c| c.is_ascii_hexdigit())
+        || !valid_date(&day)
+        || !matches!(kind.as_str(), "text" | "voice")
+    {
         return err(400, "bad note_id, kind or story_date");
     }
-    let dir = sh.home.join("inbox").join("notes");
-    let meta = dir.join(format!("{id}.json"));
+    let stem = format!("note-{compact}-{}", &hex[..hex.len().min(16)]);
+    let dir = sh.home.join("media").join(&day);
+    let meta = dir.join(format!("{stem}.json"));
     if meta.exists() {
         return (200, json!({ "stored": true, "duplicate": true }));
     }
-    let text = clean_text_keep_lines(&s("text"), 20_000);
-    let mut audio_file = Value::Null;
+    let text = clean_text_keep_lines(&s("text"), 5000);
+    let mut audio = Value::Null;
+    let mut duration = Value::Null;
     if kind == "voice" {
         let ext = match s("audio_mime").as_str() {
             "audio/mp4" | "audio/m4a" | "audio/aac" => "m4a",
             "audio/webm" => "webm",
             "audio/ogg" => "ogg",
+            "audio/wav" => "wav",
             _ => return err(400, "unsupported audio type"),
         };
         let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(s("audio_b64")) else {
@@ -380,26 +418,35 @@ fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
         if bytes.is_empty() {
             return err(400, "empty audio");
         }
-        let name = format!("{id}.{ext}");
+        let name = format!("{stem}.{ext}");
         if let Err(e) = store::write_atomic(&dir.join(&name), &bytes) {
             return err(500, &format!("cannot save the audio: {e}"));
         }
-        audio_file = json!(name);
+        audio = json!(name);
+        duration = json!(b
+            .get("duration_sec")
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            .clamp(1, 600));
     } else if text.trim().is_empty() {
         return err(400, "empty note");
     }
+    let language = match s("language").as_str() {
+        l @ ("en" | "id") => json!(l),
+        _ => Value::Null,
+    };
     let doc = json!({
         "v": 1,
-        "note_id": id,
-        "kind": kind,
-        "story_date": day,
-        "created_utc": clean_text(&s("created_utc"), 30),
-        "received_utc": iso_utc(now_ms()),
-        "text": if text.is_empty() { Value::Null } else { json!(text) },
-        "duration_sec": b.get("duration_sec").and_then(Value::as_u64),
-        "audio_file": audio_file,
+        "note_id": format!("{dev}-{}", &stem["note-".len()..]),
         "device_id": dev,
         "source": "android",
+        "kind": kind,
+        "recorded_utc": recorded,
+        "story_date": day,
+        "duration_sec": duration,
+        "audio": audio,
+        "text": if text.is_empty() { Value::Null } else { json!(text) },
+        "language": language,
     });
     if let Err(e) = store::write_json(&meta, &doc) {
         return err(500, &format!("cannot save the note: {e}"));
@@ -409,7 +456,7 @@ fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     });
     log(
         &sh.home,
-        &format!("note {id} ({kind}) for {day} from {dev}"),
+        &format!("note {stem} ({kind}) for {day} from {dev}"),
     );
     (200, json!({ "stored": true }))
 }
@@ -464,6 +511,11 @@ mod tests {
         );
         assert!(valid_date("2026-11-27") && !valid_date("2026-11-27/../../x"));
         assert!(valid_id("0f3a-11", 64) && !valid_id("../x", 64) && !valid_id("", 64));
+        assert_eq!(
+            compact_utc("2026-11-28T01:30:45Z").as_deref(),
+            Some("20261128T013045Z")
+        );
+        assert!(compact_utc("2026-11-28 01:30:45").is_none() && compact_utc("../../x").is_none());
         assert_eq!(clean_text("Insta\u{0}gram\n\n  x", 100), "Insta gram x");
     }
 }

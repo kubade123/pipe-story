@@ -37,8 +37,8 @@ describe("phone companion screens (in-browser stand-in)", () => {
   });
 
   it("helpers", () => {
-    expect(defaultNoteDay(new Date(2026, 10, 28, 9, 0))).toBe("2026-11-27");
-    expect(defaultNoteDay(new Date(2026, 10, 28, 2, 0))).toBe("2026-11-26"); // before 04:00 still belongs to the 27th
+    expect(defaultNoteDay(new Date(2026, 10, 28, 9, 0))).toBe("2026-11-28");
+    expect(defaultNoteDay(new Date(2026, 10, 28, 1, 30))).toBe("2026-11-27"); // before 04:00 still belongs to the 27th
     expect(ago(null)).toBe("never");
     expect(ago(new Date(Date.now() - 120_000).toISOString())).toBe("2 min ago");
   });
