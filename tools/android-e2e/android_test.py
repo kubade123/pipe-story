@@ -233,10 +233,11 @@ class Run:
         self.screen("sync")
         p.click("Sync now")
         p.wait("document.body.innerText.includes('Sent ')", "the sync result", 90)
-        body = p.text()
-        m = re.search(r"Sent (\d+) app sessions and (\d+) notes", body)
-        self.expect(m and int(m.group(1)) >= 16 and m.group(2) == "1", f"sync sent >= 16 sessions and 1 note ({m and m.group(0)})")
-        self.shot("sync", self.has("Sync", "Last sync", "just now", "0 app sessions · 0 notes") + [m.group(0)])
+        m = re.search(r"Sent \d+ app sessions and \d+ notes", p.text())
+        # saving the note already started a background sync, so this one may send nothing:
+        # what counts is that nothing is left waiting and the PC has everything (below)
+        p.wait("document.querySelector('[data-testid=queued]')?.innerText === '0 app sessions · 0 notes'", "an empty queue", 60)
+        self.shot("sync", self.has("Sync", "Last sync", "just now", "0 app sessions · 0 notes") + [m.group(0) if m else "sync ran"])
 
         inbox = list((self.home / "inbox" / "android").glob("android-*/usage-*.jsonl"))
         rows = [json.loads(x) for f in inbox for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
