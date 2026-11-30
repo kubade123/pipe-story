@@ -41,7 +41,7 @@ def test_prompt_block_is_style_only_and_delimited(home):
     assert ver.endswith("+gue-lo+style") and text.count("<<<STYLE") == 1 and text.count("STYLE>>>") == 1
     assert "NOT facts" in text and "code-switching" in text
     coach = system_prompt("coach", "id", style=st)[0]
-    assert "borrow the person's register and code-switching lightly" in coach
+    assert "Keep your own character" in coach and '"gue"/"lo"' in coach
     # copying the owner's words into the episode is rejected like copying the instructions
     ep = {"hook": st["excerpts"][0], "acts": []}
     assert facts.echo_errors(ep, text)

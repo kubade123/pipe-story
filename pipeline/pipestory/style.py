@@ -221,10 +221,12 @@ def prompt_section(st: dict, voice: str) -> str:
         lines.append(f"- fillers: {', '.join(c['fillers'])}")
     lines.append(f"- sentences: {c['sentences']}; reflective, honest self-talk")
     excerpts = "\n".join(f"- {e.replace('<<<', '‹‹').replace('>>>', '››')}" for e in st["excerpts"])
+    pron = f"\"{c['self']}\"/\"{c['address']}\"" if c.get("self") and c.get("address") else "their pronouns"
     builtin_note = (
         "Roast: take the person's register and code-switching fully. "
         if voice == "roast"
-        else "Keep your own character; borrow the person's register and code-switching lightly. "
+        else f"Keep your own character (tone, imagery, structure), but talk the way this person talks: use their pronouns ({pron}, this "
+        "overrides the pronoun advice above), and use some of their English code-switching and fillers in every paragraph, naturally. "
     )
     return (
         "THE PERSON'S OWN WAY OF TALKING (style only). The person wrote how they talk; write the episode so it sounds like them. "
