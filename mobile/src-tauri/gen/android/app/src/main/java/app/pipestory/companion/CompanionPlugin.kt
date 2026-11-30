@@ -1,0 +1,282 @@
+package app.pipestory.companion
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.ActivityResult
+import app.tauri.PermissionState
+import app.tauri.annotation.ActivityCallback
+import app.tauri.annotation.Command
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import com.google.zxing.integration.android.IntentIntegrator
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * The Android side of PipeStory's phone companion (docs/ANDROID_COMPANION.md).
+ * Rust forwards allowlisted calls here (`phone` command in src/lib.rs). Work that
+ * touches the network or disk runs on one background thread; nothing blocks the UI.
+ */
+@TauriPlugin(
+  permissions = [
+    Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+    Permission(strings = ["android.permission.POST_NOTIFICATIONS"], alias = "notifications"),
+    // Android 17+: talking to a PC on the home network needs the local network permission
+    Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = "localNetwork"),
+  ]
+)
+class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
+  private val store = Store(activity)
+  private val bg = Executors.newSingleThreadExecutor()
+  private val recorder = NoteRecorder(activity)
+  private var lastRecording: Pair<File, Int>? = null
+
+  init {
+    Sync.storeContext = activity.applicationContext
+    if (store.paired) Sync.schedule(activity)
+  }
+
+  private fun work(invoke: Invoke, f: () -> JSONObject) {
+    bg.execute {
+      try {
+        invoke.resolve(JSObject(f().toString()))
+      } catch (e: SyncException) {
+        invoke.reject(e.message)
+      } catch (e: IllegalArgumentException) {
+        invoke.reject(e.message)
+      } catch (e: Exception) {
+        invoke.reject("${e.javaClass.simpleName}: ${e.message}")
+      }
+    }
+  }
+
+  private fun state(): JSONObject {
+    val notif = if (Build.VERSION.SDK_INT >= 33) getPermissionState("notifications") == PermissionState.GRANTED else true
+    return JSONObject()
+      .put("paired", store.paired)
+      .put("pc_name", store.pcName ?: JSONObject.NULL)
+      .put("pc_address", if (store.paired) "${store.host}:${store.port}" else JSONObject.NULL)
+      .put("pin", store.pin ?: JSONObject.NULL)
+      .put("device_id", store.deviceId)
+      .put("device_name", store.deviceName)
+      .put("paused", store.paused)
+      .put("usage_access", UsageReader.hasAccess(activity))
+      .put("notifications", notif)
+      .put("microphone", getPermissionState("microphone")?.toString() ?: "prompt")
+      .put("queued_usage", store.queued("usage").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("events").length() }.getOrDefault(0) })
+      .put("queued_notes", store.queuedCount("note"))
+      .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
+      .put("last_error", store.lastError ?: JSONObject.NULL)
+      .put("recording", recorder.recording)
+      .put("debug", BuildConfig.DEBUG)
+      .put("version", BuildConfig.VERSION_NAME)
+  }
+
+  @Command
+  fun state(invoke: Invoke) = work(invoke) { state() }
+
+  private fun needsLocalNetwork(): Boolean =
+    Build.VERSION.SDK_INT >= 37 && getPermissionState("localNetwork") != PermissionState.GRANTED
+
+  /** `{code, device_name?}`: pair with the PC in the code (pins its certificate). */
+  @Command
+  fun pair(invoke: Invoke) {
+    if (needsLocalNetwork()) requestPermissionForAlias("localNetwork", invoke, "localNetworkAnswered") else doPair(invoke)
+  }
+
+  @PermissionCallback
+  fun localNetworkAnswered(invoke: Invoke) {
+    if (needsLocalNetwork()) invoke.reject("PipeStory needs to reach your PC on your home network. Allow \"local network\" access and try again.")
+    else doPair(invoke)
+  }
+
+  private fun doPair(invoke: Invoke) = work(invoke) {
+    val args = invoke.getArgs()
+    val code = PairingCode.parse(args.optString("code", ""))
+    args.optString("device_name", "").takeIf { it.isNotBlank() }?.let { store.deviceName = it }
+    val client = PinnedClient(code.host, code.port, code.pin)
+    val body = JSONObject().put("secret", code.secret).put("device_id", store.deviceId)
+      .put("device_name", store.deviceName).put("app_version", BuildConfig.VERSION_NAME)
+    val r = client.call("POST", "/v1/pair", null, body)
+    store.savePairing(code.host, code.port, code.pin, r.getString("token"), r.optString("pc_name", code.pcName), r.optString("pc_id", code.pcId))
+    Sync.schedule(activity)
+    state()
+  }
+
+  /** Camera opens only here, to read the pairing QR code. -> `{code}` */
+  @Command
+  fun scan(invoke: Invoke) {
+    activity.runOnUiThread {
+      val intent = IntentIntegrator(activity)
+        .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+        .setPrompt("Point at the QR code in PipeStory on your PC (Settings → Phone companion)")
+        .setBeepEnabled(false)
+        .setOrientationLocked(false)
+        .createScanIntent()
+      startActivityForResult(invoke, intent, "scanned")
+    }
+  }
+
+  @ActivityCallback
+  fun scanned(invoke: Invoke, result: ActivityResult) {
+    val text = IntentIntegrator.parseActivityResult(result.resultCode, result.data)?.contents
+    if (text.isNullOrBlank()) invoke.reject("Scan cancelled.") else invoke.resolve(JSObject().put("code", text))
+  }
+
+  @Command
+  fun unpair(invoke: Invoke) = work(invoke) {
+    val (h, p, pin, tok) = listOf(store.host, store.port.toString(), store.pin, store.token)
+    if (h != null && pin != null && tok != null) {
+      runCatching { PinnedClient(h, p!!.toInt(), pin).call("POST", "/v1/unpair", tok, JSONObject(), timeoutMs = 4000) }
+    }
+    store.forgetPairing()
+    Sync.unschedule(activity)
+    state()
+  }
+
+  @Command
+  fun syncNow(invoke: Invoke) = work(invoke) { JSONObject().put("result", Sync.run(activity)).put("state", state()) }
+
+  /** `{refresh?}` -> `{episodes: [...], error?}` from the PC, else the cache. */
+  @Command
+  fun episodes(invoke: Invoke) = work(invoke) {
+    val out = JSONObject()
+    if (invoke.getArgs().optBoolean("refresh", false) && store.paired) {
+      Sync.run(activity).optString("error", "").takeIf { it.isNotEmpty() }?.let { out.put("error", it) }
+    }
+    val f = File(store.episodesDir, "index.json")
+    out.put("episodes", if (f.exists()) JSONObject(f.readText()).optJSONArray("episodes") ?: JSONArray() else JSONArray())
+  }
+
+  @Command
+  fun episode(invoke: Invoke) = work(invoke) {
+    val date = invoke.getArgs().optString("date", "")
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) { "bad date" }
+    val f = File(store.episodesDir, "$date.json")
+    if (!f.exists() && store.paired) {
+      f.writeText(PinnedClient(store.host!!, store.port, store.pin!!).call("GET", "/v1/episodes/$date", store.token).toString())
+    }
+    require(f.exists()) { "This episode is not on the phone yet. Sync when you are on the same Wi-Fi as your PC." }
+    JSONObject(f.readText())
+  }
+
+  /** Usage Access is a special permission: the system settings page, not a dialog. */
+  @Command
+  fun openUsageAccess(invoke: Invoke) {
+    activity.runOnUiThread {
+      val i = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+      if (Build.VERSION.SDK_INT >= 29) i.data = Uri.parse("package:${activity.packageName}")
+      try {
+        activity.startActivity(i)
+      } catch (e: Exception) {
+        activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+      }
+      invoke.resolve(JSObject().put("opened", true))
+    }
+  }
+
+  @Command
+  fun setPaused(invoke: Invoke) = work(invoke) {
+    val p = invoke.getArgs().optBoolean("paused", false)
+    if (!p) store.usageReadMs = System.currentTimeMillis() // nothing from the paused time is read later
+    store.paused = p
+    state()
+  }
+
+  @Command
+  fun setDeviceName(invoke: Invoke) = work(invoke) {
+    invoke.getArgs().optString("name", "").trim().takeIf { it.isNotEmpty() }?.let { store.deviceName = it }
+    state()
+  }
+
+  // ------------------------------------------------------------- recording --
+
+  @Command
+  fun recordStart(invoke: Invoke) {
+    if (getPermissionState("microphone") != PermissionState.GRANTED) {
+      requestPermissionForAlias("microphone", invoke, "micAnswered")
+      return
+    }
+    startRecording(invoke)
+  }
+
+  @PermissionCallback
+  fun micAnswered(invoke: Invoke) {
+    if (getPermissionState("microphone") == PermissionState.GRANTED) startRecording(invoke)
+    else invoke.reject("Microphone not allowed. You can still type a note.")
+  }
+
+  private fun startRecording(invoke: Invoke) = work(invoke) {
+    lastRecording?.first?.delete()
+    lastRecording = null
+    recorder.start(store.notesDir)
+    JSONObject().put("recording", true)
+  }
+
+  @Command
+  fun recordStop(invoke: Invoke) = work(invoke) {
+    val r = recorder.stop() ?: throw IllegalArgumentException("Nothing was recorded.")
+    lastRecording = r
+    JSONObject().put("seconds", r.second)
+  }
+
+  @Command
+  fun recordCancel(invoke: Invoke) = work(invoke) {
+    recorder.cancel()
+    lastRecording?.first?.delete()
+    lastRecording = null
+    JSONObject().put("recording", false)
+  }
+
+  /** `{kind: "text"|"voice", story_date, text?}`: queued, then synced. */
+  @Command
+  fun saveNote(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val kind = a.optString("kind", "text")
+    val day = a.optString("story_date", "")
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { "Pick the day this note is about." }
+    val id = if (kind == "voice") {
+      val (f, s) = lastRecording ?: throw IllegalArgumentException("Record a note first.")
+      lastRecording = null
+      Sync.queueNote(store, "voice", day, a.optString("text", "").ifBlank { null }, f, s)
+    } else {
+      val t = a.optString("text", "").trim()
+      require(t.isNotEmpty()) { "The note is empty." }
+      Sync.queueNote(store, "text", day, t.take(20000), null, null)
+    }
+    if (store.paired) bg.execute { Sync.run(activity) }
+    JSONObject().put("note_id", id).put("state", state())
+  }
+
+  @Command
+  fun requestNotifications(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+      invoke.resolve(JSObject().put("notifications", true))
+      return
+    }
+    requestPermissionForAlias("notifications", invoke, "notificationsAnswered")
+  }
+
+  @PermissionCallback
+  fun notificationsAnswered(invoke: Invoke) {
+    invoke.resolve(JSObject().put("notifications", getPermissionState("notifications") == PermissionState.GRANTED))
+  }
+
+  /** Debug builds only: queue a simulated phone day (CI emulator test). */
+  @Command
+  fun simulateDay(invoke: Invoke) = work(invoke) {
+    require(BuildConfig.DEBUG) { "Only in debug builds." }
+    val a = invoke.getArgs()
+    JSONObject().put("queued", Sync.simulateDay(store, a.getString("date"), a.optInt("offset_min", 0)))
+  }
+}

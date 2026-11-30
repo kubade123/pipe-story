@@ -9,7 +9,8 @@
     busyVoice = null,
     error = null,
     onvoice,
-  }: { episode: Episode; busyVoice?: Voice | null; error?: string | null; onvoice?: (v: Voice) => void } = $props();
+    voices = true,
+  }: { episode: Episode; busyVoice?: Voice | null; error?: string | null; onvoice?: (v: Voice) => void; voices?: boolean } = $props();
 
   const VOICES: { id: Voice; label: string }[] = [
     { id: "roast", label: "Roast" },
@@ -58,6 +59,7 @@
     <div class="byline">
       <div class="avatar" aria-hidden="true">P</div>
       <div>Narrated by PipeStory<br />{episode.validation_status === "template" ? "Template episode" : `Written by ${episode.model}`}</div>
+      {#if voices}
       <div class="persona" role="group" aria-label="Narrator voice">
         {#each VOICES as v (v.id)}
           <button
@@ -68,6 +70,7 @@
             onclick={() => episode.voice !== v.id && onvoice?.(v.id)}>{v.label}</button>
         {/each}
       </div>
+      {/if}
     </div>
     {#if busyVoice}
       <p class="notice" role="status">Rewriting this episode in the {busyVoice} voice… with a local model this can take a minute or two.</p>
@@ -109,6 +112,9 @@
       {#each episode.stats as s (s.label)}<div><b>{s.value}</b>{s.label}</div>{/each}
     </div>
     {#if episode.strip.length}<DayStrip strip={episode.strip} />{/if}
+    {#if episode.phone_top_apps?.length}
+      <div class="receipts phone-apps" aria-label="On the phone"><span class="eyebrow">On the phone</span>{#each episode.phone_top_apps as a (a.name)}<span class="chip">{a.name} {a.time}</span>{/each}</div>
+    {/if}
   </div>
 
   {#if episode.acts.length}

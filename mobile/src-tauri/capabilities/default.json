@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "Main window: core APIs. The `phone` command forwards only allowlisted calls to the companion plugin.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

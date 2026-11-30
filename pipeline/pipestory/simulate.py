@@ -456,7 +456,7 @@ def write_history(path: Path, visits: list) -> None:
         con.close()
 
 
-def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True) -> dict:
+def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True, phone: bool = True) -> dict:
     """Write one simulated day into `home`. Returns the manifest (also written to
     simulate/<date>.json). A Chrome History already in the simulated folder is
     replaced, so one home holds one simulated day of browsing."""
@@ -475,7 +475,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
     cd.mkdir(parents=True, exist_ok=True)
     (cd / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Person 1"}}}}), encoding="utf-8")
     write_history(cd / "Default" / "History", day.visits)
-    if day.phone:
+    if day.phone and phone:
         from .sources.android import write_events  # noqa: PLC0415
 
         old = home / "inbox" / "android" / PHONE_DEVICE

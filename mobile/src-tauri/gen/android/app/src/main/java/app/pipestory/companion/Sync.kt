@@ -1,0 +1,202 @@
+package app.pipestory.companion
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** One sync: read new phone usage into the queue, upload the queue, refresh episodes. */
+object Sync {
+  private val lock = Any()
+  private const val MAX_BATCH = 2000
+  private const val KEEP_FRESH = 3 // newest episodes refetched every sync (a voice may have changed)
+
+  fun isoUtc(ms: Long): String =
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
+
+  /** Read usage since the last read into the offline queue (nothing is sent here). */
+  fun collect(context: Context, store: Store): Int {
+    val now = System.currentTimeMillis()
+    if (store.paused) {
+      store.usageReadMs = now // the paused time is skipped, never read later
+      return 0
+    }
+    if (!UsageReader.hasAccess(context)) return 0
+    val (sessions, next) = UsageReader.read(context, store.usageReadMs, now)
+    sessions.chunked(MAX_BATCH).forEach { enqueueSessions(store, it) }
+    store.usageReadMs = next
+    return sessions.size
+  }
+
+  fun enqueueSessions(store: Store, sessions: List<Session>) {
+    if (sessions.isEmpty()) return
+    val batch = UUID.randomUUID().toString()
+    val events = JSONArray()
+    sessions.forEach {
+      events.put(JSONObject().put("id", it.id(store.deviceId)).put("package", it.pkg).put("label", it.label ?: JSONObject.NULL)
+        .put("start_ms", it.start).put("end_ms", it.end))
+    }
+    store.enqueue("usage", "${System.currentTimeMillis()}-$batch", JSONObject().put("batch_id", batch).put("events", events))
+  }
+
+  fun run(context: Context): JSONObject = synchronized(lock) {
+    val store = Store(context)
+    val out = JSONObject()
+    if (!store.paired) return out.put("error", "Not paired with a PC yet.")
+    val client = PinnedClient(store.host!!, store.port, store.pin!!)
+    try {
+      out.put("read_sessions", collect(context, store))
+      var sent = 0
+      for (f in store.queued("usage")) {
+        val r = client.call("POST", "/v1/usage", store.token, JSONObject(f.readText()))
+        sent += r.optInt("accepted", 0)
+        f.delete()
+      }
+      var notes = 0
+      for (f in store.queued("note")) {
+        val n = JSONObject(f.readText())
+        val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
+        if (audio != null && audio.exists()) n.put("audio_b64", Base64.encodeToString(audio.readBytes(), Base64.NO_WRAP))
+        n.remove("audio_path")
+        client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
+        f.delete()
+        audio?.delete()
+        notes++
+      }
+      val fresh = refreshEpisodes(store, client)
+      store.lastSyncMs = System.currentTimeMillis()
+      store.lastError = null
+      out.put("sent_sessions", sent).put("sent_notes", notes).put("episodes", fresh)
+    } catch (e: SyncException) {
+      if (e.code == 401) {
+        store.forgetPairing()
+        store.lastError = "This phone was unpaired on the PC. Pair again to keep syncing (nothing queued is lost)."
+      } else store.lastError = e.message
+      out.put("error", store.lastError)
+    } catch (e: Exception) {
+      store.lastError = "Sync failed: ${e.message}"
+      out.put("error", store.lastError)
+    }
+    out
+  }
+
+  private fun refreshEpisodes(store: Store, client: PinnedClient): Int {
+    val list = client.call("GET", "/v1/episodes", store.token).optJSONArray("episodes") ?: JSONArray()
+    File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
+    var n = 0
+    for (i in 0 until list.length()) {
+      val date = list.getJSONObject(i).optString("story_date")
+      if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) continue
+      val f = File(store.episodesDir, "$date.json")
+      if (f.exists() && i >= KEEP_FRESH) continue
+      f.writeText(client.call("GET", "/v1/episodes/$date", store.token).toString())
+      n++
+    }
+    val newest = if (list.length() > 0) list.getJSONObject(0) else null
+    if (newest != null && store.newestEpisode != null && newest.optString("story_date") != store.newestEpisode) notifyEpisode(store, newest)
+    store.newestEpisode = newest?.optString("story_date")
+    return n
+  }
+
+  /** "Episode N is ready", only if the user allowed notifications. */
+  private fun notifyEpisode(store: Store, ep: JSONObject) {
+    val ctx = storeContext ?: return
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("episodes", "New episodes", NotificationManager.IMPORTANCE_DEFAULT))
+    val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val n = NotificationCompat.Builder(ctx, "episodes")
+      .setSmallIcon(android.R.drawable.ic_menu_agenda)
+      .setContentTitle("Episode ${ep.optInt("episode_no")} is ready")
+      .setContentText(ep.optString("title"))
+      .setContentIntent(open).setAutoCancel(true).build()
+    nm.notify(1, n)
+  }
+
+  @Volatile var storeContext: Context? = null
+
+  fun schedule(context: Context) {
+    val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
+    val req = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(c).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.KEEP, req)
+  }
+
+  fun unschedule(context: Context) {
+    WorkManager.getInstance(context).cancelUniqueWork("pipestory-sync")
+  }
+
+  // ------------------------------------------------------------------ notes --
+
+  fun queueNote(store: Store, kind: String, storyDate: String, text: String?, audio: File?, seconds: Int?): String {
+    val id = UUID.randomUUID().toString()
+    val n = JSONObject().put("note_id", id).put("kind", kind).put("story_date", storyDate)
+      .put("created_utc", isoUtc(System.currentTimeMillis()))
+    text?.let { n.put("text", it) }
+    if (audio != null) {
+      val keep = File(store.notesDir, "$id.m4a")
+      audio.renameTo(keep)
+      n.put("audio_path", keep.absolutePath).put("audio_mime", "audio/mp4").put("duration_sec", seconds ?: 0)
+    }
+    store.enqueue("note", "${System.currentTimeMillis()}-$id", n)
+    return id
+  }
+
+  // -------------------------------------------------------------- self-test --
+
+  /**
+   * Debug builds only (CI): the phone part of the `phone-evening-scroll` scenario for
+   * one local day, queued like real usage. `offsetMin` is the PC's UTC offset.
+   */
+  fun simulateDay(store: Store, date: String, offsetMin: Int): Int {
+    val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    fun at(hm: String, nextDay: Boolean = false): Long =
+      fmt.parse("$date $hm")!!.time + (if (nextDay) 86_400_000L else 0L) - offsetMin * 60_000L
+    val ig = "com.instagram.android" to "Instagram"
+    val yt = "com.google.android.youtube" to "YouTube"
+    val tt = "com.zhiliaoapp.musically" to "TikTok"
+    val wa = "com.whatsapp" to "WhatsApp"
+    val plan = listOf(
+      Triple(wa, "07:35", 4), Triple(ig, "07:40", 6), Triple(ig, "12:35", 14), Triple(wa, "12:50", 5),
+      Triple(yt, "20:05", 25), Triple(ig, "20:31", 18), Triple(tt, "20:50", 30), Triple(ig, "21:21", 12),
+      Triple(yt, "21:34", 35), Triple(tt, "22:10", 20), Triple(wa, "22:31", 4), Triple(ig, "22:36", 15),
+      Triple(tt, "22:52", 40), Triple(yt, "23:33", 25), Triple(ig, "23:59", 20),
+    )
+    val sessions = plan.map { (app, hm, min) ->
+      val s = at(hm)
+      Session(app.first, app.second, s, s + min * 60_000L)
+    }
+    enqueueSessions(store, sessions)
+    return sessions.size
+  }
+}
+
+class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+  override fun doWork(): Result {
+    Sync.storeContext = applicationContext
+    val r = Sync.run(applicationContext)
+    return if (r.has("error") && Store(applicationContext).paired) Result.retry() else Result.success()
+  }
+}

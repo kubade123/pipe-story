@@ -66,7 +66,7 @@ pipeline stays the single writer):
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
 inbox/notes/<note_id>.json                          note metadata (+ text)
 inbox/notes/<note_id>.m4a                           voice audio (if any)
-sync/devices.json  sync/cert.pem  sync/key.pem  sync/state.json  logs/sync.log
+sync/devices.json  sync/cert.der  sync/key.der  sync/state.json  logs/sync.log
 ```
 
 The note files follow the inbox the desktop M4 code ingests (see `docs/NOTES_FORMAT.md`
@@ -117,6 +117,7 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 | Microphone | when you press Record | "Only while you are recording a note." |
 | Camera | when you press Scan | "Only to read the pairing QR code." |
 | Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
+| Local network (Android 17+, `ACCESS_LOCAL_NETWORK`) | when you pair | "To reach your PC on your home network." |
 | Internet / network state | install time (normal) | local network sync only |
 
 No location, contacts, SMS, call log, photos or storage permissions.
@@ -154,7 +155,7 @@ No location, contacts, SMS, call log, photos or storage permissions.
 
 - `mobile/`: Tauri v2 Android app (Svelte UI importing `app/src/lib/Episode.svelte`, its
   CSS and types) with a Kotlin plugin for UsageStatsManager, WorkManager, recording and QR.
-  minSdk 26, target/compile SDK 35.
+  minSdk 26, target/compile SDK 37.
 - `app/src-tauri/src/sync/`: the PC sync service (no Tauri types); the desktop app runs it
   in-process, `mobile/pc-sync/` builds the same code as a Linux/Windows CLI
   (`pipestory-sync`) for CI and headless use.
