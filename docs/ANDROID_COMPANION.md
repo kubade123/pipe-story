@@ -78,8 +78,13 @@ The desktop pipeline ingests and transcribes them; the sync service never writes
 
 1. On the PC: Settings → **Phone companion** → on. The service starts and Settings shows
    a QR code and, under it, the same text:
-   `pipestory-pair:v1?h=192.168.1.20&p=47823&s=<one-time secret>&f=<SHA-256 of the TLS cert>&n=<PC name>`.
-2. The phone scans it (or the text is pasted), connects to `h:p`, and accepts the TLS
+   `pipestory-pair:v1?h=192.168.1.20&a=10.0.0.5&p=47823&s=<one-time secret>&f=<SHA-256 of the TLS cert>&n=<PC name>&i=<pc id>`.
+   `h` is the best of the PC's private addresses, `a` (optional, comma separated, a
+   backward-compatible v1 extension older phones ignore) lists the others: real Wi-Fi/Ethernet
+   first and the default-route address first among them, virtual adapters (WSL, Hyper-V,
+   Docker, VPN, Bluetooth) last, link-local and public addresses never.
+2. The phone scans it (or the text is pasted), tries `h` then each `a` with a 2.5 s TCP
+   connect, uses the first that answers (and keeps the list for later syncs), and accepts the TLS
    certificate **only** if its SHA-256 equals `f`. No CA, no hostname check: the pin is the trust.
 3. `POST /v1/pair` with the secret → a 256-bit device token. The PC stores only the token's
    SHA-256 in `sync/devices.json`, the phone stores the token in its private app storage.
@@ -92,9 +97,20 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 ## 5. Security and privacy
 
 - Off by default. The service only runs while "Phone companion" is on in Settings.
-- Binds to the PC's private LAN address (10/8, 172.16/12, 192.168/16, 169.254/16, IPv6
-  ULA/link-local), never `0.0.0.0` or a public address; connections from non-private
-  addresses are dropped before TLS.
+- Listens on TCP 47823 on all IPv4 interfaces (so every address in the QR code answers,
+  whichever adapter the phone's network is on); connections from non-private addresses are
+  dropped before TLS, and the start is refused when the PC has no private address at all.
+  The port is fixed (no fallback port): the firewall rule is for 47823.
+- Windows Firewall: the installer adds an inbound rule **"PipeStory phone companion"** (allow
+  `pipestory-app.exe`, TCP 47823, **Private** networks only), after deleting any rule Windows
+  created for the exe when its first-run question was dismissed (those are *block* rules, and
+  block wins over allow); the uninstaller removes it. Public networks (cafés, hotels) and Domain
+  (work) networks are not opened; a home Wi-Fi Windows marked Public is shown in Settings with
+  a button to the Windows network settings.
+- Settings → Phone companion → **Phone reachability** (`sync/diag.rs`): listener, the QR
+  addresses with their adapters, the network profile, the firewall rules for the app (Windows,
+  read-only), and the last connection a phone made (or "none": the packets never arrived).
+  **Repair Windows Firewall** re-adds the rule with Windows' permission prompt.
 - Self-signed certificate (ECDSA P-256), generated once on the PC, pinned by SHA-256 on the phone.
 - Rate limits: 10 requests/s per address with bursts of 20; `pair` 5 tries/minute; body
   caps (usage 2 MB, notes 12 MB); 15 s read timeouts.

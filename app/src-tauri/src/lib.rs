@@ -31,8 +31,8 @@ use tauri::{Emitter, Manager};
 
 mod companion;
 pub mod morning;
-pub mod sync;
 pub mod notes;
+pub mod sync;
 pub mod tracking;
 pub mod tray;
 
@@ -603,7 +603,10 @@ pub fn run() {
             companion::companion_status,
             companion::companion_enable,
             companion::companion_pair,
-            companion::companion_unpair
+            companion::companion_unpair,
+            companion::companion_check,
+            companion::companion_fix_firewall,
+            companion::companion_open_network_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running PipeStory");

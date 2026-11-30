@@ -104,11 +104,13 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.getArgs()
     val code = PairingCode.parse(args.optString("code", ""))
     args.optString("device_name", "").takeIf { it.isNotBlank() }?.let { store.deviceName = it }
-    val client = PinnedClient(code.host, code.port, code.pin)
+    val host = Reach.pick(code.hosts, code.port)
+    val client = PinnedClient(host, code.port, code.pin)
     val body = JSONObject().put("secret", code.secret).put("device_id", store.deviceId)
       .put("device_name", store.deviceName).put("app_version", BuildConfig.VERSION_NAME)
     val r = client.call("POST", "/v1/pair", null, body)
-    store.savePairing(code.host, code.port, code.pin, r.getString("token"), r.optString("pc_name", code.pcName), r.optString("pc_id", code.pcId))
+    store.savePairing(host, code.port, code.pin, r.getString("token"), r.optString("pc_name", code.pcName), r.optString("pc_id", code.pcId))
+    store.setHosts(host, code.hosts)
     Sync.schedule(activity)
     state()
   }

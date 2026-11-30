@@ -1,15 +1,18 @@
 <script lang="ts">
   import { pair, scan, type PhoneState } from "./phone";
+  import ReachHelp from "./ReachHelp.svelte";
 
   let { state: st, onpaired }: { state: PhoneState; onpaired: (s: PhoneState) => void } = $props();
   let code = $state("");
   let manual = $state(false);
   let busy = $state(false);
   let msg = $state("");
+  let lastCode = $state("");
 
   async function connect(c: string) {
     busy = true;
     msg = "";
+    lastCode = c.trim();
     try {
       onpaired(await pair(c.trim()));
     } catch (e) {
@@ -50,6 +53,7 @@
   {/if}
   {#if busy}<p role="status">Connecting to your PC…</p>{/if}
   {#if msg}<p class="err" role="alert">{msg}</p>{/if}
+  {#if msg && lastCode}<ReachHelp message={msg} onretry={busy ? undefined : () => connect(lastCode)} />{/if}
   <div class="card tint">
     <b>Private by design.</b>
     <p class="hint">The phone talks only to your PC, over your own network, and checks the PC's certificate fingerprint from the code. No cloud, no account.</p>

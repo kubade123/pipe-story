@@ -13,6 +13,7 @@
 //! `pipestory-sync` command for CI and headless use.
 
 pub mod api;
+pub mod diag;
 pub mod http;
 pub mod net;
 pub mod store;
@@ -90,17 +91,36 @@ pub struct Shared {
     limiter: Mutex<net::RateLimiter>,
     pair_window: Mutex<net::Window>,
     devices_lock: Mutex<()>,
+    /// The last connection that reached the service (any outcome) and how many did.
+    seen: Mutex<Option<Value>>,
+    connections: AtomicUsize,
+}
+
+impl Shared {
+    /// Remember a connection attempt for Settings' reachability check.
+    fn saw(&self, peer: IpAddr, outcome: &str) {
+        self.connections.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut s) = self.seen.lock() {
+            *s = Some(
+                json!({ "from": peer.to_string(), "utc": store::iso_utc(store::now_ms()), "outcome": outcome }),
+            );
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub home: PathBuf,
-    /// Address to listen on; default: the PC's LAN address. Must be private or loopback.
+    /// Address to listen on; default: all IPv4 interfaces (0.0.0.0), so every address in
+    /// the QR code answers whichever adapter the phone's network is on. Peers outside
+    /// private ranges are still dropped before TLS. An explicit address must be private,
+    /// loopback or unspecified.
     pub bind: Option<IpAddr>,
-    /// Port; default: `sync/state.json` or 47823. 0 = any free port.
+    /// Port; default: `sync/state.json` or 47823 (the installer's firewall rule is for
+    /// 47823). 0 = any free port (tests).
     pub port: Option<u16>,
-    /// Host the phone should dial (QR `h`); default: the bind address.
-    /// CI uses 10.0.2.2, the emulator's name for the host's loopback.
+    /// Host the phone should dial (QR `h`); default: this PC's private addresses, best
+    /// first (`net::rank_addresses`). CI uses 10.0.2.2, the emulator's name for the host.
     pub advertise: Option<String>,
 }
 
@@ -109,7 +129,9 @@ pub struct Service {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     addr: SocketAddr,
-    advertise: String,
+    /// Addresses for the QR code, best first: `h` = the first, `a` = the others.
+    advertise: Vec<String>,
+    candidates: Vec<net::Candidate>,
 }
 
 /// What Settings shows (and the QR code encodes).
@@ -148,11 +170,10 @@ pub fn tls_config(cert: Vec<u8>, key: Vec<u8>) -> Result<Arc<rustls::ServerConfi
 impl Service {
     pub fn start(opts: Options) -> Result<Service, String> {
         let home = opts.home.clone();
-        let bind = match opts.bind {
-            Some(ip) => ip,
-            None => net::lan_address()?,
-        };
-        if !net::is_local(&bind) {
+        let bind = opts
+            .bind
+            .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+        if !bind.is_unspecified() && !net::is_local(&bind) {
             return Err(format!(
                 "refusing to listen on {bind}: not a private or loopback address"
             ));
@@ -161,15 +182,32 @@ impl Service {
         let fp = fingerprint(&cert);
         let tls = tls_config(cert, key)?;
         let port = opts.port.unwrap_or_else(|| store::port(&home));
-        let listener = TcpListener::bind((bind, port))
-            .or_else(|e| {
-                if opts.port.is_none() {
-                    TcpListener::bind((bind, 0))
-                } else {
-                    Err(e)
-                }
-            })
-            .map_err(|e| format!("cannot listen on {bind}:{port}: {e}"))?;
+        // the advertised addresses: explicit, else the PC's private addresses ranked
+        let candidates = if opts.advertise.is_some() {
+            Vec::new()
+        } else {
+            net::rank_addresses(&net::interfaces(), net::lan_address().ok())
+        };
+        let advertise: Vec<String> = match &opts.advertise {
+            Some(a) => vec![a.clone()],
+            None if !bind.is_unspecified() => vec![bind.to_string()],
+            None => candidates
+                .iter()
+                .take(4)
+                .map(|c| c.ip.to_string())
+                .collect(),
+        };
+        if advertise.is_empty() {
+            return Err("this PC has no private network address (Wi-Fi or Ethernet on a home network); the phone companion only works on a local network".into());
+        }
+        // no fallback to another port: the firewall rule the installer adds is for this one
+        let listener = TcpListener::bind((bind, port)).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AddrInUse {
+                format!("port {port} is already used by another program; close it, or set another \"port\" in sync/state.json")
+            } else {
+                format!("cannot listen on {bind}:{port}: {e}")
+            }
+        })?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let state = store::load_state(&home);
@@ -182,6 +220,8 @@ impl Service {
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
             devices_lock: Mutex::new(()),
+            seen: Mutex::new(None),
+            connections: AtomicUsize::new(0),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let (sh, st) = (shared.clone(), stop.clone());
@@ -189,13 +229,20 @@ impl Service {
             .name("pipestory-sync".into())
             .spawn(move || accept_loop(listener, tls, sh, st))
             .map_err(|e| e.to_string())?;
-        store::log(&home, &format!("service started on {addr}"));
+        store::log(
+            &home,
+            &format!(
+                "service started on {addr}; phones dial {}",
+                advertise.join(", ")
+            ),
+        );
         Ok(Service {
             shared,
             stop,
             thread: Some(thread),
             addr,
-            advertise: opts.advertise.unwrap_or_else(|| bind.to_string()),
+            advertise,
+            candidates,
         })
     }
 
@@ -205,6 +252,24 @@ impl Service {
 
     pub fn fingerprint(&self) -> &str {
         &self.shared.fingerprint
+    }
+
+    /// The addresses in the QR code, best first.
+    pub fn advertised(&self) -> &[String] {
+        &self.advertise
+    }
+
+    /// Every private address considered, with its adapter and score (Settings diagnostic).
+    pub fn candidates(&self) -> &[net::Candidate] {
+        &self.candidates
+    }
+
+    /// The last connection a phone made (or None: no packet from a phone arrived) and the count.
+    pub fn last_seen(&self) -> (Option<Value>, usize) {
+        (
+            self.shared.seen.lock().ok().and_then(|s| s.clone()),
+            self.shared.connections.load(Ordering::SeqCst),
+        )
     }
 
     /// A new one-time pairing secret (replaces an open one) and its QR code.
@@ -218,13 +283,23 @@ impl Service {
             });
         }
         store::log(&self.shared.home, "pairing code shown");
-        let host = if self.advertise.contains(':') {
-            format!("[{}]", self.advertise)
+        let bracket = |h: &String| {
+            if h.contains(':') {
+                format!("[{h}]")
+            } else {
+                h.clone()
+            }
+        };
+        let host = bracket(&self.advertise[0]);
+        // `a`: more addresses to try, comma separated (v1 extension; older phones ignore it)
+        let alt: Vec<String> = self.advertise[1..].iter().map(bracket).collect();
+        let alt = if alt.is_empty() {
+            String::new()
         } else {
-            self.advertise.clone()
+            format!("&a={}", url_encode(&alt.join(",")))
         };
         let payload = format!(
-            "pipestory-pair:v1?h={}&p={}&s={}&f={}&n={}&i={}",
+            "pipestory-pair:v1?h={}{alt}&p={}&s={}&f={}&n={}&i={}",
             url_encode(&host),
             self.addr.port(),
             secret,
@@ -287,11 +362,13 @@ fn accept_loop(
                         &sh.home,
                         &format!("dropped a connection from {ip}: not a local address"),
                     );
+                    sh.saw(ip, "dropped: not a local address");
                     continue;
                 }
                 if !sh.limiter.lock().map(|mut l| l.allow(ip)).unwrap_or(false)
                     || active.load(Ordering::SeqCst) >= MAX_CONNECTIONS
                 {
+                    sh.saw(ip, "dropped: too many requests");
                     continue; // dropped: rate limit
                 }
                 active.fetch_add(1, Ordering::SeqCst);
@@ -323,8 +400,28 @@ fn serve(stream: TcpStream, ip: IpAddr, tls: Arc<rustls::ServerConfig>, sh: &Sha
     };
     let mut s = rustls::StreamOwned::new(conn, stream);
     let (code, body) = match http::read_request(&mut s, api::max_body) {
-        Ok(req) => api::handle(sh, ip, &req),
-        Err(http::ReadError::Closed) => return,
+        Ok(req) => {
+            let r = api::handle(sh, ip, &req);
+            sh.saw(
+                ip,
+                &format!(
+                    "{} {} -> {}",
+                    req.method,
+                    req.path.split('/').take(3).collect::<Vec<_>>().join("/"),
+                    r.0
+                ),
+            );
+            r
+        }
+        Err(http::ReadError::Closed) => {
+            // reached this PC, but no request: TLS refused (the phone's pin does not match
+            // this certificate) or the connection closed early
+            sh.saw(
+                ip,
+                "connection closed before a request (certificate pin mismatch or aborted)",
+            );
+            return;
+        }
         Err(http::ReadError::TooLarge) => (413, json!({ "error": "request too large" })),
         Err(http::ReadError::Bad(m)) => (400, json!({ "error": m })),
     };

@@ -429,11 +429,62 @@ fn refuses_public_bind_address() {
     .err()
     .unwrap();
     assert!(e.contains("not a private"), "{e}");
-    assert!(sync::Service::start(sync::Options {
+}
+
+#[test]
+fn default_listens_on_all_networks_and_offers_ranked_addresses() {
+    // no bind/advertise: every IPv4 interface, the QR offers this machine's private addresses
+    let r = sync::Service::start(sync::Options {
         home: home(),
-        bind: Some("0.0.0.0".parse().unwrap()),
+        bind: None,
         port: Some(0),
-        advertise: None
+        advertise: None,
+    });
+    let svc = match r {
+        Ok(s) => s,
+        Err(e) if e.contains("no private network address") => return, // a machine with only public/loopback addresses
+        Err(e) => panic!("{e}"),
+    };
+    assert!(svc.addr().ip().is_unspecified(), "{}", svc.addr());
+    let offer = svc.new_pairing();
+    let h = param(&offer.payload, "h").to_string();
+    assert_eq!(h, svc.advertised()[0]);
+    let ip: std::net::IpAddr = h.parse().unwrap();
+    assert!(sync::net::is_local(&ip) && !ip.is_loopback(), "{h}");
+    if svc.advertised().len() > 1 {
+        assert!(offer.payload.contains("&a="), "{}", offer.payload);
+    }
+    // the phone reaches it on the advertised address
+    let pin = param(&offer.payload, "f").to_string();
+    let ctx = svc.addr().port();
+    drop(std::net::TcpStream::connect((ip, ctx)).expect("the advertised address answers"));
+    let _ = pin;
+    let mut n = 0;
+    for _ in 0..50 {
+        n = svc.last_seen().1;
+        if n > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        n >= 1 && svc.last_seen().0.is_some(),
+        "the connection was recorded"
+    );
+    svc.stop();
+}
+
+#[test]
+fn a_busy_port_is_an_error_not_another_port() {
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let e = sync::Service::start(sync::Options {
+        home: home(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(port),
+        advertise: None,
     })
-    .is_err());
+    .err()
+    .unwrap();
+    assert!(e.contains("already used by another program"), "{e}");
 }

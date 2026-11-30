@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ago, syncNow, type PhoneState, type SyncResult } from "./phone";
+  import ReachHelp from "./ReachHelp.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let busy = $state(false);
@@ -29,6 +30,7 @@
     <dt>Phone time</dt><dd>{st.paused ? "paused" : st.usage_access ? "counted" : "off (no Usage Access)"}</dd>
   </dl>
   {#if st.last_error}<p class="card err" role="alert">{st.last_error}</p>{/if}
+  <ReachHelp message={last?.error ?? st.last_error ?? ""} onretry={busy ? undefined : run} />
   <button type="button" class="btn primary block" disabled={busy} onclick={run}>{busy ? "Syncing…" : "Sync now"}</button>
   {#if last && !last.error}
     <p class="ok" role="status">Sent {last.sent_sessions ?? 0} app sessions and {last.sent_notes ?? 0} notes; {last.episodes ?? 0} episodes updated.</p>
