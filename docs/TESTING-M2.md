@@ -17,7 +17,7 @@ No Ollama? Choose **Claude**, **9router** or **No LLM** in the setup instead (se
 
 ## 2. Download and install
 
-1. Open the GitHub pre-release **v0.2.2-m2-preview**: <https://github.com/kubade123/pipe-story/releases/tag/v0.2.2-m2-preview> (sign in; the repository is private) and download `pipestory-m2-windows.zip`.
+1. Open the GitHub pre-release **v0.2.3-m2-preview**: <https://github.com/kubade123/pipe-story/releases/tag/v0.2.3-m2-preview> (sign in; the repository is private) and download `pipestory-m2-windows.zip`.
 2. Right-click the zip → **Properties** → tick **Unblock** → **OK** (skip if there is no Unblock box). Right-click → **Extract All…**.
 3. Double-click **PipeStory-setup.exe**. Windows asks once for permission (**Yes**): the program goes to `C:\Program Files\PipeStory`. Your journal and settings always stay in your own folder, `%LOCALAPPDATA%\PipeStory`.
    - **"Windows protected your PC"**: click **More info** → **Run anyway** (the program is not code-signed yet).

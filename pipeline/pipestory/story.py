@@ -417,7 +417,9 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
             ).fetchall()
         ]
         pages, ndom = len(vis), len({v[1] for v in vis})
-        top = [dm for dm, _ in Counter(v[1] for v in vis).most_common(5)]
+        # scrubbed like every other host that reaches gold or the narrator: IP and internal hosts never leave
+        scrub = Scrubber(cfg.internal_hostnames)
+        top = [h for h in (scrub.scrub_host(dm) for dm, _ in Counter(v[1] for v in vis).most_common(8)) if h and not h.startswith("[")][:5]
         hole = (cid, s, e, pages, ndom, top) if pages >= 5 and ndom >= 3 else None
     if hole:
         cid, s, e, pages, ndom, top = hole
