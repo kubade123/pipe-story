@@ -1,0 +1,510 @@
+"""Live story evaluation (VPS only, never CI): every simulated scenario x voice
+through the real pipeline and narrator, with a hard cost guard.
+
+    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 30] [--max-usd 0.25]
+                     [--provider anthropic|fake] [--model claude-haiku-5-5] [--effort medium]
+                     [--prompts-ref GIT_REF] [--compare OLD/summary.json] [--out selftest-report]
+
+Writes <out>/YYYYMMDD-HHMM/report.html (self-contained) and summary.json.
+
+The API key is read from ANTHROPIC_API_KEY, or else from --key-file (default
+~/.config/pipestory/anthropic.env, KEY=value lines) into this process only. It is
+never printed or written anywhere; the run ends with a scan of everything it wrote.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import html
+import itertools
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "pipeline"))
+
+from pipestory import db  # noqa: E402
+from pipestory.config import Config, Paths  # noqa: E402
+from pipestory.narrator import engine  # noqa: E402
+from pipestory.narrator import providers as prov  # noqa: E402
+from pipestory.run import run as run_day  # noqa: E402
+from pipestory.simulate import SCENARIOS, SIM_TOML, check_day, chrome_dir, find_secrets, simulate  # noqa: E402
+
+VOICES = ("roast", "coach", "noir")
+# $ per token, prompts up to 100K tokens. Thinking tokens are billed (and reported) as output.
+PRICES = {
+    "claude-haiku-5-5": (0.10e-6, 0.50e-6),
+    "claude-sonnet-5-5": (2.0e-6, 10.0e-6),
+    "claude-opus-5-5": (4.0e-6, 20.0e-6),
+    "fake-1": (0.0, 0.0),
+}
+DEFAULT_KEY_FILE = Path.home() / ".config" / "pipestory" / "anthropic.env"
+STOP = {"the", "a", "an", "of", "and", "in", "on", "to", "at", "for", "with", "is", "it", "that", "this", "by", "from", "your", "you"}
+
+
+class GuardStop(prov.ProviderError):
+    pass
+
+
+@dataclass
+class CostGuard:
+    """Refuses a call that could push the total over the budget. The worst case of
+    a call is its estimated input plus the full max_tokens of output, so the
+    total stays under --max-usd whatever the model answers."""
+
+    max_calls: int
+    max_usd: float
+    price_in: float
+    price_out: float
+    calls: int = 0
+    spent: float = 0.0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    stopped: str = ""
+    log: list = field(default_factory=list)
+
+    def worst_case(self, est_in_tokens: int, max_tokens: int) -> float:
+        return est_in_tokens * self.price_in + max_tokens * self.price_out
+
+    def before(self, est_in_tokens: int, max_tokens: int) -> None:
+        if self.stopped:
+            raise GuardStop(self.stopped)
+        if self.calls + 1 > self.max_calls:
+            self.stopped = f"cost guard: --max-calls {self.max_calls} reached"
+        elif self.spent + self.worst_case(est_in_tokens, max_tokens) > self.max_usd:
+            self.stopped = (
+                f"cost guard: next call could cost up to ${self.worst_case(est_in_tokens, max_tokens):.4f}; "
+                f"${self.spent:.4f} spent of --max-usd {self.max_usd}"
+            )
+        if self.stopped:
+            raise GuardStop(self.stopped)
+
+    def after(self, usage: dict | None) -> float:
+        self.calls += 1
+        u = usage or {}
+        tin = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+        tout = u.get("output_tokens", 0)
+        cost = tin * self.price_in + tout * self.price_out
+        self.spent += cost
+        self.tokens_in += tin
+        self.tokens_out += tout
+        self.log.append({"input_tokens": tin, "output_tokens": tout, "usd": round(cost, 6)})
+        return cost
+
+
+def install_guard(guard: CostGuard, counter: dict) -> None:
+    """Wrap every provider's complete() with the guard (anthropic and fake alike)."""
+    for cls in (prov.AnthropicProvider, prov.FakeProvider):
+        orig = cls.complete
+        if getattr(orig, "_guarded", False):
+            orig = orig._orig
+
+        def guarded(self, messages, schema, _orig=orig):
+            body = self.request_body(messages, schema)
+            est_in = len(json.dumps(body, ensure_ascii=False)) // 3 + 50  # chars/3 overestimates tokens for this JSON-heavy text
+            guard.before(est_in, int(body.get("max_tokens", 16000)) if isinstance(body, dict) else 16000)
+            self.last_usage = None
+            try:
+                return _orig(self, messages, schema)
+            finally:
+                # a call that reached the API is counted even when it failed afterwards
+                if self.last_usage is not None or self.name == "fake":
+                    counter["calls"].append(dict(self.last_usage or {"input_tokens": 0, "output_tokens": 0}))
+                    guard.after(self.last_usage)
+
+        guarded._guarded = True
+        guarded._orig = orig
+        cls.complete = guarded
+
+
+def load_key(key_file: Path) -> None:
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return
+    try:
+        text = key_file.read_text(encoding="utf-8")
+    except OSError:
+        raise SystemExit(f"no ANTHROPIC_API_KEY in the environment and {key_file} cannot be read")
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:]
+        if line.startswith("ANTHROPIC_API_KEY="):
+            os.environ["ANTHROPIC_API_KEY"] = line.split("=", 1)[1].strip().strip("'\"")
+            return
+    raise SystemExit(f"{key_file} has no ANTHROPIC_API_KEY= line")
+
+
+def prompts_from_ref(ref: str) -> Path:
+    """The narrator prompts as they were at a git ref (for a before/after comparison)."""
+    d = Path(tempfile.mkdtemp(prefix="pipestory-prompts-"))
+    rel = "pipeline/pipestory/narrator/prompts"
+    names = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "--name-only", f"{ref}:{rel}"], capture_output=True, text=True, check=True).stdout.split()
+    for n in names:
+        blob = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:{rel}/{n}"], capture_output=True, text=True, check=True).stdout
+        (d / n).write_text(blob, encoding="utf-8")
+    return d
+
+
+def llm_toml(provider: str, model: str, effort: str) -> str:
+    if provider == "fake":
+        llm = '[llm]\nprovider = "fake"\nfake_mode = "echo"\n'
+    else:
+        llm = f'[llm]\nprovider = "anthropic"\nmodel = "{model}"\neffort = "{effort}"\nallow_cloud = true\napi_key_env = "ANTHROPIC_API_KEY"\n'
+    head, _, tail = SIM_TOML.partition("[llm]")
+    return head + llm + "\n[notify]" + tail.split("[notify]", 1)[1]
+
+
+# --------------------------------------------------------------- metrics ---
+
+
+def words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", (t or "").lower()) if w not in STOP}
+
+
+def title_similarity(titles: list[str]) -> dict:
+    """Mean pairwise similarity of the titles of one day across voices: word
+    Jaccard (content words) and character ratio; 1.0 = identical."""
+    pairs = list(itertools.combinations([t for t in titles if t], 2))
+    if not pairs:
+        return {"jaccard": None, "char": None, "identical_pairs": 0, "pairs": 0}
+    jac = []
+    for a, b in pairs:
+        wa, wb = words(a), words(b)
+        jac.append(len(wa & wb) / len(wa | wb) if wa | wb else 1.0)
+    ch = [difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio() for a, b in pairs]
+    return {
+        "jaccard": round(sum(jac) / len(jac), 3),
+        "char": round(sum(ch) / len(ch), 3),
+        "identical_pairs": sum(1 for a, b in pairs if a.strip().lower() == b.strip().lower()),
+        "pairs": len(pairs),
+    }
+
+
+def mean(xs):
+    xs = [x for x in xs if x is not None]
+    return round(sum(xs) / len(xs), 3) if xs else None
+
+
+# ------------------------------------------------------------------- run ---
+
+
+def evaluate(args) -> tuple[dict, Path]:
+    scenarios = [s for s in (args.scenarios.split(",") if args.scenarios else SCENARIOS)]
+    voices = [v for v in args.voices.split(",")]
+    for s in scenarios:
+        if s not in SCENARIOS:
+            raise SystemExit(f"unknown scenario {s}")
+    model = "fake-1" if args.provider == "fake" else args.model
+    pin, pout = PRICES.get(model, PRICES["claude-opus-5-5"])
+    guard = CostGuard(args.max_calls, args.max_usd, pin, pout)
+    counter = {"calls": []}
+    install_guard(guard, counter)
+    if args.prompts_ref:
+        engine.PROMPTS = prompts_from_ref(args.prompts_ref)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    out = Path(args.out).resolve() / (stamp + (f"-{args.label}" if args.label else ""))
+    out.mkdir(parents=True, exist_ok=True)
+    homes = out / "homes"
+    d = date.fromisoformat(args.date)
+    runs, days = [], {}
+    quiet = lambda *a, **k: None  # noqa: E731
+    for sc in scenarios:
+        home = homes / sc
+        m = simulate(home, sc, d, args.seed)
+        os.environ["PIPESTORY_HOME"] = str(home)
+        os.environ["PIPESTORY_CHROME_USER_DATA"] = str(chrome_dir(home))
+        rc = run_day(home, d, force=True, log=quiet, chrome_dir=chrome_dir(home), episode=False)
+        con = db.connect(Paths(home).db)
+        try:
+            probs = check_day(con, m)
+        finally:
+            con.close()
+        days[sc] = {"build_exit": rc, "beat_problems": probs, "secrets": m.get("secrets", {})}
+        (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort), encoding="utf-8")
+        cfg = Config.load(home)
+        s = prov.LLMSettings.from_config(cfg.llm)
+        if s.is_cloud:
+            engine.record_approval(Paths(home), s, Path("tools/story-eval (simulated data only)"))
+        for v in voices:
+            r = {"scenario": sc, "voice": v, "status": "skipped", "title": "", "dek": "", "hook": "", "violations": [], "fallback_reason": None,
+                 "calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "doc": None}
+            if guard.stopped:
+                r["fallback_reason"] = guard.stopped
+                runs.append(r)
+                continue
+            n0 = len(counter["calls"])
+            try:
+                res = engine.build_episode(home, d, voice=v, force=True, toast=False, log=quiet)
+                doc = res.doc
+            except engine.EpisodeError as e:
+                r.update(status="error", fallback_reason=str(e))
+                runs.append(r)
+                continue
+            calls = counter["calls"][n0:]
+            tin = sum(c.get("input_tokens", 0) + c.get("cache_read_input_tokens", 0) + c.get("cache_creation_input_tokens", 0) for c in calls)
+            tout = sum(c.get("output_tokens", 0) for c in calls)
+            stopped_here = bool(guard.stopped) and (doc.get("fallback_reason") or "").find("cost guard") >= 0
+            r.update(
+                status="guard-stopped" if stopped_here else doc["validation_status"],
+                title=doc.get("title", ""),
+                dek=doc.get("dek", ""),
+                hook=doc.get("hook", ""),
+                violations=doc.get("validation_notes", []),
+                fallback_reason=doc.get("fallback_reason"),
+                calls=len(calls),
+                input_tokens=tin,
+                output_tokens=tout,
+                usd=round(tin * pin + tout * pout, 6),
+                doc=doc,
+                stop_reasons=[c.get("stop_reason") for c in calls],
+            )
+            runs.append(r)
+            print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f}  {r['title']}", flush=True)
+    summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
+    if args.compare:
+        try:
+            summary["compare"] = compare(json.loads(Path(args.compare).read_text(encoding="utf-8")), summary)
+        except (OSError, ValueError) as e:
+            summary["compare"] = {"error": f"cannot read {args.compare}: {e}"}
+    (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "report.html").write_text(render_html(summary, runs), encoding="utf-8")
+    key_scan(out)
+    return summary, out
+
+
+def privacy_scan(homes: Path, days: dict) -> dict:
+    """Every seeded secret against every prompt payload, LLM answer and output file."""
+    secrets = {}
+    for sc, info in days.items():
+        secrets.update(info.get("secrets") or {})
+    texts, files = {}, 0
+    for p in homes.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(homes)
+        if len(rel.parts) > 1 and rel.parts[1] in ("logs", "episodes", "stories", "reports"):
+            texts[str(rel)] = p.read_text(encoding="utf-8", errors="replace")
+            files += 1
+    prompt_files = sum(1 for k in texts if "/prompts/" in k.replace("\\", "/"))
+    hits = find_secrets(texts, secrets) if secrets else []
+    return {"secrets_seeded": len(secrets), "files_scanned": files, "prompt_files_scanned": prompt_files, "leaks": len(hits), "hits": hits[:50]}
+
+
+def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voices) -> dict:
+    def rate(rs):
+        done = [r for r in rs if r["status"] in ("passed", "retried", "template")]
+        n = len(done)
+        c = {k: sum(1 for r in done if r["status"] == k) for k in ("passed", "retried", "template")}
+        return {"runs": n, **c, "pass_rate": round((c["passed"] + c["retried"]) / n, 3) if n else None,
+                "first_try_rate": round(c["passed"] / n, 3) if n else None}
+
+    per_voice = {v: rate([r for r in runs if r["voice"] == v]) for v in voices}
+    per_scenario = {s: rate([r for r in runs if r["scenario"] == s]) for s in scenarios}
+    diversity = {}
+    for s in scenarios:
+        titles = [r["title"] for r in runs if r["scenario"] == s and r["status"] in ("passed", "retried")]
+        diversity[s] = {"titles": {r["voice"]: r["title"] for r in runs if r["scenario"] == s}, **title_similarity(titles)}
+    return {
+        "schema": "pipestory.story-eval/1",
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "provider": args.provider,
+        "model": model,
+        "effort": args.effort,
+        "story_date": args.date,
+        "seed": args.seed,
+        "prompt_version": engine.system_prompt("roast")[1].split("+")[0] + " / " + ", ".join(engine.system_prompt(v)[1].split("+")[1] for v in voices),
+        "prompts_ref": args.prompts_ref or "working tree",
+        "guard": {"max_calls": args.max_calls, "max_usd": args.max_usd, "calls": guard.calls, "usd": round(guard.spent, 6),
+                  "input_tokens": guard.tokens_in, "output_tokens": guard.tokens_out, "stopped": guard.stopped or None},
+        "aggregate": rate(runs),
+        "per_voice": per_voice,
+        "per_scenario": per_scenario,
+        "days": {s: {k: v for k, v in d.items() if k != "secrets"} for s, d in days.items()},
+        "privacy": privacy_scan(homes, days),
+        "title_diversity": {
+            "mean_jaccard": mean([d["jaccard"] for d in diversity.values()]),
+            "mean_char": mean([d["char"] for d in diversity.values()]),
+            "identical_pairs": sum(d["identical_pairs"] for d in diversity.values()),
+            "pairs": sum(d["pairs"] for d in diversity.values()),
+            "per_scenario": diversity,
+        },
+        "templates": [{"scenario": r["scenario"], "voice": r["voice"], "reason": r["fallback_reason"], "violations": r["violations"]}
+                      for r in runs if r["status"] == "template"],
+        "runs": [{k: v for k, v in r.items() if k != "doc"} for r in runs],
+    }
+
+
+def compare(old: dict, new: dict) -> dict:
+    o, n = old.get("title_diversity", {}), new["title_diversity"]
+    return {
+        "before": {"prompts": old.get("prompt_version"), "mean_jaccard": o.get("mean_jaccard"), "mean_char": o.get("mean_char"),
+                   "identical_pairs": o.get("identical_pairs"), "pass_rate": (old.get("aggregate") or {}).get("pass_rate"),
+                   "titles": {s: d.get("titles") for s, d in (o.get("per_scenario") or {}).items()}},
+        "after": {"prompts": new.get("prompt_version"), "mean_jaccard": n["mean_jaccard"], "mean_char": n["mean_char"],
+                  "identical_pairs": n["identical_pairs"], "pass_rate": new["aggregate"]["pass_rate"]},
+    }
+
+
+def key_scan(out: Path) -> None:
+    """The key must not be in anything this run wrote. Fails loudly (without printing it)."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if len(key) < 12:
+        return
+    for p in out.rglob("*"):
+        if p.is_file() and key.encode() in p.read_bytes():
+            raise SystemExit(f"SECURITY: the API key was found in {p}; delete {out} now")
+
+
+# ---------------------------------------------------------------- report ---
+
+CSS = """
+:root{--bg:#fbfaf7;--fg:#1d1c1a;--mut:#6b6760;--line:#e4e0d8;--card:#fff;--ok:#1f7a4d;--warn:#a4660a;--bad:#b3261e;--chip:#f0ede6}
+@media (prefers-color-scheme:dark){:root{--bg:#161514;--fg:#ecebe8;--mut:#a29e96;--line:#34312d;--card:#1f1e1c;--ok:#5cc28c;--warn:#e0a548;--bad:#f08a80;--chip:#2a2825}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:32px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h3{font-size:16px;margin:0}.mut{color:var(--mut)}table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}.num{text-align:right;font-variant-numeric:tabular-nums}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:16px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.tile b{display:block;font-size:22px}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.chip{display:inline-block;background:var(--chip);border-radius:6px;padding:0 6px;font-size:13px;margin:1px 2px}details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:8px 12px}
+summary{cursor:pointer}.ep p{margin:6px 0}.ep .act{border-left:3px solid var(--line);padding-left:10px;margin:10px 0}.scroll{overflow-x:auto}code{font-size:13px}
+"""
+
+
+def e(x) -> str:
+    return html.escape(str(x if x is not None else ""))
+
+
+def status_cls(s: str) -> str:
+    return {"passed": "ok", "retried": "warn", "template": "bad", "guard-stopped": "bad", "error": "bad"}.get(s, "mut")
+
+
+def render_episode(doc: dict | None) -> str:
+    if not doc:
+        return "<p class=mut>no episode</p>"
+    h = [f"<div class=ep><p><b>{e(doc.get('title'))}</b> · <i>{e(doc.get('dek'))}</i></p>", f"<p><b>Hook.</b> {e(doc.get('hook'))}</p>",
+         f"<p><b>Previously on.</b> {e(doc.get('previously_on'))}</p>"]
+    cast = doc.get("cast") or []
+    if cast:
+        h.append("<p><b>Cast.</b> " + "; ".join(f"{e(c.get('name'))} ({e(c.get('role'))}): {e(c.get('line'))}" for c in cast) + "</p>")
+    for a in doc.get("acts") or []:
+        h.append(f"<div class=act><p class=mut>{e(a.get('kicker'))} · {e(a.get('beat_id'))}</p><h3>{e(a.get('heading'))}</h3>")
+        h += [f"<p>{e(p)}</p>" for p in a.get("paragraphs") or []]
+        h.append("<p>" + "".join(f"<span class=chip>{e(x)}</span>" for x in a.get("receipts") or []) + "</p></div>")
+    nt = doc.get("next_time") or {}
+    h.append(f"<p><b>Next time: {e(nt.get('heading'))}.</b> {e(nt.get('body'))} <i>{e(nt.get('prediction'))}</i></p>")
+    if doc.get("learned"):
+        h.append("<p><b>Learned.</b> " + " · ".join(e(x) for x in doc["learned"]) + "</p>")
+    return "".join(h) + "</div>"
+
+
+def pct(x) -> str:
+    return "–" if x is None else f"{100 * x:.0f}%"
+
+
+def render_html(s: dict, runs: list[dict]) -> str:
+    g, a, pv, td = s["guard"], s["aggregate"], s["privacy"], s["title_diversity"]
+    leak_cls = "ok" if pv["leaks"] == 0 else "bad"
+    out = [f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+           f"<title>Story eval {e(s['generated_at'][:16])}</title><style>{CSS}</style></head><body><main>",
+           f"<h1>PipeStory story evaluation</h1><p class=mut>{e(s['generated_at'])} · {e(s['provider'])} {e(s['model'])} effort {e(s['effort'])} · "
+           f"prompts {e(s['prompt_version'])} ({e(s['prompts_ref'])}) · simulated {e(s['story_date'])}, seed {e(s['seed'])}</p>",
+           "<div class=tiles>",
+           f"<div class=tile>pass rate<b class={'ok' if (a['pass_rate'] or 0) >= .9 else 'warn'}>{pct(a['pass_rate'])}</b>{a['passed']} first try, {a['retried']} retried, {a['template']} template</div>",
+           f"<div class=tile>cost<b>${g['usd']:.4f}</b>{g['calls']} calls · limit ${g['max_usd']} / {g['max_calls']} calls</div>",
+           f"<div class=tile>tokens<b>{g['input_tokens']:,} / {g['output_tokens']:,}</b>input / output (incl. thinking)</div>",
+           f"<div class=tile>privacy leaks<b class={leak_cls}>{pv['leaks']}</b>{pv['secrets_seeded']} secrets vs {pv['files_scanned']} files ({pv['prompt_files_scanned']} prompt logs)</div>",
+           f"<div class=tile>title similarity<b>{e(td['mean_jaccard'])}</b>mean word Jaccard across voices (char {e(td['mean_char'])}); identical {td['identical_pairs']}/{td['pairs']}</div>",
+           "</div>"]
+    if g["stopped"]:
+        out.append(f"<p class=bad><b>Stopped early:</b> {e(g['stopped'])}</p>")
+    out.append("<h2>Pass rates</h2><div class=scroll><table><tr><th>voice</th><th class=num>runs</th><th class=num>passed</th><th class=num>retried</th><th class=num>template</th><th class=num>pass rate</th><th class=num>first try</th></tr>")
+    for v, r in s["per_voice"].items():
+        out.append(f"<tr><td>{e(v)}</td><td class=num>{r['runs']}</td><td class=num>{r['passed']}</td><td class=num>{r['retried']}</td><td class=num>{r['template']}</td><td class=num>{pct(r['pass_rate'])}</td><td class=num>{pct(r['first_try_rate'])}</td></tr>")
+    out.append("</table></div><div class=scroll><table><tr><th>scenario</th><th>beats check</th><th class=num>passed</th><th class=num>retried</th><th class=num>template</th></tr>")
+    for sc, r in s["per_scenario"].items():
+        probs = s["days"][sc]["beat_problems"]
+        out.append(f"<tr><td>{e(sc)}</td><td class={'ok' if not probs else 'bad'}>{'as expected' if not probs else e('; '.join(probs))}</td>"
+                   f"<td class=num>{r['passed']}</td><td class=num>{r['retried']}</td><td class=num>{r['template']}</td></tr>")
+    out.append("</table></div>")
+    out.append("<h2>Titles across voices (same day)</h2><div class=scroll><table><tr><th>scenario</th><th>roast</th><th>coach</th><th>noir</th><th class=num>word Jaccard</th><th class=num>char</th></tr>")
+    for sc, d in td["per_scenario"].items():
+        t = d["titles"]
+        out.append(f"<tr><td>{e(sc)}</td><td>{e(t.get('roast'))}</td><td>{e(t.get('coach'))}</td><td>{e(t.get('noir'))}</td><td class=num>{e(d['jaccard'])}</td><td class=num>{e(d['char'])}</td></tr>")
+    out.append("</table></div>")
+    if s.get("compare") and "before" in s["compare"]:
+        c = s["compare"]
+        out.append("<h2>Before / after the voice-title prompt change</h2><table><tr><th></th><th>prompts</th><th class=num>word Jaccard</th><th class=num>char</th><th class=num>identical pairs</th><th class=num>pass rate</th></tr>")
+        for k in ("before", "after"):
+            x = c[k]
+            out.append(f"<tr><td>{k}</td><td>{e(x['prompts'])}</td><td class=num>{e(x['mean_jaccard'])}</td><td class=num>{e(x['mean_char'])}</td><td class=num>{e(x['identical_pairs'])}</td><td class=num>{pct(x['pass_rate'])}</td></tr>")
+        out.append("</table>")
+        if c["before"].get("titles"):
+            out.append("<details><summary>Titles before</summary><table>")
+            for sc, t in c["before"]["titles"].items():
+                out.append(f"<tr><td>{e(sc)}</td>" + "".join(f"<td>{e((t or {}).get(v))}</td>" for v in VOICES) + "</tr>")
+            out.append("</table></details>")
+    out.append(f"<h2>Privacy check</h2><p class={leak_cls}>{pv['leaks']} leak(s): {pv['secrets_seeded']} secrets seeded in privacy-trap (tokens, emails, phone numbers, IPs, query secrets, internal host) "
+               f"were searched in {pv['files_scanned']} files, including every prompt payload and LLM answer ({pv['prompt_files_scanned']} prompt logs).</p>")
+    for h_ in pv["hits"]:
+        out.append(f"<p class=bad>{e(h_['secret'])} in {e(h_['where'])}</p>")
+    if s["templates"]:
+        out.append("<h2>Template fallbacks</h2>")
+        for t in s["templates"]:
+            out.append(f"<p><b>{e(t['scenario'])} · {e(t['voice'])}</b>: {e(t['reason'])}</p><ul>" + "".join(f"<li><code>{e(v)}</code></li>" for v in t["violations"]) + "</ul>")
+    out.append("<h2>Runs</h2>")
+    for r in runs:
+        viol = "".join(f"<li><code>{e(v)}</code></li>" for v in r["violations"])
+        out.append(f"<details><summary><b>{e(r['scenario'])} · {e(r['voice'])}</b> — <span class={status_cls(r['status'])}>{e(r['status'])}</span> — "
+                   f"{e(r['title'])} <span class=mut>({r['calls']} call(s), {r['input_tokens']:,} in / {r['output_tokens']:,} out, ${r['usd']:.4f})</span></summary>"
+                   + (f"<p class=mut>{e(r['fallback_reason'])}</p>" if r.get("fallback_reason") else "")
+                   + (f"<p>Violations:</p><ul>{viol}</ul>" if viol else "")
+                   + render_episode(r.get("doc")) + "</details>")
+    out.append("</main></body></html>")
+    return "\n".join(out)
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="story-eval", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--scenarios", default="", help="comma list (default: all)")
+    p.add_argument("--voices", default="roast,coach,noir")
+    p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
+    p.add_argument("--model", default="claude-haiku-5-5")
+    p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
+    p.add_argument("--max-calls", type=int, default=30)
+    p.add_argument("--max-usd", type=float, default=0.25)
+    p.add_argument("--date", default="2026-11-27")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--prompts-ref", default="", help="use the narrator prompts of this git ref (baseline for a before/after)")
+    p.add_argument("--compare", default="", help="an earlier summary.json to compare title diversity with")
+    p.add_argument("--label", default="", help="suffix for the report folder")
+    p.add_argument("--out", default=str(ROOT / "selftest-report"))
+    p.add_argument("--key-file", default=str(DEFAULT_KEY_FILE))
+    args = p.parse_args(argv)
+    if args.provider == "anthropic":
+        load_key(Path(args.key_file).expanduser())
+    s, out = evaluate(args)
+    g, a, pv, td = s["guard"], s["aggregate"], s["privacy"], s["title_diversity"]
+    print(f"story-eval: {a['runs']} episodes, pass rate {pct(a['pass_rate'])} ({a['passed']} passed, {a['retried']} retried, {a['template']} template)")
+    for v, r in s["per_voice"].items():
+        print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
+    print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
+    print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
+    print(f"  title similarity across voices: word Jaccard {td['mean_jaccard']}, char {td['mean_char']}, identical {td['identical_pairs']}/{td['pairs']}")
+    if s.get("compare", {}).get("before"):
+        b = s["compare"]["before"]
+        print(f"  before ({b['prompts']}): word Jaccard {b['mean_jaccard']}, char {b['mean_char']}, identical {b['identical_pairs']}")
+    print(f"report: {out / 'report.html'}")
+    bad = pv["leaks"] > 0 or any(d["beat_problems"] for d in s["days"].values())
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

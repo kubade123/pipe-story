@@ -239,6 +239,43 @@ def cmd_episodes(home, as_json: bool) -> int:
     return 0
 
 
+def cmd_simulate(home, a) -> int:
+    import os
+
+    from . import simulate as sim
+
+    if a.scenario == "list":
+        for name in sim.SCENARIOS:
+            print(name)
+        return 0
+    try:
+        d = date.fromisoformat(a.date)
+        m = sim.simulate(home, a.scenario, d, a.seed)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"simulated {m['scenario']} for {m['story_date']} (seed {m['seed']}): {m['segments']} segments, {m['chrome_visits']} Chrome visits, "
+          f"{m['screen_min']} min on screen, {m['first_local']}-{m['last_local']}")
+    print(f"  expected beats: {', '.join(m['beats_required'])}" + (f"; never: {', '.join(m['beats_forbidden'])}" if m["beats_forbidden"] else ""))
+    print(f"  spool:  {m['spool']}")
+    print(f"  chrome: {m['chrome_user_data']}  (build with PIPESTORY_CHROME_USER_DATA set to this folder)")
+    if not a.build:
+        return 0
+    from .run import run
+
+    os.environ["PIPESTORY_CHROME_USER_DATA"] = m["chrome_user_data"]
+    code = run(home, d, force=True, chrome_dir=Path(m["chrome_user_data"]), ep_opts={"toast": False})
+    con = db.connect(Paths(home).db)
+    try:
+        probs = sim.check_day(con, m)
+    finally:
+        con.close()
+    for pr in probs:
+        print(f"  problem: {pr}")
+    print("beats as expected" if not probs else f"{len(probs)} problem(s) with the simulated day")
+    return code or (4 if probs else 0)
+
+
 def _utf8_streams() -> None:
     """Never crash on printing: Windows PowerShell 5.1 captures our output with a
     legacy code page. Pipes get UTF-8; anything unencodable is replaced."""
@@ -331,7 +368,14 @@ def _main(argv: list[str] | None, home) -> int:
     rp.add_argument("--no-open", action="store_true", help="do not open the report in a browser")
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
+    sm = sub.add_parser("simulate", help="write a simulated day (spool + Chrome history) into PIPESTORY_HOME for self-tests")
+    sm.add_argument("--scenario", required=True, help="scenario name, or 'list'")
+    sm.add_argument("--date", default="2026-11-27", help="YYYY-MM-DD story date (default 2026-11-27)")
+    sm.add_argument("--seed", type=int, default=1)
+    sm.add_argument("--build", action="store_true", help="also build the day (pipeline + episode) and check its beats")
     a = p.parse_args(argv)
+    if a.cmd == "simulate":
+        return cmd_simulate(home, a)
     if a.cmd == "config" and a.action in ("show", "save", "reset"):
         return cmd_config_json(home, a.action)
     if a.cmd == "secret":
