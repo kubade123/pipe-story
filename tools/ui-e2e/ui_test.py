@@ -340,8 +340,14 @@ class UiTest:
         """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
         collapsed section is named in the summary; its link opens the section and focuses
         the field, which is marked invalid. Then back to "No LLM" and saved."""
-        self.click(self.wait(lambda: (self.d.find_elements(By.XPATH, "//label[.//input[@name='provider' and @value='openai_compatible']]") or [None])[0], 20, "9router choice"))
-        self.one("#llm-url", 20)
+        time.sleep(2)  # Settings reloads its values after "Saved."
+
+        def choose_router():
+            if not self.css('input[name="provider"][value="openai_compatible"]:checked'):
+                self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='openai_compatible']]"))
+            return self.shown("#llm-url") and self.shown("#llm-model")
+
+        self.wait(choose_router, 30, "9router chosen")
         self.type_into("#llm-model", "mock-model")
         self.d.execute_script("const e = document.getElementById('llm-env'); e.closest('details').open = false; e.value = 'NOT VALID!'; e.dispatchEvent(new Event('input', {bubbles: true}));")
         assert not self.d.execute_script("return document.getElementById('llm-env').closest('details').open"), "the section should start closed"
