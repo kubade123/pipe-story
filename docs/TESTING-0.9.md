@@ -48,6 +48,8 @@ quickly? Anything that looks cut off, overlapping or too small, in English or In
 - Rows with **›** open a side panel (lists of apps and sites to ignore, inside jokes, screenshot
   exclusions); **Done** closes it. Your own storytellers open in a side panel too.
 - *Storytellers › Ways to read a day* holds the M7 settings (Balance tab, learning sites).
+- *Storytellers › Write like me* (side panel) and *Roast in Indonesian talks like* (aku/kamu or gue/lo) come
+  from 0.8.1; the same features, in the new Settings.
 - **Required** fields are labelled; example text in empty fields starts with "e.g." / "mis.".
 - New in Settings: *Capture › Meetings and videos* (apps and windows that count as watching) and
   *App › Tell me when it's ready* (the morning notification). Both were only in pipestory.toml.

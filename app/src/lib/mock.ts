@@ -121,7 +121,11 @@ export const mock = {
     else if (cmd === "star") {
       if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
       data = { ok: true };
-    } else if (cmd === "soul" && sub === "list") {
+    } else if (cmd === "style" && sub === "show") {
+      const lang = args[3] ?? "en";
+      data = { lang, text: "", card: null, excerpts: [], off_for: [], path: `C:\\Users\\you\\AppData\\Local\\PipeStory\\style\\${lang}.md` };
+    } else if (cmd === "style" && sub === "transcripts") data = { transcripts: [] };
+    else if (cmd === "soul" && sub === "list") {
       const b = (slug: string, description: string) => ({ slug, name: slug, description, personality: "", always: [], never: [], avoid_topics: [], examples: [], emoji: false, language: "", version: 1, builtin: true });
       data = { folder: "C:\\Users\\you\\AppData\\Local\\PipeStory\\souls", souls: [b("roast", "Affectionate teasing"), b("coach", "Encouraging"), b("noir", "A detective story"),
         { ...b("mbak-senja", "Penyiar radio malam yang membacakan harimu seperti request lagu"), name: "Mbak Senja", language: "id", version: 3, builtin: false }] };

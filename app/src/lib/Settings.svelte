@@ -12,6 +12,7 @@
   import FieldError from "./settings/FieldError.svelte";
   import ListArea from "./settings/ListArea.svelte";
   import ModesFields from "./settings/ModesFields.svelte";
+  import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
   import Required from "./settings/Required.svelte";
   import Row from "./settings/Row.svelte";
@@ -158,7 +159,7 @@
       for (const g of root.querySelectorAll<HTMLElement>(".sgroup")) {
         let any = false;
         const title = (g.querySelector(":scope > h2")?.textContent ?? "").toLowerCase();
-        for (const item of g.querySelectorAll<HTMLElement>(":scope > .srow, :scope > details.sub, :scope > .sblock")) {
+        for (const item of g.querySelectorAll<HTMLElement>(":scope > .srow, :scope > details.subpage, :scope > .sblock")) {
           const hit = !q || title.includes(q) || (item.textContent ?? "").toLowerCase().includes(q);
           item.hidden = !hit;
           any ||= hit;
@@ -230,16 +231,16 @@
             <h2>{t("ui.settings.profile.legend")}</h2>
             <p class="gd">{t("ui.settings.profile.hint")}</p>
             <Row label={t("ui.settings.profile.name")} for="p-name" field="profile.name" {values} {errors}><input id="p-name" class="short" bind:value={values.profile.name} /></Row>
-            <Row label={t("ui.settings.profile.role")} for="p-role" field="profile.role" {values} {errors}><input id="p-role" class="short" bind:value={values.profile.role} placeholder={t("ui.settings.profile.role_ph")} /></Row>
+            <Row label={t("ui.settings.profile.role")} for="p-role" field="profile.role" {values} {errors}><input id="p-role" class="short" bind:value={values.profile.role} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.role_ph") })} /></Row>
             <Row label={t("ui.settings.profile.city")} for="p-city" field="profile.city" {values} {errors}><input id="p-city" class="short" bind:value={values.profile.city} placeholder="Jakarta" /></Row>
-            <Row label={t("ui.settings.profile.goal")} hint={t("ui.settings.row.goal_hint")} for="p-goal" field="profile.weekly_goal" {values} {errors} wide><input id="p-goal" bind:value={values.profile.weekly_goal} placeholder={t("ui.settings.profile.goal_ph")} /></Row>
+            <Row label={t("ui.settings.profile.goal")} hint={t("ui.settings.row.goal_hint")} for="p-goal" field="profile.weekly_goal" {values} {errors} wide><input id="p-goal" bind:value={values.profile.weekly_goal} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.goal_ph") })} /></Row>
             <SubPage id="jokes" crumb={crumb("profile")} label={t("ui.settings.row.jokes")} hint={t("ui.settings.row.jokes_hint")} value={count(values.profile.inside_jokes.length)} onclose={schedule}>
               <label for="p-jokes">{t("ui.settings.profile.jokes")}</label>
-              <ListArea id="p-jokes" bind:value={values.profile.inside_jokes} placeholder={t("ui.settings.profile.jokes_ph")} rows={6} />
+              <ListArea id="p-jokes" bind:value={values.profile.inside_jokes} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.jokes_ph") })} rows={6} />
             </SubPage>
             <SubPage id="avoid" crumb={crumb("profile")} label={t("ui.settings.row.avoid")} hint={t("ui.settings.row.avoid_hint")} value={count(values.profile.avoid_topics.length)} onclose={schedule}>
               <label for="p-avoid">{t("ui.settings.profile.avoid")}</label>
-              <ListArea id="p-avoid" bind:value={values.profile.avoid_topics} placeholder={t("ui.settings.profile.avoid_ph")} rows={6} />
+              <ListArea id="p-avoid" bind:value={values.profile.avoid_topics} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.avoid_ph") })} rows={6} />
             </SubPage>
           </div>
         </div>
@@ -254,6 +255,13 @@
                 {#each souls as s (s.slug)}<option value={s.slug}>{s.name}</option>{/each}
               </select>
             </Row>
+            <Row label={t("ui.settings.day.register")} hint={t("ui.settings.day.register_hint")} for="d-register" field="narrator.id_register" {values} {errors}>
+              <select id="d-register" value={values.narrator.id_register ?? "auto"} onchange={(e) => (values!.narrator.id_register = e.currentTarget.value as "auto" | "aku-kamu" | "gue-lo")}>
+                <option value="auto">{t("ui.settings.day.register_auto")}</option>
+                <option value="aku-kamu">{t("ui.settings.day.register_aku")}</option>
+                <option value="gue-lo">{t("ui.settings.day.register_gue")}</option>
+              </select>
+            </Row>
             <Row label={t("ui.language.stories")} hint={t("ui.language.stories_hint")} for="l-stories" field="language.stories" {values} {errors}>
               <select id="l-stories" bind:value={values.language!.stories}>
                 <option value="same">{t("ui.language.same")}</option>
@@ -264,6 +272,12 @@
           <div class="sgroup">
             <h2>{t("ui.modes.settings.legend")}</h2>
             <div class="sblock"><ModesFields bind:values {errors} /></div>
+          </div>
+          <div class="sgroup">
+            <h2>{t("ui.style.title")}</h2>
+            <SubPage id="my-style" crumb={crumb("storytellers")} label={t("ui.style.title")} hint={t("ui.style.hint")}>
+              <div data-nosave><MyStyle {souls} /></div>
+            </SubPage>
           </div>
           <div class="sgroup">
             <h2>{t("ui.souls.legend")}</h2>
@@ -325,7 +339,7 @@
               <label for="s-apps">{t("ui.settings.shots.apps")}</label>
               <ListArea id="s-apps" bind:value={values.screenshots!.exclude_apps} placeholder="Excel.exe" rows={5} />
               <label for="s-titles">{t("ui.settings.shots.titles")}</label>
-              <ListArea id="s-titles" bind:value={values.screenshots!.exclude_title_patterns} placeholder={t("ui.settings.profile.avoid_ph")} rows={5} />
+              <ListArea id="s-titles" bind:value={values.screenshots!.exclude_title_patterns} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.avoid_ph") })} rows={5} />
             </SubPage>
             <Row label={t("ui.settings.shots.ocr")} for="s-ocr" field="screenshots.ocr_to_storyteller" {values} {errors} wide>
               <select id="s-ocr" bind:value={values.screenshots!.ocr_to_storyteller}>

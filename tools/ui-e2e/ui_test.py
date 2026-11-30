@@ -1260,9 +1260,11 @@ class UiTest:
         """Write like me: a FICTIONAL style sample (never a real one) saved locally, the style
         card shown, a preview of Roast in that style (fake storyteller), the file only in style/."""
         sample = (Path(__file__).resolve().parents[2] / "pipeline" / "tests" / "fixtures" / "style" / "fictional-id.txt").read_text(encoding="utf-8")
-        self.click(self.button("Pengaturan", "//nav"))
+        # 0.9: Settings > Storytellers > Write like me (a side panel)
+        self.settings_tab("storytellers")
+        self.click(self.one('details[data-sub="my-style"] > summary', 30))
         box = self.one('[data-testid="my-style"]', 30)
-        self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
+        assert box.is_displayed(), "the Write like me panel did not open"
         self.d.execute_script("const s = document.querySelector('#style-lang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
         self.d.execute_script("const e = document.querySelector('#style-text'); e.value = arguments[0]; e.dispatchEvent(new Event('input', {bubbles: true}));", sample)
         self.click(self.one('[data-action="style-save"]'))
@@ -1276,8 +1278,9 @@ class UiTest:
         self.wait(lambda: self.css('[data-testid="style-preview"] h4'), 180, "the preview with my style")
         for ep in (DATA / "episodes").rglob("*.json"):
             assert "kewalahan" not in ep.read_text(encoding="utf-8"), f"the style sample leaked into {ep}"
-        self.d.execute_script("document.querySelector('[data-testid=\"my-style\"]').scrollIntoView({block: 'start'})")
+        self.d.execute_script("document.querySelector('[data-testid=\"style-preview\"]').scrollIntoView({block: 'center'})")
         self.shot("id-write-like-me")
+        self.click(self.one('details[data-sub="my-style"] [data-action="sub-done"]'))
 
     def close(self) -> None:
         try:

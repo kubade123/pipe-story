@@ -27,7 +27,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
-<details class="sub" bind:this={el} data-sub={id} {ontoggle} {onkeydown}>
+<details class="subpage" bind:this={el} data-sub={id} {ontoggle} {onkeydown}>
   <summary class="srow click" class:bad>
     <span class="tx"><span class="st">{label}</span>{#if hint}<span class="sd">{hint}</span>{/if}</span>
     <span class="val">{#if value}<span class="vt">{value}</span>{/if}<Icon name="chev" size="sm" /></span>

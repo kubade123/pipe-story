@@ -114,6 +114,10 @@ const captionContrast = (p) => p.evaluate(() => {
   return { min: Math.round(min * 100) / 100, small };
 });
 
+// the open side panel and its row use the interface font (M7's global .sub rule once made them monospace)
+const panelFontOk = (p) => p.evaluate(() => [...document.querySelectorAll("details[open] > summary .st, details[open] .sheet .sb label, details[open] .sheet .ht b")]
+  .every((e) => getComputedStyle(e).fontFamily.startsWith("Inter")));
+
 const visible = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden").length, sel);
 
 // ---------------------------------------------------------------- desktop --
@@ -207,8 +211,15 @@ async function desktopScreens(ctx, base, L, size) {
   // a sub-page (side panel) and the soul editor (placeholders read as examples)
   await p.click('[data-stab="privacy"]');
   await p.click('details[data-sub="pv-doms"] > summary');
-  await shot(p, `${n++}-settings-subpage`, L, size, [t("ui.settings.privacy.domains"), t("ui.settings.done"), [await visible(p, "#pv-doms") === 1, "the list is shown"]]);
+  await shot(p, `${n++}-settings-subpage`, L, size, [t("ui.settings.privacy.domains"), t("ui.settings.done"), [await visible(p, "#pv-doms") === 1, "the list is shown"], [await panelFontOk(p), "the side panel uses the interface font"]]);
   await p.click('details[data-sub="pv-doms"] [data-action="sub-done"]');
+  // 0.9 + #13: Write like me, a side panel in Storytellers
+  await p.click('[data-stab="storytellers"]');
+  await p.click('details[data-sub="my-style"] > summary');
+  await p.waitForSelector('[data-testid="my-style"]');
+  await shot(p, `${n++}-settings-write-like-me`, L, size, [t("ui.style.title"), t("ui.style.label"), t("ui.style.save"), t("ui.settings.day.register"),
+    [await visible(p, "#style-text") === 1, "the sample box is shown"], [(await p.getAttribute("#style-text", "placeholder")).startsWith(L === "id" ? "mis. " : "e.g. "), "the placeholder reads as an example"], [await panelFontOk(p), "the side panel uses the interface font"]]);
+  await p.click('details[data-sub="my-style"] [data-action="sub-done"]');
   await p.click('[data-stab="storytellers"]');
   await p.click('[data-action="new-soul"]');
   const ph = await p.getAttribute("#soul-name", "placeholder");

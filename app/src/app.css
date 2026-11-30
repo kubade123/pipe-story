@@ -353,8 +353,8 @@ summary.srow.bad .st { color: var(--a-3); }
 .switch input:checked + i::after { transform: translateX(16px); }
 .switch input:focus-visible + i { outline: 2px solid var(--rail); outline-offset: 2px; }
 /* sub-page: the side panel of a <details> row */
-details.sub > .sheet { display: none; }
-details.sub[open] > .sheet { display: flex; }
+details.subpage > .sheet { display: none; }
+details.subpage[open] > .sheet { display: flex; }
 .sheet { position: fixed; top: 0; right: 0; height: 100vh; width: min(560px, 100vw); background: var(--paper); border-left: 1px solid var(--rule-2);
   box-shadow: var(--pop); z-index: 70; flex-direction: column; animation: slidein .2s ease; }
 @keyframes slidein { from { transform: translateX(40px); opacity: .4; } }
@@ -381,3 +381,4 @@ details.sub[open] > .sheet { display: flex; }
 .modetabs .modetab { font-family: var(--sans) !important; font-size: 13.5px !important; letter-spacing: 0 !important; border-bottom: 0 !important; }
 .modepage *:not(code):not(pre):not(svg *) { font-family: var(--sans) !important; }
 .modepage table { font-variant-numeric: tabular-nums; }
+.sheet .mystyle > h3.sub, .sheet .mystyle > h3.sub + .hint { display: none; }
