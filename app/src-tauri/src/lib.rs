@@ -13,6 +13,9 @@
 //!   app never edits pipestory.toml itself.
 //! * Starts, stops and checks the bundled collector (`pipestory-collector.exe`).
 //!
+//! * Phone companion (off by default): the LAN sync service in `sync/`, controlled
+//!   from Settings through `companion.rs` (docs/ANDROID_COMPANION.md).
+//!
 //! No tray, autostart or morning trigger yet (M3).
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -20,7 +23,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+
+mod companion;
+pub mod sync;
 
 /// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
@@ -381,6 +387,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .manage(StartupDate(startup))
+        .manage(companion::Companion::default())
         .setup(|app| {
             // Installed builds get the scheme from the installer; dev builds register it here.
             #[cfg(all(debug_assertions, windows))]
@@ -405,6 +412,8 @@ pub fn run() {
                 win = win.additional_browser_args(&args);
             }
             win.build()?;
+            // Phone companion: back on if the user left it on (docs/ANDROID_COMPANION.md)
+            app.state::<companion::Companion>().autostart();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -416,7 +425,11 @@ pub fn run() {
             cli_stream,
             collector,
             data_folder,
-            open_data_folder
+            open_data_folder,
+            companion::companion_status,
+            companion::companion_enable,
+            companion::companion_pair,
+            companion::companion_unpair
         ])
         .run(tauri::generate_context!())
         .expect("error while running PipeStory");

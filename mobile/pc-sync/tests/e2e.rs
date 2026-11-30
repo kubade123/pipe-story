@@ -1,0 +1,401 @@
+//! The service end to end over real TLS, with a client that pins the certificate by
+//! SHA-256 the way the phone does (docs/ANDROID_COMPANION.md §4).
+
+#[path = "../../../app/src-tauri/src/sync/mod.rs"]
+#[allow(dead_code)]
+mod sync;
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::Arc;
+
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
+use serde_json::{json, Value};
+
+#[derive(Debug)]
+struct Pin(String, Arc<rustls::crypto::CryptoProvider>);
+
+impl ServerCertVerifier for Pin {
+    fn verify_server_cert(
+        &self,
+        end: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        if sync::fingerprint(end.as_ref()) == self.0 {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(rustls::Error::General(
+                "certificate does not match the pin".into(),
+            ))
+        }
+    }
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(m, c, d, &self.1.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(m, c, d, &self.1.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.1.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+fn call(
+    port: u16,
+    pin: &str,
+    tls12: bool,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<&Value>,
+) -> Result<(u16, Value), String> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let versions: &[&rustls::SupportedProtocolVersion] = if tls12 {
+        &[&rustls::version::TLS12]
+    } else {
+        &[&rustls::version::TLS13]
+    };
+    let cfg = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(versions)
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Pin(pin.to_string(), provider)))
+        .with_no_client_auth();
+    let conn = rustls::ClientConnection::new(
+        Arc::new(cfg),
+        ServerName::try_from("pipestory.local").unwrap(),
+    )
+    .unwrap();
+    let sock = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    let mut s = rustls::StreamOwned::new(conn, sock);
+    let b = body.map(|v| v.to_string()).unwrap_or_default();
+    let auth = token
+        .map(|t| format!("Authorization: Bearer {t}\r\n"))
+        .unwrap_or_default();
+    let req = format!("{method} {path} HTTP/1.1\r\nHost: x\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}", b.len());
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    let text = String::from_utf8_lossy(&out).to_string();
+    let code: u16 = text
+        .split(' ')
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .ok_or_else(|| format!("no response: {text:?}"))?;
+    let body = text.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("");
+    Ok((code, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+fn param<'a>(payload: &'a str, k: &str) -> &'a str {
+    payload
+        .split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix(&format!("{k}=")))
+        .unwrap()
+}
+
+fn home() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("pipestory-sync-test-{}", sync::random_hex(6)));
+    std::fs::create_dir_all(d.join("episodes")).unwrap();
+    std::fs::write(
+        d.join("episodes/index.json"),
+        r#"{"episodes":[{"story_date":"2026-11-27","episode_no":1,"title":"Pilot"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("episodes/2026-11-27.json"),
+        r#"{"story_date":"2026-11-27","title":"Pilot"}"#,
+    )
+    .unwrap();
+    d
+}
+
+fn lines(p: &Path) -> usize {
+    std::fs::read_to_string(p)
+        .map(|s| s.lines().count())
+        .unwrap_or(0)
+}
+
+#[test]
+fn pair_sync_read_unpair() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    assert!(offer.payload.starts_with("pipestory-pair:v1?h=10.0.2.2&p="));
+    assert!(offer.svg.contains("<svg"));
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    assert_eq!(pin, svc.fingerprint());
+
+    // a different pin: the handshake fails, nothing is sent
+    assert!(call(
+        port,
+        &"00".repeat(32),
+        false,
+        "GET",
+        "/v1/status",
+        None,
+        None
+    )
+    .is_err());
+    // no token / wrong secret
+    assert_eq!(
+        call(port, &pin, false, "GET", "/v1/episodes", None, None)
+            .unwrap()
+            .0,
+        401
+    );
+    let dev = "android-0123456789abcdef";
+    let bad = json!({"secret": "nope", "device_id": dev, "device_name": "Pixel"});
+    assert_eq!(
+        call(port, &pin, false, "POST", "/v1/pair", None, Some(&bad))
+            .unwrap()
+            .0,
+        403
+    );
+
+    let ok = json!({"secret": secret, "device_id": dev, "device_name": "Pixel 8", "app_version": "0.5.0"});
+    let (code, r) = call(port, &pin, true, "POST", "/v1/pair", None, Some(&ok)).unwrap(); // TLS 1.2 (Android 8/9) works too
+    assert_eq!(code, 200, "{r}");
+    let token = r["token"].as_str().unwrap().to_string();
+    assert_eq!(token.len(), 64);
+    // the secret is one-time
+    assert_eq!(
+        call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok))
+            .unwrap()
+            .0,
+        403
+    );
+    let saved = std::fs::read_to_string(h.join("sync/devices.json")).unwrap();
+    assert!(
+        !saved.contains(&token) && saved.contains(&sync::sha256_hex(token.as_bytes())),
+        "only the token hash is stored"
+    );
+
+    let (code, st) = call(port, &pin, false, "GET", "/v1/status", Some(&token), None).unwrap();
+    assert_eq!((code, st["device_name"].as_str()), (200, Some("Pixel 8")));
+
+    let now = sync::store::now_ms();
+    let start = now - 3 * 3600 * 1000;
+    let batch = json!({"batch_id": "b-0001", "events": [
+        {"id": "aa01", "package": "com.instagram.android", "label": "Instagram", "start_ms": start, "end_ms": start + 600_000},
+        {"id": "aa02", "package": "com.whatsapp", "label": "WhatsApp\n", "start_ms": start + 700_000, "end_ms": start + 760_000},
+        {"id": "aa03", "package": "../../evil", "label": "x", "start_ms": start, "end_ms": start + 1000},
+        {"id": "aa04", "package": "com.x.y", "label": "x", "start_ms": start + 1000, "end_ms": start},
+    ]});
+    let (code, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/usage",
+        Some(&token),
+        Some(&batch),
+    )
+    .unwrap();
+    assert_eq!(
+        (code, r["accepted"].as_u64(), r["rejected"].as_u64()),
+        (200, Some(2), Some(2)),
+        "{r}"
+    );
+    let file = h
+        .join("inbox/android")
+        .join(dev)
+        .join(format!("usage-{}.jsonl", sync::store::utc_date(start)));
+    assert_eq!(lines(&file), 2);
+    // a retried batch is not written twice
+    let (_, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/usage",
+        Some(&token),
+        Some(&batch),
+    )
+    .unwrap();
+    assert_eq!(r["accepted"].as_u64(), Some(0));
+    assert_eq!(lines(&file), 2);
+    let first: Value = serde_json::from_str(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (first["device_id"].as_str(), first["package"].as_str()),
+        (Some(dev), Some("com.instagram.android"))
+    );
+
+    let note = json!({"note_id": "0b7d2f6e-1111-4222-8333-944455556666", "kind": "text", "story_date": "2026-11-27", "created_utc": "2026-11-28T01:00:00Z", "text": "The 95 minutes was lunch with the team."});
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "POST",
+            "/v1/notes",
+            Some(&token),
+            Some(&note)
+        )
+        .unwrap()
+        .0,
+        200
+    );
+    let n: Value = serde_json::from_str(
+        &std::fs::read_to_string(h.join("inbox/notes/0b7d2f6e-1111-4222-8333-944455556666.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            n["kind"].as_str(),
+            n["source"].as_str(),
+            n["device_id"].as_str()
+        ),
+        (Some("text"), Some("android"), Some(dev))
+    );
+    let voice = json!({"note_id": "aa11", "kind": "voice", "story_date": "2026-11-27", "audio_mime": "audio/mp4", "audio_b64": "AAAAGGZ0eXBtcDQy", "duration_sec": 3});
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "POST",
+            "/v1/notes",
+            Some(&token),
+            Some(&voice)
+        )
+        .unwrap()
+        .0,
+        200
+    );
+    assert!(h.join("inbox/notes/aa11.m4a").exists());
+
+    let (code, eps) = call(port, &pin, false, "GET", "/v1/episodes", Some(&token), None).unwrap();
+    assert_eq!(
+        (code, eps["episodes"][0]["title"].as_str()),
+        (200, Some("Pilot"))
+    );
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "GET",
+            "/v1/episodes/2026-11-27",
+            Some(&token),
+            None
+        )
+        .unwrap()
+        .1["title"],
+        "Pilot"
+    );
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "GET",
+            "/v1/episodes/..%2F..%2Fsync%2Fdevices",
+            Some(&token),
+            None
+        )
+        .unwrap()
+        .0,
+        400
+    );
+
+    // unpair from the PC: the token stops working at once
+    assert!(sync::unpair(&h, dev));
+    assert_eq!(
+        call(port, &pin, false, "GET", "/v1/status", Some(&token), None)
+            .unwrap()
+            .0,
+        401
+    );
+    let log = std::fs::read_to_string(h.join("logs/sync.log")).unwrap();
+    assert!(
+        log.contains("paired android-0123456789abcdef (Pixel 8)")
+            && log.contains("wrong code")
+            && log.contains("unpaired")
+    );
+    assert!(
+        !log.contains(&token) && !log.contains(&secret),
+        "no secrets in the log"
+    );
+    svc.stop();
+    let _ = std::fs::remove_dir_all(&h);
+}
+
+#[test]
+fn wrong_secrets_close_pairing_and_attempts_are_limited() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: None,
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let pin = param(&offer.payload, "f").to_string();
+    let bad = json!({"secret": "x", "device_id": "android-00000000000000ff"});
+    let codes: Vec<u16> = (0..6)
+        .map(|_| {
+            call(port, &pin, false, "POST", "/v1/pair", None, Some(&bad))
+                .unwrap()
+                .0
+        })
+        .collect();
+    assert_eq!(codes, vec![403, 403, 403, 403, 403, 429]);
+    svc.stop();
+    let _ = std::fs::remove_dir_all(&h);
+}
+
+#[test]
+fn refuses_public_bind_address() {
+    let e = sync::Service::start(sync::Options {
+        home: home(),
+        bind: Some("8.8.8.8".parse().unwrap()),
+        port: Some(0),
+        advertise: None,
+    })
+    .err()
+    .unwrap();
+    assert!(e.contains("not a private"), "{e}");
+    assert!(sync::Service::start(sync::Options {
+        home: home(),
+        bind: Some("0.0.0.0".parse().unwrap()),
+        port: Some(0),
+        advertise: None
+    })
+    .is_err());
+}
