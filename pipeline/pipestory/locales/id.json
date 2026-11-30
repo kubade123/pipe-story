@@ -632,10 +632,10 @@
    "json": "arsip JSON (zip, semuanya)",
    "exporting": "Mengekspor…",
    "saved": {
-    "other": "{count} episode disimpan: {path}"
+    "other": "{count} episode disimpan{pages}: {path}"
    },
    "pages": {
-    "other": "{count} halaman"
+    "other": ", {count} halaman"
    },
    "reveal": "Tampilkan di folder"
   },

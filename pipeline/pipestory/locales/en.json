@@ -619,12 +619,12 @@
    "json": "a JSON archive (zip, everything)",
    "exporting": "Exporting…",
    "saved": {
-    "one": "Saved {count} episode: {path}",
-    "other": "Saved {count} episodes: {path}"
+    "one": "Saved {count} episode{pages}: {path}",
+    "other": "Saved {count} episodes{pages}: {path}"
    },
    "pages": {
-    "one": "{count} page",
-    "other": "{count} pages"
+    "one": ", {count} page",
+    "other": ", {count} pages"
    },
    "reveal": "Show in folder"
   },

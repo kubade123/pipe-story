@@ -133,7 +133,7 @@
     </select>
     <div class="row"><button type="button" class="btn primary" data-action="export" disabled={!from || !to || busy !== ""} onclick={doExport}>{busy === "export" ? t("ui.lookback.exporting") : t("ui.lookback.export")}</button></div>
     {#if exported}
-      <p class="result" role="status" data-testid="exported">{t("ui.lookback.saved", { count: exported.episodes ?? 0, path: exported.path })}{exported.pages ? ` (${t("ui.lookback.pages", { count: exported.pages })})` : ""}</p>
+      <p class="result" role="status" data-testid="exported">{t("ui.lookback.saved", { count: exported.episodes ?? 0, path: exported.path, pages: exported.pages ? t("ui.lookback.pages", { count: exported.pages }) : "" })}</p>
       <button type="button" class="btn" onclick={reveal}>{t("ui.lookback.reveal")}</button>
     {/if}
   </fieldset>
