@@ -1,0 +1,81 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-27",
+ "mode": "portfolio",
+ "episode_no": 1,
+ "title": "The Byzantine Morning",
+ "date_label": "Friday, 27 November",
+ "voice": "roast",
+ "language": "en",
+ "softened": false,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+portfolio-1+tones-1",
+ "input_hash": "63e02fda65663460",
+ "generated_at": "2026-11-30T15:58:28Z",
+ "notes_used": 1,
+ "secrets_sent": 0,
+ "entries": [
+  {
+   "candidate_id": "pf-5dd4da2a6990",
+   "kind": "project",
+   "project": "pipe-story",
+   "files": [
+    "load_orders.sql",
+    "qualify_dedupe.sql"
+   ],
+   "time": "3h 2m",
+   "from": "08:30",
+   "to": "13:37",
+   "skills": [
+    "SQL"
+   ],
+   "signals": [
+    "push"
+   ],
+   "source": "screen",
+   "title": "Worked on pipe-story",
+   "summary": "3h 2m on pipe-story, in load_orders.sql, qualify_dedupe.sql.",
+   "status": "pending"
+  },
+  {
+   "candidate_id": "pf-5ab20e8c8813",
+   "kind": "new_file",
+   "file": "qualify_dedupe.sql",
+   "project": "pipe-story",
+   "time": "51m",
+   "from": "09:52",
+   "skills": [
+    "SQL"
+   ],
+   "source": "screen",
+   "title": "Started qualify_dedupe.sql",
+   "summary": "A new file in pipe-story: 51m on qualify_dedupe.sql.",
+   "status": "pending"
+  },
+  {
+   "candidate_id": "pf-7cdaaf9490bb",
+   "kind": "note",
+   "text": "Finally fixed the partition bug and shipped the backfill.",
+   "at": "18:20",
+   "skills": [],
+   "source": "note",
+   "title": "In your words",
+   "summary": "Finally fixed the partition bug and shipped the backfill.",
+   "status": "pending"
+  }
+ ],
+ "context": {},
+ "periods": {
+  "week": "2026-W48",
+  "month": "2026-11"
+ },
+ "counts": {
+  "pending": 3,
+  "confirmed": 0,
+  "rejected": 0
+ }
+}

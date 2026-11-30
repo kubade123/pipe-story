@@ -73,6 +73,12 @@ like everywhere else.
 
 ## 2. Live story evaluation: `tools/story-eval`
 
+**M7 modes.** After the episodes, every mode page (Data, Portfolio, Learner, Balance) of every
+simulated day is built in each voice home: pass rate per mode (first try, retried, template,
+"no words needed" when a page has nothing for the storyteller), calls and cost per mode, and on
+the labelled `shipping-day` the portfolio precision/recall and learner topic precision. The
+privacy scan includes mode payloads, pages, review cards and portfolio decisions.
+
 Runs on the VPS only. For each **track** (a story language and a storyteller; default
 `en:roast, en:coach, en:noir, id:roast, id:mbak-senja`, the last a custom soul from
 `tools/eval_souls/`) it builds the scenarios as consecutive
@@ -83,6 +89,7 @@ builds it with the real pipeline and writes the episode with provider `anthropic
 ```
 tools/story-eval                       # defaults: all scenarios, 5 tracks, --max-calls 120, --max-usd 0.25
 tools/story-eval --tracks id:roast,id:mbak-senja --scenarios quiet-day   # Indonesian only
+tools/story-eval --modes data,learner --mode-tracks en:roast   # M7: which modes on which track homes (--modes none: episodes only)
 tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
 tools/story-eval --prompts-ref origin/main --label baseline   # the prompts of another commit
 tools/story-eval --compare selftest-report/<run>-baseline/summary.json

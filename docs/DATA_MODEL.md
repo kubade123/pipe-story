@@ -370,5 +370,5 @@ sequenceDiagram
 5. **Privacy at two points.** Denylists at capture or ingest (never stored), scrubber in silver before anything reaches gold or an LLM.
 6. **The LLM sees gold only.** No bronze rows, screenshots or audio in prompts. Every number in an episode must exist in `metrics_json`.
 7. **Facts are deterministic, words are generated.** Beats, cast roles and photo choices are computed in SQL; the LLM only narrates them.
-8. **Ready for modes (post-MVP).** When modes arrive, `gold_episodes` is keyed by `story_date + mode`, and new tables `silver_work_items`, `silver_learning_topics`, `dim_skill` and `gold_portfolio_entries` are added. The MVP keeps `story_date` as the key with mode fixed to Story.
+8. **Modes (M7).** `gold_episodes` is keyed by `story_date + mode` (older databases are migrated on open), with `silver_work_items`, `silver_learning_topics`, `dim_skill` and `gold_portfolio_entries`. Story is built every morning; other modes on first open ([MODES.md](MODES.md)).
 9. **Categories come from config.** `dim_app`, `dim_domain` and denylists load from `pipestory.toml`.

@@ -10,7 +10,7 @@ import json
 import re
 from datetime import date
 
-from chrome_fixture import DEFAULT_VISITS, LINK, local, make_history
+from chrome_fixture import DEFAULT_VISITS, LINK, local, make_history  # noqa: F401
 
 from pipestory import db
 from pipestory.config import Config, Paths
@@ -128,3 +128,59 @@ def test_full_prompt_with_a_hostile_soul(home):
     assert ip_literals(prompt) == []
     assert system.count("<<<SOUL") == 1 and system.count("SOUL>>>") == 1
     assert system.index("Hard rules") < system.index("<<<SOUL") < system.index("REMINDER: hard rules")
+
+
+# ------------------------------------------------------------- M7 modes ----
+
+LEARN_SPOOL = [
+    ("11:20", "11:40", "chrome.exe", f"Rotate {S['aws_key']} for {S['email']} on {S['ipv4']} - Stack Overflow - Google Chrome"),
+    ("11:40", "12:30", "Code.exe", f"rotate_{S['ipv4_b']}.py - {S['internal_host']} - Visual Studio Code"),
+    ("12:30", "12:33", "WindowsTerminal.exe", f"git push https://{S['token']}@{S['internal_host']}/repo.git"),
+]
+LEARN_VISITS = [(local(27, "18:21"), f"https://stackoverflow.com/questions/9/rotate?token={S['token']}&email={S['email']}",
+                 f"Rotate {S['aws_key']} for {S['email']} on {S['ipv4']} - Stack Overflow", LINK)]
+
+
+def test_every_mode_prompt_has_no_secret_ip_or_internal_host(home):
+    """The full request of every mode (and the pages, review cards and decisions it
+    leaves behind) for a day whose titles, browsing, phone labels and notes are
+    full of secrets."""
+    from pipestory import modes, notes
+    from pipestory.modes import learner, portfolio
+
+    full_prompt(home)  # the day with secrets in titles, a rabbit hole of secret hosts and phone labels
+    with (home / "spool" / f"{D}.jsonl").open("a", encoding="utf-8") as f:
+        for s, e, app, title in LEARN_SPOOL:
+            f.write(json.dumps({"v": 1, "device_id": "win-test000000001", "source": "windows", "start_utc": f"2026-11-27T{s}:00Z",
+                                "end_utc": f"2026-11-27T{e}:00Z", "app_key": app, "window_title": title, "state": "active",
+                                "story_date": str(D), "end_reason": "change"}) + "\n")
+    hist = home.parent / "Chrome" / "User Data" / "Default" / "History"
+    hist.unlink()
+    make_history(hist, DEFAULT_VISITS + HOLE_VISITS + LEARN_VISITS)
+    notes.add(home, D, "text", text=f"Today I learned to rotate {S['aws_key']} and fixed the login for {S['email']} "
+                                    f"(call {S['phone']}, token {S['bearer']}, server {S['ipv4']} on {S['internal_host']}).",
+              recorded_utc=local(27, "20:00").replace(tzinfo=__import__("datetime").timezone.utc))
+    assert run(home, D, force=True, episode=False, log=lambda *a: None) == 0
+    pages = {}
+    for m in modes.MODES:
+        pages[m] = modes.build_mode(home, D, m, log=lambda *a: None)
+    assert pages["learner"]["topics"] and pages["portfolio"]["entries"], "the secret-laden learning and work reach the modes"
+    assert pages["portfolio"]["notes_used"] == 1
+    e = pages["portfolio"]["entries"][0]
+    portfolio.decide(home, D, e["candidate_id"], "confirm", candidate=e)
+    portfolio.rollup(home, Config.load(home), "week", "2026-W48", "roast", "en", log=lambda *a: None)
+    texts = {}
+    logs = Paths(home).prompt_logs / D.isoformat()
+    for p in sorted(logs.glob("*-mode-*.json")) + sorted(Paths(home).prompt_logs.rglob("*-mode-portfolio-rollup-*.json")):
+        texts[p.name] = p.read_text(encoding="utf-8")
+    assert len([k for k in texts if k.endswith("-payload.json")]) >= 5
+    assert all("Today I learned to rotate" in v for k, v in texts.items() if k.endswith("-payload.json") and "rollup" not in k)  # the note went in, scrubbed
+    for p in [*(Paths(home).episodes / "modes").glob("*.json"), learner.store_path(home), portfolio.store_path(home), *(home / "portfolio").glob("*.json")]:
+        texts[p.name] = p.read_text(encoding="utf-8")
+    blob = "\n".join(texts.values())
+    low = blob.lower()
+    leaked = [k for k, v in SECRETS.items() if v.lower() in low]
+    leaked += ["phone digits"] if "81255501234" in re.sub(r"\D", "", blob) else []
+    leaked += ["internal host suffix"] if "corp.acme.local" in low else []
+    assert leaked == [], f"secrets in a mode prompt or page: {leaked}"
+    assert ip_literals(blob) == []

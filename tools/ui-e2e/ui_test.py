@@ -699,7 +699,7 @@ class UiTest:
         chosen for a beat of today's episode; Remove photo puts the card back."""
         self.click(self.button("Settings", "//nav"))
         self.wait(lambda: self.h1() == "Settings", what="Settings page")
-        box = self.one("#s-on", 30)
+        box = self.one("#s-on", 90)  # Settings loads through the CLI; slow right after the speech-model download
         assert not box.is_selected(), "screenshots must be off by default"
         self.click(box)
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
@@ -826,6 +826,89 @@ class UiTest:
                 self.d.execute_script("document.querySelector('[data-testid=\"export\"]').scrollIntoView({block: 'center'})")
                 self.shot("export-pdf")
             print(f"  export {fmt}: {path.name} ({path.stat().st_size} bytes)")
+
+    def open_day(self, day: str) -> None:
+        from datetime import date
+
+        d = date.fromisoformat(day)
+        label = f"{d:%a} {d.day} {d:%b}"  # the day pill: "Ep. 3 · Fri 27 Nov"
+        pill = self.wait(lambda: next((b for b in self.css("nav.daynav button") if b.text.strip().endswith(label)), None), 20, f"the day {day}")
+        self.click(pill)
+
+    def mode_tab(self, mode: str, timeout=240) -> None:
+        """Open a day's tab; the first open builds the page through the pipeline CLI."""
+        self.d.execute_script("window.scrollTo(0, 0)")
+        self.click(self.one(f'[data-testid="mode-tab-{mode}"]'))
+        self.wait(lambda: self.css(f'[data-testid="mode-page-{mode}"]') or self.css('[role="tabpanel"] .notice.err'), timeout, f"the {mode} page")
+        assert not self.css('[role="tabpanel"] .notice.err'), self.text('[role="tabpanel"] .notice.err')
+
+    def modes(self, exe: str) -> None:
+        """M7: Data, Portfolio, Learner and Balance tabs on a day: content, confirming a
+        portfolio entry (and the roll-up), and answering yesterday's review question today."""
+        h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        today = h["today"]
+        from datetime import date, timedelta
+
+        yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
+        self.click(self.button("Episodes", "//nav"))
+        self.d.execute_script("location.reload()")
+        self.wait(lambda: self.css('[data-testid="mode-tabs"]'), 30, "the day tabs")
+        self.open_day(today)
+        tabs = [b.text for b in self.shown('[data-testid="mode-tabs"] [role="tab"]')]
+        assert tabs == ["Story", "Data", "Portfolio", "Learner", "Balance"], tabs
+        assert not (DATA / "episodes" / "modes" / f"{today}.data.json").exists(), "a mode page was built before it was opened"
+        # Data
+        self.mode_tab("data")
+        self.expect({'[data-testid="data-metrics"] tbody tr': 5, '[data-testid="data-commentary"]': 1, '[data-testid="chart-hourly"]': 1,
+                     '[data-testid="chart-trend"]': 1, '[data-testid="chart-apps"] li': 1}, 10, "the Data page")
+        assert len(self.text('[data-testid="data-commentary"]')) > 10
+        assert (DATA / "episodes" / "modes" / f"{today}.data.json").exists()
+        self.shot("mode-data")
+        self.d.execute_script("document.documentElement.dataset.theme = 'dark'")
+        self.shot("mode-data-dark")
+        self.d.execute_script("delete document.documentElement.dataset.theme")
+        # Portfolio: confirm the first entry, then the week's roll-up
+        self.mode_tab("portfolio")
+        self.expect({'[data-testid="pf-entry"]': 1, '[data-testid="pf-confirm"]': 1}, 10, "portfolio candidates")
+        first = self.css('[data-testid="pf-entry"]')[0]
+        title = first.find_element(By.CSS_SELECTOR, "h3").text.strip()
+        self.shot("mode-portfolio-pending")
+        self.click(self.css('[data-testid="pf-confirm"]')[0])
+        self.wait(lambda: self.css('[data-testid="pf-entry"]')[0].get_attribute("data-status") == "confirmed", 120, "the entry confirmed")
+        listed = json.loads(subprocess.run([exe, "portfolio", "list"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        assert [e["title"] for e in listed["entries"]] == [title], listed
+        self.click(self.one('[data-testid="rollup-week"]'))
+        self.expect({'[data-testid="rollup-bullets"] li': 1, '[data-testid="rollup-linkedin"] textarea': 1}, 180, "the week's roll-up")
+        self.shot("mode-portfolio-confirmed-rollup")
+        print(f"  portfolio: confirmed {title!r}")
+        # Balance
+        self.mode_tab("balance")
+        self.expect({'[data-testid="balance-tiles"] > div': 4, '[data-testid="balance-reflection"]': 1}, 10, "the Balance page")
+        self.shot("mode-balance")
+        # Learner: yesterday's page makes review questions; today they are due
+        self.mode_tab("learner")
+        self.expect({'[data-testid="learner-tiles"]': 1, '[data-testid="learner-review"]': 1}, 10, "the Learner page")
+        # yesterday: something learned, said in a note (notes feed every mode); the day is rebuilt with it
+        r = subprocess.run([exe, "notes", "add", "--date", yday, "--kind", "text", "--json"], input="Today I learned that QUALIFY filters window results in DuckDB.",
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stdout + r.stderr
+        subprocess.run([exe, "run", "--date", yday, "--force", "--no-toast"], check=True, capture_output=True, timeout=300)
+        self.open_day(yday)
+        self.wait(lambda: self.css('[data-testid="til-card"]'), 240, "yesterday's today-I-learned cards")
+        self.shot("mode-learner-yesterday")
+        self.open_day(today)
+        self.wait(lambda: self.css('[data-testid="review-card"]'), 240, "yesterday's question, due today")
+        q = self.css('[data-testid="review-card"] .q')[0].text
+        self.shot("mode-learner-review-due")
+        self.click(self.button("Show answer"))
+        self.click(self.css('[data-testid="review-remembered"]')[0])
+        self.wait(lambda: self.css('[data-testid="review-answered"] li'), 60, "the answer saved")
+        due = json.loads(subprocess.run([exe, "learner", "due", "--on", today], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        assert q not in [c["question"] for c in due["due"]], "the answered question is still due today"
+        self.shot("mode-learner-answered")
+        print(f"  learner: answered {q!r} today")
+        self.click(self.one('[data-testid="mode-tab-story"]'))
+        self.one('[data-testid="episode"]')
 
     def data_folder_button(self) -> None:
         self.click(self.button("Settings", "//nav"))
@@ -1070,6 +1153,7 @@ def main() -> int:
         t.notes(a.cli)
         t.screenshots(a.cli)
         t.looking_back(a.cli)
+        t.modes(a.cli)
         t.data_folder_button()
         t.phone_companion()
         t.custom_soul(a.cli)

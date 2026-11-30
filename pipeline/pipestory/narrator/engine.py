@@ -74,7 +74,7 @@ def schema_errors(ep: dict) -> list[str]:
 
 def episode_number(con, d: date) -> int:
     """Episode N = number of distinct story dates with an episode up to and including D."""
-    n = con.execute("SELECT count(DISTINCT story_date) FROM gold_episodes WHERE story_date < ?", [d]).fetchone()[0]
+    n = con.execute("SELECT count(DISTINCT story_date) FROM gold_episodes WHERE story_date < ? AND mode = 'story'", [d]).fetchone()[0]
     return int(n) + 1
 
 
@@ -189,7 +189,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
     day = {k: v for k, v in day.items() if v not in (None, [], "")}
     prev = []
     for no, sd, title, ej in con.execute(
-        "SELECT episode_no, story_date, title, episode_json FROM gold_episodes WHERE story_date < ? ORDER BY story_date DESC LIMIT 7", [d]
+        "SELECT episode_no, story_date, title, episode_json FROM gold_episodes WHERE story_date < ? AND mode = 'story' ORDER BY story_date DESC LIMIT 7", [d]
     ).fetchall():
         e = json.loads(ej)
         prev.append(
@@ -554,7 +554,7 @@ def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
     _atomic_write(paths.episodes / f"{d.isoformat()}.json", js)
     _atomic_write(paths.episodes / "voices" / f"{d.isoformat()}.{doc['voice']}.json", js)
     con.execute("BEGIN")
-    con.execute("DELETE FROM gold_episodes WHERE story_date = ?", [d])
+    con.execute("DELETE FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d])
     con.execute(
         "INSERT INTO gold_episodes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
@@ -583,11 +583,12 @@ def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
 def renumber(con, paths: Paths, cfg: Config, log) -> int:
     """Keep episode_no = rank of story_date after a backfill; rewrites the files of
     any episode whose number changed."""
-    rows = con.execute("SELECT story_date, episode_no, episode_json FROM gold_episodes ORDER BY story_date").fetchall()
+    rows = con.execute("SELECT story_date, episode_no, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date").fetchall()
     changed = 0
     for i, (d, no, ej) in enumerate(rows, 1):
         if no == i:
             continue
+        con.execute("UPDATE gold_episodes SET episode_no = ? WHERE story_date = ? AND mode <> 'story'", [i, d])  # M7 modes follow
         doc = json.loads(ej)
         doc["episode_no"] = i
         write_outputs(con, paths, cfg, doc)
@@ -598,7 +599,7 @@ def renumber(con, paths: Paths, cfg: Config, log) -> int:
 
 def write_index(con, paths: Paths) -> Path:
     rows = con.execute(
-        "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json FROM gold_episodes ORDER BY story_date DESC"
+        "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC"
     ).fetchall()
     items = []
     for d, no, title, voice, st, mdp, ej in rows:
@@ -676,7 +677,7 @@ def build_episode(
         no = episode_number(con, d)
         inp = build_input(con, cfg, d, voice, no, home, lang, soul)
         ihash = input_hash(inp, soul)
-        cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
+        cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
         if not force and cur and cur[0] == voice and cur[1] == ihash:
             doc = json.loads(cur[2])
             if not Path(doc.get("markdown_path", "")).exists() or not (paths.episodes / f"{d}.json").exists():

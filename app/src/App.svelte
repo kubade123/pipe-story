@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import EpisodeView from "./lib/Episode.svelte";
+  import DayView from "./lib/DayView.svelte";
+  import { modeRegenerate, modeShow } from "./lib/modes/api";
+  import type { ModeId } from "./lib/modes/types";
   import Health from "./lib/Health.svelte";
   import Settings from "./lib/Settings.svelte";
   import Commentary from "./lib/Commentary.svelte";
@@ -45,7 +48,14 @@
     const cfg = await configShow().catch(() => null);
     if (cfg) applyLanguage(cfg.values.language?.app);
     await loadSouls();
+    if (cfg) showBalance = cfg.values.modes?.show_balance !== false;
+
   }
+
+  // M7: the tab a day is read in (kept while moving between days); Balance can be hidden in Settings
+  let mode: ModeId = $state("story");
+  let showBalance = $state(true);
+  const MODES = $derived<ModeId[]>(["story", "data", "portfolio", "learner", ...(showBalance ? (["balance"] as ModeId[]) : [])]);
 
   function applyTheme(t: Theme) {
     theme = t;
@@ -124,6 +134,7 @@
           setupInfo = cfg;
           view = "setup";
         }
+        showBalance = cfg.values.modes?.show_balance !== false;
       } catch {
         /* the episode view still works */
       }
@@ -200,9 +211,14 @@
   {:else if view === "settings"}
     <Settings onsaved={settingsSaved} />
   {:else if current}
-    {#key `${current.story_date}/${current.voice}/${current.generated_at}`}
-      <EpisodeView episode={current} {busyVoice} {error} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} onphotoremoved={() => current && open(current.story_date)} />
-    {/key}
+    {@const ep = current}
+    <DayView date={ep.story_date} bind:mode modes={MODES} load={modeShow} regenerate={modeRegenerate}>
+      {#snippet story()}
+        {#key `${ep.story_date}/${ep.voice}/${ep.generated_at}`}
+          <EpisodeView episode={ep} {busyVoice} {error} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} onphotoremoved={() => current && open(current.story_date)} />
+        {/key}
+      {/snippet}
+    </DayView>
   {:else if loading}
     <p class="empty" role="status">{t("ui.app.loading")}</p>
   {:else}

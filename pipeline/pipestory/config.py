@@ -56,6 +56,7 @@ class Config:
     app: dict = field(default_factory=dict)
     voice: dict = field(default_factory=dict)
     screenshots: dict = field(default_factory=dict)
+    modes: dict = field(default_factory=dict)  # M7: [modes] show_balance, learning_domains
     language: dict = field(default_factory=dict)  # [language] app = "auto"|code, stories = "same"|code (docs/I18N.md)
     load_warnings: list = field(default_factory=list, repr=False, compare=False)
 

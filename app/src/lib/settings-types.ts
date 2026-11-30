@@ -39,6 +39,7 @@ export interface SettingsValues {
   voice?: { enabled?: boolean; whisper_model?: "tiny" | "base" | "small"; keep_audio_days?: number; max_minutes?: number };
   /** app: "auto" (Windows' language) or a code; stories: "same" (as the app) or a code. */
   language?: { app: string; stories: string };
+  modes?: { show_balance?: boolean; learning_domains?: string[] };  // M7
   [k: string]: unknown;
 }
 

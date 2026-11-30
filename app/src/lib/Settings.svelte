@@ -5,6 +5,7 @@
   import AppFields from "./settings/AppFields.svelte";
   import VoiceFields from "./settings/VoiceFields.svelte";
   import ScreenshotFields from "./settings/ScreenshotFields.svelte";
+  import ModesFields from "./settings/ModesFields.svelte";
   import DayFields from "./settings/DayFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import LanguageFields from "./settings/LanguageFields.svelte";
@@ -109,6 +110,7 @@
       <AppFields bind:values {errors} />
       <VoiceFields bind:values {errors} />
       <ScreenshotFields bind:values {errors} />
+      <ModesFields bind:values {errors} />
       <fieldset class="group">
         <legend>{t("ui.settings.folders")}</legend>
         <label for="f-data">{t("ui.settings.data")}</label>

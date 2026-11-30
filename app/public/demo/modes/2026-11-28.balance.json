@@ -1,0 +1,82 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-28",
+ "mode": "balance",
+ "episode_no": 2,
+ "title": "The Edges of Today",
+ "date_label": "Saturday, 28 November",
+ "voice": "roast",
+ "language": "en",
+ "softened": true,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "nothing for the storyteller to write",
+ "provider": null,
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-1+tones-1",
+ "input_hash": "0b29a1bf40ac2970",
+ "generated_at": "2026-11-30T15:58:29Z",
+ "notes_used": 1,
+ "secrets_sent": 0,
+ "screen_sec": 2520,
+ "screen": "42m",
+ "first_activity": "10:05",
+ "last_activity": "16:46",
+ "breaks": 1,
+ "break_list": [
+  {
+   "start": "10:41",
+   "end": "16:40",
+   "duration": "5h 59m"
+  }
+ ],
+ "longest_break": "5h 59m",
+ "stretch_sec": 2160,
+ "stretch": "36m",
+ "stretch_from": "10:05",
+ "stretch_to": "10:41",
+ "stretches_over_90": 0,
+ "after_23_sec": 0,
+ "after_23": "0m",
+ "late_nights_7d": 2,
+ "focus": "42m",
+ "focus_pct": 100,
+ "app_switches": 2,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   365.0,
+   393.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   393.0,
+   401.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   401.0,
+   416.0,
+   "slack.exe",
+   "idle"
+  ],
+  [
+   760.0,
+   766.0,
+   "chrome.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [],
+ "reflection": "A heavy day. 42m on screen with 1 break(s); be gentle with yourself tonight.",
+ "suggestions": []
+}

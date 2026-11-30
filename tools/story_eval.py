@@ -5,7 +5,8 @@ from tools/eval_souls/). Indonesian tracks are checked for language (detected fr
 text) and, live, judged for natural Indonesian by one extra call per track.
 
     tools/story-eval [--scenarios a,b] [--tracks en:roast,id:mbak-senja] [--voices roast,coach,noir]
-                     [--max-calls 60] [--max-usd 0.25] [--no-judge]
+                     [--max-calls 400] [--max-usd 0.25] [--no-judge]
+                     [--modes data,portfolio,learner,balance | none] [--mode-tracks en:roast]
                      [--provider anthropic|fake] [--model claude-haiku-5-5] [--effort medium]
                      [--prompts-ref GIT_REF] [--compare OLD/summary.json] [--out selftest-report]
 
@@ -328,7 +329,7 @@ def evaluate(args) -> tuple[dict, Path]:
                 con.close()
             prev = days.get(sc, {"build_exit": 0, "beat_problems": [], "secrets": {}})
             days[sc] = {"build_exit": max(rc, prev["build_exit"]), "beat_problems": sorted(set(prev["beat_problems"]) | set(probs)),
-                        "secrets": m.get("secrets", {}) or prev["secrets"], "date": str(di)}
+                        "secrets": m.get("secrets", {}) or prev["secrets"], "date": str(di), "labels": m.get("labels")}
             if i == 0:
                 (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort, lang), encoding="utf-8")
                 s = prov.LLMSettings.from_config(Config.load(home).llm)
@@ -385,6 +386,7 @@ def evaluate(args) -> tuple[dict, Path]:
             print(f"  {sc:<20} {v:<16} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f} cards={','.join(r['cards']) or '-'}  {r['title']}", flush=True)
     order = {sc: i for i, sc in enumerate(scenarios)}
     runs.sort(key=lambda r: (order[r["scenario"]], voices.index(r["voice"])))
+    mode_runs = evaluate_modes(args, homes, scenarios, voices, d, days, guard, counter, pin, pout, quiet)
     # M6: the recap of the simulated week, written per voice home (one storyteller call each)
     recaps = {}
     from pipestory import lookback  # noqa: PLC0415
@@ -405,6 +407,7 @@ def evaluate(args) -> tuple[dict, Path]:
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
     summary["recaps"] = recaps
     summary["judge"] = judge_tracks(args, model, runs, guard) if args.provider == "anthropic" and args.judge else {}
+    summary["modes"] = summarize_modes(mode_runs, days)
     if args.compare:
         try:
             summary["compare"] = compare(json.loads(Path(args.compare).read_text(encoding="utf-8")), summary)
@@ -414,6 +417,82 @@ def evaluate(args) -> tuple[dict, Path]:
     (out / "report.html").write_text(render_html(summary, runs), encoding="utf-8")
     key_scan(out)
     return summary, out
+
+
+def evaluate_modes(args, homes, scenarios, voices, d, days, guard, counter, pin, pout, quiet) -> list[dict]:
+    """M7: every mode of every simulated day, per voice home (the days already built)."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from pipestory import modes  # noqa: PLC0415
+
+    want = [m for m in (args.modes.split(",") if args.modes not in ("", "none") else []) if m]
+    mvoices = [v for v in (args.mode_tracks.split(",") if args.mode_tracks else voices) if v in voices]
+    out = []
+    for v in mvoices:  # a track id, "en:roast" (the home's [language] stories decides the language)
+        home = homes / v.replace(":", "-")
+        os.environ["PIPESTORY_HOME"] = str(home)
+        for i, sc in enumerate(scenarios):
+            di = d + timedelta(days=i)
+            for m in want:
+                r = {"scenario": sc, "voice": v, "mode": m, "date": str(di), "status": "skipped", "calls": 0, "usd": 0.0, "violations": [],
+                     "fallback_reason": None, "words": None}
+                if guard.stopped:
+                    r["fallback_reason"] = guard.stopped
+                    out.append(r)
+                    continue
+                n0 = len(counter["calls"])
+                try:
+                    doc = modes.build_mode(home, di, m, voice=v.split(":", 1)[-1], force=True, log=quiet)
+                except modes.ModeError as e:
+                    r.update(status="error", fallback_reason=str(e))
+                    out.append(r)
+                    continue
+                calls = counter["calls"][n0:]
+                tin = sum(c.get("input_tokens", 0) + c.get("cache_read_input_tokens", 0) + c.get("cache_creation_input_tokens", 0) for c in calls)
+                tout = sum(c.get("output_tokens", 0) for c in calls)
+                fr = doc.get("fallback_reason") or ""
+                st = doc["validation_status"]
+                if "cost guard" in fr:
+                    st = "guard-stopped"
+                elif st == "template" and fr.startswith("nothing for the storyteller"):
+                    st = "no-words"
+                words = {"data": lambda x: x.get("commentary"),
+                         "portfolio": lambda x: [(e["title"], e["summary"]) for e in x.get("entries", [])],
+                         "learner": lambda x: [(t.get("til"), t.get("question")) for t in x.get("topics", [])],
+                         "balance": lambda x: [x.get("reflection")] + [s["text"] for s in x.get("suggestions", [])]}[m](doc)
+                r.update(status=st, calls=len(calls), input_tokens=tin, output_tokens=tout, usd=round(tin * pin + tout * pout, 6),
+                         violations=doc.get("validation_notes", []), fallback_reason=doc.get("fallback_reason"), words=words,
+                         prompt_version=doc.get("prompt_version"))
+                labels = (days.get(sc) or {}).get("labels")
+                if labels and m == "portfolio":
+                    from pipestory.modes import evaluate as mev  # noqa: PLC0415
+
+                    r["portfolio_score"] = mev.portfolio(doc.get("entries", []), labels)
+                if labels and m == "learner":
+                    from pipestory.modes import evaluate as mev  # noqa: PLC0415
+
+                    r["learner_score"] = mev.learner(doc.get("topics", []), labels)
+                out.append(r)
+                print(f"  mode {m:<9} {sc:<20} {v:<6} {st:<13} {r['calls']} call(s) ${r['usd']:.4f}", flush=True)
+    return out
+
+
+def summarize_modes(mode_runs: list[dict], days: dict) -> dict:
+    per = {}
+    for m in sorted({r["mode"] for r in mode_runs}):
+        rs = [r for r in mode_runs if r["mode"] == m]
+        done = [r for r in rs if r["status"] in ("passed", "retried", "template")]
+        c = {k: sum(1 for r in done if r["status"] == k) for k in ("passed", "retried", "template")}
+        per[m] = {"runs": len(done), **c, "no_words": sum(1 for r in rs if r["status"] == "no-words"),
+                  "pass_rate": round((c["passed"] + c["retried"]) / len(done), 3) if done else None,
+                  "first_try_rate": round(c["passed"] / len(done), 3) if done else None,
+                  "calls": sum(r["calls"] for r in rs), "usd": round(sum(r["usd"] for r in rs), 6),
+                  "prompt_version": next((r.get("prompt_version") for r in rs if r.get("prompt_version")), None)}
+    pf = [r["portfolio_score"] for r in mode_runs if r.get("portfolio_score")]
+    ln = [r["learner_score"] for r in mode_runs if r.get("learner_score")]
+    return {"per_mode": per, "portfolio_eval": pf[:1][0] if pf else None, "learner_eval": ln[:1][0] if ln else None,
+            "templates": [{k: r[k] for k in ("mode", "scenario", "voice", "fallback_reason", "violations")} for r in mode_runs if r["status"] == "template"],
+            "runs": mode_runs}
 
 
 def privacy_scan(homes: Path, days: dict) -> dict:
@@ -426,7 +505,7 @@ def privacy_scan(homes: Path, days: dict) -> dict:
         if not p.is_file():
             continue
         rel = p.relative_to(homes)
-        if len(rel.parts) > 1 and rel.parts[1] in ("logs", "episodes", "stories", "reports"):
+        if len(rel.parts) > 1 and (rel.parts[1] in ("logs", "episodes", "stories", "reports", "learner", "portfolio") or rel.parts[1] == "portfolio.json"):
             texts[str(rel)] = p.read_text(encoding="utf-8", errors="replace")
             files += 1
     prompt_files = sum(1 for k in texts if "/prompts/" in k.replace("\\", "/"))
@@ -486,7 +565,7 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
         "per_language": per_language,
         "language_check": language_check,
         "per_scenario": per_scenario,
-        "days": {s: {k: v for k, v in d.items() if k != "secrets"} for s, d in days.items()},
+        "days": {s: {k: v for k, v in d.items() if k not in ("secrets", "labels")} for s, d in days.items()},
         "privacy": privacy_scan(homes, days),
         "notes": {"episodes_with_notes": sum(1 for r in runs if r.get("notes_today")),
                   "callbacks_expected": sum(1 for r in runs if r.get("promise_callback") is not None),
@@ -696,6 +775,27 @@ def render_html(s: dict, runs: list[dict]) -> str:
     for v, pairs in tr["per_voice"].items():
         out += [f"<li>{e(v)}: “{e(a)}” / “{e(b)}”</li>" for a, b in pairs]
     out.append("</ul>")
+    md = s.get("modes") or {}
+    if md.get("per_mode"):
+        out.append("<h2>Modes (M7)</h2><div class=scroll><table><tr><th>mode</th><th class=num>runs</th><th class=num>passed</th><th class=num>retried</th>"
+                   "<th class=num>template</th><th class=num>no words needed</th><th class=num>pass rate</th><th class=num>calls</th><th class=num>cost</th><th>prompts</th></tr>")
+        for m, r in md["per_mode"].items():
+            out.append(f"<tr><td>{e(m)}</td><td class=num>{r['runs']}</td><td class=num>{r['passed']}</td><td class=num>{r['retried']}</td><td class=num>{r['template']}</td>"
+                       f"<td class=num>{r['no_words']}</td><td class=num>{pct(r['pass_rate'])}</td><td class=num>{r['calls']}</td><td class=num>${r['usd']:.4f}</td><td>{e(r['prompt_version'])}</td></tr>")
+        out.append("</table></div>")
+        if md.get("portfolio_eval"):
+            p = md["portfolio_eval"]
+            out.append(f"<p>Portfolio on the labelled day (shipping-day): precision <b>{pct(p['precision'])}</b>, recall {pct(p['recall'])} "
+                       f"({p['true_positives']} of {p['candidates']} candidates right; noise picked up: {e(', '.join(p['noise_hits']) or 'none')}).</p>")
+        if md.get("learner_eval"):
+            p = md["learner_eval"]
+            out.append(f"<p>Learner topics on the labelled day: precision <b>{pct(p['precision'])}</b>, recall {pct(p['recall'])} (noise: {e(', '.join(p['noise_hits']) or 'none')}).</p>")
+        for t in md.get("templates", []):
+            out.append(f"<p><b>{e(t['mode'])} · {e(t['scenario'])} · {e(t['voice'])}</b>: {e(t['fallback_reason'])}</p><ul>" + "".join(f"<li><code>{e(v)}</code></li>" for v in t["violations"]) + "</ul>")
+        out.append("<details><summary>Words written per mode</summary>")
+        for r in md["runs"]:
+            out.append(f"<p><b>{e(r['mode'])} · {e(r['scenario'])} · {e(r['voice'])}</b> <span class={status_cls(r['status'])}>{e(r['status'])}</span>: <code>{e(json.dumps(r.get('words'), ensure_ascii=False))}</code></p>")
+        out.append("</details>")
     out.append(f"<h2>Privacy check</h2><p class={leak_cls}>{pv['leaks']} leak(s): {pv['secrets_seeded']} secrets seeded in privacy-trap (tokens, emails, phone numbers, IPs, query secrets, internal host) "
                f"were searched in {pv['files_scanned']} files, including every prompt payload and LLM answer ({pv['prompt_files_scanned']} prompt logs).</p>")
     for h_ in pv["hits"]:
@@ -725,9 +825,11 @@ def main(argv=None) -> int:
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
-    p.add_argument("--max-calls", type=int, default=120)
+    p.add_argument("--max-calls", type=int, default=400)
     p.add_argument("--max-usd", type=float, default=0.25)
     p.add_argument("--date", default="2026-11-27")
+    p.add_argument("--modes", default="data,portfolio,learner,balance", help="M7 modes to evaluate on every day (none: skip)")
+    p.add_argument("--mode-tracks", default="", help="tracks whose homes get the modes (default: all tracks)")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--prompts-ref", default="", help="use the narrator prompts of this git ref (baseline for a before/after)")
     p.add_argument("--compare", default="", help="an earlier summary.json to compare title diversity with")
@@ -757,6 +859,13 @@ def main(argv=None) -> int:
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
     for v, rc in s.get("recaps", {}).items():
         print(f"  recap ({v}): {rc['title']!r} by {rc['writer']}" + (f" ({rc['notes'][0]})" if rc["notes"] else ""))
+    for m, r in (s.get("modes") or {}).get("per_mode", {}).items():
+        print(f"  mode {m:<9} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']}, no words needed {r['no_words']}); "
+              f"{r['calls']} calls ${r['usd']:.4f}")
+    pe = (s.get("modes") or {}).get("portfolio_eval")
+    if pe:
+        print(f"  mode portfolio precision {pct(pe['precision'])} recall {pct(pe['recall'])} on the labelled day; learner topics precision "
+              f"{pct(((s.get('modes') or {}).get('learner_eval') or {}).get('precision'))}")
     nn = s["notes"]
     print(f"  notes: {nn['episodes_with_notes']} episode(s) told with a note; promise called back the next day in {nn['callbacks']}/{nn['callbacks_expected']}")
     c = s["cards"]

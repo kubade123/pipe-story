@@ -59,6 +59,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}` |
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
+| `GET /v1/episodes/YYYY-MM-DD/modes` | → `{date, modes:{data?, portfolio?, learner?, balance?}}`: the mode pages the PC has built (M7, read-only on the phone; an older PC answers 404 and the phone shows the story only) |
 | `POST /v1/unpair` | → `{ok}`; the token stops working |
 
 Idempotency: `batch_id`, event `id` (SHA-1 of device, package, start) and `note_id` (UUID)

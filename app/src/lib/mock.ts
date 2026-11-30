@@ -1,6 +1,7 @@
 // Browser-only stand-in for the pipeline CLI (vite dev preview, screenshots).
 // The real app always uses the bundled pipestory.exe.
 import type { CollectorState, ConfigShow, JobResult, SettingsValues } from "./settings-types";
+import { modesMock } from "./modes/mock";
 
 const defaults: SettingsValues = {
   timezone: "system",
@@ -19,6 +20,7 @@ const defaults: SettingsValues = {
   app: { autostart: true, morning_time: "08:30" },
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
+  modes: { show_balance: true, learning_domains: [] },
 };
 const notes: Record<string, unknown>[] = [];
 const stars = new Set<string>();
@@ -51,6 +53,7 @@ function show(): ConfigShow {
 export const mock = {
   async cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
     const [cmd, sub] = args;
+    if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
     let data: unknown = {};
     if (cmd === "config" && sub === "show") data = show();
     else if (cmd === "config" && sub === "save") {

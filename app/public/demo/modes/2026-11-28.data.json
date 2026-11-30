@@ -1,0 +1,573 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-28",
+ "mode": "data",
+ "episode_no": 2,
+ "title": "The Edges of Today",
+ "date_label": "Saturday, 28 November",
+ "voice": "roast",
+ "language": "en",
+ "softened": true,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+data-1+tones-1",
+ "input_hash": "355da64669a4baab",
+ "generated_at": "2026-11-30T15:58:29Z",
+ "notes_used": 1,
+ "secrets_sent": 0,
+ "metrics": [
+  {
+   "key": "screen",
+   "label": "Screen time",
+   "kind": "dur",
+   "device": "pc",
+   "today": "42m",
+   "today_value": 42.0,
+   "avg_7d": "5h 40m",
+   "avg_30d": "5h 41m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": {
+    "rule": "A",
+    "direction": "low",
+    "vs": "30d"
+   },
+   "change_7d_pct": -88,
+   "change_30d_pct": -88
+  },
+  {
+   "key": "active",
+   "label": "Active time",
+   "kind": "dur",
+   "device": "pc",
+   "today": "42m",
+   "today_value": 42.0,
+   "avg_7d": "5h 40m",
+   "avg_30d": "5h 41m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": {
+    "rule": "A",
+    "direction": "low",
+    "vs": "30d"
+   },
+   "change_7d_pct": -88,
+   "change_30d_pct": -88
+  },
+  {
+   "key": "focus",
+   "label": "Time in focus",
+   "kind": "dur",
+   "device": "pc",
+   "today": "42m",
+   "today_value": 42.0,
+   "avg_7d": "5h 40m",
+   "avg_30d": "5h 41m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": {
+    "rule": "A",
+    "direction": "low",
+    "vs": "30d"
+   },
+   "change_7d_pct": -88,
+   "change_30d_pct": -88
+  },
+  {
+   "key": "longest_focus",
+   "label": "Longest focus",
+   "kind": "dur",
+   "device": "pc",
+   "today": "36m",
+   "today_value": 36.0,
+   "avg_7d": "2h 59m",
+   "avg_30d": "2h 58m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": {
+    "rule": "A",
+    "direction": "low",
+    "vs": "30d"
+   },
+   "change_7d_pct": -80,
+   "change_30d_pct": -80
+  },
+  {
+   "key": "switches",
+   "label": "App switches",
+   "kind": "count",
+   "device": "pc",
+   "today": "2",
+   "today_value": 2,
+   "avg_7d": "5",
+   "avg_30d": "5",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -62,
+   "change_30d_pct": -63
+  },
+  {
+   "key": "pages",
+   "label": "Pages visited",
+   "kind": "count",
+   "device": "pc",
+   "today": "1",
+   "today_value": 1,
+   "avg_7d": "4",
+   "avg_30d": "4",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -72,
+   "change_30d_pct": -71
+  },
+  {
+   "key": "sites",
+   "label": "Sites visited",
+   "kind": "count",
+   "device": "pc",
+   "today": "1",
+   "today_value": 1,
+   "avg_7d": "2",
+   "avg_30d": "2",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -46,
+   "change_30d_pct": -47
+  },
+  {
+   "key": "rabbit_holes",
+   "label": "Rabbit holes",
+   "kind": "count",
+   "device": "pc",
+   "today": "0",
+   "today_value": 0,
+   "avg_7d": "0",
+   "avg_30d": "0",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "after_23",
+   "label": "After 23:00",
+   "kind": "dur",
+   "device": "pc",
+   "today": "0m",
+   "today_value": 0.0,
+   "avg_7d": "26m",
+   "avg_30d": "23m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -100,
+   "change_30d_pct": -100
+  },
+  {
+   "key": "first",
+   "label": "First activity",
+   "kind": "clock",
+   "device": "pc",
+   "today": "10:05",
+   "today_value": 365.0,
+   "avg_7d": "09:19",
+   "avg_30d": "09:14",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_min": 46
+  },
+  {
+   "key": "last",
+   "label": "Last activity",
+   "kind": "clock",
+   "device": "pc",
+   "today": "16:46",
+   "today_value": 766.0,
+   "avg_7d": "16:48",
+   "avg_30d": "16:39",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_min": -2
+  },
+  {
+   "key": "phone",
+   "label": "Phone time",
+   "kind": "dur",
+   "device": "phone",
+   "today": "0m",
+   "today_value": 0.0,
+   "avg_7d": "39m",
+   "avg_30d": "34m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": {
+    "rule": "B",
+    "direction": "low",
+    "vs": "7d"
+   },
+   "change_7d_pct": -100,
+   "change_30d_pct": -100
+  },
+  {
+   "key": "pickups",
+   "label": "Phone pickups",
+   "kind": "count",
+   "device": "phone",
+   "today": "0",
+   "today_value": 0,
+   "avg_7d": "0",
+   "avg_30d": "0",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -100,
+   "change_30d_pct": -100
+  },
+  {
+   "key": "phone_after_23",
+   "label": "Phone after 23:00",
+   "kind": "dur",
+   "device": "phone",
+   "today": "0m",
+   "today_value": 0.0,
+   "avg_7d": "12m",
+   "avg_30d": "10m",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": -100,
+   "change_30d_pct": -100
+  },
+  {
+   "key": "notes",
+   "label": "Notes",
+   "kind": "count",
+   "device": "pc",
+   "today": "1",
+   "today_value": 1,
+   "avg_7d": "0",
+   "avg_30d": "0",
+   "days_7d": 7,
+   "days_30d": 8,
+   "anomaly": null,
+   "change_7d_pct": 600,
+   "change_30d_pct": 700
+  }
+ ],
+ "anomalies": [
+  "screen",
+  "active",
+  "focus",
+  "longest_focus",
+  "phone"
+ ],
+ "baseline_days": {
+  "7d": 7,
+  "30d": 8
+ },
+ "charts": {
+  "hourly": [
+   {
+    "hour": 4,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 5,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 6,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 7,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 8,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 9,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 10,
+    "pc_min": 36,
+    "phone_min": 0
+   },
+   {
+    "hour": 11,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 12,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 13,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 14,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 15,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 16,
+    "pc_min": 6,
+    "phone_min": 0
+   },
+   {
+    "hour": 17,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 18,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 19,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 20,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 21,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 22,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 23,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 0,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 1,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 2,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 3,
+    "pc_min": 0,
+    "phone_min": 0
+   }
+  ],
+  "trend": [
+   {
+    "date": "2026-10-30",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-10-31",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-01",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-02",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-03",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-04",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-05",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-06",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-07",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-08",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-09",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-10",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-11",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-12",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-13",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-14",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-15",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-16",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-17",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-18",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-19",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-20",
+    "screen_min": 345,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-21",
+    "screen_min": 342,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-22",
+    "screen_min": 365,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-23",
+    "screen_min": 350,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-24",
+    "screen_min": 355,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-25",
+    "screen_min": 293,
+    "phone_min": 273
+   },
+   {
+    "date": "2026-11-26",
+    "screen_min": 425,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-27",
+    "screen_min": 252,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-28",
+    "screen_min": 42,
+    "phone_min": 0
+   }
+  ],
+  "apps": [
+   {
+    "name": "VS Code",
+    "minutes": 28,
+    "device": "pc"
+   },
+   {
+    "name": "Slack",
+    "minutes": 8,
+    "device": "pc"
+   },
+   {
+    "name": "Chrome",
+    "minutes": 6,
+    "device": "pc"
+   }
+  ],
+  "phone_apps": []
+ },
+ "empty": false,
+ "commentary": "Screen time was 42m, well below your usual 5h 41m."
+}

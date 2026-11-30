@@ -101,6 +101,10 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("POST", "/v1/usage") => usage(sh, &dev, &body()),
                 ("POST", "/v1/notes") => notes(sh, &dev, &body()),
                 ("GET", "/v1/episodes") => episodes(&sh.home),
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
+                    &sh.home,
+                    &p["/v1/episodes/".len()..p.len() - "/modes".len()],
+                ),
                 ("GET", p) if p.starts_with("/v1/episodes/") => {
                     episode(&sh.home, &p["/v1/episodes/".len()..])
                 }
@@ -486,6 +490,24 @@ fn episode(home: &Path, date: &str) -> (u16, Value) {
         Some(v) => (200, v),
         None => err(404, "no episode for that day"),
     }
+}
+
+/// M7: the mode pages the PC has built for a day (read-only on the phone).
+fn modes(home: &Path, date: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    let mut out = serde_json::Map::new();
+    for m in ["data", "portfolio", "learner", "balance"] {
+        let p = home
+            .join("episodes")
+            .join("modes")
+            .join(format!("{date}.{m}.json"));
+        if let Some(v) = store::read_json(&p) {
+            out.insert(m.to_string(), v);
+        }
+    }
+    (200, json!({ "date": date, "modes": out }))
 }
 
 #[cfg(test)]

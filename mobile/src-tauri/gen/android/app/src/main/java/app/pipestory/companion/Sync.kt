@@ -121,14 +121,25 @@ object Sync {
       val date = list.getJSONObject(i).optString("story_date")
       if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) continue
       val f = File(store.episodesDir, "$date.json")
-      if (f.exists() && i >= KEEP_FRESH) continue
+      val m = File(store.episodesDir, "$date.modes.json")
+      if (f.exists() && m.exists() && i >= KEEP_FRESH) continue
       f.writeText(client.call("GET", "/v1/episodes/$date", store.token).toString())
+      refreshModes(store, client, date)
       n++
     }
     val newest = if (list.length() > 0) list.getJSONObject(0) else null
     if (newest != null && store.newestEpisode != null && newest.optString("story_date") != store.newestEpisode) notifyEpisode(store, newest)
     store.newestEpisode = newest?.optString("story_date")
     return n
+  }
+
+  /** M7: the mode pages the PC built for a day (an older PC without them: kept as none). */
+  fun refreshModes(store: Store, client: PinnedClient, date: String) {
+    try {
+      File(store.episodesDir, "$date.modes.json").writeText(client.call("GET", "/v1/episodes/$date/modes", store.token).toString())
+    } catch (e: Exception) {
+      // the PC's app is older than M7, or the page is not there: the phone shows the story only
+    }
   }
 
   /** "Episode N is ready", only if the user allowed notifications. */

@@ -237,7 +237,7 @@ def remove_and_patch(home: Path, d: date, shot_id: str) -> dict:
             return doc["photos"] != before
 
         changed = 0
-        row = con.execute("SELECT episode_json FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
+        row = con.execute("SELECT episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
         if row:
             doc = json.loads(row[0])
             if patch(doc):

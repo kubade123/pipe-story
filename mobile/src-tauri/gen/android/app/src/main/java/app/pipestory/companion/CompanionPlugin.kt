@@ -172,6 +172,17 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     JSONObject(f.readText())
   }
 
+  /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
+  @Command
+  fun modes(invoke: Invoke) = work(invoke) {
+    val date = invoke.getArgs().optString("date", "")
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) { "bad date" }
+    val f = File(store.episodesDir, "$date.modes.json")
+    // a sync keeps the cache fresh; only a day never fetched asks the PC now
+    if (store.paired && !f.exists()) Sync.refreshModes(store, PinnedClient(store.host!!, store.port, store.pin!!), date)
+    if (f.exists()) JSONObject(f.readText()) else JSONObject().put("date", date).put("modes", JSONObject())
+  }
+
   /** Usage Access is a special permission: the system settings page, not a dialog. */
   @Command
   fun openUsageAccess(invoke: Invoke) {
