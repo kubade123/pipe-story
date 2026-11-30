@@ -276,7 +276,9 @@ def screenshot_day(day: Day) -> dict:
     late = day.rows[-1][0].strftime("%H:%M")
     day.shot(late, VSCODE, "new_title", "report_q4.py  def build(): mail [redacted] when done  # owner budi@example.com", "0123456789abcdef", 1)
     day.shot("05:10", CHROME, "check_in", "nothing happened here", "aaaaaaaaaaaaaaaa")
-    return spec | {"checks": spec["checks"] | {"min_photos": 2}}
+    # in a run of consecutive days (story-eval) the workday's "new" file is not new any more
+    checks = {k: v for k, v in spec["checks"].items() if k != "new_file"} | {"min_photos": 2}
+    return spec | {"checks": checks}
 
 
 def late_night(day: Day) -> dict:
