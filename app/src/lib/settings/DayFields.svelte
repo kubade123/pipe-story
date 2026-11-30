@@ -35,5 +35,14 @@
       </select>
       <FieldError {errors} name="narrator.default_voice" />
     </div>
+    <div>
+      <label for="d-register">{t("ui.settings.day.register")}</label>
+      <select id="d-register" value={values.narrator.id_register ?? "aku-kamu"} onchange={(e) => (values.narrator.id_register = e.currentTarget.value as "aku-kamu" | "gue-lo")}>
+        <option value="aku-kamu">{t("ui.settings.day.register_aku")}</option>
+        <option value="gue-lo">{t("ui.settings.day.register_gue")}</option>
+      </select>
+      <p class="hint">{t("ui.settings.day.register_hint")}</p>
+      <FieldError {errors} name="narrator.id_register" />
+    </div>
   </div>
 </fieldset>

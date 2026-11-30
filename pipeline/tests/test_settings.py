@@ -79,7 +79,7 @@ def test_save_writes_utf8_without_bom_and_keeps_unknown_keys(tmp_path, monkeypat
     assert t["stories_dir"] == r"C:\Users\Budi\Obsidian\PipeStory"
     assert t["profile"]["avoid_topics"] == ["salary", "my manager"]
     assert (tmp_path / "pipestory.toml.bak").exists()
-    assert Config.load(tmp_path).narrator == {"default_voice": "noir"}
+    assert Config.load(tmp_path).narrator == {"default_voice": "noir", "id_register": "aku-kamu"}
 
 
 def test_round_trip_every_default():

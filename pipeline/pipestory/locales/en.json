@@ -50,7 +50,13 @@
  },
  "narrator": {
   "version": "en-1",
-  "rules": "LANGUAGE: write every text field in English."
+  "rules": "LANGUAGE: write every text field in English.",
+  "voices": {
+   "roast": "",
+   "coach": "",
+   "noir": ""
+  },
+  "register_gue_lo": ""
  },
  "story": {
   "date_label": "{weekday}, {date}",
@@ -247,7 +253,8 @@
    "next_body": "The cast is assembled and the story continues tomorrow.",
    "prediction": "My prediction: at least one tab you did not need, and one win you did.",
    "learned_focus": "Your longest focus today was {time}.",
-   "learned_plain": "You keep coming back, which is most of the job."
+   "learned_plain": "You keep coming back, which is most of the job.",
+   "previously_other": "Episode {n} told the day before; the story picks up from there."
   },
   "recap": {
    "week_label": "Week of {day} {month} {year}",
@@ -491,7 +498,8 @@
    "finish": "Finish",
    "on": "on",
    "off": "off",
-   "never": "never"
+   "never": "never",
+   "eg": "e.g. {x}"
   },
   "errors": {
    "needs_app": "This needs the PipeStory app (it runs the pipeline).",
@@ -746,7 +754,11 @@
     "voice": "Default narrator voice",
     "voice_roast": "Roast (affectionate teasing)",
     "voice_coach": "Coach (encouraging)",
-    "voice_noir": "Noir (detective story)"
+    "voice_noir": "Noir (detective story)",
+    "register": "Roast in Indonesian talks like",
+    "register_aku": "aku / kamu (friendly, default)",
+    "register_gue": "gue / lo (Jakarta gaul)",
+    "register_hint": "Only for Indonesian stories in the Roast voice. Coach and Noir always use aku / kamu."
    },
    "privacy": {
     "legend": "Privacy",

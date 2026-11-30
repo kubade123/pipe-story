@@ -49,17 +49,33 @@ def _prompt_file(name: str) -> tuple[str, str]:
     return body.strip(), version
 
 
-def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None) -> tuple[str, str]:
+REGISTERS = ("aku-kamu", "gue-lo")
+
+
+def register(cfg: Config | None) -> str:
+    """`[narrator] id_register`: how the Roast voice talks in Indonesian."""
+    r = str(((cfg.narrator if cfg else None) or {}).get("id_register") or "aku-kamu").lower()
+    return r if r in REGISTERS else "aku-kamu"
+
+
+def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu") -> tuple[str, str]:
     """base rules + the voice (a built-in voice file, or the owner's soul in a
-    delimited block) + the story language's rules (from its translation file)."""
+    delimited block) + the story language's rules (from its translation file) + that
+    language's guidance and tone examples for the built-in voice."""
     base, bv = _prompt_file("base")
     if soul is not None:
         v, vv = soulmod.prompt_section(soul, scrub)
     else:
         v, vv = _prompt_file(voice)
-    rules = i18n.get("narrator.rules", lang)
+    parts = [base, v, i18n.get("narrator.rules", lang)]
     lv = i18n.get("narrator.version", lang)
-    return f"{base}\n\n{v}\n\n{rules}", f"{bv}+{vv}+{lv}"
+    guide = (i18n.get("narrator.voices", lang) or {}).get(voice, "") if soul is None else ""
+    if guide:
+        parts.append(guide)
+    if soul is None and voice == "roast" and reg == "gue-lo" and i18n.get("narrator.register_gue_lo", lang):
+        parts.append(i18n.get("narrator.register_gue_lo", lang))
+        lv += "+gue-lo"
+    return "\n\n".join(parts), f"{bv}+{vv}+{lv}"
 
 
 def schema_errors(ep: dict) -> list[str]:
@@ -198,6 +214,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
                 "date": sd.isoformat(),
                 "title": title,
                 "dek": e.get("dek"),
+                "language": e.get("language") or "en",
                 "next_time": (e.get("next_time") or {}).get("heading"),
                 "key_facts": e.get("key_facts", []),
             }
@@ -232,6 +249,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         "day": localize(day, lang),
         "beats": [
             {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles")}
+            | ({"spoken": f"{i18n.spoken_time_id(b['start'])} - {i18n.spoken_time_id(b['end'])}"} if lang == "id" and b.get("start") and b.get("end") else {})
             | {"receipts": localize(b["receipts"], lang), "cast_ids": b["cast_ids"]}
             | ({"photo": shot_hints[b["beat_id"]]} if b["beat_id"] in shot_hints else {})
             for b in beats
@@ -239,7 +257,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         "strongest_beat_id": strongest,
         "cast": cast,
         "previous_episodes": prev,
-    } | extra
+    } | extra | ({"register": "gue-lo"} if lang == "id" and voice == "roast" and register(cfg) == "gue-lo" else {})
 
 
 def input_hash(inp: dict, soul=None) -> str:
@@ -381,7 +399,7 @@ def record_approval(paths: Paths, s: LLMSettings, payload_path: Path) -> None:
 def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, log, soul=None) -> tuple[Outcome, LLMSettings | None, str]:
     voice = inp["voice"]
     scrubber = Scrubber(cfg.internal_hostnames)
-    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text)
+    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu")
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)
     schema = load_schema()

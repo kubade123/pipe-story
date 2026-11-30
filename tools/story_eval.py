@@ -44,7 +44,7 @@ from pipestory.run import run as run_day  # noqa: E402
 from pipestory.simulate import SCENARIOS, SIM_TOML, check_day, chrome_dir, find_secrets, simulate  # noqa: E402
 
 VOICES = ("roast", "coach", "noir")
-DEFAULT_TRACKS = "en:roast,en:coach,en:noir,id:roast,id:mbak-senja"
+DEFAULT_TRACKS = "en:roast,en:coach,en:noir,id:roast,id:coach,id:noir,id:mbak-senja"
 EVAL_SOULS = ROOT / "tools" / "eval_souls"
 # function words for a simple language check of an episode's prose
 LANG_WORDS = {
@@ -406,7 +406,7 @@ def evaluate(args) -> tuple[dict, Path]:
             recaps[v] = {"title": rc["title"], "arc": rc["arc"], "writer": rc["writer"], "episodes": rc["episode_count"], "notes": notes}
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
     summary["recaps"] = recaps
-    summary["judge"] = judge_tracks(args, model, runs, guard) if args.provider == "anthropic" and args.judge else {}
+    summary["judge"] = judge_tracks(args, model, runs, guard, homes) if args.provider == "anthropic" and args.judge else {}
     summary["modes"] = summarize_modes(mode_runs, days)
     if args.compare:
         try:
@@ -589,53 +589,119 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
     }
 
 
+REFERENCE = ROOT / "tools" / "eval_id" / "reference.json"
+CRITERIA = ("natural", "register", "voice", "flow", "clarity")
+_score = {"type": "integer", "minimum": 1, "maximum": 5}
 JUDGE_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["naturalness", "warmth", "literal_translation", "slang_ok", "rude", "english_mixing", "awkward_phrases", "verdict"],
+    "required": ["episodes", "literal_translation", "rude", "english_mixing", "awkward_phrases", "verdict"],
     "properties": {
-        "naturalness": {"type": "integer", "minimum": 1, "maximum": 5},
-        "warmth": {"type": "integer", "minimum": 1, "maximum": 5},
+        "episodes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["n", *CRITERIA],
+                "properties": {"n": {"type": "integer"}, **{c: _score for c in CRITERIA}},
+            },
+        },
         "literal_translation": {"type": "boolean"},
-        "slang_ok": {"type": "boolean"},
         "rude": {"type": "boolean"},
         "english_mixing": {"type": "string", "enum": ["none", "light", "heavy"]},
-        "awkward_phrases": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+        "awkward_phrases": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
         "verdict": {"type": "string"},
     },
 }
-JUDGE_PROMPT = (
-    "You are a native speaker of Indonesian from Jakarta and an editor. You judge short journal episodes written by an app in "
-    "Indonesian. The target style is natural, casual, warm and a bit playful everyday Indonesian (Bahasa Indonesia sehari-hari), "
-    "not a word-for-word translation of English; a roast-comedy storyteller may use light Jakarta slang but must never be rude. "
-    "Short English tech words people in Jakarta really use (tab, deadline, meeting) are fine. Answer with JSON only: naturalness and "
-    "warmth from 1 (bad) to 5 (excellent), literal_translation true if it reads like translated English, slang_ok false if slang "
-    "is overdone or wrong, rude true if anything is rude or insulting, english_mixing none/light/heavy, up to 6 awkward_phrases "
-    "quoted from the text, and a one-sentence verdict in English."
-)
 
 
-def judge_tracks(args, model: str, runs: list[dict], guard: CostGuard) -> dict:
-    """One call per non-English track: the model judges the Indonesian of up to 8 of its
-    episodes at once (titles, deks, hooks, first acts). Counted by the cost guard."""
-    out = {}
+def judge_prompt() -> str:
+    ref = json.loads(REFERENCE.read_text(encoding="utf-8"))
+    rubric = "\n".join(f"- {k} (1-5): {v}" for k, v in ref["rubric"].items())
+    refs = "\n".join(f"[{r['voice']}] {r['text']}" for r in ref["references"])
+    return (
+        "You are a native speaker of Indonesian from Jakarta and a strict but fair editor. You score short journal episodes that an app "
+        "wrote in Indonesian, one storyteller at a time. Score every episode on each criterion from 1 to 5 with this rubric:\n"
+        f"{rubric}\n\nThese human-written paragraphs are the 5/5 reference for natural, casual Indonesian in each voice "
+        "(they are about other days; compare style, not content):\n"
+        f"{refs}\n\n"
+        "Give 5 only when an episode reads as naturally as the references, 4 when a native reader would notice at most one or two small "
+        "slips, 3 when it is clearly translated in places. App, file and site names (VS Code, transform.sql, github.com) and short tech "
+        "words (tab, file, meeting) are normal Jakarta usage, not English mixing. Answer with JSON only: per episode its number n and the five "
+        "scores. Each episode carries `facts`: its real story beats with their times (they may overlap, and an interlude is time away); judge clarity on the writing, not on whether those facts are true. Then literal_translation (true if most episodes read like translated English), rude, english_mixing (none/light/heavy, "
+        "whole sentences or phrases in English only), up to 8 awkward_phrases quoted exactly, and a one-sentence verdict in English."
+    )
+
+
+def judge_episodes(p, track: str, docs: list[dict], soul_desc: str = "") -> dict:
+    sample = []
+    for i, d in enumerate(docs[:8], 1):
+        acts = d.get("acts") or [{}]
+        facts = "; ".join(f"{b.get('type')} {b.get('start')}-{b.get('end')}" for b in d.get("beats") or [])
+        sample.append({"n": i, "facts": facts, "title": d.get("title"), "dek": d.get("dek"), "hook": d.get("hook"), "previously_on": d.get("previously_on"),
+                       "first_act": " ".join(acts[0].get("paragraphs", [])), "next_time": (d.get("next_time") or {}).get("body", "")}
+                      | ({"last_act": " ".join(acts[-1].get("paragraphs", []))} if len(acts) > 1 else {}))
+    who = track.split(":", 1)[1]
+    head = f"STORYTELLER: {who}" + (f" (custom: {soul_desc})" if soul_desc else "")
+    messages = [{"role": "system", "content": judge_prompt()},
+                {"role": "user", "content": head + "\nEPISODES:\n" + json.dumps(sample, ensure_ascii=False, indent=1)}]
+    res = prov.parse_json_text(p.complete(messages, JUDGE_SCHEMA))
+    eps = res.get("episodes") or []
+    per = {c: mean([e.get(c) for e in eps]) for c in CRITERIA}
+    overall = mean([sum(e.get(c, 0) for c in CRITERIA) / len(CRITERIA) for e in eps])
+    return {"overall": overall, "criteria": per, "episodes": len(eps), "per_episode": eps,
+            **{k: res.get(k) for k in ("literal_translation", "rude", "english_mixing", "awkward_phrases", "verdict")}}
+
+
+def judge_settings(model: str):
     s = prov.LLMSettings.from_config({"provider": "anthropic", "model": model, "effort": "low", "allow_cloud": True, "api_key_env": "ANTHROPIC_API_KEY"})
-    p = prov.make_provider(s)
+    return prov.make_provider(s)
+
+
+def soul_description(home: Path, slug: str) -> str:
+    from pipestory import souls  # noqa: PLC0415
+
+    try:
+        so = souls.load(home, slug)
+        return f"{so.name}: {so.description}. {so.personality}"[:400]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def judge_tracks(args, model: str, runs: list[dict], guard: CostGuard, homes: Path | None = None) -> dict:
+    """One call per non-English track: the model scores up to 8 of its episodes on the
+    rubric of tools/eval_id/reference.json against its human-written references.
+    Counted by the cost guard."""
+    out = {}
+    p = judge_settings(model)
     for track in dict.fromkeys(r["voice"] for r in runs):
         if track.startswith("en:"):
             continue
-        eps = [r["doc"] for r in runs if r["voice"] == track and r.get("doc") and r["status"] in ("passed", "retried")][:8]
-        if not eps:
+        docs = [r["doc"] for r in runs if r["voice"] == track and r.get("doc") and r["status"] in ("passed", "retried")]
+        if not docs:
             continue
-        sample = [{"storyteller": track.split(":", 1)[1], "title": d["title"], "dek": d["dek"], "hook": d["hook"],
-                   "first_act": " ".join((d.get("acts") or [{}])[0].get("paragraphs", [])), "next_time": (d.get("next_time") or {}).get("body", "")}
-                  for d in eps]
-        messages = [{"role": "system", "content": JUDGE_PROMPT}, {"role": "user", "content": "EPISODES:\n" + json.dumps(sample, ensure_ascii=False, indent=1)}]
+        who = track.split(":", 1)[1]
+        desc = soul_description(homes / track.replace(":", "-"), who) if homes and who not in VOICES else ""
         try:
-            res = prov.parse_json_text(p.complete(messages, JUDGE_SCHEMA))
-            out[track] = res | {"episodes": len(eps)}
+            out[track] = judge_episodes(p, track, docs, desc)
         except Exception as e:  # noqa: BLE001 - a judge failure is reported, not fatal
-            out[track] = {"error": f"{type(e).__name__}: {e}"[:200], "episodes": len(eps)}
+            out[track] = {"error": f"{type(e).__name__}: {e}"[:200], "episodes": len(docs)}
+    return out
+
+
+def rejudge(report: Path, model: str) -> dict:
+    """Judge the Indonesian episodes an earlier report wrote (its homes/), with today's
+    rubric: a fair 'before' for a prompt change."""
+    p = judge_settings(model)
+    out = {}
+    for home in sorted((report / "homes").glob("id-*")):
+        docs = [json.loads(f.read_text(encoding="utf-8")) for f in sorted((home / "episodes").glob("????-??-??.json"))]
+        docs = [d for d in docs if d.get("validation_status") in ("passed", "retried")]
+        if not docs:
+            continue
+        track = "id:" + home.name[3:]
+        who = track.split(":", 1)[1]
+        out[track] = judge_episodes(p, track, docs, soul_description(home, who) if who not in VOICES else "")
     return out
 
 
@@ -741,14 +807,17 @@ def render_html(s: dict, runs: list[dict]) -> str:
                    f"<td class=num>{e(lc['mean_other_share'])}</td><td class=num>${(s.get('cost_per_track') or {}).get(v, 0):.4f}</td></tr>")
     out.append("</table></div>")
     if s.get("judge"):
-        out.append("<h2>Natural Indonesian (LLM judge)</h2><div class=scroll><table><tr><th>track</th><th class=num>natural</th><th class=num>warm</th><th>literal translation</th><th>slang ok</th><th>rude</th><th>English</th><th>verdict / awkward phrases</th></tr>")
+        out.append("<h2>Natural Indonesian (LLM judge, rubric + human references)</h2><div class=scroll><table><tr><th>track</th><th class=num>overall</th>"
+                   + "".join(f"<th class=num>{c}</th>" for c in CRITERIA) + "<th>literal</th><th>rude</th><th>English</th><th>verdict / awkward phrases</th></tr>")
         for t, j in s["judge"].items():
             if "error" in j:
-                out.append(f"<tr><td>{e(t)}</td><td colspan=7 class=bad>{e(j['error'])}</td></tr>")
+                out.append(f"<tr><td>{e(t)}</td><td colspan=9 class=bad>{e(j['error'])}</td></tr>")
                 continue
-            out.append(f"<tr><td>{e(t)}</td><td class=num>{j['naturalness']}/5</td><td class=num>{j['warmth']}/5</td><td>{e(j['literal_translation'])}</td><td>{e(j['slang_ok'])}</td>"
-                       f"<td class={'bad' if j['rude'] else 'ok'}>{e(j['rude'])}</td><td>{e(j['english_mixing'])}</td><td>{e(j['verdict'])}<br>"
-                       + "".join(f"<span class=chip>{e(x)}</span>" for x in j.get("awkward_phrases", [])) + "</td></tr>")
+            ok = (j["overall"] or 0) >= 4
+            out.append(f"<tr><td>{e(t)}</td><td class='num {'ok' if ok else 'warn'}'>{e(j['overall'])}</td>"
+                       + "".join(f"<td class=num>{e(j['criteria'].get(c))}</td>" for c in CRITERIA)
+                       + f"<td>{e(j['literal_translation'])}</td><td class={'bad' if j['rude'] else 'ok'}>{e(j['rude'])}</td><td>{e(j['english_mixing'])}</td><td>{e(j['verdict'])}<br>"
+                       + "".join(f"<span class=chip>{e(x)}</span>" for x in j.get("awkward_phrases") or []) + "</td></tr>")
         out.append("</table></div>")
     out.append("<h2>Titles across storytellers (same day)</h2><div class=scroll><table><tr><th>scenario</th>" + "".join(f"<th>{e(t)}</th>" for t in tracks)
                + "".join(f"<th class=num>Jaccard {e(lg)}</th>" for lg in (s.get("per_language") or {"en": 0})) + "</tr>")
@@ -816,11 +885,22 @@ def render_html(s: dict, runs: list[dict]) -> str:
     return "\n".join(out)
 
 
+def print_judge(judge: dict) -> None:
+    for t, j in judge.items():
+        if "error" in j:
+            print(f"  judge {t}: not judged ({j['error']})")
+        else:
+            crit = ", ".join(f"{c} {j['criteria'].get(c)}" for c in CRITERIA)
+            print(f"  judge {t}: overall {j['overall']}/5 ({crit}; {j['episodes']} episodes), literal {j['literal_translation']}, "
+                  f"rude {j['rude']}, English {j['english_mixing']}: {j['verdict']}")
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="story-eval", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--scenarios", default="", help="comma list (default: all)")
     p.add_argument("--tracks", default="", help=f"comma list of language:storyteller (default {DEFAULT_TRACKS})")
     p.add_argument("--voices", default="", help="English only, these voices (the pre-0.7 behaviour; --tracks wins)")
+    p.add_argument("--rejudge", default="", help="only judge the Indonesian episodes of an earlier report folder with today's rubric (a fair 'before')")
     p.add_argument("--no-judge", dest="judge", action="store_false", help="skip the Indonesian naturalness judge (one call per non-English track)")
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
@@ -839,6 +919,14 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     if args.provider == "anthropic":
         live_preflight(Path(args.key_file).expanduser())
+    if args.rejudge:
+        res = rejudge(Path(args.rejudge), args.model)
+        out = Path(args.rejudge) / "rejudge.json"
+        out.write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+        print_judge(res)
+        print(f"rejudge: {out}")
+        key_scan(Path(args.rejudge))
+        return 0
     s, out = evaluate(args)
     g, a, pv, td = s["guard"], s["aggregate"], s["privacy"], s["title_diversity"]
     print(f"story-eval: {a['runs']} episodes, pass rate {pct(a['pass_rate'])} ({a['passed']} passed, {a['retried']} retried, {a['template']} template)")
@@ -849,12 +937,7 @@ def main(argv=None) -> int:
     for lg, r in s["per_language"].items():
         tdl = s["title_diversity"]["by_language"].get(lg, {})
         print(f"  language {lg}: pass {pct(r['pass_rate'])} of {r['runs']}, title similarity across storytellers {tdl.get('mean_jaccard')}")
-    for t, j in s.get("judge", {}).items():
-        if "error" in j:
-            print(f"  judge {t}: not judged ({j['error']})")
-        else:
-            print(f"  judge {t}: naturalness {j['naturalness']}/5, warmth {j['warmth']}/5, literal translation {j['literal_translation']}, "
-                  f"slang ok {j['slang_ok']}, rude {j['rude']}, English mixing {j['english_mixing']}: {j['verdict']}")
+    print_judge(s.get("judge", {}))
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
     for v, rc in s.get("recaps", {}).items():

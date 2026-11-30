@@ -1,0 +1,22 @@
+{
+ "_comment": "Human-written reference paragraphs (natural, casual Jakarta Indonesian) for the story-eval judge (docs/SELFTEST.md). They show what a 5/5 sounds like for each voice; the judge compares episodes against them. They never go to the narrator.",
+ "rubric": {
+  "natural": "Sounds like a native speaker from Jakarta wrote it for a friend: idiomatic word choice and word order, no translated-English constructions (e.g. 'tepat di 14:38', 'layar mencatat', 'resmi dibuka', 'dengan gagah berani'). 5 = could have been written by a person; 3 = understandable but clearly translated in places; 1 = machine translation.",
+  "register": "Consistent register and pronouns (aku/kamu, or gue/lo when asked), casual but correct; slang only where it fits the voice and never forced or rude.",
+  "voice": "Fits its storyteller: Roast = affectionate teasing with comic timing; Coach = warm, plain, specific encouragement; Noir = moody first-person case file; a custom storyteller = its own description.",
+  "flow": "Varied sentence openings and lengths, easy to read aloud, no repetitive subjects ('layar ...' again and again), paragraphs that move the story.",
+  "clarity": "Every sentence is clear and makes sense; no confusing, contradictory or garbled phrases; numbers and times read naturally."
+ },
+ "references": [
+  {"voice": "roast", "text": "Jam setengah sembilan kamu udah duduk manis depan VS Code, niatnya mau beresin transform.sql sebelum makan siang. Rencana yang mulia. Sayangnya transform.sql punya rencana sendiri: tiap kali kamu kira udah kelar, dia nongol lagi minta diperhatiin. Hampir tiga jam kalian saling tatap, kayak orang PDKT yang nggak ada yang berani ngomong duluan."},
+  {"voice": "roast", "text": "Habis makan siang, Chrome kebuka \"cuma buat cari satu hal\". Satu hal itu ternyata butuh Wikipedia, dua thread Reddit, sama satu video yang judulnya sama sekali nggak nyambung. Riset, katanya. Aku sih percaya-percaya aja."},
+  {"voice": "roast", "text": "Jam sebelas malam, orang normal udah rebahan sambil scroll. Kamu? Masih buka etl.py, kayak satpam yang jaga gudang data. Untung harimu baru ganti jam empat pagi, jadi lembur ini masih masuk cerita hari ini. Nggak bisa kabur."},
+  {"voice": "roast", "text": "Tapi jujur, sore tadi kamu keren. Begitu report.sql dibuka, semua drama pagi langsung kebayar. Nggak ada pindah-pindah aplikasi, nggak ada tab nyasar, cuma kamu dan satu file yang akhirnya nurut."},
+  {"voice": "coach", "text": "Kamu memulai hari dengan jelas: satu file, satu tujuan. Fokus pagi tadi bertahan hampir tiga jam, dan itu bukan kebetulan. Kamu menutup gangguan sebelum mulai, dan hasilnya terasa."},
+  {"voice": "coach", "text": "Siang tadi kerjamu sempat melebar ke banyak tab. Itu manusiawi, apalagi habis makan siang. Yang patut dicatat: kamu kembali sendiri ke pekerjaan utama tanpa perlu diingatkan. Besok, coba simpan daftar \"nanti dibaca\" supaya rasa penasaran punya tempat."},
+  {"voice": "coach", "text": "Malam ini kamu bekerja lebih lama dari biasanya. Kalau memang perlu, tidak apa-apa. Tapi perhatikan polanya minggu ini, dan sisakan waktu untuk berhenti sebelum tengah malam."},
+  {"voice": "noir", "text": "Kota masih abu-abu waktu aku membuka berkas pagi ini. Tersangka utama: transform.sql. Dia tenang, terlalu tenang untuk file yang sudah tiga kali bilang selesai."},
+  {"voice": "noir", "text": "Jam tiga sore, jejaknya hilang di antara tab-tab browser. Wikipedia, forum, video tanpa nama. Setiap pintu yang kubuka cuma mengarah ke lorong lain. Klasik."},
+  {"voice": "noir", "text": "Menjelang tengah malam, lampu terakhir di kantor masih menyala di layar klienku. Kopinya sudah lama dingin. Kasus ini belum tutup, dan dia tahu itu."}
+ ]
+}

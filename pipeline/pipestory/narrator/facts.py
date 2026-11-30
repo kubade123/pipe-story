@@ -70,6 +70,18 @@ class Patterns:
         self.sec = re.compile(rf"(?<![\w.,])({num})\s*{S}(?![\w])", re.I)
         self.pct = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(?:%|percent\b|persen\b)", re.I)
         self.word_count = re.compile(rf"(?<![\w-])({NUMW})\s+(?:[a-z-]+\s+)?(?:{COUNT_NOUNS})\b", re.I)
+        # Indonesian clock phrases ("jam 3 sore", "pukul sembilan pagi", "setengah 3 sore",
+        # "jam 10 lewat 15 malam"): approximate times, checked within 30 minutes
+        h = rf"(?:\d{{1,2}}|{NUMW_ID})"
+        part = r"(pagi|siang|sore|petang|malam|dini\s+hari|subuh)"
+        tail = rf"(setengah\s+)?({h})(?:\s+(lewat|kurang)\s+({h}|seperempat)(?:\s+menit)?)?"
+        not_dur = r"(?!\s*(?:menit|mnt|m\b|j\b|jam\b|detik))"
+        self.word_time = [
+            # "jam 3 sore", "pukul setengah sembilan", "jam 10 lewat 15": after jam/pukul, part of day optional
+            re.compile(rf"(?<!\d )(?<!\d)\b(?:jam|pukul)\s+{tail}{not_dur}(?:\s+{part})?\b", re.I),
+            # "3 sore", "setengah 3 sore": a part of day is required
+            re.compile(rf"(?<![\w])(){tail}\s+{part}\b", re.I),
+        ] if lang == "id" else []
 
     def num(self, s: str) -> float:
         s = s.lower().strip()
@@ -199,6 +211,9 @@ def extract(text: str, lang: str = "en"):
         return out
 
     times = eat(pt.time, lambda m: norm_time(m.group(1), m.group(2)))
+    approx = []
+    for rx in pt.word_time:
+        approx += eat(rx, clock_phrase)
 
     def hm(m):
         h = pt.num(m.group(1))
@@ -226,7 +241,51 @@ def extract(text: str, lang: str = "en"):
     for m in pt.number.finditer(t):
         x = pt.num(m.group(1))
         counts.append((x, m.group(0)))
-    return times, durs, pcts, counts
+    return times + [a for a in approx if a], durs, pcts, counts
+
+
+class ApproxTime(str):
+    """A clock phrase like "jam 3 sore": its minute of the day, matched within 30 minutes."""
+
+    def __new__(cls, minutes: list[int], raw: str):
+        o = super().__new__(cls, "~" + "/".join(f"{x // 60:02d}:{x % 60:02d}" for x in minutes))
+        o.minutes, o.raw = minutes, raw
+        return o
+
+    def near(self, times, tol: int) -> bool:
+        ns = [int(x[:2]) * 60 + int(x[3:]) for x in times]
+        return any(min(abs(m - n), 1440 - abs(m - n)) <= tol for m in self.minutes for n in ns)
+
+
+def clock_phrase(m) -> "ApproxTime | None":
+    g = m.groups()
+    half, hour, sign, mins = g[-5], g[-4], g[-3], g[-2]
+    part = (g[-1] or "").lower().split()[0] if g[-1] else ""
+    try:
+        h = int(_num(hour))
+        mm = 15 if (mins or "").lower() == "seperempat" else int(_num(mins)) if mins else 0
+    except (KeyError, ValueError):
+        return None
+    if not 0 <= h <= 24 or mm > 59:
+        return None
+    h12 = h % 12
+    if part == "pagi":
+        h24 = h12
+    elif part == "siang":
+        h24 = h if h >= 10 else h + 12
+    elif part in ("sore", "petang"):
+        h24 = h12 + 12
+    elif part == "malam":
+        h24 = h12 + 12 if h12 >= 5 else h12  # "jam 1 malam" = 01:00, "jam 12 malam" = 00:00
+    elif part:  # dini hari, subuh
+        h24 = h12
+    else:  # no part of day: "jam 3" is 03:00 or 15:00 ("jam 14" is 14:00)
+        h24 = h
+    minute = h24 * 60 + (mm if sign != "kurang" else -mm)
+    if half:  # "setengah 3" = 2:30
+        minute -= 30
+    alts = [minute % 1440] + ([(minute + 720) % 1440] if not part and h <= 12 else [])
+    return ApproxTime(alts, m.group(0).strip())
 
 
 def text_fields(ep: dict) -> list[tuple[str, str]]:
@@ -252,7 +311,10 @@ def check_text(path: str, text: str, a: Allowed) -> list[str]:
     errs = []
     times, durs, pcts, counts = extract(text, a.lang)
     for tm in times:
-        if tm not in a.times:
+        if isinstance(tm, ApproxTime):
+            if not tm.near(a.times, 30):
+                errs.append(f"{path}: time '{tm.raw}' is not near a time in the data")
+        elif tm not in a.times:
             errs.append(f"{path}: time {tm} is not in the data")
     for mins, tol, raw in durs:
         if not any(abs(mins - x) <= tol for x in a.minutes):
@@ -299,7 +361,8 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}
-    if not any(t in moments for t in hook_times) and a.beat_times:
+    # Indonesian: a spoken clock time ("jam tiga sore") within 15 minutes of the moment also opens the hook
+    if not any(t in moments or (isinstance(t, ApproxTime) and t.near(moments, 15)) for t in hook_times) and a.beat_times:
         errs.append("hook: must open on a concrete moment, with a time (HH:MM) that is a beat start or end" + (" or a note's time" if inp.get("notes_today") else "") + ": " + ", ".join(sorted(moments)))
     beat_ids = [b["beat_id"] for b in inp.get("beats", [])]
     seen = set()
@@ -316,6 +379,15 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     for i, c in enumerate(ep.get("cast", [])):
         if c.get("cast_id") not in cast_ids:
             errs.append(f"cast[{i}].cast_id {c.get('cast_id')!r} is not in the cast list")
+    lang = inp.get("language") or "en"
+    blob_all = " ".join(t for _, t in text_fields(ep)).lower()
+    for p in inp.get("previous_episodes") or []:
+        if (p.get("language") or "en") == lang:
+            continue
+        for k in ("title", "dek", "next_time"):
+            v = (p.get(k) or "").strip().lower()
+            if len(v) >= 12 and v in blob_all:
+                errs.append(f"quotes the {k} of episode {p.get('episode_no')}, which is in another language; tell it in your own words")
     avoid = [w for w in (inp.get("profile", {}).get("avoid_topics") or []) if isinstance(w, str) and w.strip()]
     if avoid:
         blob = " ".join(t for _, t in text_fields(ep)).lower()
