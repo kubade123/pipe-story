@@ -189,7 +189,7 @@ class UiTest:
         return self.wait(lambda: (self.css(sel) or [None])[0], timeout, sel)
 
     def button(self, text: str, scope: str = "", timeout=20):
-        xp = f"{scope}//button[normalize-space()={json.dumps(text)}]"
+        xp = f"{scope}//button[normalize-space()={json.dumps(text, ensure_ascii=False)}]"  # no \\u escapes in XPath
         return self.wait(lambda: next((b for b in self.d.find_elements(By.XPATH, xp) if b.is_displayed()), None), timeout, f"button '{text}'")
 
     def click(self, el) -> None:
@@ -706,6 +706,11 @@ class UiTest:
 
 
 def main() -> int:
+    for st in (sys.stdout, sys.stderr):  # labels such as "✎ Write a note" on a cp1252 console
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--app", default=r"C:\Program Files\PipeStory\pipestory-app.exe")
     ap.add_argument("--cli", default=r"C:\Program Files\PipeStory\pipestory.exe")
