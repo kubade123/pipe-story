@@ -163,28 +163,37 @@ def parse_toml(raw: bytes, path: Path | str = "pipestory.toml", warnings: list |
     fence lines (```toml) pasted from the docs, which are ignored with a warning."""
     warnings = warnings if warnings is not None else []
     text, enc = decode_toml_bytes(raw, path)
-    text, fixed = normalize_text(text)
-    if fixed:
-        warnings.append(f"Cleaned {', '.join(fixed)} in {path} (usually from copying text out of a web page or document).")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if text.startswith("\ufeff"):
+        text = text[1:]
     if enc != "UTF-8":
         warnings.append(f"{path} is saved as {enc}; that works, but plain UTF-8 is safest.")
-    lines = text.splitlines()
+    lines = text.split("\n")
     fences = [i + 1 for i, ln in enumerate(lines) if _FENCE.match(ln)]
     if fences:
         warnings.append(
             f"Ignored line(s) {', '.join(map(str, fences))} with three backticks (```) in {path}: they were copied from the guide. "
             "You can delete them."
         )
-        text = "\n".join("" if _FENCE.match(ln) else ln for ln in lines) + "\n"
-    try:
-        # "C:\temp" would otherwise silently become C:<tab>emp
-        return tomllib.loads(_fix_windows_paths(text))
-    except tomllib.TOMLDecodeError:
-        pass
-    try:
-        return tomllib.loads(text)
-    except tomllib.TOMLDecodeError as first:
-        raise ConfigError(explain_toml_error(first, text, path)) from first
+        text = "\n".join("" if _FENCE.match(ln) else ln for ln in lines)
+    cleaned, fixed = normalize_text(text)
+    # Try the file as written first; curly quotes or NBSP inside a value are legal.
+    # "C:\temp" would silently become C:<tab>emp, so the Windows-path repair goes first.
+    attempts = [(_fix_windows_paths(text), []), (text, [])]
+    if fixed:
+        attempts += [(_fix_windows_paths(cleaned), fixed), (cleaned, fixed)]
+    first_error = None
+    for candidate, used in attempts:
+        try:
+            out = tomllib.loads(candidate)
+        except tomllib.TOMLDecodeError as e:
+            first_error = first_error or (e, candidate)
+            continue
+        if used:
+            warnings.append(f"Cleaned {', '.join(used)} in {path} (usually from copying text out of a web page or document).")
+        return out
+    e, _ = first_error
+    raise ConfigError(explain_toml_error(e, text, path)) from e
 
 
 def explain_toml_error(e: Exception, text: str, path) -> str:

@@ -28,6 +28,13 @@ DEFAULTS = {
     "openai_compatible": {"base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
     "anthropic": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY"},
     "fake": {"base_url": "", "model": "fake-1"},
+    "none": {"base_url": "", "model": "template"},
+}
+PROVIDER_LABELS = {
+    "ollama": "Ollama (on this PC)",
+    "openai_compatible": "9router / OpenAI-compatible",
+    "anthropic": "Claude (Anthropic API)",
+    "none": "No LLM (template episodes)",
 }
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
 
@@ -92,7 +99,7 @@ class LLMSettings:
         """Only Ollama on this machine (and the test fake) is local. openai_compatible
         and anthropic are cloud even on a localhost base_url: a local router such as
         9router forwards the payload to a cloud model."""
-        if self.provider == "fake":
+        if self.provider in ("fake", "none"):
             return False
         if self.provider == "ollama":
             host = (urlsplit(self.base_url).hostname or "").lower()
@@ -193,13 +200,16 @@ class OllamaProvider(Provider):
 
 
 def _api_key(s: LLMSettings, required: bool) -> str | None:
-    if not s.api_key_env:
-        if required:
-            raise ProviderError("[llm] api_key_env must name the environment variable that holds the API key")
-        return None
-    v = os.environ.get(s.api_key_env)
+    """Environment variable named by api_key_env first, then the key saved by the
+    app in Windows Credential Manager. Never pipestory.toml."""
+    from ..secrets import get_secret  # noqa: PLC0415
+
+    v = os.environ.get(s.api_key_env) if s.api_key_env else None
+    if not v:
+        v = get_secret(s.provider)
     if not v and required:
-        raise ProviderError(f"environment variable {s.api_key_env} is not set (it should hold the API key)")
+        where = f"environment variable {s.api_key_env} is not set and " if s.api_key_env else ""
+        raise ProviderError(f"{where}no API key is saved for {s.provider}. Add the key in Settings > Storyteller")
     return v or None
 
 
@@ -327,8 +337,22 @@ class FakeProvider(Provider):
         return "```json\n" + json.dumps(ep, ensure_ascii=False) + "\n```"
 
 
+class NoneProvider(Provider):
+    """'No LLM': every episode is the built-in template."""
+
+    name = "none"
+
+    @property
+    def endpoint(self) -> str:
+        return "none"
+
+    def complete(self, messages, schema):
+        raise ProviderError("no storyteller is selected (Settings > Storyteller), so this is the built-in template episode")
+
+
 def make_provider(s: LLMSettings) -> Provider:
     return {
+        "none": NoneProvider,
         "ollama": OllamaProvider,
         "openai_compatible": OpenAICompatibleProvider,
         "anthropic": AnthropicProvider,
@@ -367,6 +391,8 @@ def check(s: LLMSettings) -> tuple[int, str]:
 
 
 def _check(s: LLMSettings) -> tuple[int, str]:
+    if s.provider == "none":
+        return 0, "no LLM selected: episodes use the built-in template"
     if s.provider == "fake":
         return 0, "fake provider (tests): no network"
     if s.is_cloud and not s.allow_cloud:
@@ -402,3 +428,30 @@ def _check(s: LLMSettings) -> tuple[int, str]:
             return 1, str(e)
         return 0, f"Anthropic API key found in {s.api_key_env}"
     return 1, "unknown provider"
+
+
+def list_models(s: LLMSettings) -> tuple[bool, list[str], str]:
+    """Model names the endpoint offers, for the Settings dropdown. Sends no episode
+    data (a GET of the model list only). -> (ok, models, message)."""
+    try:
+        if s.provider == "ollama":
+            tags = _get_json(f"{s.base_url}/api/tags", timeout=5)
+            names = sorted({m.get("name", "") for m in (tags.get("models") or []) if isinstance(m, dict)} - {""})
+            return True, names, (f"{len(names)} model(s) pulled in Ollama" if names else "Ollama runs but has no models yet: run  ollama pull llama3.1:8b")
+        if s.provider == "openai_compatible":
+            key = _api_key(s, required=False)
+            data = _get_json(f"{s.base_url}/models", timeout=8, headers={"Authorization": f"Bearer {key}"} if key else {})
+            items = data.get("data") if isinstance(data, dict) else None
+            ids = sorted({m.get("id") for m in (items or []) if isinstance(m, dict) and m.get("id")})
+            return True, ids, f"{len(ids)} model(s) offered by {s.base_url}"
+        if s.provider == "anthropic":
+            return True, ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"], "Claude models"
+        return True, [], "no model needed"
+    except urllib.error.HTTPError as e:
+        return False, [], f"{s.base_url} answered HTTP {e.code} when asked for its models"
+    except ProviderError as e:
+        return False, [], str(e)
+    except NET_ERRORS as e:
+        return False, [], f"{s.base_url} is not reachable ({_why(e)})"
+    except Exception as e:  # noqa: BLE001
+        return False, [], f"could not list models ({type(e).__name__}: {e})"
