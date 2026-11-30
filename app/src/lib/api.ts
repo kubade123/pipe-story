@@ -69,6 +69,23 @@ export async function setNativeLanguage(lang: string): Promise<void> {
   if (inTauri()) await invoke("set_language", { lang }).catch(() => null);
 }
 
+// ----------------------------------------------------- write like me (style) --
+
+export interface StyleCard {
+  self: string | null; self_also: string[]; address: string | null; english_share: number; code_switching: "none" | "light" | "heavy";
+  fillers: string[]; english_phrases: string[]; avg_sentence_words: number; sentences: string;
+}
+export interface StyleInfo { lang: string; text: string; card: StyleCard | null; excerpts: string[]; off_for: string[]; path: string }
+export const styleShow = async (lang?: string) => (await cli<StyleInfo>(["style", "show", ...(lang ? ["--lang", lang] : [])])).data;
+export const styleSave = async (lang: string, text: string) => (await cli<{ ok: boolean }>(["style", "save", "--lang", lang], text)).data;
+export const styleDelete = async (lang: string) => (await cli<{ ok: boolean }>(["style", "delete", "--lang", lang])).data;
+export const styleTranscripts = async () =>
+  (await cli<{ transcripts: { date: string; time: string; kind: string; text: string }[] }>(["style", "transcripts"])).data.transcripts;
+export const styleToggle = async (voice: string, on: boolean) =>
+  (await cli<{ off_for: string[] }>(["style", "toggle", "--voice", voice, ...(on ? [] : ["--off"])])).data.off_for;
+export const stylePreview = async (voice: string) =>
+  (await cli<{ ok: boolean; date?: string; episode?: Episode; message?: string }>(["style", "preview", "--voice", voice])).data;
+
 // ------------------------------------------------------- storytellers (souls) --
 
 export const soulList = async () => (await cli<{ souls: Soul[]; folder: string }>(["soul", "list"])).data;

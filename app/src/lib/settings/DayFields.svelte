@@ -37,7 +37,8 @@
     </div>
     <div>
       <label for="d-register">{t("ui.settings.day.register")}</label>
-      <select id="d-register" value={values.narrator.id_register ?? "aku-kamu"} onchange={(e) => (values.narrator.id_register = e.currentTarget.value as "aku-kamu" | "gue-lo")}>
+      <select id="d-register" value={values.narrator.id_register ?? "auto"} onchange={(e) => (values.narrator.id_register = e.currentTarget.value as "auto" | "aku-kamu" | "gue-lo")}>
+        <option value="auto">{t("ui.settings.day.register_auto")}</option>
         <option value="aku-kamu">{t("ui.settings.day.register_aku")}</option>
         <option value="gue-lo">{t("ui.settings.day.register_gue")}</option>
       </select>

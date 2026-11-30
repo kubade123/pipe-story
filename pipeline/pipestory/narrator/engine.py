@@ -52,13 +52,29 @@ def _prompt_file(name: str) -> tuple[str, str]:
 REGISTERS = ("aku-kamu", "gue-lo")
 
 
-def register(cfg: Config | None) -> str:
-    """`[narrator] id_register`: how the Roast voice talks in Indonesian."""
-    r = str(((cfg.narrator if cfg else None) or {}).get("id_register") or "aku-kamu").lower()
-    return r if r in REGISTERS else "aku-kamu"
+def register(cfg: Config | None, home: Path | None = None) -> str:
+    """`[narrator] id_register`: how the Roast voice talks in Indonesian. "auto" (the
+    default): gue/lo when the owner's own style sample says "gue", else aku/kamu."""
+    r = str(((cfg.narrator if cfg else None) or {}).get("id_register") or "auto").lower()
+    if r in REGISTERS:
+        return r
+    from .. import style as stylemod  # noqa: PLC0415
+
+    sample = stylemod.load(home, "id")
+    return "gue-lo" if sample and stylemod.card(sample).get("self") == "gue" else "aku-kamu"
 
 
-def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu") -> tuple[str, str]:
+def owner_style(home: Path | None, cfg: Config, voice: str, lang: str) -> dict | None:
+    """The owner's style card and excerpts for this storyteller and language, or None."""
+    from .. import style as stylemod  # noqa: PLC0415
+
+    if not home or not stylemod.applies(home, voice):
+        return None
+    name = (cfg.profile or {}).get("name")
+    return stylemod.for_prompt(home, lang, Scrubber(cfg.internal_hostnames), [name] if name else [])
+
+
+def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None) -> tuple[str, str]:
     """base rules + the voice (a built-in voice file, or the owner's soul in a
     delimited block) + the story language's rules (from its translation file) + that
     language's guidance and tone examples for the built-in voice."""
@@ -75,6 +91,11 @@ def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = No
     if soul is None and voice == "roast" and reg == "gue-lo" and i18n.get("narrator.register_gue_lo", lang):
         parts.append(i18n.get("narrator.register_gue_lo", lang))
         lv += "+gue-lo"
+    if style:
+        from .. import style as stylemod  # noqa: PLC0415
+
+        parts.append(stylemod.prompt_section(style, voice if soul is None else "soul"))
+        lv += "+style"
     return "\n\n".join(parts), f"{bv}+{vv}+{lv}"
 
 
@@ -257,7 +278,9 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         "strongest_beat_id": strongest,
         "cast": cast,
         "previous_episodes": prev,
-    } | extra | ({"register": "gue-lo"} if lang == "id" and voice == "roast" and register(cfg) == "gue-lo" else {})
+    } | extra | ({"register": "gue-lo"} if lang == "id" and voice == "roast" and register(cfg, home) == "gue-lo" else {}) | (
+        {"style": st["hash"]} if (st := owner_style(home, cfg, voice, lang)) else {}
+    )
 
 
 def input_hash(inp: dict, soul=None) -> str:
@@ -282,17 +305,21 @@ def resolve_voice(home: Path, cfg: Config, voice: str | None) -> tuple[str, "sou
     return voice, soul, lang
 
 
-def preview_episode(home: Path, soul_data: dict, d: date | None = None, log=print) -> dict:
+def preview_episode(home: Path, soul_data: dict | None, d: date | None = None, log=print, voice: str | None = None) -> dict:
     """Settings → Storytellers → "Rewrite yesterday with this soul": the newest built
     day (or `d`) written with an unsaved soul. Nothing is stored (only the prompt log);
     the configured provider and the same cloud approval rules apply."""
     paths = Paths(home)
     cfg = Config.load(home)
-    soul = soulmod.from_dict(soul_data)
-    soul.slug = soul.slug or soulmod.slugify(soul.name)
-    errs = soulmod.validate(soul)
-    if errs:
-        return {"ok": False, "errors": errs}
+    soul = None
+    if soul_data is not None:
+        soul = soulmod.from_dict(soul_data)
+        soul.slug = soul.slug or soulmod.slugify(soul.name)
+        errs = soulmod.validate(soul)
+        if errs:
+            return {"ok": False, "errors": errs}
+    else:  # "Preview with my style": a built-in voice or a saved soul
+        voice, soul, _ = resolve_voice(home, cfg, voice)
     if not paths.db.exists():
         return {"ok": False, "message": i18n.t("cli.soul.err_no_day")}
     con = db.connect(paths.db, read_only=True)
@@ -307,9 +334,10 @@ def preview_episode(home: Path, soul_data: dict, d: date | None = None, log=prin
             d = row[0] if row else None
         if d is None or not con.execute("SELECT 1 FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone():
             return {"ok": False, "message": i18n.t("cli.soul.err_no_day")}
-        lang = soul.language or i18n.story_language(cfg)
+        lang = (soul.language if soul is not None else "") or i18n.story_language(cfg)
+        vid = soul.slug if soul is not None else voice
         no = con.execute("SELECT episode_no FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
-        inp = build_input(con, cfg, d, soul.slug, no[0] if no else episode_number(con, d), home, lang, soul)
+        inp = build_input(con, cfg, d, vid, no[0] if no else episode_number(con, d), home, lang, soul)
         metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
         beats = load_beats(con, d)
     finally:
@@ -403,7 +431,8 @@ def record_approval(paths: Paths, s: LLMSettings, payload_path: Path) -> None:
 def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, log, soul=None) -> tuple[Outcome, LLMSettings | None, str]:
     voice = inp["voice"]
     scrubber = Scrubber(cfg.internal_hostnames)
-    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu")
+    st = owner_style(paths.home, cfg, voice, inp.get("language") or "en") if inp.get("style") else None
+    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)
     schema = load_schema()

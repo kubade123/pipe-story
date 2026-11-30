@@ -87,7 +87,7 @@ builds it with the real pipeline and writes the episode with provider `anthropic
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
 ```
-tools/story-eval                       # defaults: all scenarios, 7 tracks, --max-calls 160, --max-usd 0.25
+tools/story-eval                       # defaults: all scenarios, 7 tracks, --max-calls 400, --max-usd 0.25
 tools/story-eval --rejudge selftest-report/<run>   # judge an earlier run's Indonesian episodes again (a fair "before")
 tools/story-eval --tracks id:roast,id:mbak-senja --scenarios quiet-day   # Indonesian only
 tools/story-eval --modes data,learner --mode-tracks en:roast   # M7: which modes on which track homes (--modes none: episodes only)

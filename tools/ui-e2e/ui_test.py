@@ -1107,6 +1107,7 @@ class UiTest:
         assert page["language"] == "id" and page["metrics"][0]["label"] == "Waktu layar", (page["language"], page["metrics"][0]["label"])
         self.shot("id-mode-data")
         self.click(self.one('[data-testid="mode-tab-story"]'))
+        self.my_style()
         # Looking back
         self.click(self.button("Kilas balik", "//nav"))
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
@@ -1138,6 +1139,29 @@ class UiTest:
         self.d.execute_script("location.reload()")
         self.wait(lambda: self.css('nav.tabs button'), 30, "the app back from the wizard")
         print(f"  Indonesian: {doc['title']!r} [{doc['validation_status']}], prompt {doc['prompt_version']}")
+
+    def my_style(self) -> None:
+        """Write like me: a FICTIONAL style sample (never a real one) saved locally, the style
+        card shown, a preview of Roast in that style (fake storyteller), the file only in style/."""
+        sample = (Path(__file__).resolve().parents[2] / "pipeline" / "tests" / "fixtures" / "style" / "fictional-id.txt").read_text(encoding="utf-8")
+        self.click(self.button("Pengaturan", "//nav"))
+        box = self.one('[data-testid="my-style"]', 30)
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
+        self.d.execute_script("const s = document.querySelector('#style-lang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        self.d.execute_script("const e = document.querySelector('#style-text'); e.value = arguments[0]; e.dispatchEvent(new Event('input', {bubbles: true}));", sample)
+        self.click(self.one('[data-action="style-save"]'))
+        self.wait(lambda: self.css('[data-testid="style-card"]'), 30, "the style card")
+        card = self.text('[data-testid="style-card"]')
+        assert '"gue"' in card and "sih" in card, card
+        f = DATA / "style" / "id.md"
+        assert f.exists() and "kewalahan" in f.read_text(encoding="utf-8")
+        self.d.execute_script("const s = document.querySelector('#style-voice'); s.value = 'roast'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        self.click(self.one('[data-action="style-preview"]'))
+        self.wait(lambda: self.css('[data-testid="style-preview"] h4'), 180, "the preview with my style")
+        for ep in (DATA / "episodes").rglob("*.json"):
+            assert "kewalahan" not in ep.read_text(encoding="utf-8"), f"the style sample leaked into {ep}"
+        self.d.execute_script("document.querySelector('[data-testid=\"my-style\"]').scrollIntoView({block: 'start'})")
+        self.shot("id-write-like-me")
 
     def close(self) -> None:
         try:

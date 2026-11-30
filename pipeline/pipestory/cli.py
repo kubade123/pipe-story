@@ -169,6 +169,52 @@ def cmd_soul(home, a) -> int:
     return 2
 
 
+def cmd_style(home, a) -> int:
+    """Write like me (docs/I18N.md): the owner's own way of talking, local only."""
+    from . import i18n, style
+    from .scrub import Scrubber
+
+    cfg = Config.load(home)
+    lang = a.lang or i18n.story_language(cfg)
+    if a.action == "show":
+        raw = style.load(home, lang)
+        name = (cfg.profile or {}).get("name")
+        st = style.for_prompt(home, lang, Scrubber(cfg.internal_hostnames), [name] if name else []) if raw else None
+        _out({"lang": lang, "text": raw or "", "card": st["card"] if st else None, "excerpts": st["excerpts"] if st else [],
+              "off_for": style.off_for(home), "path": str(style.path(home, lang))})
+        return 0
+    if a.action == "transcripts":
+        from .notes import listing
+
+        out = []
+        today = cfg.clock.today()
+        from datetime import timedelta as _td
+
+        for i in range(0, 30):
+            for n in listing(home, cfg, today - _td(days=i)):
+                if n.get("text") and len(out) < 10:
+                    out.append({"date": n["story_date"], "time": n["time"], "kind": n["kind"], "text": n["text"]})
+        _out({"transcripts": out})
+        return 0
+    if a.action == "save":
+        raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode()
+        _out(style.save(home, lang, raw.decode("utf-8-sig", errors="replace")))
+        return 0
+    if a.action == "delete":
+        _out(style.save(home, lang, ""))
+        return 0
+    if a.action == "toggle":
+        _out({"off_for": style.set_for(home, a.voice or "", not a.off)})
+        return 0
+    if a.action == "preview":
+        from .narrator.engine import preview_episode
+
+        res = preview_episode(home, None, None, log=lambda *x: print(*x, file=sys.stderr), voice=a.voice)
+        _out(res)
+        return 0 if res["ok"] else 2
+    return 2
+
+
 def cmd_llm_stdin(home, a, llm_cfg: dict | None = None) -> int:
     """llm-check / llm-models for the app, optionally on unsaved form values."""
     from .narrator.providers import LLMSettings, ProviderError, check, list_models
@@ -649,6 +695,11 @@ def _main(argv: list[str] | None, home) -> int:
     so.add_argument("--path", help="import/export: the .md file")
     so.add_argument("--date", help="preview: the day to rewrite (default: the newest day with an episode)")
     sub.add_parser("languages", help="the languages PipeStory speaks (JSON)")
+    sy = sub.add_parser("style", help="Write like me: show, save (text on stdin), delete, transcripts (recent notes), preview (an episode in your style)")
+    sy.add_argument("action", choices=["show", "save", "delete", "transcripts", "preview", "toggle"])
+    sy.add_argument("--off", action="store_true", help="toggle: this storyteller does not borrow your style")
+    sy.add_argument("--lang", help="language of the sample (default: the story language)")
+    sy.add_argument("--voice", help="preview: roast, coach, noir or a storyteller (default: the default voice)")
     sm = sub.add_parser("simulate", help="write a simulated day (spool + Chrome history) into PIPESTORY_HOME for self-tests")
     sm.add_argument("--scenario", required=True, help="scenario name, or 'list'")
     sm.add_argument("--date", default="2026-11-27", help="YYYY-MM-DD story date (default 2026-11-27)")
@@ -666,6 +717,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_morning(home, a)
     if a.cmd == "soul":
         return cmd_soul(home, a)
+    if a.cmd == "style":
+        return cmd_style(home, a)
     if a.cmd == "languages":
         from . import i18n
 

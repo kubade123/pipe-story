@@ -172,6 +172,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "star"
                 | "export"
                 | "soul"
+                | "style"
                 | "languages"
                 | "mode"
                 | "portfolio"
