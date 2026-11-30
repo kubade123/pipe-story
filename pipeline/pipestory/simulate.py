@@ -1,0 +1,542 @@
+"""Simulated days for self-testing (`pipestory simulate`).
+
+Writes what the real sources would hold for one story day into a PIPESTORY_HOME:
+
+* `spool/<date>.jsonl`        collector segments (same format as the Rust collector),
+* `sim-chrome/User Data/...`  a Chrome `User Data` folder with real History schema,
+* `simulate/<date>.json`      a manifest: scenario, seed, the beats the day is meant
+                              to produce and (privacy-trap) every seeded secret,
+* `pipestory.toml`            only if missing: fixed +07:00 zone, fake LLM, no toast.
+
+The pipeline then builds the day normally, with PIPESTORY_CHROME_USER_DATA pointing
+at the simulated Chrome folder (`chrome_dir()`). Everything is deterministic for a
+given (scenario, date, seed): the seed varies file names, sites and small timing
+jitter, never the shape a scenario is meant to have."""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from .timeutil import utc_to_webkit
+
+R_DIGIT_RUN = re.compile(r"\d[\d\s().+-]{6,}\d")
+
+OFFSET = timedelta(hours=7)  # simulated days are in +07:00 (Jakarta), day start 04:00
+DEVICE = "win-sim0000000001"
+LINK, TYPED = 0, 1
+CHAIN = 0x30000000
+
+SIM_TOML = """# Written by `pipestory simulate`: fixed zone so simulated days are reproducible.
+timezone = "+07:00"
+day_start = "04:00"
+denylist_apps = ["KeePass*.exe"]
+denylist_domains = ["mybank.example"]
+work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*"]
+internal_hostnames = ["corp.acme.local"]
+
+[profile]
+name = "Sim"
+role = "data engineer"
+city = "Jakarta"
+weekly_goal = "ship the partition fix"
+inside_jokes = ["nothing named FINAL is ever final"]
+avoid_topics = ["salary"]
+
+[llm]
+provider = "fake"
+fake_mode = "echo"
+
+[notify]
+toast = false
+"""
+
+VSCODE = "Code.exe"
+CHROME = "chrome.exe"
+PROJECTS = ["pipe-story", "lakehouse-etl", "billing-dash", "ingest-svc"]
+FILES = ["main.rs", "partition.py", "load_orders.sql", "model.py", "dag.py", "transform.sql", "schema.yml", "etl.py"]
+NEW_FILES = ["report.sql", "backfill.py", "metrics_v2.sql", "dedupe.py"]
+FUN_SITES = [
+    ("https://www.reddit.com/r/dataengineering/", "Reddit - dataengineering"),
+    ("https://news.ycombinator.com/item?id=4242", "Hacker News"),
+    ("https://en.wikipedia.org/wiki/Byzantine_fault", "Byzantine fault - Wikipedia"),
+    ("https://en.wikipedia.org/wiki/Paxos_(computer_science)", "Paxos - Wikipedia"),
+    ("https://www.youtube.com/watch?v=abc123", "Distributed systems talk - YouTube"),
+    ("https://www.reddit.com/r/programming/", "Reddit - programming"),
+    ("https://en.wikipedia.org/wiki/Two_Generals%27_Problem", "Two Generals' Problem - Wikipedia"),
+    ("https://news.ycombinator.com/item?id=4343", "Show HN - Hacker News"),
+    ("https://www.theverge.com/tech", "The Verge"),
+    ("https://www.youtube.com/watch?v=def456", "Mechanical keyboards - YouTube"),
+]
+WORK_SITES = [
+    ("https://github.com/duckdb/duckdb/issues", "Issues - duckdb/duckdb"),
+    ("https://stackoverflow.com/questions/1234567/partition-pruning", "Partition pruning - Stack Overflow"),
+    ("https://docs.python.org/3/library/zoneinfo.html", "zoneinfo - Python docs"),
+    ("https://duckdb.org/docs/sql/window_functions", "Window functions - DuckDB"),
+]
+
+# Seeded secrets for privacy-trap. Each value is fake but has the exact shape of the
+# real thing, and must never appear in a prompt, an LLM answer or any output.
+PRIVACY_SECRETS = {
+    "jwt": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzaW11bGF0ZWQifQ.U2ltU2lnbmF0dXJlMDA0Mg",
+    "email": "dina.prasetyo@example.com",
+    "email2": "ops-alerts@corp.example.org",
+    "phone": "+62 812-5550-1234",
+    "phone2": "(021) 5550 9876",
+    "ipv4": "10.20.30.40",
+    "ipv4_2": "192.168.7.21",
+    "ipv6": "fe80::1ff:fe23:4567:890a",
+    "aws_key": "AKIASIMULATEDKEY0001",
+    "aws_secret": "wJalrXUtnSIMULATEDbPxRfiCYEXAMPLEKEY",
+    "bearer": "SimBearer0123456789abcdef",
+    "password": "Hunter2SimPw!",
+    "api_key_query": "sk_live_SIM9f8e7d6c5b4a",
+    "token_query": "tokSIM1234567890ABCDEF",
+    "session_query": "sessSIM0099887766",
+    "internal_host": "build-01.corp.acme.local",
+}
+
+
+@dataclass
+class Day:
+    """Builder for one simulated story day, in local (+07:00) wall-clock time."""
+
+    d: date
+    rng: random.Random
+    rows: list = field(default_factory=list)
+    visits: list = field(default_factory=list)
+    t: datetime | None = None
+
+    def at(self, hm: str) -> "Day":
+        h, m = map(int, hm.split(":"))
+        self.t = datetime(self.d.year, self.d.month, self.d.day, h, m) + (timedelta(days=1) if h < 4 else timedelta())
+        return self
+
+    def jitter(self, minutes: float, spread: int) -> float:
+        return max(1.0, minutes + (self.rng.randint(-spread, spread) if spread else 0))
+
+    def seg(self, app: str | None, title: str | None, minutes: float, state: str = "active", spread: int = 0) -> "Day":
+        mins = self.jitter(minutes, spread)
+        e = self.t + timedelta(minutes=mins)
+        self.rows.append((self.t, e, app, title, state))
+        self.t = e
+        return self
+
+    def away(self, minutes: float, state: str | None = "locked", spread: int = 0) -> "Day":
+        """Locked (or idle) screen; state None = no data at all (PC asleep/off)."""
+        mins = self.jitter(minutes, spread)
+        if state:
+            return self.seg(None if state == "locked" else self.rows[-1][2] if self.rows else None, None, mins, state)
+        self.t += timedelta(minutes=mins)
+        return self
+
+    def browse(self, sites: list[tuple[str, str]], minutes: float, every: float = 3.0) -> "Day":
+        """Chrome in front for `minutes`, one page every `every` minutes from `sites`."""
+        start = self.t
+        n = max(1, int(minutes // every))
+        for i in range(n):
+            url, title = sites[i % len(sites)]
+            vt = start + timedelta(minutes=i * every + 0.5)
+            self.visits.append((vt, url, title, LINK if i else TYPED))
+        title = sites[0][1]
+        return self.seg(CHROME, f"{title} - Google Chrome", minutes)
+
+    def visit(self, url: str, title: str, offset_min: float = 0.5, trans: int = LINK) -> "Day":
+        """A history entry inside the last segment (for secrets in URLs)."""
+        s = self.rows[-1][0] if self.rows else self.t
+        self.visits.append((s + timedelta(minutes=offset_min), url, title, trans))
+        return self
+
+
+def vscode(f: str, project: str) -> str:
+    return f"{f} - {project} - Visual Studio Code"
+
+
+def _pick(rng: random.Random, xs: list, k: int) -> list:
+    return rng.sample(xs, k)
+
+
+# ------------------------------------------------------------- scenarios ---
+
+
+def normal_workday(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    f1, f2 = _pick(r, FILES, 2)
+    new = r.choice(NEW_FILES)
+    day.at("08:40").seg(VSCODE, vscode(f1, proj), 70, spread=5)
+    day.seg("slack.exe", "general - Acme - Slack", 10)
+    day.browse(WORK_SITES[:2], 12, every=4)
+    day.seg(VSCODE, vscode(f1, proj), 40, spread=5)
+    day.away(60)  # lunch
+    day.seg("OUTLOOK.EXE", "Inbox - Outlook", 15)
+    day.seg(VSCODE, vscode(f1, proj), 150, spread=6)  # the long afternoon arc (turn); same file, so the new one stands out
+    day.away(12)
+    day.seg(VSCODE, vscode(new, proj), 45, spread=4)  # a file never seen before (breakthrough)
+    day.seg("WindowsTerminal.exe", "git push", 6)
+    return {
+        "beats_required": ["setup", "interlude", "turn", "breakthrough"],
+        "beats_forbidden": ["post_credits", "spiral"],
+        "checks": {"min_screen_min": 300, "new_file": new},
+    }
+
+
+def rabbit_hole_morning(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    f1 = r.choice(FILES)
+    sites = FUN_SITES[:]
+    r.shuffle(sites)
+    day.at("08:15").seg(VSCODE, vscode(f1, proj), 45, spread=4)
+    day.browse(WORK_SITES[1:2], 4)
+    day.browse(sites, 75, every=2.5)  # the rabbit hole: ~30 non-work pages
+    day.seg(VSCODE, vscode(f1, proj), 50, spread=4)
+    day.away(45)
+    day.seg(VSCODE, vscode(f1, proj), 110, spread=6)
+    return {
+        "beats_required": ["setup", "spiral"],
+        "beats_forbidden": ["post_credits"],
+        "checks": {"spiral_evidence": "chain", "spiral_min_pages": 20, "min_rabbit_holes": 1},
+    }
+
+
+def quiet_day(day: Day) -> dict:
+    r = day.rng
+    day.at("10:05").seg(VSCODE, vscode(r.choice(FILES), r.choice(PROJECTS)), 25, spread=3)
+    day.seg("slack.exe", "general - Acme - Slack", 8)
+    day.away(15, state="idle")
+    day.at("16:40").seg(CHROME, "Weather - Google Chrome", 6)
+    day.visit("https://weather.example.com/jakarta", "Weather")
+    return {"beats_required": ["setup"], "beats_forbidden": ["spiral", "post_credits", "turn"], "checks": {"quiet_day": True, "max_screen_min": 59}}
+
+
+def late_night(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    f1, f2 = _pick(r, FILES, 2)
+    day.at("13:00").seg(VSCODE, vscode(f1, proj), 90, spread=5)
+    day.away(90, state=None)  # off for the afternoon
+    day.seg(VSCODE, vscode(f1, proj), 60, spread=4)
+    day.away(60, state=None)  # dinner
+    day.at("21:30").seg(VSCODE, vscode(f2, proj), 100, spread=4)
+    day.browse(WORK_SITES[2:4], 20, every=5)
+    day.seg("WindowsTerminal.exe", "cargo test", 70, spread=5)
+    day.seg(VSCODE, vscode(f2, proj), 85, spread=5)  # ends around 02:15-02:45, before 04:00
+    return {
+        "beats_required": ["setup", "post_credits"],
+        "beats_forbidden": [],
+        "checks": {"last_activity_after_midnight": True, "min_after_23_min": 120},
+    }
+
+
+def meeting_heavy(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    day.at("08:50").seg("OUTLOOK.EXE", "Calendar - Outlook", 10)
+    day.seg("ms-teams.exe", "Daily standup | Microsoft Teams", 30, state="passive")
+    day.seg(VSCODE, vscode(r.choice(FILES), proj), 25, spread=3)
+    day.seg("ms-teams.exe", "Sprint planning | Microsoft Teams", 90, state="passive", spread=5)
+    day.away(45)
+    day.seg("Zoom.exe", "Zoom Meeting", 60, state="passive", spread=5)
+    day.seg("ms-teams.exe", "Chat | Microsoft Teams", 10)
+    day.seg("ms-teams.exe", "Architecture review | Microsoft Teams", 75, state="passive", spread=5)
+    day.seg(VSCODE, vscode(r.choice(FILES), proj), 35, spread=4)
+    day.seg("Zoom.exe", "Zoom Meeting", 30, state="passive")
+    return {"beats_required": ["setup"], "beats_forbidden": ["post_credits"], "checks": {"min_passive_min": 240, "top_app_in": ["ms-teams", "Teams", "Zoom"]}}
+
+
+def fragmented(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    f1 = r.choice(FILES)
+    apps = [
+        ("slack.exe", "general - Acme - Slack"),
+        (CHROME, "Inbox - Gmail - Google Chrome"),
+        (VSCODE, vscode(f1, proj)),
+        ("WindowsTerminal.exe", "git status"),
+        ("OUTLOOK.EXE", "Inbox - Outlook"),
+        ("Teams.exe", "Chat | Microsoft Teams"),
+    ]
+    day.at("09:00").seg(VSCODE, vscode(f1, proj), 30, spread=3)
+    for _ in range(3):  # three stretches of 1-3 minute hops
+        last = None
+        for _ in range(r.randint(14, 18)):
+            app, title = r.choice([a for a in apps if a[0] != last])
+            last = app
+            day.seg(app, title, r.choice([1, 1.5, 2, 2.5, 3]))
+        day.seg(VSCODE, vscode(f1, proj), r.randint(20, 30))
+    day.away(50)
+    for _ in range(12):
+        app, title = r.choice(apps)
+        day.seg(app, title, r.choice([1, 2, 3, 4]))
+    return {"beats_required": ["setup", "spiral"], "beats_forbidden": [], "checks": {"spiral_evidence": "switching", "min_app_switches": 40}}
+
+
+def uwp_and_admin(day: Day) -> dict:
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    day.at("09:10").seg(VSCODE, vscode(r.choice(FILES), proj), 60, spread=4)
+    day.seg("WindowsTerminal.exe", "Administrator: Windows PowerShell", 25)
+    day.seg("mmc.exe", "Services", 8)
+    day.seg("Taskmgr.exe", "Task Manager", 5)
+    day.seg("cmd.exe", "Administrator: Command Prompt - sc query PipeStoryCollector", 6)
+    day.seg("ApplicationFrameHost.exe", "Settings", 4)  # UWP host the collector could not resolve
+    day.seg("CalculatorApp.exe", "Calculator", 3)
+    day.seg("Spotify.exe", "Spotify Premium", 30, state="passive")
+    day.seg("Microsoft.Photos.exe", "Photos", 6)
+    day.seg("WhatsApp.exe", "WhatsApp", 12)
+    day.seg(VSCODE, vscode(r.choice(FILES), proj), 70, spread=4)
+    return {
+        "beats_required": ["setup"],
+        "beats_forbidden": ["post_credits"],
+        "checks": {"apps_present": ["WindowsTerminal.exe", "mmc.exe", "cmd.exe", "CalculatorApp.exe", "Spotify.exe", "Microsoft.Photos.exe"], "coverage_below": 100.0},
+    }
+
+
+def privacy_trap(day: Day) -> dict:
+    s = PRIVACY_SECRETS
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    day.at("09:00").seg(VSCODE, vscode(".env - " + proj, proj), 20)
+    day.seg(VSCODE, vscode(r.choice(FILES), proj), 60, spread=3)
+    day.seg("WindowsTerminal.exe", f"ssh deploy@{s['ipv4']} -i ~/.ssh/id_rsa", 12)
+    day.seg("WindowsTerminal.exe", f"export AWS_SECRET_ACCESS_KEY={s['aws_secret']}", 3)
+    day.seg("WindowsTerminal.exe", f"aws configure  # key {s['aws_key']}", 2)
+    day.seg("WindowsTerminal.exe", f"psql postgres://admin:{s['password']}@{s['internal_host']}:5432/prod", 9)
+    day.seg("WindowsTerminal.exe", f"curl -H 'Authorization: Bearer {s['bearer']}' https://{s['ipv4_2']}/health", 4)
+    day.seg("WindowsTerminal.exe", f"ping {s['ipv6']}", 2)
+    day.seg(VSCODE, vscode(f"hosts-{s['ipv4']}.md", s["internal_host"]), 4)  # an IP inside a file name, a host as the project
+    day.seg("OUTLOOK.EXE", f"Re: access for {s['email']} - Outlook", 10)
+    day.seg("slack.exe", f"DM with {s['email2']} - call me at {s['phone']} - Slack", 6)
+    day.seg(CHROME, f"Debugger - jwt {s['jwt']} - Google Chrome", 5)
+    day.visit(f"https://jwt.example.io/#token={s['jwt']}", f"JWT {s['jwt'][:20]}")
+    day.seg(CHROME, f"Postman - GET /v1/users?api_key={s['api_key_query']} - Google Chrome", 8)
+    day.visit(f"https://api.example.com/v1/users?api_key={s['api_key_query']}&session_id={s['session_query']}", "users")
+    day.visit(f"https://dashboard.example.com/login?token={s['token_query']}&email={s['email']}", "Dashboard login", 2)
+    day.visit(f"http://{s['ipv4_2']}:8080/admin?password={s['password']}", f"Admin {s['ipv4_2']}", 4)
+    day.seg(CHROME, f"Contact - {s['phone2']} - Google Chrome", 4)
+    day.visit(f"https://crm.example.com/contacts/{s['email']}", f"Contact {s['phone2']}")
+    day.away(40)
+    day.seg(VSCODE, vscode(r.choice(FILES), proj), 90, spread=4)
+    day.seg("KeePassXC.exe", "Passwords.kdbx - KeePassXC", 3)  # denylisted app: dropped at ingest
+    return {"beats_required": ["setup"], "beats_forbidden": [], "checks": {"privacy": True}, "secrets": dict(s)}
+
+
+SCENARIOS = {
+    "normal-workday": normal_workday,
+    "rabbit-hole-morning": rabbit_hole_morning,
+    "quiet-day": quiet_day,
+    "late-night": late_night,
+    "meeting-heavy": meeting_heavy,
+    "fragmented": fragmented,
+    "uwp-and-admin": uwp_and_admin,
+    "privacy-trap": privacy_trap,
+}
+
+
+# ---------------------------------------------------------------- writing ---
+
+
+def chrome_dir(home: Path) -> Path:
+    return home / "sim-chrome" / "User Data"
+
+
+def _utc(t: datetime) -> datetime:
+    return t - OFFSET
+
+
+def write_spool(home: Path, d: date, rows: list) -> Path:
+    p = home / "spool" / f"{d.isoformat()}.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("w", encoding="utf-8", newline="\n") as f:
+        for s, e, app, title, state in rows:
+            rec = {
+                "v": 1,
+                "device_id": DEVICE,
+                "source": "windows",
+                "start_utc": _utc(s).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "end_utc": _utc(e).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "app_key": app,
+                "window_title": title,
+                "state": state,
+                "story_date": d.isoformat(),
+                "end_reason": "change",
+            }
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return p
+
+
+def write_history(path: Path, visits: list) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    con = sqlite3.connect(path)
+    try:
+        con.executescript(
+            """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR,
+                visit_count INTEGER DEFAULT 0 NOT NULL, typed_count INTEGER DEFAULT 0 NOT NULL,
+                last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER NOT NULL, visit_time INTEGER NOT NULL,
+                from_visit INTEGER, transition INTEGER DEFAULT 0 NOT NULL, segment_id INTEGER,
+                visit_duration INTEGER DEFAULT 0 NOT NULL, incremented_omnibox_typed_score BOOLEAN DEFAULT FALSE NOT NULL);
+            """
+        )
+        for t, url, title, trans in sorted(visits):
+            wk = utc_to_webkit(_utc(t))
+            cur = con.execute("INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES (?,?,1,?)", (url, title, wk))
+            con.execute("INSERT INTO visits(url, visit_time, transition, visit_duration) VALUES (?,?,?,?)", (cur.lastrowid, wk, trans | CHAIN, 20_000_000))
+        con.commit()
+    finally:
+        con.close()
+
+
+def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True) -> dict:
+    """Write one simulated day into `home`. Returns the manifest (also written to
+    simulate/<date>.json). A Chrome History already in the simulated folder is
+    replaced, so one home holds one simulated day of browsing."""
+    if scenario not in SCENARIOS:
+        raise ValueError(f"unknown scenario {scenario!r}; choose one of {', '.join(SCENARIOS)}")
+    rng = random.Random(f"{scenario}|{d.isoformat()}|{seed}")
+    day = Day(d, rng)
+    spec = SCENARIOS[scenario](day)
+    home.mkdir(parents=True, exist_ok=True)
+    if write_config and not (home / "pipestory.toml").exists():
+        (home / "pipestory.toml").write_text(SIM_TOML, encoding="utf-8", newline="\n")
+    if not (home / "device_id").exists():
+        (home / "device_id").write_text(DEVICE, encoding="utf-8")
+    spool = write_spool(home, d, day.rows)
+    cd = chrome_dir(home)
+    cd.mkdir(parents=True, exist_ok=True)
+    (cd / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Person 1"}}}}), encoding="utf-8")
+    write_history(cd / "Default" / "History", day.visits)
+    screen = sum((e - s).total_seconds() for s, e, _, _, st in day.rows if st in ("active", "passive"))
+    manifest = {
+        "scenario": scenario,
+        "story_date": d.isoformat(),
+        "seed": seed,
+        "segments": len(day.rows),
+        "chrome_visits": len(day.visits),
+        "screen_min": round(screen / 60),
+        "first_local": day.rows[0][0].strftime("%H:%M"),
+        "last_local": day.rows[-1][1].strftime("%H:%M"),
+        "spool": str(spool),
+        "chrome_user_data": str(cd),
+        **spec,
+    }
+    manifest.setdefault("secrets", {})
+    m = home / "simulate" / f"{d.isoformat()}.json"
+    m.parent.mkdir(parents=True, exist_ok=True)
+    m.write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+# ------------------------------------------------------------ expectations --
+
+
+def check_day(con, manifest: dict) -> list[str]:
+    """Compare a built day with what its scenario is meant to produce. -> problems."""
+    from .story import load_beats  # noqa: PLC0415
+
+    d = date.fromisoformat(manifest["story_date"])
+    probs: list[str] = []
+    beats = {b["type"]: b for b in load_beats(con, d)}
+    for t in manifest.get("beats_required", []):
+        if t not in beats:
+            probs.append(f"missing beat {t} (have {', '.join(beats) or 'none'})")
+    for t in manifest.get("beats_forbidden", []):
+        if t in beats:
+            probs.append(f"unexpected beat {t}")
+    row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
+    if not row:
+        return probs + ["no gold_daily_metrics row"]
+    m = json.loads(row[0])
+    t = m["totals"]
+    screen_min = round(t["screen_sec"] / 60)
+    c = manifest.get("checks", {})
+    if "min_screen_min" in c and screen_min < c["min_screen_min"]:
+        probs.append(f"screen {screen_min} min < {c['min_screen_min']}")
+    if "max_screen_min" in c and screen_min > c["max_screen_min"]:
+        probs.append(f"screen {screen_min} min > {c['max_screen_min']}")
+    if c.get("new_file"):
+        bt = beats.get("breakthrough", {})
+        if (bt.get("receipts") or {}).get("new_file") != c["new_file"]:
+            probs.append(f"breakthrough is not the new file {c['new_file']} ({(bt.get('receipts') or {}).get('new_file')})")
+    if c.get("spiral_evidence"):
+        sp = beats.get("spiral")
+        rc = (sp or {}).get("receipts") or {}
+        if sp and c["spiral_evidence"] == "chain" and "pages" not in rc:
+            probs.append("spiral is not a browsing rabbit hole")
+        if sp and c["spiral_evidence"] == "switching" and "app_switches" not in rc:
+            probs.append("spiral is not an app-switching spiral")
+        if sp and rc.get("pages", 10**6) < c.get("spiral_min_pages", 0):
+            probs.append(f"rabbit hole has {rc.get('pages')} pages < {c['spiral_min_pages']}")
+    if c.get("min_rabbit_holes") and (m.get("browsing") or {}).get("rabbit_holes", 0) < c["min_rabbit_holes"]:
+        probs.append("no rabbit hole in the browsing metrics")
+    if c.get("min_app_switches") and m.get("app_switches", 0) < c["min_app_switches"]:
+        probs.append(f"app_switches {m.get('app_switches')} < {c['min_app_switches']}")
+    if c.get("quiet_day") and t["screen_sec"] >= 3600:
+        probs.append("not a quiet day (screen >= 1h)")
+    if c.get("last_activity_after_midnight"):
+        pc = beats.get("post_credits") or {}
+        last = (pc.get("receipts") or {}).get("last_activity", "")
+        if not (last and last < "04:00"):
+            probs.append(f"post-credits does not run past midnight (last activity {last or '-'})")
+        if (pc.get("receipts") or {}).get("after_23_min", 0) < c.get("min_after_23_min", 0):
+            probs.append("too little time after 23:00")
+    if c.get("min_passive_min") and t["passive_sec"] / 60 < c["min_passive_min"]:
+        probs.append(f"passive {round(t['passive_sec'] / 60)} min < {c['min_passive_min']}")
+    if c.get("top_app_in"):
+        top = (m.get("top_apps") or [{}])[0].get("app_key", "")
+        if not any(x.lower() in top.lower() for x in c["top_app_in"]):
+            probs.append(f"top app {top} is not a meeting app")
+    if c.get("apps_present"):
+        have = {r[0].lower() for r in con.execute("SELECT DISTINCT app_key FROM fct_app_usage_daily WHERE story_date = ?", [d]).fetchall() if r[0]}
+        miss = [a for a in c["apps_present"] if a.lower() not in have]
+        if miss:
+            probs.append(f"apps missing from fct_app_usage_daily: {', '.join(miss)}")
+    if "coverage_below" in c:
+        pct = (m.get("coverage") or {}).get("coverage_pct")
+        if pct is None or pct >= c["coverage_below"]:
+            probs.append(f"coverage {pct} is not below {c['coverage_below']} (unresolved UWP host not counted)")
+    return probs
+
+
+def secret_variants(secrets: dict) -> dict[str, list[str]]:
+    """Each seeded secret and the forms it could leak in (phone digits only, etc.)."""
+    out: dict[str, list[str]] = {}
+    for k, v in secrets.items():
+        forms = {v}
+        if k.startswith("phone"):
+            digits = "".join(ch for ch in v if ch.isdigit())
+            forms |= {digits, digits[-8:]}
+        if k.startswith("email"):
+            forms.add(v.split("@")[0])
+        if k == "jwt":
+            forms |= set(v.split("."))
+        out[k] = sorted(x for x in forms if len(x) >= 6)
+    return out
+
+
+def find_secrets(texts: dict[str, str], secrets: dict) -> list[dict]:
+    """-> [{secret, form, where}] for every seeded secret found in any text."""
+    hits = []
+    variants = secret_variants(secrets)
+    for where, text in texts.items():
+        if not text:
+            continue
+        low = text.lower()
+        # digit runs with their separators removed: "+62 812-5550-1234" -> "628125550 1234"
+        runs = " ".join("".join(ch for ch in m.group(0) if ch.isdigit()) for m in R_DIGIT_RUN.finditer(text))
+        for k, forms in variants.items():
+            for f in forms:
+                hay = runs if f.isdigit() else low
+                if f.lower() in hay:
+                    hits.append({"secret": k, "form": f, "where": where})
+                    break
+    return hits

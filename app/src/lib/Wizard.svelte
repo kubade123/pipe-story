@@ -1,31 +1,37 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { collector, configSave, configShow } from "./api";
   import type { CollectorState, ConfigShow, SettingsValues } from "./settings-types";
   import PrivacyFields from "./settings/PrivacyFields.svelte";
   import ProfileFields from "./settings/ProfileFields.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
 
-  let { ondone }: { ondone: () => void } = $props();
+  // `initial`: the settings App.svelte already loaded to decide on the wizard, so step 1
+  // shows its choices at once instead of waiting for a second sidecar call.
+  let { ondone, initial = null }: { ondone: () => void; initial?: ConfigShow | null } = $props();
 
   const STEPS = ["Storyteller", "About you", "Privacy", "Start recording"];
   const FIELD_STEP = (k: string) => (k.startsWith("llm.") ? 0 : k.startsWith("profile.") ? 1 : 2);
 
   let step = $state(0);
-  let info: ConfigShow | null = $state(null);
-  let values: SettingsValues | null = $state(null);
+  const first = untrack(() => initial); // a copy taken once: the wizard edits its own values
+  let info: ConfigShow | null = $state(first);
+  let values: SettingsValues | null = $state(first ? ($state.snapshot(first.values) as SettingsValues) : null);
   let errors: Record<string, string> = $state({});
   let col: CollectorState | null = $state(null);
   let msg = $state("");
 
   onMount(async () => {
     try {
-      info = await configShow();
-      values = $state.snapshot(info.values) as SettingsValues;
-      col = await collector("status");
+      if (!info) {
+        info = await configShow();
+        values = $state.snapshot(info.values) as SettingsValues;
+      }
     } catch (e) {
       msg = String(e);
     }
+    // only step 4 needs the recorder state; it shows "checking" until this answers
+    col = await collector("status").catch(() => null);
   });
 
   async function save(): Promise<boolean> {
@@ -64,7 +70,9 @@
     {#each STEPS as s, i (s)}<li class:current={i === step} class:done={i < step}>{s}</li>{/each}
   </ol>
 
-  {#if values && info}
+  {#if !(values && info)}
+    <p class="hint" role="status" data-testid="wizard-loading">Loading your settings…</p>
+  {:else}
     {#if step === 0}
       <p>Who writes your episodes? You can change this any time in Settings.</p>
       <StorytellerFields bind:llm={values.llm} {info} {errors} />
@@ -77,6 +85,8 @@
       <div class="row">
         {#if col?.running}
           <p class="ok-text" role="status">✓ Recording is running.</p>
+        {:else if col === null}
+          <button type="button" class="btn primary" disabled>Checking the recorder…</button>
         {:else}
           <button type="button" class="btn primary" onclick={start}>Start recording</button>
         {/if}

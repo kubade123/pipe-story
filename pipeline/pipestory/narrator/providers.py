@@ -172,6 +172,7 @@ class Provider:
 
     def __init__(self, s: LLMSettings):
         self.s = s
+        self.last_usage: dict | None = None  # token usage of the last complete(), when the API reports it
 
     def request_body(self, messages: list[dict], schema: dict) -> dict:
         """What goes over the wire (without credentials), for the prompt log."""
@@ -354,6 +355,15 @@ class AnthropicProvider(Provider):
             raise ProviderError(f"Anthropic API error {e.status_code}: {e.message}") from e
         except anthropic.APIConnectionError as e:
             raise ProviderError(f"cannot reach the Anthropic API ({e})") from e
+        u = getattr(resp, "usage", None)
+        self.last_usage = {
+            "model": getattr(resp, "model", self.s.model),
+            "input_tokens": int(getattr(u, "input_tokens", 0) or 0),
+            "output_tokens": int(getattr(u, "output_tokens", 0) or 0),  # includes thinking tokens
+            "cache_read_input_tokens": int(getattr(u, "cache_read_input_tokens", 0) or 0),
+            "cache_creation_input_tokens": int(getattr(u, "cache_creation_input_tokens", 0) or 0),
+            "stop_reason": getattr(resp, "stop_reason", None),
+        }
         if getattr(resp, "stop_reason", None) == "refusal":
             raise ProviderError("Claude declined to write this episode (stop_reason=refusal)")
         return "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")

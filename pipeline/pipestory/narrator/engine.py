@@ -308,7 +308,7 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
             plog.write(f"attempt{attempt}", {"error": repr(e)})
             return fallback(f"{s.provider} failed: {type(e).__name__}: {e}", notes, attempt, s)
         ep, errs = evaluate(text, inp)
-        plog.write(f"attempt{attempt}", {"response": text, "violations": errs})
+        plog.write(f"attempt{attempt}", {"response": text, "violations": errs, "usage": provider.last_usage})
         if not errs:
             return Outcome(ep, "passed" if attempt == 1 else "retried", notes, None, attempt), s, prompt_version
         notes = [f"attempt {attempt}: {e}" for e in errs[:20]]

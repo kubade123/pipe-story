@@ -1,0 +1,147 @@
+# Self-testing PipeStory
+
+Three layers check every build before it reaches the owner:
+
+| layer | where | cost | command |
+|---|---|---|---|
+| unit + simulated days | Linux (VPS, CI) | free | `tools/selftest.sh` |
+| live story evaluation | the VPS only, on request | ≈ $0.07, capped at $0.25 | `tools/selftest.sh --live` |
+| Windows UI end to end | GitHub Actions `windows-latest` | free | job `windows UI e2e` on every pull request |
+
+CI never calls a real LLM: the pipeline tests and the UI test use the `fake` provider.
+
+## One command: `tools/selftest.sh`
+
+```
+tools/selftest.sh            # 1 pytest  2 every scenario x voice through the pipeline (fake LLM)
+tools/selftest.sh --live     # ... 3 the live story evaluation with Claude Haiku 5.5
+tools/selftest.sh --live --max-usd 0.10 --scenarios quiet-day,privacy-trap   # options go to story-eval
+```
+
+It creates `.venv` on first use (uv, else `python3 -m venv`), prints a short summary
+(pytest result, pass rates, cost, privacy leaks, title similarity) and the report path, and
+exits non-zero if anything failed. Logs: `selftest-report/logs/`. Reports:
+`selftest-report/YYYYMMDD-HHMM-<label>/report.html` + `summary.json`. The folder is in
+`.gitignore`.
+
+## 1. Simulated days: `pipestory simulate`
+
+```
+PIPESTORY_HOME=/tmp/sim pipestory simulate --scenario rabbit-hole-morning --date 2026-11-27 --seed 3
+PIPESTORY_HOME=/tmp/sim PIPESTORY_CHROME_USER_DATA=/tmp/sim/sim-chrome/"User Data" pipestory run --date 2026-11-27
+# or both at once, with a check of the beats:
+PIPESTORY_HOME=/tmp/sim pipestory simulate --scenario rabbit-hole-morning --build
+pipestory simulate --scenario list
+```
+
+Writes `spool/<date>.jsonl` (the collector's format), a Chrome `User Data` folder with a
+real `History` database (`sim-chrome/User Data`), `simulate/<date>.json` (manifest: the
+beats the day must and must not produce, extra checks, seeded secrets) and, if missing, a
+`pipestory.toml` with zone `+07:00`, day start 04:00 and the fake LLM. Deterministic for a
+given scenario, date and seed; the seed changes files, sites and small timing jitter, not
+the shape of the day.
+
+| scenario | what it is | must produce |
+|---|---|---|
+| `normal-workday` | code, lunch break, long afternoon arc, a new file | setup, interlude, turn, breakthrough (the new file); no spiral, no post-credits |
+| `rabbit-hole-morning` | ~30 non-work pages in 75 min of Chrome | spiral from a browsing rabbit hole (≥ 20 pages) |
+| `quiet-day` | under an hour on screen | `quiet_day`, setup; no spiral/turn/post-credits |
+| `late-night` | work from 21:30 to ~02:30 (before 04:00) | post-credits past midnight, ≥ 2 h after 23:00 |
+| `meeting-heavy` | Teams and Zoom calls (passive) | ≥ 4 h passive, a meeting app on top |
+| `fragmented` | three stretches of 1-3 minute app hops | spiral from app switching |
+| `uwp-and-admin` | Store apps (Calculator, Photos, Spotify), an unresolved ApplicationFrameHost, elevated terminal, mmc, cmd | all those apps counted; coverage below 100 % |
+| `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host | no seeded secret in any prompt or output |
+
+`pipeline/tests/test_simulate.py` builds every scenario with three seeds and checks the beats,
+the determinism, the spool format and the privacy trap (prompt payload log, episode JSON and
+Markdown, beats, cast, gold metrics).
+
+The privacy trap found one real leak while this was built: the rabbit-hole beat listed raw
+Chrome hosts, so an IP address reached the narrator prompt. Hosts there are now scrubbed
+like everywhere else.
+
+## 2. Live story evaluation: `tools/story-eval`
+
+Runs on the VPS only. For each voice (roast, coach, noir) it builds the scenarios as consecutive
+days in one home (so every episode sees that voice's earlier episodes, as in real use), simulates each day,
+builds it with the real pipeline and writes the episode with provider `anthropic`, model
+`claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
+
+```
+tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 30, --max-usd 0.25
+tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
+tools/story-eval --prompts-ref origin/main --label baseline   # the prompts of another commit
+tools/story-eval --compare selftest-report/<run>-baseline/summary.json
+```
+
+**Key.** `ANTHROPIC_API_KEY` from the environment, else the `ANTHROPIC_API_KEY=` line of
+`--key-file` (default `~/.config/pipestory/anthropic.env`, mode 600), loaded into the
+story-eval process only. It is never printed, logged or written; prompt logs contain request
+bodies, never headers. At the end story-eval scans everything it wrote for the key and
+stops with an error if it is found.
+
+**Cost guard.** Prices of Haiku 5.5: $0.10 / $0.50 per million input / output tokens
+(thinking tokens are output). Before every call the guard adds the worst case of that call
+(estimated input + the full `max_tokens` of output) to what was spent; if that could pass
+`--max-usd`, or the call would be number `--max-calls` + 1, the call is not made and the
+remaining runs are marked `guard-stopped` / `skipped`. Spending is from the API's reported
+usage of every call, including retries.
+
+**Report** (`report.html`, self-contained; `summary.json` has the same data):
+
+- per run: `validation_status` (passed / retried / template), the fact-checker violations,
+  calls, tokens, cost, title, dek, hook and the full episode;
+- pass rates per voice and per scenario (pass = passed or retried), first-try rates, the beat
+  check of each simulated day;
+- template fallbacks with their reasons and violations;
+- privacy: every seeded secret of `privacy-trap` (and its variants: phone digits, email local
+  part, JWT segments) searched in every prompt payload, LLM answer, episode and Markdown file
+  of every scenario. Must be 0;
+- title diversity: for each day, the mean pairwise similarity of the three voices' titles
+  (word Jaccard on content words, and a character ratio; 1.0 = identical) and the number of
+  identical pairs; title repeats: pairs of one voice's titles on different days that share half
+  their content words or a two-word phrase. With `--compare`, a before/after table. `selftest.sh --live` compares
+  with the newest `selftest-report/*-baseline` run automatically.
+
+Exit code 1 on a privacy leak or a simulated day without its beats.
+
+## 3. Windows UI end to end (CI)
+
+Job `windows-ui` in `.github/workflows/ci.yml`, after the `windows` job, on pull requests and
+manual runs (not on pushes to main, to keep CI time down):
+
+1. downloads `pipestory-m2-windows.zip`, installs `PipeStory-setup.exe /S` (per machine, to
+   Program Files) with an empty `%LOCALAPPDATA%\PipeStory`;
+2. `msedgedriver` of the same version as the WebView2 runtime (`msedgedriver.microsoft.com`;
+   the runner's own driver as fallback) drives the installed `pipestory-app.exe` through
+   Selenium (`tools/ui-e2e/ui_test.py --attach-port 9223`): the test starts the app with
+   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` and attaches the
+   driver with `debuggerAddress`. (wry always passes its own WebView2 browser arguments,
+   which makes WebView2 ignore that variable, so tauri-driver could not attach: its
+   msedgedriver failed with "DevToolsActivePort file doesn't exist". The app now builds its
+   main window in `setup` and appends the variable to wry's defaults when it is set; the
+   tauri-driver mode is still in the script, without `--attach-port`.)
+   - first-run wizard, all 4 steps (storyteller "No LLM", name, privacy, start recording);
+   - Settings: invalid time zone, stories folder, website and a 205-character name → the four
+     inline errors; then valid values → "Saved."; `pipestory.toml` must be UTF-8 without BOM
+     and contain the values;
+   - `[llm]` is switched to the `fake` provider in `pipestory.toml` (the UI does not offer it);
+   - Health: collector not running, settings and storyteller ok, all checks rendered; start the
+     collector, record 30 s, stop it, check again (today's activity recorded);
+   - a simulated workday (`pipestory.exe simulate`) is added to today's spool so the episode
+     has acts; Build today's episode → episode view with title, hook and acts; switch the voice
+     to Coach;
+   - Settings: the Open data folder button and the data folder path;
+3. silent uninstall: the program is gone, `pipestory.toml`, the DuckDB file and the episodes
+   are kept.
+
+Each step saves a PNG; artifact **`ui-screenshots`** (with `console-errors.json`,
+`steps.json`, the tauri-driver output and the app's logs). Console errors are collected by
+the app itself (`app/src/lib/errors.ts`: `console.error`, uncaught errors and unhandled
+rejections into `window.__pipestoryErrors`); any entry fails the job.
+
+To run it on a Windows PC: install the app, download the msedgedriver matching
+`Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'`
+(`pv`), `pip install selenium`, then
+`python tools\ui-e2e\ui_test.py --attach-port 9223 --edgedriver C:\path\msedgedriver.exe`.
+It uses your real `%LOCALAPPDATA%\PipeStory`, so only on a test machine.

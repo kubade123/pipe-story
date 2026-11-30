@@ -142,7 +142,7 @@ def test_fixture_provider_passes(home):
     assert run(home, D, **quiet) == 0
     no, title, voice, st, ej, mode, model, pv = episode_row(home)
     assert (no, title, voice, st, mode, model) == (1, "The Byzantine Morning", "roast", "passed", "story", "fake-1")
-    assert pv == "base-3+roast-2"
+    assert pv == "base-5+roast-3"
     doc = json.loads(ej)
     assert doc["hook"].startswith("At 10:31") and doc["validation_notes"] == []
     assert [a["beat_id"].split("-")[-1] for a in doc["acts"]] == ["setup", "spiral", "turn", "breakthrough", "interlude", "post_credits"]
