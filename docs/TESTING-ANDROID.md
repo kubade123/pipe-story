@@ -15,7 +15,7 @@ You need:
 ## 1. Download the app on the phone
 
 1. On the phone, open the release page:
-   **https://github.com/kubade123/pipe-story/releases/tag/v0.5.0-android-preview**
+   **https://github.com/kubade123/pipe-story/releases/tag/v0.5.1-android-preview**
 2. Tap **PipeStory.apk** to download it.
 3. (Optional, for the careful) The release page lists the file's SHA-256 checksum. An app such
    as "Hash Droid" can show the checksum of the downloaded file; the two must match.
@@ -32,6 +32,10 @@ Android only installs apps from the Play Store unless you allow another source o
    (It does not know it because the preview is not on the Play Store.)
 
 You can turn **Allow from this source** off again afterwards.
+
+**Xiaomi / Redmi / Poco (HyperOS, MIUI):** these phones stop apps in the background unless you allow
+it. For the 30-minute background sync: **Settings → Apps → Manage apps → PipeStory → Autostart** on,
+and **Battery saver → No restrictions**. Without it, PipeStory still syncs whenever you open it.
 
 ## 3. Turn on "Phone companion" on the PC
 
