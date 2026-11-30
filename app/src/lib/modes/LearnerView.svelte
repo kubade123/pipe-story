@@ -48,10 +48,10 @@
   {#if !due.length && !answered.length}<p class="empty">{t("ui.modes.learner.no_review")}</p>{/if}
   {#each due as c (c.card_id)}
     <div class="qcard" data-testid="review-card">
-      <div class="eyebrow">{t("ui.modes.learner.from_day", { date: c.from_date })}</div>
-      <div class="qtopic">{c.topic}</div>
+      <!-- the heading must not give the answer away: a short label until "Show answer" -->
+      <div class="eyebrow" data-testid="review-label">{c.label ?? t("ui.modes.learner.kinds.note")}{" · "}{t("ui.modes.learner.from_day", { date: c.from_date })}</div>
       <p class="q">{c.question}</p>
-      {#if open[c.card_id]}<p class="a" data-testid="review-answer">{c.answer}</p>{/if}
+      {#if open[c.card_id]}<p class="a" data-testid="review-answer">{c.answer}</p><div class="qtopic" data-testid="review-source">{c.topic}</div>{/if}
       <div class="actions">
         <button type="button" class="btn" aria-expanded={!!open[c.card_id]} onclick={() => (open[c.card_id] = !open[c.card_id])}>{open[c.card_id] ? t("ui.modes.learner.hide") : t("ui.modes.learner.show")}</button>
         {#if !readonly}

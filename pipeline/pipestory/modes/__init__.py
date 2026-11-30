@@ -202,7 +202,7 @@ def build_mode(home: Path, d: date, mode: str, voice: str | None = None, force: 
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "notes_used": len(notes_today), "secrets_sent": 0,
         } | body
         if mode == "learner":
-            cards = [{"topic_id": x["topic_id"], "topic": x["topic"], "question": x["question"], "answer": x["answer"]}
+            cards = [{k: x.get(k) for k in ("topic_id", "topic", "question", "answer", "kind", "source", "skills")}
                      for x in doc["topics"] if x.get("question")]
             learner.add_cards(home, d, cards)
         atomic_json(cache, doc)

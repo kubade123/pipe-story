@@ -147,9 +147,29 @@ def add_cards(home: Path, d: date, cards: list[dict]) -> list[str]:
         if old and old.get("history"):
             continue
         store[i] = {"card_id": i, "from_date": d.isoformat(), "topic_id": c["topic_id"], "topic": c["topic"], "question": c["question"],
-                    "answer": c["answer"], "box": 0, "due": (d + timedelta(days=INTERVALS[0])).isoformat(), "retired": False, "history": []}
+                    "answer": c["answer"], "label": card_label(c), "box": 0, "due": (d + timedelta(days=INTERVALS[0])).isoformat(), "retired": False, "history": []}
     save_cards(home, store)
     return ids
+
+
+def card_label(c: dict) -> str | None:
+    """A short heading that does not give the answer away: the topic's first skill
+    ("DuckDB"), else the site it was read on; None -> the UI says "your note"."""
+    skills = c.get("skills") or []
+    if skills:
+        return skills[-1] if len(skills) > 1 and skills[0] in ("SQL", "Python") else skills[0]
+    if c.get("kind") == "web" and c.get("source"):
+        return c["source"]
+    return None
+
+
+def label_of(c: dict) -> str | None:
+    """Cards made before labels existed get one from their topic id and text."""
+    if "label" in c:
+        return c["label"]
+    from .extract import skills_for  # noqa: PLC0415
+
+    return card_label({"skills": skills_for(c.get("topic", "")), "kind": c.get("topic_id", "").split(":", 1)[0]})
 
 
 def due(home: Path, on: date) -> list[dict]:
@@ -190,7 +210,7 @@ def answer(home: Path, card: str, result: str, on: date) -> dict:
 
 def overlay(doc: dict, home: Path, d: date) -> dict:
     """Live parts: today's due questions and what was answered on this day."""
-    doc["review"] = {"due": [{k: c[k] for k in ("card_id", "from_date", "topic", "question", "answer", "box")} for c in due(home, d)],
+    doc["review"] = {"due": [{k: c[k] for k in ("card_id", "from_date", "topic", "question", "answer", "box")} | {"label": label_of(c)} for c in due(home, d)],
                      "answered": [{k: c[k] for k in ("card_id", "from_date", "topic", "question", "result", "box", "due", "retired")} for c in answered_on(home, d)],
                      "tomorrow": [{k: c[k] for k in ("card_id", "topic", "question")} for c in load_cards(home).values() if c["from_date"] == d.isoformat()]}
     return doc

@@ -908,14 +908,23 @@ class UiTest:
         self.open_day(today)
         self.wait(lambda: self.css('[data-testid="review-card"]'), 240, "yesterday's question, due today")
         q = self.css('[data-testid="review-card"] .q')[0].text
-        topic = self.css('[data-testid="review-card"] .qtopic')[0].text
-        assert not q.endswith(". about?") and "today i learned" not in (q + topic).lower() and not topic.endswith("."), (q, topic)
+        assert not q.endswith(". about?") and "today i learned" not in q.lower(), q
+        # the card gives nothing away before "Show answer": not the answer, not the note's sentence
+        due0 = json.loads(subprocess.run([exe, "learner", "due", "--on", today], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])["due"]
+        card0 = next(c for c in due0 if c["question"] == q)
+        shown_before = self.css('[data-testid="review-card"]')[0].text
+        assert card0["answer"] not in shown_before and card0["topic"] not in shown_before, (shown_before, card0["answer"], card0["topic"])
+        assert "DuckDB" in self.text('[data-testid="review-card"] [data-testid="review-label"]'), self.text('[data-testid="review-label"]')
         # the learning bar's label is fully inside the bar
         box = self.d.execute_script("const r = document.querySelector('.ratio').getBoundingClientRect(), s = document.querySelector('.ratio span').getBoundingClientRect();"
                                     "return [r.top, r.bottom, s.top, s.bottom];")
         assert box[2] >= box[0] - 0.5 and box[3] <= box[1] + 0.5, f"learning label clipped: {box}"
         self.shot("mode-learner-review-due")
         self.click(self.button("Show answer"))
+        self.wait(lambda: self.css('[data-testid="review-answer"]'), 10, "the answer shown")
+        after = self.css('[data-testid="review-card"]')[0].text
+        assert card0["answer"] in after and card0["topic"] in after, after
+        self.shot("mode-learner-answer-shown")
         self.click(self.css('[data-testid="review-remembered"]')[0])
         self.wait(lambda: self.css('[data-testid="review-answered"] li'), 60, "the answer saved")
         due = json.loads(subprocess.run([exe, "learner", "due", "--on", today], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
