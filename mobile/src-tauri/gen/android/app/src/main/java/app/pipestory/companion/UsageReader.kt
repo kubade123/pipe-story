@@ -44,10 +44,13 @@ object UsageReader {
     return homePackages(context).contains(pkg)
   }
 
+  /** The launcher in use. Not every app with a HOME activity: on AOSP the Settings app
+   *  has one (FallbackHome) and would vanish from the story. */
   private fun homePackages(context: Context): Set<String> {
     val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
     @Suppress("DEPRECATION")
-    return context.packageManager.queryIntentActivities(i, 0).map { it.activityInfo.packageName }.toSet()
+    val home = context.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    return setOfNotNull(home?.takeIf { it != "android" && it != "com.android.settings" })
   }
 
   fun label(context: Context, pkg: String): String? = try {
