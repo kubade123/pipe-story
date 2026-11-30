@@ -1,0 +1,521 @@
+//! The sync API (docs/ANDROID_COMPANION.md §3). Every handler returns (status, JSON).
+//! What the phone sends lands in inbox files; DuckDB is never touched here.
+
+use std::fs;
+use std::io::Write;
+use std::net::IpAddr;
+use std::path::Path;
+use std::time::Instant;
+
+use base64::Engine;
+use serde_json::{json, Value};
+
+use super::http::Request;
+use super::store::{self, iso_utc, log, now_ms, utc_date};
+use super::{ct_eq, random_hex, sha256_hex, Shared};
+
+pub const MAX_USAGE_BODY: usize = 2 * 1024 * 1024;
+pub const MAX_NOTE_BODY: usize = 12 * 1024 * 1024;
+const MAX_EVENTS: usize = 5000;
+const MAX_SESSION_MS: u64 = 12 * 3600 * 1000;
+const MAX_AGE_MS: u64 = 45 * 86_400 * 1000;
+const MAX_WRONG_SECRETS: u32 = 5;
+
+pub fn max_body(path: &str) -> usize {
+    match path {
+        "/v1/notes" => MAX_NOTE_BODY,
+        "/v1/usage" => MAX_USAGE_BODY,
+        _ => 16 * 1024,
+    }
+}
+
+fn err(code: u16, msg: &str) -> (u16, Value) {
+    (code, json!({ "error": msg }))
+}
+
+pub fn valid_device_id(s: &str) -> bool {
+    s.len() == 24
+        && s.starts_with("android-")
+        && s[8..]
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+pub fn valid_package(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    s.len() <= 200
+        && parts.len() >= 2
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        && parts[0].as_bytes()[0].is_ascii_alphabetic()
+}
+
+fn valid_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+}
+
+fn valid_id(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+}
+
+/// Printable text only, collapsed whitespace, capped.
+fn clean_text(s: &str, max: usize) -> String {
+    let t: String = s
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    t.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(max)
+        .collect()
+}
+
+pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
+    let body = || serde_json::from_slice::<Value>(&req.body).unwrap_or(Value::Null);
+    match (req.method.as_str(), req.path.as_str()) {
+        ("POST", "/v1/pair") => pair(sh, peer, &body()),
+        (m, p) => {
+            let Some(dev) = authenticate(sh, req.bearer.as_deref()) else {
+                log(
+                    &sh.home,
+                    &format!("rejected {m} {p} from {peer}: unknown or revoked token"),
+                );
+                return err(
+                    401,
+                    "This phone is not paired with this PC (or was unpaired). Pair again.",
+                );
+            };
+            match (m, p) {
+                ("GET", "/v1/status") => status(sh, &dev),
+                ("POST", "/v1/usage") => usage(sh, &dev, &body()),
+                ("POST", "/v1/notes") => notes(sh, &dev, &body()),
+                ("GET", "/v1/episodes") => episodes(&sh.home),
+                ("GET", p) if p.starts_with("/v1/episodes/") => {
+                    episode(&sh.home, &p["/v1/episodes/".len()..])
+                }
+                ("POST", "/v1/unpair") => {
+                    super::unpair(&sh.home, &dev);
+                    log(&sh.home, &format!("unpaired {dev} from the phone ({peer})"));
+                    (200, json!({ "ok": true }))
+                }
+                _ => err(404, "no such call"),
+            }
+        }
+    }
+}
+
+fn authenticate(sh: &Shared, token: Option<&str>) -> Option<String> {
+    let t = token?;
+    if t.len() != 64 {
+        return None;
+    }
+    let h = sha256_hex(t.as_bytes());
+    let _g = sh.devices_lock.lock().ok()?;
+    store::load_devices(&sh.home)
+        .iter()
+        .find(|d| {
+            d.get("token_sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|x| ct_eq(x.as_bytes(), h.as_bytes()))
+        })
+        .and_then(|d| d.get("device_id").and_then(Value::as_str).map(String::from))
+}
+
+/// Update one device's record under the devices lock.
+fn touch(sh: &Shared, dev: &str, f: impl FnOnce(&mut Value)) {
+    let Ok(_g) = sh.devices_lock.lock() else {
+        return;
+    };
+    let mut devs = store::load_devices(&sh.home);
+    if let Some(d) = devs
+        .iter_mut()
+        .find(|d| d.get("device_id").and_then(Value::as_str) == Some(dev))
+    {
+        d["last_seen_utc"] = json!(iso_utc(now_ms()));
+        f(d);
+        let _ = store::save_devices(&sh.home, &devs);
+    }
+}
+
+fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
+    if !sh
+        .pair_window
+        .lock()
+        .map(|mut w| w.allow())
+        .unwrap_or(false)
+    {
+        log(
+            &sh.home,
+            &format!("pairing refused from {peer}: too many attempts"),
+        );
+        return err(429, "Too many pairing attempts. Wait a minute.");
+    }
+    let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let (secret, device_id) = (s("secret"), s("device_id"));
+    if !valid_device_id(&device_id) {
+        return err(400, "bad device id");
+    }
+    let mut pending = match sh.pending.lock() {
+        Ok(p) => p,
+        Err(_) => return err(500, "internal error"),
+    };
+    let Some(p) = pending.as_mut() else {
+        log(
+            &sh.home,
+            &format!("pairing from {peer} refused: no pairing code is open"),
+        );
+        return err(
+            403,
+            "No pairing code is open on the PC. Show a new QR code in Settings.",
+        );
+    };
+    if Instant::now() > p.expires {
+        *pending = None;
+        log(
+            &sh.home,
+            &format!("pairing from {peer} refused: the code expired"),
+        );
+        return err(
+            403,
+            "This pairing code expired. Show a new QR code on the PC.",
+        );
+    }
+    if !ct_eq(secret.as_bytes(), p.secret.as_bytes()) {
+        p.wrong += 1;
+        log(
+            &sh.home,
+            &format!(
+                "pairing from {peer}: wrong code ({} of {MAX_WRONG_SECRETS})",
+                p.wrong
+            ),
+        );
+        if p.wrong >= MAX_WRONG_SECRETS {
+            *pending = None;
+            log(
+                &sh.home,
+                "pairing code invalidated after too many wrong tries",
+            );
+        }
+        return err(403, "Wrong pairing code.");
+    }
+    *pending = None; // one-time
+    drop(pending);
+    let token = random_hex(32);
+    let name = {
+        let n = clean_text(&s("device_name"), 60);
+        if n.is_empty() {
+            "Android phone".to_string()
+        } else {
+            n
+        }
+    };
+    let now = iso_utc(now_ms());
+    {
+        let Ok(_g) = sh.devices_lock.lock() else {
+            return err(500, "internal error");
+        };
+        let mut devs = store::load_devices(&sh.home);
+        devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id.as_str()));
+        devs.push(json!({
+            "device_id": device_id,
+            "name": name,
+            "app_version": clean_text(&s("app_version"), 20),
+            "token_sha256": sha256_hex(token.as_bytes()),
+            "paired_utc": now,
+            "last_seen_utc": now,
+            "events_received": 0,
+            "notes_received": 0,
+            "recent_batches": [],
+        }));
+        if store::save_devices(&sh.home, &devs).is_err() {
+            return err(500, "cannot save the device on the PC");
+        }
+    }
+    log(
+        &sh.home,
+        &format!("paired {device_id} ({name}) from {peer}"),
+    );
+    (
+        200,
+        json!({ "token": token, "pc_id": sh.pc_id, "pc_name": sh.pc_name, "api": 1 }),
+    )
+}
+
+fn status(sh: &Shared, dev: &str) -> (u16, Value) {
+    let mut out = json!({ "pc_name": sh.pc_name, "pc_id": sh.pc_id, "server_time_ms": now_ms(), "server_time_utc": iso_utc(now_ms()) });
+    touch(sh, dev, |d| {
+        out["device_name"] = d.get("name").cloned().unwrap_or(Value::Null);
+        out["last_upload_utc"] = d.get("last_upload_utc").cloned().unwrap_or(Value::Null);
+    });
+    (200, out)
+}
+
+fn usage(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
+    let batch = b.get("batch_id").and_then(Value::as_str).unwrap_or("");
+    if !valid_id(batch, 64) {
+        return err(400, "bad batch_id");
+    }
+    let Some(events) = b.get("events").and_then(Value::as_array) else {
+        return err(400, "events missing");
+    };
+    if events.len() > MAX_EVENTS {
+        return err(413, "too many events in one batch");
+    }
+    let mut seen = false;
+    touch(sh, dev, |d| {
+        seen = d["recent_batches"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(batch)));
+    });
+    if seen {
+        return (
+            200,
+            json!({ "accepted": 0, "duplicates": events.len(), "batch": "already received" }),
+        );
+    }
+    let now = now_ms();
+    let mut by_day: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut rejected = 0usize;
+    for e in events {
+        let id = e.get("id").and_then(Value::as_str).unwrap_or("");
+        let pkg = e.get("package").and_then(Value::as_str).unwrap_or("");
+        let (s, en) = (
+            e.get("start_ms").and_then(Value::as_u64).unwrap_or(0),
+            e.get("end_ms").and_then(Value::as_u64).unwrap_or(0),
+        );
+        if !valid_id(id, 64)
+            || !valid_package(pkg)
+            || en <= s
+            || en - s > MAX_SESSION_MS
+            || s + MAX_AGE_MS < now
+            || s > now + 86_400_000
+        {
+            rejected += 1;
+            continue;
+        }
+        let label = e
+            .get("label")
+            .and_then(Value::as_str)
+            .map(|l| clean_text(l, 100));
+        let line = json!({
+            "v": 1, "id": id, "device_id": dev, "package": pkg, "label": label,
+            "start_ms": s, "end_ms": en, "batch_id": batch, "received_ms": now,
+        });
+        by_day
+            .entry(utc_date(s))
+            .or_default()
+            .push(line.to_string());
+    }
+    let dir = sh.home.join("inbox").join("android").join(dev);
+    if let Err(e) = fs::create_dir_all(&dir) {
+        return err(500, &format!("cannot write the inbox: {e}"));
+    }
+    let mut accepted = 0usize;
+    for (day, lines) in &by_day {
+        let p = dir.join(format!("usage-{day}.jsonl"));
+        let r = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&p)
+            .and_then(|mut f| {
+                f.write_all((lines.join("\n") + "\n").as_bytes())?;
+                f.sync_all()
+            });
+        if let Err(e) = r {
+            return err(500, &format!("cannot write the inbox: {e}"));
+        }
+        accepted += lines.len();
+    }
+    touch(sh, dev, |d| {
+        let mut rb: Vec<Value> = d["recent_batches"].as_array().cloned().unwrap_or_default();
+        rb.push(json!(batch));
+        let n = rb.len();
+        if n > store::MAX_RECENT_BATCHES {
+            rb.drain(..n - store::MAX_RECENT_BATCHES);
+        }
+        d["recent_batches"] = json!(rb);
+        d["last_upload_utc"] = json!(iso_utc(now));
+        d["events_received"] = json!(d["events_received"].as_u64().unwrap_or(0) + accepted as u64);
+    });
+    (
+        200,
+        json!({ "accepted": accepted, "rejected": rejected, "duplicates": 0 }),
+    )
+}
+
+/// `2026-11-28T01:30:45Z` -> `20261128T013045Z` (the note file stem, docs/NOTES_FORMAT.md §1).
+pub fn compact_utc(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let shape = b.len() == 20
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            19 => *c == b'Z',
+            _ => c.is_ascii_digit(),
+        });
+    shape.then(|| s.replace(['-', ':'], ""))
+}
+
+/// A phone note, delivered as docs/NOTES_FORMAT.md v1 says: into
+/// `media/<story_date>/note-<recorded>-<hex>.json` (+ audio with the same stem),
+/// audio first, the JSON last through a `.tmp` rename. The desktop pipeline ingests it.
+fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
+    let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let (id, kind, day) = (s("note_id"), s("kind"), s("story_date"));
+    let hex: String = id
+        .chars()
+        .filter(|c| *c != '-')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let recorded = if s("recorded_utc").is_empty() {
+        s("created_utc")
+    } else {
+        s("recorded_utc")
+    };
+    let Some(compact) = compact_utc(&recorded) else {
+        return err(400, "bad recorded_utc");
+    };
+    if !valid_id(&id, 64)
+        || hex.len() < 8
+        || !hex.bytes().all(|c| c.is_ascii_hexdigit())
+        || !valid_date(&day)
+        || !matches!(kind.as_str(), "text" | "voice")
+    {
+        return err(400, "bad note_id, kind or story_date");
+    }
+    let stem = format!("note-{compact}-{}", &hex[..hex.len().min(16)]);
+    let dir = sh.home.join("media").join(&day);
+    let meta = dir.join(format!("{stem}.json"));
+    if meta.exists() {
+        return (200, json!({ "stored": true, "duplicate": true }));
+    }
+    let text = clean_text_keep_lines(&s("text"), 5000);
+    let mut audio = Value::Null;
+    let mut duration = Value::Null;
+    if kind == "voice" {
+        let ext = match s("audio_mime").as_str() {
+            "audio/mp4" | "audio/m4a" | "audio/aac" => "m4a",
+            "audio/webm" => "webm",
+            "audio/ogg" => "ogg",
+            "audio/wav" => "wav",
+            _ => return err(400, "unsupported audio type"),
+        };
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(s("audio_b64")) else {
+            return err(400, "audio is not base64");
+        };
+        if bytes.is_empty() {
+            return err(400, "empty audio");
+        }
+        let name = format!("{stem}.{ext}");
+        if let Err(e) = store::write_atomic(&dir.join(&name), &bytes) {
+            return err(500, &format!("cannot save the audio: {e}"));
+        }
+        audio = json!(name);
+        duration = json!(b
+            .get("duration_sec")
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            .clamp(1, 600));
+    } else if text.trim().is_empty() {
+        return err(400, "empty note");
+    }
+    let language = match s("language").as_str() {
+        l @ ("en" | "id") => json!(l),
+        _ => Value::Null,
+    };
+    let doc = json!({
+        "v": 1,
+        "note_id": format!("{dev}-{}", &stem["note-".len()..]),
+        "device_id": dev,
+        "source": "android",
+        "kind": kind,
+        "recorded_utc": recorded,
+        "story_date": day,
+        "duration_sec": duration,
+        "audio": audio,
+        "text": if text.is_empty() { Value::Null } else { json!(text) },
+        "language": language,
+    });
+    if let Err(e) = store::write_json(&meta, &doc) {
+        return err(500, &format!("cannot save the note: {e}"));
+    }
+    touch(sh, dev, |d| {
+        d["notes_received"] = json!(d["notes_received"].as_u64().unwrap_or(0) + 1)
+    });
+    log(
+        &sh.home,
+        &format!("note {stem} ({kind}) for {day} from {dev}"),
+    );
+    (200, json!({ "stored": true }))
+}
+
+/// Notes keep their line breaks.
+fn clean_text_keep_lines(s: &str, max: usize) -> String {
+    s.chars()
+        .filter(|c| *c == '\n' || !c.is_control())
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn episodes(home: &Path) -> (u16, Value) {
+    let list = store::read_json(&home.join("episodes").join("index.json"))
+        .and_then(|v| v.get("episodes").cloned())
+        .unwrap_or_else(|| json!([]));
+    (200, json!({ "episodes": list }))
+}
+
+fn episode(home: &Path, date: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    match store::read_json(&home.join("episodes").join(format!("{date}.json"))) {
+        Some(v) => (200, v),
+        None => err(404, "no episode for that day"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validators() {
+        assert!(valid_device_id("android-0123456789abcdef"));
+        assert!(
+            !valid_device_id("android-0123456789ABCDEF")
+                && !valid_device_id("android-../../etc/x")
+                && !valid_device_id("win-0123456789abcdef")
+        );
+        assert!(
+            valid_package("com.instagram.android") && valid_package("com.ss.android.ugc.trill")
+        );
+        assert!(
+            !valid_package("instagram")
+                && !valid_package("../x.y")
+                && !valid_package("com..x")
+                && !valid_package("1com.x")
+        );
+        assert!(valid_date("2026-11-27") && !valid_date("2026-11-27/../../x"));
+        assert!(valid_id("0f3a-11", 64) && !valid_id("../x", 64) && !valid_id("", 64));
+        assert_eq!(
+            compact_utc("2026-11-28T01:30:45Z").as_deref(),
+            Some("20261128T013045Z")
+        );
+        assert!(compact_utc("2026-11-28 01:30:45").is_none() && compact_utc("../../x").is_none());
+        assert_eq!(clean_text("Insta\u{0}gram\n\n  x", 100), "Insta gram x");
+    }
+}

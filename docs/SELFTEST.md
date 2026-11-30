@@ -50,7 +50,8 @@ the shape of the day.
 | `meeting-heavy` | Teams and Zoom calls (passive) | ≥ 4 h passive, a meeting app on top |
 | `fragmented` | three stretches of 1-3 minute app hops | spiral from app switching |
 | `uwp-and-admin` | Store apps (Calculator, Photos, Spotify), an unresolved ApplicationFrameHost, elevated terminal, mmc, cmd | all those apps counted; coverage below 100 % |
-| `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host | no seeded secret in any prompt or output |
+| `privacy-trap` | titles and URLs full of a JWT, AWS key and secret, bearer token, password, emails, phone numbers, IPv4/IPv6, `?api_key=`/`?token=` secrets, an internal host; phone apps whose launcher labels carry an IP, email, internal host and phone number, and a denylisted phone package | no seeded secret in any prompt or output |
+| `phone-evening-scroll` | a PC workday that ends mid-afternoon, phone at lunch, then ~4.5 h of Instagram/YouTube/TikTok on the phone until after midnight (Android companion inbox) | setup, interlude with the phone's lunch, spiral from the phone binge, post-credits with phone time after 23:00; a phone app as temptation; PC screen time not doubled |
 
 `pipeline/tests/test_simulate.py` builds every scenario with three seeds and checks the beats,
 the determinism, the spool format and the privacy trap (prompt payload log, episode JSON and
@@ -132,6 +133,9 @@ manual runs (not on pushes to main, to keep CI time down):
      has acts; Build today's episode → episode view with title, hook and acts; switch the voice
      to Coach;
    - Settings: the Open data folder button and the data folder path;
+   - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
+     code, and the in-app sync service answers TLS on the LAN address with the certificate the
+     code pins; off stops it (`sync/state.json`, `logs/sync.log`);
 3. silent uninstall: the program is gone, `pipestory.toml`, the DuckDB file and the episodes
    are kept.
 
@@ -145,3 +149,16 @@ To run it on a Windows PC: install the app, download the msedgedriver matching
 (`pv`), `pip install selenium`, then
 `python tools\ui-e2e\ui_test.py --attach-port 9223 --edgedriver C:\path\msedgedriver.exe`.
 It uses your real `%LOCALAPPDATA%\PipeStory`, so only on a test machine.
+
+## 4. Android companion (CI)
+
+Workflow `.github/workflows/android.yml`, on every pull request ([TESTING-ANDROID.md](TESTING-ANDROID.md#for-developers)):
+
+| job | what |
+|---|---|
+| `sync` | `mobile/pc-sync`: cargo fmt, clippy, tests of the sync module over real TLS with a pinning client (pairing, one-time secret, wrong secrets, rate limit, inbox files, batch dedupe, notes, episodes, unpair, public-bind refusal); phone UI svelte-check + vitest |
+| `apk` | debug APK (x86_64 + arm64) and the release APK (arm64, armv7, x86_64) signed with the key from Actions secrets; `apksigner verify`, a check that no forbidden permission (location, contacts, SMS, call log, photos, all-packages) is in the manifest, SHA-256 |
+| `emulator` | API 34 emulator: `pipestory-sync` on the runner, the debug APK paired with its code, Usage Access granted, a simulated phone evening + real Settings-app usage + a text note synced, the day built with the fake LLM (`phone-evening-scroll --no-phone` on the PC side), the episode opened on the phone, unpaired from the PC. Artifact **`android-screenshots`**: a PNG per screen, `steps.json` (what was asserted on each), `logcat.txt`, `sync.log` |
+
+The phone pipeline itself is covered by `pipeline/tests/test_android.py` and the `phone-evening-scroll`
+scenario (simulated days, story-eval).

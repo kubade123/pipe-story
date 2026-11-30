@@ -250,7 +250,7 @@ def cmd_simulate(home, a) -> int:
         return 0
     try:
         d = date.fromisoformat(a.date)
-        m = sim.simulate(home, a.scenario, d, a.seed)
+        m = sim.simulate(home, a.scenario, d, a.seed, phone=not a.no_phone)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -373,6 +373,7 @@ def _main(argv: list[str] | None, home) -> int:
     sm.add_argument("--date", default="2026-11-27", help="YYYY-MM-DD story date (default 2026-11-27)")
     sm.add_argument("--seed", type=int, default=1)
     sm.add_argument("--build", action="store_true", help="also build the day (pipeline + episode) and check its beats")
+    sm.add_argument("--no-phone", action="store_true", help="PC part only: the phone sessions come from a real phone (Android emulator test)")
     a = p.parse_args(argv)
     if a.cmd == "simulate":
         return cmd_simulate(home, a)

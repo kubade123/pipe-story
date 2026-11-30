@@ -66,6 +66,15 @@ def _act(b: dict, voice: str) -> dict:
         ]
         hl = [f"{r['pages']} pages on {r['sites']} sites"]
         receipts = [f"{r['pages']} pages in {r['duration']}", f"{r['sites']} sites"]
+    elif t == "spiral" and r.get("device") == "phone":
+        apps = ", ".join(r.get("top_phone_apps", [])[:3])
+        p = [
+            f"At {r['start']} the phone came out \"for a minute\". By {r['end']} it had taken {r['phone_time']}"
+            + (f", mostly {apps}." if apps else "."),
+            "The computer was off duty. The thumb was not.",
+        ]
+        hl = [f"{r['phone_time']}"]
+        receipts = [f"phone {r['phone_time']}"]
     elif t == "spiral":
         p = [
             f"From {r['start']} to {r['end']} the apps took turns: {r['app_switches']} switches across {r['apps_involved']} apps, and no stay longer than {r['longest_stay']}.",
@@ -80,6 +89,9 @@ def _act(b: dict, voice: str) -> dict:
         ]
         hl = [f"{r['duration']} later"]
         receipts = [f"away {r['duration']}"]
+        if r.get("phone_during"):
+            p.append(f"Well, almost: the phone was busy for {r['phone_during']} of it ({', '.join(r.get('phone_apps', []))}).")
+            receipts.append(f"phone {r['phone_during']}")
     elif t == "turn":
         p = [
             f"At {r['start']} something changed. You opened {app} and did not let go until {r['end']}.",
@@ -108,6 +120,8 @@ def _act(b: dict, voice: str) -> dict:
         ]
         hl = [f"{r['after_23_time']} after 23:00"]
         receipts = [f"after 23:00 {r['after_23_time']}"]
+        if r.get("phone_after_23"):
+            receipts.append(f"phone after 23:00 {r['phone_after_23']}")
     else:
         p = [f"From {r.get('start')} to {r.get('end')}, the day carried on."]
     return {
@@ -173,7 +187,13 @@ def template_episode(inp: dict) -> dict:
         r = s["receipts"]
         moment = {
             "setup": f"At {r['start']} you sat down with {r.get('primary_app', 'a plan')} and a plan.",
-            "spiral": f"At {r['start']} you opened Chrome to look one thing up.",
+            "spiral": (
+                f"At {r['start']} the phone came out for a minute."
+                if r.get("device") == "phone"
+                else f"At {r['start']} you opened Chrome to look one thing up."
+                if "pages" in r
+                else f"At {r['start']} the apps started taking turns."
+            ),
             "interlude": f"At {r['start']} the screen went quiet.",
             "turn": f"At {r['start']} you opened {r.get('primary_app', 'your editor')} and the day turned.",
             "breakthrough": f"At {r['start']} something new appeared on screen.",

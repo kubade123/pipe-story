@@ -107,6 +107,9 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         raise EpisodeError(f"no gold_daily_metrics for {d}: run `pipestory run --date {d}` first")
     m = json.loads(row[0])
     scrubber = Scrubber(cfg.internal_hostnames)
+    from ..sources.android import load_labels  # noqa: PLC0415
+
+    load_labels(con)
     beats = load_beats(con, d)
     cast = [c for c in load_cast(con, d) if c["role"] != "extra"][:MAX_CAST]
     t = m["totals"]
@@ -148,6 +151,20 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         }
     if m.get("late_night_sec"):
         day["after_23_time"] = fmt_dur(m["late_night_sec"])
+    ph = m.get("phone") or {}
+    if ph.get("phone_sec"):
+        # Android companion: phone time is its own number, never added to screen_time
+        day |= {
+            "phone_time": fmt_dur(ph["phone_sec"]),
+            "phone_pickups": ph.get("pickups"),
+            "phone_first": ph.get("first_local"),
+            "phone_last": ph.get("last_local"),
+            "phone_top_apps": [
+                {"name": a["display_name"], "time": fmt_dur(a["active_sec"])} for a in ph.get("top_apps", [])[:5] if a["active_sec"] >= 60
+            ],
+        }
+        if ph.get("late_night_sec", 0) >= 60:
+            day["phone_after_23_time"] = fmt_dur(ph["late_night_sec"])
     day = {k: v for k, v in day.items() if v not in (None, [], "")}
     prev = []
     for no, sd, title, ej in con.execute(
@@ -169,7 +186,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int) -> dict:
         "story_date": d.isoformat(),
         "episode_no": episode_no,
         "voice": voice,
-        "quiet_day": t["screen_sec"] < QUIET_DAY_SEC,
+        "quiet_day": t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC,
         "profile": _scrub_profile(cfg.profile or {}, scrubber),
         "day": day,
         "beats": [
@@ -346,6 +363,8 @@ def _stats(day: dict) -> list[dict]:
     out = [{"label": "on screen", "value": day.get("screen_time", "0m")}]
     if day.get("longest_focus"):
         out.append({"label": "longest focus", "value": day["longest_focus"]})
+    if day.get("phone_time"):
+        out.append({"label": "on the phone", "value": day["phone_time"]})
     if day.get("pages_visited"):
         out.append({"label": "pages visited", "value": str(day["pages_visited"])})
     if day.get("after_23_time"):
@@ -379,6 +398,8 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "stats": _stats(inp["day"]),
             "top_apps": inp["day"].get("top_apps", []),
+            "phone_top_apps": inp["day"].get("phone_top_apps", []),
+            "phone_strip": metrics.get("phone_strip", []),
             "beats": [{"beat_id": b["beat_id"], "type": b["type"], "start": b["start"], "end": b["end"]} for b in inp["beats"]],
             "cast_details": {
                 cid: {k: cast_by[cid].get(k) for k in ("kind", "appearances", "first_seen", "episodes_in_this_role", "today")}

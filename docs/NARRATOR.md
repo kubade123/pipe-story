@@ -86,3 +86,19 @@ Since 0.2.1 the app also has **Settings**, **Health** and a **first-run wizard**
 
 
 Tauri v2 + **Svelte 5 + TypeScript + Vite** (chosen for a small bundle and simple components). Viewer only in M2. The Rust side exposes four commands: `list_episodes` and `get_episode` read the JSON files above (never DuckDB); `regenerate_episode` runs the bundled `pipestory.exe episode --date D --voice V --json --no-toast` (sidecar via `externalBin`, or `PIPESTORY_CLI`); `initial_date` returns the date from a `pipestory://episode/D` launch argument. The installer (NSIS, per-user) registers the URL scheme through `tauri-plugin-deep-link`. A second toast click while the app is open starts a second window (single-instance arrives with the tray in M3). Fonts are local stacks; the app makes no network requests (CSP `default-src 'self'`). `npm run dev` without Tauri shows the demo episodes in `app/public/demo/`.
+
+## Phone data (Android companion)
+
+Phone sessions arrive as bronze rows with `source = "android"` and a device id starting
+with `android-` ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)). They are their own device:
+
+- PC totals, focus arcs, coverage, app switches and the day strip stay PC-only; the phone
+  has `metrics.phone` (time, sessions, pickups, top apps, after-23:00 time) and `phone_strip`.
+- Cast: phone apps appear by launcher name with `device: "phone"`. A phone app is never the
+  sidekick; it is the temptation when no web domain qualifies and it has ≥ 10 min.
+- Beats: the interlude gets `phone_during` / `phone_apps` (what the phone did while the PC
+  was away); post-credits counts PC and phone after 23:00 (`phone_after_23`); when the PC
+  has no spiral, an evening phone binge (sessions ≤ 3 min apart, ≥ 30 min before 23:00) is
+  the spiral (`device: "phone"`). Beat apps on the phone read "Instagram (phone)".
+- Narrator input: `day.phone_time`, `phone_top_apps`, `phone_pickups`, `phone_first`,
+  `phone_last`, `phone_after_23_time`. `quiet_day` counts PC + phone time.

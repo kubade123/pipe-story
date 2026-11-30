@@ -4,6 +4,7 @@
   import type { ConfigShow, SettingsValues } from "./settings-types";
   import DayFields from "./settings/DayFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
+  import PhoneCompanion from "./settings/PhoneCompanion.svelte";
   import PrivacyFields from "./settings/PrivacyFields.svelte";
   import ProfileFields from "./settings/ProfileFields.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
@@ -100,4 +101,5 @@
       </div>
     </form>
   {/if}
+  <PhoneCompanion />
 </section>

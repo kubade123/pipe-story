@@ -1,0 +1,88 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import EpisodeView from "$shared/Episode.svelte";
+  import type { Episode } from "$shared/types";
+  import EpisodeList from "./lib/EpisodeList.svelte";
+  import Note from "./lib/Note.svelte";
+  import Pair from "./lib/Pair.svelte";
+  import PhoneSettings from "./lib/PhoneSettings.svelte";
+  import SyncView from "./lib/SyncView.svelte";
+  import { episode as loadEpisode, getState, type PhoneState } from "./lib/phone";
+
+  type Tab = "episodes" | "note" | "sync" | "settings";
+  let st: PhoneState | null = $state(null);
+  let tab: Tab = $state("episodes");
+  let reading: Episode | null = $state(null);
+  let readError = $state("");
+  let loadError = $state("");
+  let noteDay: string | null = $state(null);
+
+  async function refresh() {
+    try {
+      st = await getState();
+      loadError = "";
+    } catch (e) {
+      loadError = String(e);
+    }
+  }
+
+  async function open(date: string) {
+    readError = "";
+    try {
+      reading = await loadEpisode(date);
+      scrollTo({ top: 0 });
+    } catch (e) {
+      readError = String(e);
+    }
+  }
+
+  function go(t: Tab) {
+    reading = null;
+    if (t !== "note") noteDay = null;
+    tab = t;
+    scrollTo({ top: 0 });
+  }
+
+  onMount(() => {
+    refresh();
+    // back from the Usage Access settings page: show the new state
+    const onVis = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  });
+</script>
+
+<header class="topbar">
+  <div class="logo">Pipe<span>Story</span></div>
+  {#if st?.paired}<div class="who">synced with<br />{st.pc_name}</div>{/if}
+</header>
+
+{#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
+
+{#if st && !st.paired}
+  <Pair state={st} onpaired={(s) => { st = s; go("episodes"); }} />
+{:else if st}
+  {#if reading}
+    <div data-screen="reader">
+      <button type="button" class="btn back" onclick={() => (reading = null)}>← All episodes</button>
+      <main class="gutter"><EpisodeView episode={reading} voices={false} /></main>
+      <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>Add a note to this episode</button></div>
+    </div>
+  {:else if tab === "episodes"}
+    <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} />
+  {:else if tab === "note"}
+    {#key noteDay}<Note state={st} forDay={noteDay} onstate={(s) => (st = s)} />{/key}
+  {:else if tab === "sync"}
+    <SyncView state={st} onstate={(s) => (st = s)} />
+  {:else}
+    <PhoneSettings state={st} onstate={(s) => (st = s)} />
+  {/if}
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" aria-current={tab === "episodes" && !reading} onclick={() => go("episodes")}>Episodes</button>
+    <button type="button" aria-current={tab === "note"} onclick={() => go("note")}>Note</button>
+    <button type="button" aria-current={tab === "sync"} onclick={() => go("sync")}>Sync</button>
+    <button type="button" aria-current={tab === "settings"} onclick={() => go("settings")}>Settings</button>
+  </nav>
+{:else if !loadError}
+  <p class="screen hint" role="status">Loading…</p>
+{/if}

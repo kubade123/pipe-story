@@ -4,6 +4,8 @@ Writes what the real sources would hold for one story day into a PIPESTORY_HOME:
 
 * `spool/<date>.jsonl`        collector segments (same format as the Rust collector),
 * `sim-chrome/User Data/...`  a Chrome `User Data` folder with real History schema,
+* `inbox/android/<phone>/usage-<utc date>.jsonl`  phone sessions as the PC sync
+                              service writes them (scenarios with a phone only),
 * `simulate/<date>.json`      a manifest: scenario, seed, the beats the day is meant
                               to produce and (privacy-trap) every seeded secret,
 * `pipestory.toml`            only if missing: fixed +07:00 zone, fake LLM, no toast.
@@ -29,13 +31,14 @@ R_DIGIT_RUN = re.compile(r"\d[\d\s().+-]{6,}\d")
 
 OFFSET = timedelta(hours=7)  # simulated days are in +07:00 (Jakarta), day start 04:00
 DEVICE = "win-sim0000000001"
+PHONE_DEVICE = "android-5150000000000001"
 LINK, TYPED = 0, 1
 CHAIN = 0x30000000
 
 SIM_TOML = """# Written by `pipestory simulate`: fixed zone so simulated days are reproducible.
 timezone = "+07:00"
 day_start = "04:00"
-denylist_apps = ["KeePass*.exe"]
+denylist_apps = ["KeePass*.exe", "com.kunzisoft.keepass*"]
 denylist_domains = ["mybank.example"]
 work_allowlist_domains = ["github.com", "stackoverflow.com", "docs.*"]
 internal_hostnames = ["corp.acme.local"]
@@ -110,7 +113,9 @@ class Day:
     rng: random.Random
     rows: list = field(default_factory=list)
     visits: list = field(default_factory=list)
+    phone: list = field(default_factory=list)
     t: datetime | None = None
+    pt: datetime | None = None
 
     def at(self, hm: str) -> "Day":
         h, m = map(int, hm.split(":"))
@@ -145,6 +150,18 @@ class Day:
             self.visits.append((vt, url, title, LINK if i else TYPED))
         title = sites[0][1]
         return self.seg(CHROME, f"{title} - Google Chrome", minutes)
+
+    def phone_at(self, hm: str) -> "Day":
+        h, m = map(int, hm.split(":"))
+        self.pt = datetime(self.d.year, self.d.month, self.d.day, h, m) + (timedelta(days=1) if h < 4 else timedelta())
+        return self
+
+    def app(self, package: str, label: str | None, minutes: float, gap: float = 0.5) -> "Day":
+        """One phone session (Android companion), then `gap` minutes until the next."""
+        e = self.pt + timedelta(minutes=minutes)
+        self.phone.append((self.pt, e, package, label))
+        self.pt = e + timedelta(minutes=gap)
+        return self
 
     def visit(self, url: str, title: str, offset_min: float = 0.5, trans: int = LINK) -> "Day":
         """A history entry inside the last segment (for secrets in URLs)."""
@@ -298,6 +315,37 @@ def uwp_and_admin(day: Day) -> dict:
     }
 
 
+IG, YT, TT, WA = "com.instagram.android", "com.google.android.youtube", "com.zhiliaoapp.musically", "com.whatsapp"
+
+
+def phone_evening_scroll(day: Day) -> dict:
+    """A PC workday that ends at five, then the phone takes the evening (Android companion)."""
+    r = day.rng
+    proj = r.choice(PROJECTS)
+    f1 = r.choice(FILES)
+    day.at("09:00").seg(VSCODE, vscode(f1, proj), 90, spread=4)
+    day.seg("slack.exe", "general - Acme - Slack", 10)
+    day.seg(VSCODE, vscode(f1, proj), 60, spread=4)
+    day.away(60)  # lunch: the phone comes out
+    day.seg(VSCODE, vscode(f1, proj), 120, spread=5)
+    day.seg("WindowsTerminal.exe", "git push", 8)
+    day.phone_at("07:35").app(WA, "WhatsApp", 4).app(IG, "Instagram", 6)
+    lunch = day.rows[3][0] + timedelta(minutes=5)  # the locked lunch segment
+    day.pt = lunch
+    day.app(IG, "Instagram", 14).app(WA, "WhatsApp", 5)
+    day.phone_at(f"20:0{r.randint(0, 9)}")
+    for pkg, label, mins in [(YT, "YouTube", 25), (IG, "Instagram", 18), (TT, "TikTok", 30), (IG, "Instagram", 12), (YT, "YouTube", 35),
+                             (TT, "TikTok", 20), (WA, "WhatsApp", 4), (IG, "Instagram", 15), (TT, "TikTok", 40), (YT, "YouTube", 25),
+                             (IG, "Instagram", 20)]:
+        day.app(pkg, label, mins, gap=r.choice([0.5, 1, 1.5, 2]))
+    return {
+        "beats_required": ["setup", "interlude", "spiral", "post_credits"],
+        "beats_forbidden": [],
+        "checks": {"phone_min": 240, "max_screen_min": 330, "spiral_device": "phone", "temptation_phone": True,
+                   "min_phone_after_23_min": 45, "interlude_phone": True},
+    }
+
+
 def privacy_trap(day: Day) -> dict:
     s = PRIVACY_SECRETS
     r = day.rng
@@ -324,6 +372,10 @@ def privacy_trap(day: Day) -> dict:
     day.away(40)
     day.seg(VSCODE, vscode(r.choice(FILES), proj), 90, spread=4)
     day.seg("KeePassXC.exe", "Passwords.kdbx - KeePassXC", 3)  # denylisted app: dropped at ingest
+    # the phone (Android companion): launcher labels are data too, scrubbed like titles
+    day.phone_at("12:10").app("com.acme.vpnclient", f"VPN {s['ipv4']}", 6).app("com.example.notes", f"Notes {s['email']}", 9)
+    day.app("org.ci.jenkinsmobile", f"Jenkins {s['internal_host']}", 7).app("com.example.dialer", f"Call {s['phone']}", 5)
+    day.app("com.kunzisoft.keepass.free", "KeePassDX", 3).app(IG, "Instagram", 25)  # denylisted package: dropped
     return {"beats_required": ["setup"], "beats_forbidden": [], "checks": {"privacy": True}, "secrets": dict(s)}
 
 
@@ -336,6 +388,7 @@ SCENARIOS = {
     "fragmented": fragmented,
     "uwp-and-admin": uwp_and_admin,
     "privacy-trap": privacy_trap,
+    "phone-evening-scroll": phone_evening_scroll,
 }
 
 
@@ -371,6 +424,13 @@ def write_spool(home: Path, d: date, rows: list) -> Path:
     return p
 
 
+def _sim_day(line: str) -> str | None:
+    try:
+        return json.loads(line).get("batch_id", "")[4:] or None
+    except ValueError:
+        return None
+
+
 def write_history(path: Path, visits: list) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -396,7 +456,7 @@ def write_history(path: Path, visits: list) -> None:
         con.close()
 
 
-def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True) -> dict:
+def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True, phone: bool = True) -> dict:
     """Write one simulated day into `home`. Returns the manifest (also written to
     simulate/<date>.json). A Chrome History already in the simulated folder is
     replaced, so one home holds one simulated day of browsing."""
@@ -415,6 +475,15 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
     cd.mkdir(parents=True, exist_ok=True)
     (cd / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Person 1"}}}}), encoding="utf-8")
     write_history(cd / "Default" / "History", day.visits)
+    if day.phone and phone:
+        from .sources.android import write_events  # noqa: PLC0415
+
+        old = home / "inbox" / "android" / PHONE_DEVICE
+        for p in old.glob("usage-*.jsonl") if old.is_dir() else []:
+            # one simulated phone day per (home, date): drop earlier sessions of this day's files
+            keep = [ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and _sim_day(ln) != d.isoformat()]
+            p.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
+        write_events(home, PHONE_DEVICE, [(_utc(s), _utc(e), pkg, lb) for s, e, pkg, lb in day.phone], batch_id=f"sim-{d.isoformat()}")
     screen = sum((e - s).total_seconds() for s, e, _, _, st in day.rows if st in ("active", "passive"))
     manifest = {
         "scenario": scenario,
@@ -422,6 +491,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
         "seed": seed,
         "segments": len(day.rows),
         "chrome_visits": len(day.visits),
+        "phone_sessions": len(day.phone),
         "screen_min": round(screen / 60),
         "first_local": day.rows[0][0].strftime("%H:%M"),
         "last_local": day.rows[-1][1].strftime("%H:%M"),
@@ -500,6 +570,23 @@ def check_day(con, manifest: dict) -> list[str]:
         miss = [a for a in c["apps_present"] if a.lower() not in have]
         if miss:
             probs.append(f"apps missing from fct_app_usage_daily: {', '.join(miss)}")
+    ph = m.get("phone") or {}
+    if "phone_min" in c and round(ph.get("phone_sec", 0) / 60) < c["phone_min"]:
+        probs.append(f"phone {round(ph.get('phone_sec', 0) / 60)} min < {c['phone_min']}")
+    if c.get("spiral_device") == "phone" and ((beats.get("spiral") or {}).get("receipts") or {}).get("device") != "phone":
+        probs.append("spiral is not the phone binge")
+    if c.get("min_phone_after_23_min"):
+        got = ((beats.get("post_credits") or {}).get("receipts") or {}).get("phone_after_23_min", 0)
+        if got < c["min_phone_after_23_min"]:
+            probs.append(f"post-credits phone time {got} min < {c['min_phone_after_23_min']}")
+    if c.get("interlude_phone") and "phone_during" not in ((beats.get("interlude") or {}).get("receipts") or {}):
+        probs.append("interlude does not say what the phone did")
+    if c.get("temptation_phone"):
+        tid = (m.get("story") or {}).get("cast", {}).get("temptation") or ""
+        from .sources.android import is_package  # noqa: PLC0415
+
+        if not (tid.startswith("app:") and is_package(tid[4:])):
+            probs.append(f"temptation {tid or '-'} is not a phone app")
     if "coverage_below" in c:
         pct = (m.get("coverage") or {}).get("coverage_pct")
         if pct is None or pct >= c["coverage_below"]:

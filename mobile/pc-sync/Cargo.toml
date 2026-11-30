@@ -1,0 +1,19 @@
+[package]
+name = "pipestory-sync"
+version = "0.5.0"
+description = "PipeStory phone companion sync service (the desktop app's sync module as a command, for CI and headless PCs)"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "pipestory-sync"
+path = "src/main.rs"
+
+# Same versions as app/src-tauri/Cargo.toml: both compile app/src-tauri/src/sync/.
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["ring"] }
+ring = "0.17"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+base64 = "0.22"
+serde_json = "1"

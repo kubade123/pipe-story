@@ -163,7 +163,7 @@ Every event carries `device_id` and `source`. Each source is a plug-in writing t
 | Source | What it can give | Notes |
 |---|---|---|
 | Second PC | Same as MVP collector | Same app |
-| Android | App usage (UsageStatsManager), photos, location, steps | Companion app |
+| Android | App usage (UsageStatsManager), photos, location, steps | Companion app: v0.5 preview syncs app usage and notes over the LAN and reads episodes ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)); photos, location, steps not collected |
 | iPhone | Photos, location, health, calendar, voice notes | Screen Time data is not available to third-party apps |
 | Calendar | Meetings, events | Read-only |
 | Music | What you listened to | Soundtrack of the episode |

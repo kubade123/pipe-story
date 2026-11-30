@@ -50,6 +50,8 @@ export interface Episode {
   learned: string[];
   stats: { label: string; value: string }[];
   top_apps: { name: string; time: string }[];
+  /** Android companion: the phone's top apps (absent when no phone is paired). */
+  phone_top_apps?: { name: string; time: string }[];
   beats: Beat[];
   strip: StripSegment[];
   validation_status: "passed" | "retried" | "template";
