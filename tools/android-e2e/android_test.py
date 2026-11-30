@@ -174,7 +174,14 @@ class Run:
 
     def has(self, *needles: str) -> list[str]:
         # case-insensitive: innerText follows CSS text-transform (eyebrows are uppercase)
-        body = self.page.text().lower()
+        # the screens re-render after a background sync: wait (up to 20 s) for all of them
+        end = time.time() + 20
+        body = ""
+        while time.time() < end:
+            body = (self.page.text() or "").lower()
+            if all(n.lower() in body for n in needles):
+                break
+            time.sleep(0.5)
         return [self.expect(n.lower() in body, f"shows {n!r}") for n in needles]
 
     def screen(self, name: str, timeout: float = 30) -> None:

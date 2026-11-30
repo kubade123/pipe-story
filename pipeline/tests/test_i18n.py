@@ -61,9 +61,7 @@ def test_language_settings(home, monkeypatch):
     from pipestory import settings
 
     cfg_lang = {"language": {"app": "auto", "stories": "same"}}
-    monkeypatch.setenv("LANG", "id_ID.UTF-8")
-    monkeypatch.delenv("LC_ALL", raising=False)
-    monkeypatch.delenv("LC_MESSAGES", raising=False)
+    monkeypatch.setattr(i18n, "system_language", lambda: "id")  # Windows: GetUserDefaultLocaleName
     assert i18n.app_language(cfg_lang) == "id" and i18n.story_language(cfg_lang) == "id"
     assert i18n.story_language({"language": {"app": "id", "stories": "en"}}) == "en"
     assert i18n.story_language({"language": {"app": "en"}}) == "en"
