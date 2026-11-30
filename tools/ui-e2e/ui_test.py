@@ -421,6 +421,8 @@ class UiTest:
         print(f"  {voice}: {title!r}, hook {len(hook)} chars, {len(acts)} act(s)")
         assert title and len(hook) > 20 and acts, "episode view is missing the title, the hook or acts"
         assert pressed == [voice.capitalize()], f"voice buttons pressed: {pressed}"
+        byline = self.text(".byline")
+        assert ("fake-1" in byline or "PipeStory template" in byline) and "llama" not in byline, f"byline names the wrong writer: {byline!r}"
 
     def build_episode(self) -> None:
         self.health()

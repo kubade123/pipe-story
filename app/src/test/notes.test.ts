@@ -55,7 +55,7 @@ describe("Director's commentary", () => {
     await fireEvent.input(screen.getByLabelText("Your note"), { target: { value: "Tired but proud. Tomorrow I will write the docs." } });
     await fireEvent.click(screen.getByRole("button", { name: "Save note" }));
     expect(api.notesAddText).toHaveBeenCalledWith("2026-11-27", "Tired but proud. Tomorrow I will write the docs.");
-    expect(await screen.findByText("⛅ mixed")).toBeTruthy();
+    expect(await screen.findByText("mixed")).toBeTruthy();
     expect(screen.getByText(/Promised:/).closest("p")?.textContent).toContain("write the docs");
     await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(api.notesDelete).not.toHaveBeenCalled();

@@ -94,7 +94,7 @@
     <p class="dek">{episode.dek}</p>
     <div class="byline">
       <div class="avatar" aria-hidden="true">P</div>
-      <div>Narrated by PipeStory<br />{episode.validation_status === "template" ? "Template episode" : `Written by ${episode.model}`}</div>
+      <div>Narrated by PipeStory<br />{episode.validation_status === "template" || !episode.model || episode.model === "template" ? "Written by the PipeStory template" : `Written by ${episode.model}`}</div>
       {#if voices}
       <div class="persona" role="group" aria-label="Narrator voice">
         {#each VOICES as v (v.id)}
