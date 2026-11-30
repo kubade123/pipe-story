@@ -187,7 +187,13 @@ def template_episode(inp: dict) -> dict:
         r = s["receipts"]
         moment = {
             "setup": f"At {r['start']} you sat down with {r.get('primary_app', 'a plan')} and a plan.",
-            "spiral": f"At {r['start']} you opened Chrome to look one thing up.",
+            "spiral": (
+                f"At {r['start']} the phone came out for a minute."
+                if r.get("device") == "phone"
+                else f"At {r['start']} you opened Chrome to look one thing up."
+                if "pages" in r
+                else f"At {r['start']} the apps started taking turns."
+            ),
             "interlude": f"At {r['start']} the screen went quiet.",
             "turn": f"At {r['start']} you opened {r.get('primary_app', 'your editor')} and the day turned.",
             "breakthrough": f"At {r['start']} something new appeared on screen.",
