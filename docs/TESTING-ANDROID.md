@@ -119,8 +119,8 @@ The PC writes what happened to `logs\sync.log` in its data folder (Settings → 
 ### Signing key
 
 The release APK is signed with a key made once for this project (RSA 4096, PKCS#12, alias `pipestory`). It is **not** in
-the repository. CI gets it from four GitHub Actions secrets: `ANDROID_KEYSTORE_B64` (the keystore, base64),
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The owner's copy is
+the repository. CI gets it from three GitHub Actions secrets: `ANDROID_KEYSTORE_B64` (the keystore, base64),
+`ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`; the alias `pipestory` is in the workflow. The owner's copy is
 `~/.config/pipestory/android-release.jks` with its passwords in `~/.config/pipestory/android-release.env` (both mode 600)
 on the build machine; keep a backup of both somewhere safe (a password manager), because Android only installs an update
 over an existing app if it is signed with the same key.
@@ -132,7 +132,6 @@ keytool -genkeypair -keystore new.jks -storetype PKCS12 -alias pipestory -keyalg
 base64 -w0 new.jks | gh secret set ANDROID_KEYSTORE_B64 -R kubade123/pipe-story
 gh secret set ANDROID_KEYSTORE_PASSWORD -R kubade123/pipe-story   # paste, never in a command line or a file in the repo
 gh secret set ANDROID_KEY_PASSWORD -R kubade123/pipe-story
-gh secret set ANDROID_KEY_ALIAS -R kubade123/pipe-story --body pipestory
 ```
 
 Then re-run the `android` workflow; `apk` prints the new certificate (`PipeStory.apk.cert.txt` in the artifact).

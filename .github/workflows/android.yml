@@ -100,7 +100,8 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # the alias is not secret (a secret "pipestory" would mask the word in every log)
+          KEY_ALIAS: pipestory
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$KS_B64" ]; then echo "::warning::no ANDROID_KEYSTORE_B64 secret: the release APK is not signed"; exit 0; fi
