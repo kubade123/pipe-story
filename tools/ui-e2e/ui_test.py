@@ -745,7 +745,7 @@ class UiTest:
         # today's episode: On this day, stars
         self.click(self.button("Episodes", "//nav"))
         self.d.execute_script("location.reload()")
-        self.wait(lambda: t_label in self.eyebrow(), 30, "today's episode")
+        self.wait(lambda: t_label in self.eyebrow() and not self.eyebrow().startswith("Episode 1 "), 30, "today's episode")
         self.wait(lambda: self.css('[data-testid="onthisday"]'), 30, "On this day")
         assert "a year ago" in self.text('[data-testid="onthisday"]'), self.text('[data-testid="onthisday"]')
         self.click(self.one('[data-testid="star-episode"]'))
@@ -756,7 +756,8 @@ class UiTest:
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("episode-starred-on-this-day")
         self.click(self.css('[data-testid="onthisday"] button')[0])
-        self.wait(lambda: ago_label in self.eyebrow() and str(ago.year) not in t_label, 20, "the episode from a year ago")
+        # the day a year ago is the oldest episode: number 1 (labels carry no year)
+        self.wait(lambda: self.eyebrow().startswith(f"Episode 1 · {ago_label}"), 20, "the episode from a year ago")
         print(f"  on this day: {ago} ({ago_label})")
         # Looking back
         self.click(self.button("Looking back", "//nav"))
