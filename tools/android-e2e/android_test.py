@@ -79,6 +79,21 @@ class Page:
         raise Fail(f"no WebView DevTools socket for {PKG} ({last})")
 
     def eval(self, expr: str, timeout: float = 60):
+        """Evaluate in the page. The WebView may recycle its DevTools socket or page
+        (activity restart, first-run reload): reconnect once and retry."""
+        try:
+            return self._eval(expr, timeout)
+        except (websocket.WebSocketException, ConnectionError, OSError) as e:
+            print(f"  (devtools connection lost: {type(e).__name__}; reconnecting)", flush=True)
+            try:
+                self.ws.close()
+            except Exception:
+                pass
+            time.sleep(2)
+            self.connect()
+            return self._eval(expr, timeout)
+
+    def _eval(self, expr: str, timeout: float = 60):
         self.n += 1
         msg_id = self.n
         self.ws.send(json.dumps({"id": msg_id, "method": "Runtime.evaluate",
@@ -301,9 +316,13 @@ def main() -> int:
     try:
         r.main()
         print("ANDROID E2E PASSED", flush=True)
-    except Fail as e:
+    except Exception as e:  # noqa: BLE001 - every failure gets a screenshot and the log
         code = 1
-        print(f"ANDROID E2E FAILED: {e}", flush=True)
+        if not isinstance(e, Fail):
+            import traceback  # noqa: PLC0415
+
+            traceback.print_exc()
+        print(f"ANDROID E2E FAILED: {type(e).__name__}: {e}", flush=True)
         try:
             r.shot("failure", [str(e)[:300]])
         except Exception:
