@@ -456,6 +456,46 @@ def write_history(path: Path, visits: list) -> None:
         con.close()
 
 
+def write_favicons(path: Path, visits: list) -> None:
+    """Chrome's Favicons database for the visited pages: one small PNG per host
+    (a colour square), so generated snapshot cards show favicons in tests."""
+    import hashlib  # noqa: PLC0415
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    from .images import solid_png  # noqa: PLC0415
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    con = sqlite3.connect(path)
+    try:
+        con.executescript(
+            """
+            CREATE TABLE favicons(id INTEGER PRIMARY KEY, url LONGVARCHAR NOT NULL, icon_type INTEGER DEFAULT 1);
+            CREATE TABLE favicon_bitmaps(id INTEGER PRIMARY KEY, icon_id INTEGER NOT NULL, last_updated INTEGER DEFAULT 0,
+                image_data BLOB, width INTEGER DEFAULT 0, height INTEGER DEFAULT 0, last_requested INTEGER DEFAULT 0);
+            CREATE TABLE icon_mapping(id INTEGER PRIMARY KEY, page_url LONGVARCHAR NOT NULL, icon_id INTEGER);
+            """
+        )
+        icon_of: dict[str, int] = {}
+        for _, url, _, _ in visits:
+            host = (urlsplit(url).hostname or "").lower()
+            if not host:
+                continue
+            if host not in icon_of:
+                h = hashlib.sha256(host.encode()).digest()
+                cur = con.execute("INSERT INTO favicons(url) VALUES (?)", (f"https://{host}/favicon.ico",))
+                icon_of[host] = cur.lastrowid
+                con.execute(
+                    "INSERT INTO favicon_bitmaps(icon_id, image_data, width, height) VALUES (?,?,16,16)",
+                    (cur.lastrowid, solid_png(16, (h[0] // 2 + 40, h[1] // 2 + 40, h[2] // 2 + 40))),
+                )
+            con.execute("INSERT INTO icon_mapping(page_url, icon_id) VALUES (?,?)", (url, icon_of[host]))
+        con.commit()
+    finally:
+        con.close()
+
+
 def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bool = True, phone: bool = True) -> dict:
     """Write one simulated day into `home`. Returns the manifest (also written to
     simulate/<date>.json). A Chrome History already in the simulated folder is
@@ -484,6 +524,7 @@ def simulate(home: Path, scenario: str, d: date, seed: int = 1, write_config: bo
             keep = [ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and _sim_day(ln) != d.isoformat()]
             p.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
         write_events(home, PHONE_DEVICE, [(_utc(s), _utc(e), pkg, lb) for s, e, pkg, lb in day.phone], batch_id=f"sim-{d.isoformat()}")
+    write_favicons(cd / "Default" / "Favicons", day.visits)
     screen = sum((e - s).total_seconds() for s, e, _, _, st in day.rows if st in ("active", "passive"))
     manifest = {
         "scenario": scenario,

@@ -26,17 +26,81 @@ import traceback
 from pathlib import Path
 
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.options import ArgOptions
 from selenium.webdriver.support.ui import WebDriverWait
 
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PipeStory"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUMID_KEY = r"Software\Classes\AppUserModelId\app.pipestory.desktop"
+TASK = "PipeStory Morning"
+
+
+def reg_value(key: str, name: str):
+    """HKCU value or None (Windows only)."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        return None
+
+
+def task_xml() -> str | None:
+    r = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/XML"], capture_output=True)
+    if r.returncode != 0:
+        return None
+    raw = r.stdout
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:200]:
+        return raw.decode("utf-16", "replace")
+    return raw.decode("utf-8", "replace")
+
+
+def app_processes() -> list[int]:
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq pipestory-app.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True)
+    return [int(line.split('","')[1]) for line in r.stdout.splitlines() if line.startswith('"pipestory-app.exe"')]
+
+
+def main_window(pid: int, visible_only: bool = True) -> int | None:
+    """The top-level window titled PipeStory owned by `pid` (visible only, by default)."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == "PipeStory" and (user32.IsWindowVisible(hwnd) or not visible_only):
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+
+def main_window_visible(pid: int) -> bool:
+    return main_window(pid) is not None
+
+
+def close_window(hwnd: int) -> None:
+    """What the title bar's X does: WM_CLOSE."""
+    import ctypes
+
+    ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
 
 
 class UiTest:
     def __init__(self, app: str, out: Path, driver_url: str, edgedriver: str = "", port: int = 0):
+        self.collector_exe = str(Path(app).with_name("pipestory-collector.exe"))
         self.out = out
         self.out.mkdir(parents=True, exist_ok=True)
         self.n = 0
@@ -139,7 +203,19 @@ class UiTest:
         return " ".join(e.text for e in self.css(sel))
 
     def h1(self) -> str:
-        return self.one("h1").text.strip()
+        # the episode view re-mounts on navigation: retry a stale element
+        for _ in range(5):
+            try:
+                return self.one("h1").text.strip()
+            except StaleElementReferenceException:
+                time.sleep(0.2)
+        return ""
+
+    def eyebrow(self) -> str:
+        try:
+            return self.text('[data-testid="episode"] .hero .eyebrow')
+        except StaleElementReferenceException:
+            return ""
 
     def shown(self, sel: str) -> list:
         return [e for e in self.css(sel) if e.is_displayed()]
@@ -193,6 +269,22 @@ class UiTest:
         self.wait(lambda: self.h1() == "Health check", 30, "Health after the wizard")
         toml = DATA / "pipestory.toml"
         assert toml.exists(), f"the wizard did not write {toml}"
+        self.registered("after the wizard")
+
+    def registered(self, when: str) -> None:
+        """M3: the app applied [app]: autostart at logon (--background), the backup
+        morning task and the toast sender name."""
+        try:
+            self.wait(lambda: reg_value(RUN_KEY, "PipeStory") and task_xml() and reg_value(AUMID_KEY, "DisplayName"), 30, f"autostart, task and toast registration {when}")
+        except AssertionError:
+            print(f"  Run={reg_value(RUN_KEY, 'PipeStory')!r} task={(task_xml() or '')[:120]!r} AUMID={reg_value(AUMID_KEY, 'DisplayName')!r}")
+            raise
+        run = reg_value(RUN_KEY, "PipeStory")
+        assert "pipestory-app.exe" in run.lower() and "--background" in run, run
+        assert reg_value(AUMID_KEY, "DisplayName") == "PipeStory"
+        xml = task_xml()
+        assert "--morning" in xml and "pipestory-app.exe" in xml.lower() and "<StartWhenAvailable>true" in xml, xml[:400]
+        print(f"  registered {when}: Run = {run}; task '{TASK}' present; AUMID DisplayName = PipeStory")
 
     def settings(self) -> None:
         self.click(self.button("Settings", "//nav"))
@@ -267,6 +359,25 @@ class UiTest:
         self.button("Stop", "//ul[@class='checks']", 30)
         assert "Running" in self.css("ul.checks li.check")[0].text, self.css("ul.checks li.check")[0].text
         self.shot("collector-running")
+        # M3: the app restarts a collector that dies (here: killed)
+        subprocess.run(["taskkill", "/F", "/IM", "pipestory-collector.exe"], capture_output=True)
+        print("  collector killed; waiting for the supervisor")
+        self.wait(lambda: subprocess.run([self.collector_exe, "status"], capture_output=True).returncode == 0, 45, "the supervisor to restart the collector")
+        self.click(self.button("Check again"))
+        self.wait(lambda: "Restarted 1 time" in self.text('[data-testid="restarts"]'), 30, "restart count in Health")
+        assert "Running" in self.css("ul.checks li.check")[0].text
+        self.shot("collector-restarted")
+        # M3: pause and resume (the tray uses the same commands)
+        self.click(self.button("Pause 15 min"))
+        self.wait(lambda: "Paused until" in self.text('[data-testid="tracking"]'), 15, "paused state")
+        until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
+        assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
+        self.expect({'[data-testid="tracking"] button': 1}, 5, "Resume button")
+        self.shot("tracking-paused")
+        self.click(self.button("Resume tracking"))
+        self.wait(lambda: not (DATA / "pause_until").exists(), 10, "pause file removed")
+        self.button("Pause until resumed", timeout=10)
+        print(f"  paused until {until}, resumed")
         print("  collector running; recording 30 s")
         time.sleep(30)
         self.click(self.button("Stop", "//ul[@class='checks']"))
@@ -316,12 +427,150 @@ class UiTest:
         self.one('[data-testid="episode"]', 60)
         self.check_episode("roast")
         self.shot("episode-view")
+        self.journal_motion()
         self.click(self.button("Coach", "//div[@class='persona']"))
         self.wait(lambda: self.button("Coach", "//div[@class='persona']").get_attribute("aria-pressed") == "true", 120, "coach voice")
         assert not self.css('[data-testid="episode"] .notice.err'), self.text('[data-testid="episode"] .notice')
         self.d.execute_script("window.scrollTo(0, 0)")
         self.check_episode("coach")
         self.shot("episode-voice-coach")
+
+    def motion(self, value: str) -> None:
+        """Emulate prefers-reduced-motion (`reduce` / `no-preference`) and reload:
+        CI runners report `reduce`, so both paths are tested on purpose."""
+        self.d.execute_cdp_cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": value}]})
+        self.d.execute_script("location.reload()")
+        time.sleep(1)
+        self.expect({'[data-testid="episode"] h1': 1}, 30, f"episode after reload ({value})")
+        # with motion, a polaroid stays invisible until its act is reached: count, not visibility
+        self.wait(lambda: self.css('[data-testid="polaroid"]'), 10, "polaroids in the page")
+
+    def journal_motion(self) -> None:
+        """M3 journal: reduced motion shows everything at once; with motion, polaroid
+        cards drop in, act dots light up and the rail fills while reading,
+        highlights are drawn in; then the dark theme."""
+        self.motion("reduce")
+        assert not self.d.execute_script("return !!document.querySelector('article.armed')"), "motion armed although reduced"
+        chapters = len(self.css("section.story article.chapter"))
+        assert len(self.css("section.story article.chapter.seen")) == chapters, "reduced motion: acts not all shown as read"
+        assert all(p.value_of_css_property("opacity") == "1" for p in self.css('[data-testid="polaroid"]')), "reduced motion: hidden polaroid"
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", self.css('[data-testid="polaroid"]')[-1])
+        self.shot("episode-reduced-motion")
+        self.motion("no-preference")
+        self.d.execute_script("window.scrollTo(0, 0)")
+        time.sleep(0.5)
+        armed = self.d.execute_script("return !!document.querySelector('article.armed')")
+        chapters = len(self.css("section.story article.chapter"))
+        seen_top = len(self.css("section.story article.chapter.seen"))
+        fill_top = self.d.execute_script("return getComputedStyle(document.querySelector('.rail i')).transform")
+        pols = self.css('[data-testid="polaroid"]')
+        assert pols, "no polaroid cards in the episode"
+        print(f"  journal: {chapters} acts, {len(pols)} polaroid(s), motion armed={armed}, acts read at the top={seen_top}")
+        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", pols[0])
+        self.wait(lambda: pols[0].find_element(By.XPATH, "./ancestor::article[contains(@class,'chapter')]").get_attribute("class").count("seen"), 10, "the act with the photo is read")
+        time.sleep(1.2)  # the drop-in animation
+        cap = pols[0].find_element(By.TAG_NAME, "figcaption").text.strip()
+        assert cap and pols[0].is_displayed(), "polaroid without caption"
+        assert pols[0].value_of_css_property("opacity") == "1", "polaroid did not appear"
+        kinds = [p.get_attribute("data-kind") for p in pols]
+        print(f"  polaroids: {kinds}, first caption {cap!r}")
+        self.shot("episode-polaroid")
+        self.d.execute_script("window.scrollTo(0, document.body.scrollHeight)")
+        self.wait(lambda: len(self.css("section.story article.chapter.seen")) == chapters, 10, "every act dot lit after reading to the end")
+        fill_end = self.d.execute_script("return getComputedStyle(document.querySelector('.rail i')).transform")
+        prog = self.d.execute_script("return getComputedStyle(document.querySelector('.progress')).transform")
+        assert armed, "motion not armed with prefers-reduced-motion: no-preference"
+        assert seen_top < chapters, f"all {chapters} acts lit before reading"
+        if armed:
+            assert fill_end != fill_top, f"the rail did not fill ({fill_top} -> {fill_end})"
+            assert prog not in ("none", "matrix(0, 0, 0, 1, 0, 0)"), f"scroll progress did not move ({prog})"
+        marks = self.css("section.story mark")
+        time.sleep(1)
+        if marks:
+            size = marks[0].value_of_css_property("background-size")
+            assert size.startswith("100%"), f"highlight not drawn in: {size}"
+        self.shot("episode-end-of-day")
+        # dark theme
+        self.d.execute_script("window.scrollTo(0, 0)")
+        theme = self.one(".bar-in > .pill:last-child")
+        while "Dark" not in theme.text:
+            self.click(theme)
+            time.sleep(0.3)
+        bg = self.d.execute_script("return getComputedStyle(document.body).backgroundColor")
+        assert bg in ("rgb(19, 20, 24)",), f"dark theme background {bg}"
+        self.shot("episode-dark")
+        while "Auto" not in theme.text:
+            self.click(theme)
+            time.sleep(0.3)
+
+    def morning_and_single_instance(self, app: str, exe: str) -> None:
+        """M3: the backup task's `--morning` and a toast click (`pipestory://episode/D`)
+        reach the RUNNING app (single instance); the morning trigger builds D-1."""
+        # morning at 04:00: D-1 is always due (never before the day has ended)
+        self.click(self.button("Settings", "//nav"))
+        self.wait(lambda: self.h1() == "Settings", what="Settings page")
+        auto = self.one("#a-autostart", 30)
+        assert auto.is_selected(), "autostart should be on by default"
+        self.click(auto)
+        self.click(self.button("Save settings"))
+        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.wait(lambda: reg_value(RUN_KEY, "PipeStory") is None, 30, "autostart removed after unticking it")
+        print("  autostart off: Run value removed")
+        self.click(self.one("#a-autostart"))
+        self.d.execute_script("const e = document.querySelector('#a-morning'); e.value = '04:00'; e.dispatchEvent(new Event('input', {bubbles: true}));")
+        self.d.execute_script("document.querySelector('#a-morning').scrollIntoView({block: 'center'})")
+        self.shot("settings-app")
+        self.click(self.button("Save settings"))
+        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.wait(lambda: reg_value(RUN_KEY, "PipeStory") and "T04:00:00" in (task_xml() or ""), 30, "autostart back on and the task at 04:00")
+        assert 'morning_time = "04:00"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
+        # yesterday gets a simulated day, then the "backup task" fires while the app runs
+        h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
+        from datetime import date, timedelta
+
+        yday = (date.fromisoformat(h["today"]) - timedelta(days=1)).isoformat()
+        sim_home = Path(os.environ.get("RUNNER_TEMP", str(Path.home()))) / "pipestory-sim-yday"
+        env = dict(os.environ, PIPESTORY_HOME=str(sim_home))
+        subprocess.run([exe, "simulate", "--scenario", "rabbit-hole-morning", "--date", yday], env=env, check=True, capture_output=True)
+        (DATA / "spool" / f"{yday}.jsonl").write_bytes((sim_home / "spool" / f"{yday}.jsonl").read_bytes())
+        before = app_processes()
+        assert len(before) == 1, f"expected one app process, got {before}"
+        r = subprocess.run([app, "--morning"], timeout=60)
+        print(f"  second launch with --morning exited with {r.returncode}")
+        self.click(self.button("Episodes", "//nav"))
+        self.wait(lambda: len(self.css('nav.daynav button')) >= 2, 240, "the morning build of yesterday (episode list)")
+        assert app_processes() == before, f"a second app instance stayed: {app_processes()}"
+        log = (DATA / "logs" / "app.log").read_text(encoding="utf-8", errors="replace")
+        assert '"action":"built"' in log.replace(" ", ""), "app.log has no morning build"
+        print(f"  morning build of {yday} done in the running app")
+        # a toast click for yesterday's episode: second launch with the link
+        # episodes are told apart by their date label (two days can share a title)
+        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"]
+        t_label = json.loads((DATA / "episodes" / f"{h['today']}.json").read_text(encoding="utf-8"))["date_label"]
+        self.wait(lambda: t_label in self.eyebrow(), 20, "today's episode first")
+        subprocess.run([app, f"pipestory://episode/{yday}"], timeout=60)
+        self.wait(lambda: y_label in self.eyebrow(), 30, "the episode from the link")
+        self.expect({'[data-testid="episode"] h1': 1, 'nav.epnav button': 1}, 30, "yesterday's episode")
+        self.wait(lambda: self.css('[data-testid="polaroid"]'), 10, "yesterday's polaroids")  # hidden until reached (motion on)
+        assert app_processes() == before
+        self.shot("episode-from-link")
+        # episode navigation: next -> today
+        self.click(self.one("nav.epnav button.next"))
+        self.wait(lambda: t_label in self.eyebrow(), 20, "next episode (today)")
+        self.click(self.one("nav.epnav button.prev"))
+        self.wait(lambda: y_label in self.eyebrow(), 20, "previous episode (yesterday)")
+        print("  link and prev/next navigation ok")
+        # closing the window keeps the app in the tray; a plain second launch brings it back
+        pid = before[0]
+        assert main_window_visible(pid)
+        close_window(main_window(pid))
+        self.wait(lambda: not main_window_visible(pid), 15, "the window to hide")
+        assert app_processes() == before, "closing the window quit the app"
+        subprocess.run([app], timeout=60)
+        self.wait(lambda: main_window_visible(pid), 15, "the window to come back on a second launch")
+        assert app_processes() == before
+        print("  close -> hidden in the tray, second launch -> shown again (one process)")
+        self.shot("window-back-from-tray")
 
     def data_folder_button(self) -> None:
         self.click(self.button("Settings", "//nav"))
@@ -394,6 +643,7 @@ def main() -> int:
         t.health_and_collector()
         t.add_simulated_morning(a.cli)
         t.build_episode()
+        t.morning_and_single_instance(a.app, a.cli)
         t.data_folder_button()
         t.phone_companion()
     except Exception as e:  # noqa: BLE001 - reported below, with a screenshot

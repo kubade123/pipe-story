@@ -132,12 +132,28 @@ manual runs (not on pushes to main, to keep CI time down):
    - a simulated workday (`pipestory.exe simulate`) is added to today's spool so the episode
      has acts; Build today's episode → episode view with title, hook and acts; switch the voice
      to Coach;
+   - M3: after the wizard the autostart value (`--background`), the **PipeStory Morning** task and the toast
+     registration exist; the collector is killed and the supervisor restarts it ("Restarted 1 time");
+     Pause 15 min writes `pause_until` and shows "Paused until", Resume removes it; the journal has
+     polaroid cards (visible after their act is reached), all act dots lit and the rail and progress bar
+     moved after reading to the end, highlights drawn in, dark theme; Settings → App: unticking autostart
+     removes the Run value, morning time 04:00 rewrites the task; a simulated yesterday + a second
+     `pipestory-app.exe --morning` → the running app builds yesterday (still one process); a second launch
+     with `pipestory://episode/<yesterday>` opens it; previous/next buttons; WM_CLOSE hides the window
+     (process stays), a plain second launch shows it again;
    - Settings: the Open data folder button and the data folder path;
    - Settings → Phone companion: off by default; on shows a QR code and a one-time pairing
      code, and the in-app sync service answers TLS on the LAN address with the certificate the
      code pins; off stops it (`sync/state.json`, `logs/sync.log`);
 3. silent uninstall: the program is gone, `pipestory.toml`, the DuckDB file and the episodes
    are kept.
+3. silent uninstall: the program, the autostart value, the morning task and the toast registration
+   are gone; `pipestory.toml`, the DuckDB file and the episodes are kept.
+
+Not testable in CI: clicking the tray menu itself (Windows offers no automation for the
+notification area from a service session) and the toast's look. Both go through the same code as
+the tested paths (pause/resume commands, `navigate` events, `pipestory://` links); the owner checks
+them by hand (docs/TESTING-M3.md).
 
 Each step saves a PNG; artifact **`ui-screenshots`** (with `console-errors.json`,
 `steps.json`, the tauri-driver output and the app's logs). Console errors are collected by

@@ -53,6 +53,7 @@ class Config:
     llm: dict = field(default_factory=dict)
     narrator: dict = field(default_factory=dict)
     notify: dict = field(default_factory=dict)
+    app: dict = field(default_factory=dict)
     load_warnings: list = field(default_factory=list, repr=False, compare=False)
 
     @property

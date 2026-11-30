@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import DayStrip from "./DayStrip.svelte";
-  import { markPieces, ROLE_LABEL } from "./text";
-  import type { Episode, Voice } from "./types";
+  import Polaroid from "./Polaroid.svelte";
+  import { markPieces, ROLE_LABEL, shortDate } from "./text";
+  import type { Episode, IndexEntry, Photo, Voice } from "./types";
 
   let {
     episode,
@@ -10,7 +11,19 @@
     error = null,
     onvoice,
     voices = true,
-  }: { episode: Episode; busyVoice?: Voice | null; error?: string | null; onvoice?: (v: Voice) => void; voices?: boolean } = $props();
+    prev = null,
+    next = null,
+    onnav,
+  }: {
+    episode: Episode;
+    busyVoice?: Voice | null;
+    error?: string | null;
+    onvoice?: (v: Voice) => void;
+    voices?: boolean;
+    prev?: IndexEntry | null;
+    next?: IndexEntry | null;
+    onnav?: (date: string) => void;
+  } = $props();
 
   const VOICES: { id: Voice; label: string }[] = [
     { id: "roast", label: "Roast" },
@@ -19,6 +32,12 @@
   ];
   const beatTime = $derived(new Map(episode.beats.map((b) => [b.beat_id, b.start])));
   const hookParas = $derived(episode.hook.split(/\n+/).filter(Boolean));
+  const photosByBeat = $derived.by(() => {
+    const m = new Map<string, Photo[]>();
+    for (const p of episode.photos ?? []) m.set(p.beat_id, [...(m.get(p.beat_id) ?? []), p]);
+    return m;
+  });
+  const TILTS = [-2, 2.5, -1.5, 2];
 
   let story: HTMLElement | undefined = $state();
   let fill: HTMLElement | undefined = $state();
@@ -44,6 +63,14 @@
       const r = story.getBoundingClientRect();
       const p = (innerHeight * 0.6 - r.top) / r.height;
       fill.style.transform = `scaleY(${Math.max(0, Math.min(1, p))})`;
+      // a jump (End key, scrollbar) skips acts the observer never sees: everything
+      // above the reading line counts as read
+      chapters().forEach((c) => {
+        if (!c.classList.contains("seen") && c.getBoundingClientRect().top < innerHeight * 0.75) {
+          c.classList.add("seen");
+          io.unobserve(c);
+        }
+      });
     };
     addEventListener("scroll", onScroll, { passive: true });
     onScroll();
@@ -129,6 +156,11 @@
             {#each act.paragraphs as p, i (i)}
               <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>
             {/each}
+            {#if photosByBeat.get(act.beat_id)?.length}
+              <div class="photos">
+                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} />{/each}
+              </div>
+            {/if}
             {#if act.receipts.length}
               <div class="receipts">{#each act.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>
             {/if}
@@ -150,6 +182,21 @@
       <h3>What I've learned about you</h3>
       <ul>{#each episode.learned as l, i (i)}<li>{l}</li>{/each}</ul>
     </aside>
+  {/if}
+
+  {#if prev || next}
+    <nav class="epnav" aria-label="Other episodes">
+      {#if prev}
+        <button type="button" class="prev" onclick={() => onnav?.(prev.story_date)}>
+          <small>← Episode {prev.episode_no} · {shortDate(prev.story_date)}</small><span>{prev.title}</span>
+        </button>
+      {/if}
+      {#if next}
+        <button type="button" class="next" onclick={() => onnav?.(next.story_date)}>
+          <small>Episode {next.episode_no} · {shortDate(next.story_date)} →</small><span>{next.title}</span>
+        </button>
+      {/if}
+    </nav>
   {/if}
 
   <footer>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { collector, health, listEpisodes, runJob } from "./api";
-  import type { CollectorState, HealthCheck } from "./settings-types";
+  import { collector, health, listEpisodes, morningCheck, onAppEvent, pauseTracking, resumeTracking, runJob } from "./api";
+  import type { CollectorState, HealthCheck, MorningAnswer } from "./settings-types";
   import type { Voice } from "./types";
 
   let { onepisode }: { onepisode?: (date: string | null) => void } = $props();
@@ -13,6 +13,36 @@
   let job: { title: string; lines: string[]; done: boolean; code: number | null; error: string } | null = $state(null);
   let newest: string | null = $state(null);
   let voice: Voice = $state("coach");
+  let morning: MorningAnswer | null = $state(null);
+  let morningBusy = $state(false);
+
+  const MORNING_TEXT: Record<string, (m: MorningAnswer) => string> = {
+    not_setup: () => "Finish the setup first.",
+    not_due: (m) => `Yesterday's episode (${m.date}) will be built at ${m.due_local?.slice(11)}.`,
+    exists: (m) => `Yesterday's episode (${m.date}) is ready. Next build tomorrow at ${m.morning_time}.`,
+    no_data: (m) => `Nothing was recorded on ${m.date}, so there is no episode for it.`,
+    built: (m) => `Built yesterday's episode (${m.date}): ${m.title ?? ""}`,
+    failed: (m) => `Building ${m.date} failed; PipeStory tries again in 30 minutes. ${m.message ?? ""}`,
+  };
+
+  async function checkMorning() {
+    morningBusy = true;
+    try {
+      morning = await morningCheck();
+    } catch (e) {
+      loadError = String(e);
+    } finally {
+      morningBusy = false;
+    }
+  }
+
+  async function pause(minutes: number | null) {
+    try {
+      col = minutes === -1 ? await resumeTracking() : await pauseTracking(minutes);
+    } catch (e) {
+      loadError = String(e);
+    }
+  }
 
   async function refresh() {
     loading = true;
@@ -54,7 +84,12 @@
     }
   }
 
-  onMount(refresh);
+  onMount(() => {
+    refresh();
+    const un = onAppEvent<CollectorState>("tracking", (c) => (col = c));
+    const um = onAppEvent<MorningAnswer>("morning", (m) => (morning = m));
+    return () => { un.then((f) => f()); um.then((f) => f()); };
+  });
 </script>
 
 <section class="col page" aria-label="Health check">
@@ -68,13 +103,30 @@
       <div>
         <b>Collector</b>
         <p>{col ? (col.running ? "Running: your screen activity is being recorded." : "Not running: nothing is recorded right now.") : "checking…"}</p>
-        {#if col && !col.running}<p class="fix">Start it to record today. It keeps running after you close this window.</p>{/if}
+        {#if col && !col.running}<p class="fix">Start it to record today. PipeStory keeps it running (and restarts it if it stops) while the app is in the tray.</p>{/if}
+        {#if col?.restarts}<p class="fix" data-testid="restarts">Restarted {col.restarts} time{col.restarts === 1 ? "" : "s"} since PipeStory started.</p>{/if}
       </div>
       <div class="actions">
         {#if col?.running}
           <button type="button" class="btn" onclick={() => setCollector("stop")}>Stop</button>
         {:else}
           <button type="button" class="btn primary" onclick={() => setCollector("start")}>Start</button>
+        {/if}
+      </div>
+    </li>
+    <li class="check {col?.paused ? 'warn' : 'ok'}" data-testid="tracking">
+      <span class="dot" aria-hidden="true"></span>
+      <div>
+        <b>Tracking</b>
+        <p>{col?.paused ? `${col.pause_label}. Paused time is kept as "paused", without app names or titles.` : "On. You can pause it here or from the tray icon."}</p>
+      </div>
+      <div class="actions wrap">
+        {#if col?.paused}
+          <button type="button" class="btn primary" onclick={() => pause(-1)}>Resume tracking</button>
+        {:else}
+          <button type="button" class="btn" onclick={() => pause(15)}>Pause 15 min</button>
+          <button type="button" class="btn" onclick={() => pause(60)}>Pause 1 hour</button>
+          <button type="button" class="btn" onclick={() => pause(null)}>Pause until resumed</button>
         {/if}
       </div>
     </li>
@@ -89,6 +141,15 @@
       </li>
     {/each}
   </ul>
+
+  <fieldset class="group" data-testid="morning">
+    <legend>Morning episode</legend>
+    <p class="hint">Each morning PipeStory builds yesterday's episode and shows a notification (the time is in Settings). A Windows scheduled task does it if the app is not running.</p>
+    <div class="row">
+      <button type="button" class="btn" onclick={checkMorning} disabled={morningBusy}>{morningBusy ? "Checking…" : "Check the morning build now"}</button>
+    </div>
+    {#if morning}<p class="result" role="status" data-action={morning.action}>{(MORNING_TEXT[morning.action] ?? (() => morning?.action ?? ""))(morning)}</p>{/if}
+  </fieldset>
 
   <fieldset class="group">
     <legend>Build an episode</legend>

@@ -4,7 +4,7 @@
   import Health from "./lib/Health.svelte";
   import Settings from "./lib/Settings.svelte";
   import Wizard from "./lib/Wizard.svelte";
-  import { configShow, getEpisode, initialDate, listEpisodes, regenerate } from "./lib/api";
+  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, onAppEvent, regenerate } from "./lib/api";
   import { shortDate } from "./lib/text";
   import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Voice } from "./lib/types";
@@ -48,6 +48,25 @@
     episodes = await listEpisodes().catch(() => []);
   }
 
+  // newest first: the previous episode is the next entry in the list
+  const pos = $derived(episodes.findIndex((e) => e.story_date === selected));
+  const prevEp = $derived(pos >= 0 ? (episodes[pos + 1] ?? null) : null);
+  const nextEp = $derived(pos > 0 ? (episodes[pos - 1] ?? null) : null);
+
+  /** From the tray, a toast click (second launch) or the morning build. */
+  async function navigate(target: string) {
+    if (target === "settings" || target === "health") {
+      view = target;
+      return;
+    }
+    if (!target.startsWith("episode:")) return;
+    await refresh();
+    const want = target.slice(8);
+    const date = want === "latest" || want === "today" ? episodes[0]?.story_date : want;
+    view = "episodes";
+    if (date) await open(date);
+  }
+
   async function onvoice(voice: Voice) {
     if (!current) return;
     busyVoice = voice;
@@ -81,14 +100,26 @@
       const want = await initialDate().catch(() => null);
       const date = want && episodes.some((e) => e.story_date === want) ? want : episodes[0]?.story_date;
       if (date) await open(date);
+      if (want === "health" && view !== "setup") view = "health";
       loading = false;
     })();
+    const unlisten = [
+      onAppEvent<{ view: string }>("navigate", (p) => navigate(p.view)),
+      onAppEvent<{ action: string }>("morning", async (p) => {
+        if (p.action !== "built") return;
+        await refresh();
+        if (!current && episodes[0]) await open(episodes[0].story_date);
+      }),
+    ];
     const onScroll = () => {
       const d = document.documentElement, max = d.scrollHeight - innerHeight;
       if (progress) progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
     };
     addEventListener("scroll", onScroll, { passive: true });
-    return () => removeEventListener("scroll", onScroll);
+    return () => {
+      removeEventListener("scroll", onScroll);
+      unlisten.forEach((u) => u.then((f) => f()));
+    };
   });
 </script>
 
@@ -120,13 +151,15 @@
 
 <main class="gutter">
   {#if view === "setup"}
-    <Wizard initial={setupInfo} ondone={() => (view = "health")} />
+    <Wizard initial={setupInfo} ondone={() => { view = "health"; applyAppSettings().catch(() => null); }} />
   {:else if view === "health"}
     <Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) { await open(date); view = "episodes"; } }} />
   {:else if view === "settings"}
-    <Settings />
+    <Settings onsaved={() => applyAppSettings().catch(() => null)} />
   {:else if current}
-    <EpisodeView episode={current} {busyVoice} {error} {onvoice} />
+    {#key `${current.story_date}/${current.voice}/${current.generated_at}`}
+      <EpisodeView episode={current} {busyVoice} {error} {onvoice} prev={prevEp} next={nextEp} onnav={open} />
+    {/key}
   {:else if loading}
     <p class="empty" role="status">Loading episodes…</p>
   {:else}

@@ -34,6 +34,7 @@ const base: ConfigShow = {
   api_key_stored: { openai_compatible: false, anthropic: false },
   cloud: { is_cloud: false, approved: false },
 };
+base.values.app = { autostart: true, morning_time: "08:30" };
 
 const api = vi.hoisted(() => ({
   configShow: vi.fn(),
@@ -46,6 +47,11 @@ const api = vi.hoisted(() => ({
   secretSet: vi.fn(),
   secretDelete: vi.fn(),
   openDataFolder: vi.fn(),
+  onAppEvent: vi.fn(),
+  pauseTracking: vi.fn(),
+  resumeTracking: vi.fn(),
+  morningCheck: vi.fn(),
+  applyAppSettings: vi.fn(),
   health: vi.fn(),
   collector: vi.fn(),
   listEpisodes: vi.fn(),
@@ -63,6 +69,7 @@ beforeEach(() => {
   api.llmModels.mockResolvedValue({ ok: true, models: ["llama3.1:8b", "qwen2.5:7b"], message: "2 model(s) pulled in Ollama" });
   api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
   api.listEpisodes.mockResolvedValue([{ story_date: "2026-11-27" }]);
+  api.onAppEvent.mockResolvedValue(() => {});
 });
 
 describe("Settings", () => {
@@ -135,6 +142,42 @@ describe("Settings", () => {
     await waitFor(() => expect(api.configSave).toHaveBeenCalled());
     expect(JSON.stringify(api.configSave.mock.calls[0][0])).not.toContain("sk-ant");
     expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" });
+  });
+});
+
+describe("Settings: App (M3)", () => {
+  it("saves autostart and the morning time", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    const auto = (await screen.findByLabelText(/Start PipeStory with Windows/)) as HTMLInputElement;
+    expect(auto.checked).toBe(true);
+    const time = screen.getByLabelText("Build yesterday's episode at") as HTMLInputElement;
+    expect(time.value).toBe("08:30");
+    await fireEvent.click(auto);
+    await fireEvent.input(time, { target: { value: "07:15" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(api.configSave.mock.calls[0][0].app).toEqual({ autostart: false, morning_time: "07:15" });
+  });
+});
+
+describe("Health: tracking and morning (M3)", () => {
+  it("pauses and resumes tracking, and checks the morning build", async () => {
+    api.health.mockResolvedValue({ today: "2026-11-30", data_home: "x", checks: [] });
+    api.collector.mockResolvedValue({ running: true, exe: "c", log: "l", restarts: 2, paused: false });
+    api.pauseTracking.mockResolvedValue({ running: true, exe: "c", log: "l", paused: true, pause_label: "Paused until 14:30" });
+    api.resumeTracking.mockResolvedValue({ running: true, exe: "c", log: "l", paused: false });
+    api.morningCheck.mockResolvedValue({ action: "not_due", date: "2026-11-29", due_local: "2026-11-30 08:30", morning_time: "08:30", next_check_sec: 600 });
+    render(Health);
+    expect(await screen.findByText(/Restarted 2 times/)).toBeTruthy();
+    await fireEvent.click(await screen.findByRole("button", { name: "Pause 15 min" }));
+    expect(api.pauseTracking).toHaveBeenCalledWith(15);
+    expect(await screen.findByText(/Paused until 14:30/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Resume tracking" }));
+    expect(api.resumeTracking).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Pause until resumed" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Check the morning build now" }));
+    expect(await screen.findByText("Yesterday's episode (2026-11-29) will be built at 08:30.")).toBeTruthy();
   });
 });
 

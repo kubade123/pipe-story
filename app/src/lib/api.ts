@@ -11,6 +11,7 @@ import type {
   JobResult,
   LlmCheck,
   LlmValues,
+  MorningAnswer,
   SaveResult,
   SettingsValues,
 } from "./settings-types";
@@ -88,6 +89,34 @@ export const health = async () => (await cli<{ checks: HealthCheck[]; today: str
 export async function collector(action: "status" | "start" | "stop"): Promise<CollectorState> {
   if (!inTauri()) return mock.collector(action);
   return invoke<CollectorState>("collector", { action });
+}
+
+export async function pauseTracking(minutes: number | null): Promise<CollectorState> {
+  if (!inTauri()) return mock.pause(minutes);
+  return invoke<CollectorState>("pause_tracking", { minutes });
+}
+
+export async function resumeTracking(): Promise<CollectorState> {
+  if (!inTauri()) return mock.pause(-1);
+  return invoke<CollectorState>("resume_tracking");
+}
+
+/** Autostart, backup task and toast registration from [app] (after saving settings). */
+export async function applyAppSettings(): Promise<Record<string, unknown> | null> {
+  if (!inTauri()) return null;
+  return invoke<Record<string, unknown>>("apply_app_settings");
+}
+
+export async function morningCheck(): Promise<MorningAnswer> {
+  if (!inTauri()) return { action: "not_due", next_check_sec: 3600, morning_time: "08:30" };
+  return invoke<MorningAnswer>("morning_check");
+}
+
+/** Events from the tray, a second launch and the morning trigger. */
+export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray", fn: (payload: T) => void): Promise<() => void> {
+  if (!inTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(name, (e) => fn(e.payload));
 }
 
 export async function dataFolder(): Promise<string> {

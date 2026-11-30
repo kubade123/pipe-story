@@ -9,11 +9,43 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run (pushes to main always finish).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    # Which parts changed, so docs-only pull requests skip the Windows jobs
+    # (Windows minutes bill at 2x). Pushes to main and manual runs run everything.
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      windows: ${{ steps.f.outputs.windows }}
+      ui: ${{ steps.f.outputs.ui }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            windows:
+              - 'app/**'
+              - 'pipeline/**'
+              - 'collector/**'
+              - 'scripts/**'
+              - 'tools/**'
+              - '.github/workflows/ci.yml'
+            ui:
+              - 'app/**'
+              - 'pipeline/**'
+              - 'collector/**'
+              - 'tools/ui-e2e/**'
+              - '.github/workflows/ci.yml'
+
   linux:
     name: linux (cargo test, pytest)
     runs-on: ubuntu-latest
@@ -36,11 +68,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
       - name: Install pipeline
-        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]"
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]" pytest-xdist
       - name: pytest
         working-directory: pipeline
-        run: python -m pytest -q
+        run: python -m pytest -q -n auto
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -52,6 +86,8 @@ jobs:
 
   windows:
     name: windows (build, test, installer, package, smoke)
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' || github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +98,8 @@ jobs:
           workspaces: |
             collector
             app/src-tauri
+          # saving the cache takes ~3 min: only main saves it, pull requests restore it
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo clippy (Windows code paths)
         working-directory: collector
         run: cargo clippy --all-targets -- -D warnings
@@ -74,12 +112,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
       - name: Install pipeline
-        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build,anthropic]"
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build,anthropic]" pytest-xdist
       - name: pytest
         working-directory: pipeline
-        run: python -m pytest -q
+        run: python -m pytest -q -n auto
+      - name: PyInstaller cache (the exe only changes with the pipeline)
+        id: pyi
+        uses: actions/cache@v4
+        with:
+          path: dist/pipestory.exe
+          key: pyi-${{ runner.os }}-${{ hashFiles('pipeline/pipestory/**', 'pipeline/pyproject.toml', 'pipeline/pyinstaller_entry.py') }}
       - name: PyInstaller build
+        if: steps.pyi.outputs.cache-hit != 'true'
         run: >
           pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb
           --collect-data pipestory --collect-all jsonschema --collect-all jsonschema_specifications
@@ -93,20 +140,13 @@ jobs:
       - name: app (npm ci, svelte-check, vitest)
         working-directory: app
         run: npm ci && npm run check && npm test
-      - name: app cargo test + clippy (pipestory.exe staged as the sidecar first)
+      - name: Stage pipestory.exe and the collector as the app's sidecars
         working-directory: app
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
           Copy-Item ..\dist\pipestory.exe src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
           Copy-Item ..\collector\target\release\pipestory-collector.exe src-tauri\binaries\pipestory-collector-x86_64-pc-windows-msvc.exe
-          npm run build
-          Push-Location src-tauri
-          cargo clippy --all-targets -- -D warnings
-          if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
-          cargo test
-          if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
-          Pop-Location
       - name: Tauri installer (NSIS, per-machine) with pipestory.exe and the collector as sidecars
         working-directory: app
         shell: pwsh
@@ -115,6 +155,15 @@ jobs:
           $inst = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter '*-setup.exe'
           if (-not $inst) { throw 'installer missing' }
           Write-Host "installer: $($inst.Name) ($($inst.Length) bytes)"
+      - name: app cargo test (reuses the release build above) + clippy
+        working-directory: app/src-tauri
+        shell: pwsh
+        run: |
+          cargo test --release --features tauri/custom-protocol
+          if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+          # clippy cannot run on Linux any more (the phone companion's TLS needs a Windows C toolchain)
+          cargo clippy --release --features tauri/custom-protocol --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
       - name: Smoke test (collector 30 s, run, episode, Markdown; fake LLM)
         shell: pwsh
         run: |
@@ -175,6 +224,10 @@ jobs:
           if ($noir.voice -ne 'noir') { throw 'voice switch failed' }
           & $exe llm-check
           if ($LASTEXITCODE -ne 0) { throw 'llm-check failed for the fake provider' }
+          # M3: the morning trigger's decision (yesterday has no data here)
+          $m = (& $exe morning --json --no-toast) | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $m.action) { throw "pipestory morning failed ($LASTEXITCODE)" }
+          Write-Host "morning: $($m.action) for $($m.date), next check in $($m.next_check_sec) s"
           if (-not (Test-Path (Join-Path $env:PIPESTORY_HOME 'episodes\index.json'))) { throw 'episodes/index.json missing' }
           if (-not (Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'logs\prompts') -Recurse -Filter '*-payload.json')) { throw 'prompt payload log missing' }
           # the bundled sidecar answers too
@@ -203,24 +256,24 @@ jobs:
           if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
           Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
-      - name: Package pipestory-m2-windows.zip
+      - name: Package pipestory-m3-windows.zip
         shell: pwsh
         run: |
-          $pkg = 'pkg\pipestory-m2-windows'
+          $pkg = 'pkg\pipestory-m3-windows'
           $dev = Join-Path $pkg 'developer-tools'
           New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M2.md $pkg
+          Copy-Item docs\TESTING-M3.md $pkg
           Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
-          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m2-windows.zip -Force
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m3-windows.zip -Force
           Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
       - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-          $pkg = (Resolve-Path 'pkg\pipestory-m2-windows\developer-tools').Path
+          $pkg = (Resolve-Path 'pkg\pipestory-m3-windows\developer-tools').Path
           $exe = Join-Path $pkg 'pipestory.exe'
           function Run([string]$file, [string[]]$argList, [int[]]$expect) {
             $o = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.out')
@@ -287,23 +340,24 @@ jobs:
           Remove-Item (Join-Path $pkg 'm1-check.ps1')
       - uses: actions/upload-artifact@v4
         with:
-          name: pipestory-m2-windows
-          path: pkg/pipestory-m2-windows.zip
+          name: pipestory-m3-windows
+          path: pkg/pipestory-m3-windows.zip
           if-no-files-found: error
 
   windows-ui:
     # The installed app driven through WebDriver. Needs the installer from the
     # windows job; runs on pull requests and manual runs only (not on pushes to main).
     name: windows UI e2e (installed app, WebDriver, fake LLM)
-    needs: windows
-    if: github.event_name != 'push'
+    needs: [changes, windows]
+    # only when the app, the pipeline, the collector, the installer or this test changed
+    if: github.event_name != 'push' && (needs.changes.outputs.ui == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: pipestory-m2-windows
+          name: pipestory-m3-windows
           path: pkg
       - uses: actions/setup-python@v5
         with:
@@ -333,13 +387,13 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Expand-Archive pkg\pipestory-m2-windows.zip -DestinationPath pkg\x -Force
+          Expand-Archive pkg\pipestory-m3-windows.zip -DestinationPath pkg\x -Force
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'PipeStory') -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath (Resolve-Path 'pkg\x\PipeStory-setup.exe') -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'PipeStory\pipestory-app.exe'
           if (-not (Test-Path $app)) { throw "$app missing" }
-      - name: UI test (wizard, settings, health, collector, build, voice, data folder)
+      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, data folder)
         shell: pwsh
         run: |
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port
@@ -367,7 +421,14 @@ jobs:
           foreach ($f in 'pipestory.toml', 'pipestory.duckdb', 'episodes\index.json') {
             if (-not (Test-Path (Join-Path $data $f))) { throw "uninstall deleted $f" }
           }
-          Write-Host "uninstall OK: program removed, data folder kept ($before files)"
+          # M3: what the app registered for the user is gone
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).PipeStory
+          if ($run) { throw "uninstall left the autostart entry: $run" }
+          if (Test-Path 'HKCU:\Software\Classes\AppUserModelId\app.pipestory.desktop') { throw 'uninstall left the toast registration' }
+          cmd /c 'schtasks /Query /TN "PipeStory Morning" >nul 2>&1'
+          if ($LASTEXITCODE -eq 0) { throw 'uninstall left the scheduled task PipeStory Morning' }
+          $global:LASTEXITCODE = 0
+          Write-Host "uninstall OK: program, autostart, morning task and toast registration removed; data folder kept ($before files)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -48,6 +48,36 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     expect((screen.getByRole("button", { name: "Coach" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("draws a polaroid per act from the generated cards (icon, favicon or monogram)", () => {
+    const photos = [
+      { beat_id: ep.acts[1].beat_id, kind: "tabs", source: "card", time: "10:31", big: "7 pages", caption: "7 pages, 5 sites",
+        lines: [{ label: "reddit.com", icon: "data:image/png;base64,iVBORw0KGgo=", value: null }, { label: "news.ycombinator.com", icon: null, value: null }] },
+      { beat_id: ep.acts[0].beat_id, kind: "focus", source: "card", time: "08:00", big: "2h 30m", caption: "2h 30m in VS Code", app: "Code.exe",
+        lines: [{ label: "VS Code", icon: null, value: null }] },
+    ];
+    const { container } = render(EpisodeView, { episode: { ...ep, photos } as Episode });
+    const acts = container.querySelectorAll(".chapter");
+    const tabs = acts[1].querySelector('[data-testid="polaroid"]') as HTMLElement;
+    expect(tabs.dataset.kind).toBe("tabs");
+    expect(tabs.querySelector("figcaption")?.textContent).toBe("7 pages, 5 sites");
+    expect(tabs.querySelector("img.ico")?.getAttribute("src")).toMatch(/^data:image\/png/);
+    expect(tabs.querySelector(".mono")?.textContent).toBe("NE");
+    expect(tabs.querySelector('[role="img"]')?.getAttribute("aria-label")).toContain("reddit.com");
+    expect(acts[0].querySelector('[data-testid="polaroid"] .mono')?.textContent).toBe("VC");
+    expect(container.querySelectorAll('[data-testid="polaroid"]').length).toBe(2);
+  });
+
+  it("links to the previous and next episodes", async () => {
+    const onnav = vi.fn();
+    const prev = { story_date: "2026-11-26", episode_no: 1, title: "Before", dek: "", date_label: "", voice: "roast", validation_status: "passed", markdown_path: "", file: "" } as const;
+    const next = { ...prev, story_date: "2026-11-28", episode_no: 3, title: "After" };
+    render(EpisodeView, { episode: ep, prev, next, onnav });
+    const nav = screen.getByRole("navigation", { name: "Other episodes" });
+    expect(nav.textContent).toContain("Before");
+    await fireEvent.click(within(nav).getByText("After"));
+    expect(onnav).toHaveBeenCalledWith("2026-11-28");
+  });
+
   it("explains template episodes", () => {
     const t = { ...ep, validation_status: "template", model: "template", fallback_reason: "Ollama is not reachable" } as Episode;
     render(EpisodeView, { episode: t });

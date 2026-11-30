@@ -91,6 +91,8 @@ def run(
     """Build day d. With `episode` (default) the narrator writes the episode at the
     end; an already built day still gets its episode if it has none yet."""
     ep_opts = {"toast": True, **(ep_opts or {})}
+    if chrome_dir is not None:
+        ep_opts.setdefault("chrome_dir", chrome_dir)
     paths = Paths(home)
     cfg = Config.load(home)
     con = db.connect(paths.db)

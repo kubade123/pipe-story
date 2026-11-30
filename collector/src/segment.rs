@@ -34,6 +34,8 @@ pub struct Sample {
     /// Executable file name of the foreground app (after UWP resolution).
     pub exe: Option<String>,
     pub title: Option<String>,
+    /// Full path of the executable (for the app icon on snapshot cards), when known.
+    pub exe_path: Option<String>,
     /// Seconds since last keyboard/mouse input.
     pub idle_secs: u64,
     pub locked: bool,
@@ -318,6 +320,7 @@ mod tests {
         Sample {
             exe: Some(exe.into()),
             title: Some(title.into()),
+            exe_path: None,
             idle_secs: idle,
             locked: false,
         }

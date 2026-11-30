@@ -46,6 +46,7 @@ def defaults() -> dict:
     v["llm"] = {"provider": "ollama", "model": "llama3.1:8b", "base_url": "http://localhost:11434", "api_key_env": "", "allow_cloud": False}
     v["narrator"] = {"default_voice": "roast"}
     v["notify"] = {"toast": True}
+    v["app"] = {"autostart": True, "morning_time": "08:30"}
     return v
 
 
@@ -147,6 +148,15 @@ def validate(values: dict) -> tuple[dict, dict[str, str]]:
     nar = v.get("narrator") or {}
     if nar.get("default_voice") not in VOICES:
         err["narrator.default_voice"] = "Choose Roast, Coach or Noir."
+    app = dict(v.get("app") or {})
+    app["autostart"] = bool(app.get("autostart", True))
+    mt = str(app.get("morning_time") or "08:30").strip()
+    try:
+        parse_day_start(mt)
+    except ValueError:
+        err["app.morning_time"] = "Use a time like 08:30 (24-hour clock)."
+    app["morning_time"] = mt
+    v["app"] = app
     llm = dict(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
@@ -251,7 +261,7 @@ def reset(home: Path) -> dict:
         backup = toml.with_name(f"pipestory.toml.broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
         shutil.copy2(toml, backup)
     d = defaults()
-    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator")}))
+    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app")}))
     return {"ok": True, "path": str(toml), "backup": str(backup) if backup else None}
 
 

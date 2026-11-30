@@ -30,6 +30,25 @@ export interface Beat {
 /** [start_min, end_min, app_key | null, state], minutes after the day start (04:00). */
 export type StripSegment = [number, number, string | null, string];
 
+/** A generated snapshot card (M3) or, from M5, a chosen screenshot. */
+export interface PhotoLine {
+  label: string;
+  icon: string | null;
+  value: string | null;
+}
+
+export interface Photo {
+  beat_id: string;
+  kind: "tabs" | "switch" | "away" | "file" | "moon" | "focus" | "shot";
+  source: "card" | "shot";
+  time: string;
+  big: string;
+  lines: PhotoLine[];
+  caption: string;
+  app?: string | null;
+  image?: string | null;
+}
+
 export interface Episode {
   schema: string;
   story_date: string;
@@ -54,6 +73,7 @@ export interface Episode {
   phone_top_apps?: { name: string; time: string }[];
   beats: Beat[];
   strip: StripSegment[];
+  photos?: Photo[];
   validation_status: "passed" | "retried" | "template";
   fallback_reason: string | null;
   provider: string | null;

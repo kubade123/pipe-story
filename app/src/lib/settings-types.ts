@@ -27,6 +27,7 @@ export interface SettingsValues {
   llm: LlmValues;
   narrator: { default_voice: "roast" | "coach" | "noir" };
   notify?: { toast?: boolean };
+  app?: { autostart?: boolean; morning_time?: string };
   [k: string]: unknown;
 }
 
@@ -69,6 +70,22 @@ export interface CollectorState {
   running: boolean;
   exe: string;
   log: string;
+  wanted?: boolean | null;
+  restarts?: number;
+  paused?: boolean;
+  paused_until?: string | null;
+  pause_label?: string | null;
+}
+
+export interface MorningAnswer {
+  action: "not_setup" | "not_due" | "exists" | "no_data" | "built" | "failed" | "build";
+  date?: string;
+  morning_time?: string;
+  due_local?: string;
+  next_check_sec: number;
+  title?: string;
+  episode_no?: number;
+  message?: string;
 }
 
 export interface CloudPreview {

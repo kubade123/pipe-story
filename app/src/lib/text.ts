@@ -55,6 +55,14 @@ export function appColor(app: string | null): string {
   return `var(${PALETTE[h % PALETTE.length]})`;
 }
 
+/** Two letters for an app or site without an icon: "VS Code" -> "VS", "reddit.com" -> "RE". */
+export function monogram(name: string): string {
+  const clean = name.replace(/\.exe$/i, "").replace(/^www\./, "").replace(/\..*$/, (m) => (name.includes(" ") ? m : ""));
+  const words = clean.split(/[\s_-]+/).filter(Boolean);
+  const m = words.length > 1 ? words[0][0] + words[1][0] : clean.slice(0, 2);
+  return m.toUpperCase();
+}
+
 export function appLabel(app: string | null): string {
   if (!app) return "Locked";
   return app.replace(/\.exe$/i, "");

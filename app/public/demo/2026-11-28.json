@@ -125,5 +125,23 @@
  ],
  "coverage_pct": 100.0,
  "secrets_sent": 0,
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep02.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep02.md",
+ "photos": [
+  {
+   "beat_id": "2026-11-28-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "10:00",
+   "big": "25m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "25m in VS Code",
+   "app": "Code.exe"
+  }
+ ]
 }

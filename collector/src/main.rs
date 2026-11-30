@@ -190,6 +190,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                 }
             };
             let mut b = Builder::new(device_id, &settings);
+            let mut app_paths = pipestory_collector::apps::AppPaths::load(home);
             if let Some(cp) = spool.take_checkpoint() {
                 let rec = b.recover(&cp);
                 log(home, console, &format!("recovered {} segment(s) from an unclean exit", rec.len()));
@@ -216,6 +217,13 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                 let power = w.take_power_event();
                 let paused = paths::is_paused(home, t);
                 let obs = classify(&sample, &settings, paused);
+                if let (Some(o), Some(p)) = (obs.as_ref(), sample.exe_path.as_deref()) {
+                    if let Some(k) = o.app_key.as_deref() {
+                        if app_paths.observe(k, p) {
+                            let _ = app_paths.save(home);
+                        }
+                    }
+                }
                 let segs = b.poll(t, obs, sample.idle_secs, power);
                 if power {
                     log(home, console, "suspend/resume event: open segment closed at last poll");

@@ -295,9 +295,12 @@ def evaluate(args) -> tuple[dict, Path]:
                 usd=round(tin * pin + tout * pout, 6),
                 doc=doc,
                 stop_reasons=[c.get("stop_reason") for c in calls],
+                # M3: generated snapshot cards (one per beat that has something to show)
+                cards=[p.get("kind") for p in doc.get("photos", [])],
+                cards_missing=[b["beat_id"] for b in doc.get("beats", []) if b["beat_id"] not in {p.get("beat_id") for p in doc.get("photos", [])}],
             )
             runs.append(r)
-            print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f}  {r['title']}", flush=True)
+            print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f} cards={','.join(r['cards']) or '-'}  {r['title']}", flush=True)
     order = {sc: i for i, sc in enumerate(scenarios)}
     runs.sort(key=lambda r: (order[r["scenario"]], voices.index(r["voice"])))
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
@@ -361,6 +364,8 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
         "per_scenario": per_scenario,
         "days": {s: {k: v for k, v in d.items() if k != "secrets"} for s, d in days.items()},
         "privacy": privacy_scan(homes, days),
+        "cards": {"episodes": len([r for r in runs if "cards" in r]), "total": sum(len(r.get("cards", [])) for r in runs),
+                  "episodes_without_cards": sum(1 for r in runs if "cards" in r and not r["cards"] and r.get("doc", {}).get("beats"))},
         "title_diversity": {
             "mean_jaccard": mean([d["jaccard"] for d in diversity.values()]),
             "mean_char": mean([d["char"] for d in diversity.values()]),
@@ -538,6 +543,8 @@ def main(argv=None) -> int:
         print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
+    c = s["cards"]
+    print(f"  snapshot cards: {c['total']} in {c['episodes']} episodes ({c['episodes_without_cards']} episode(s) with beats but no card)")
     print(f"  title repeats across days (same voice): {s['title_repeats']['pairs']} pair(s)")
     print(f"  title similarity across voices: word Jaccard {td['mean_jaccard']}, char {td['mean_char']}, identical {td['identical_pairs']}/{td['pairs']}")
     if s.get("compare", {}).get("before"):

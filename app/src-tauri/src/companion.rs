@@ -18,7 +18,10 @@ impl Companion {
     fn start(&self) -> Result<(), String> {
         let mut svc = self.service.lock().map_err(|e| e.to_string())?;
         if svc.is_none() {
-            let r = sync::Service::start(sync::Options { home: data_home(), ..Default::default() });
+            let r = sync::Service::start(sync::Options {
+                home: data_home(),
+                ..Default::default()
+            });
             *self.error.lock().map_err(|e| e.to_string())? = r.as_ref().err().cloned();
             *svc = Some(r?);
         }
@@ -72,7 +75,10 @@ pub fn companion_status(state: tauri::State<'_, Companion>) -> Value {
 
 /// Turn the phone companion on (start the service) or off (stop it).
 #[tauri::command]
-pub async fn companion_enable(state: tauri::State<'_, Companion>, on: bool) -> Result<Value, String> {
+pub async fn companion_enable(
+    state: tauri::State<'_, Companion>,
+    on: bool,
+) -> Result<Value, String> {
     set_enabled(on)?;
     if on {
         state.start()?;

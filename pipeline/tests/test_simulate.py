@@ -83,7 +83,7 @@ def test_privacy_trap_leaks_nothing(sim_home):
     assert any("payload" in k for k in texts), "the prompt payload log is part of the check"
     con = db.connect(Paths(sim_home).db)
     try:
-        for t in ("silver_story_beats", "silver_cast_appearances", "gold_daily_metrics", "gold_episodes"):
+        for t in ("silver_story_beats", "silver_cast_appearances", "gold_daily_metrics", "gold_episodes", "gold_story_photos"):
             texts[t] = json.dumps(con.execute(f"SELECT * FROM {t}").fetchall(), default=str)
     finally:
         con.close()
