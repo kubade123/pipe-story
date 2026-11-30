@@ -1,7 +1,7 @@
 """Live story evaluation (VPS only, never CI): every simulated scenario x voice
 through the real pipeline and narrator, with a hard cost guard.
 
-    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 45] [--max-usd 0.25]
+    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 60] [--max-usd 0.25]
                      [--provider anthropic|fake] [--model claude-haiku-5-5] [--effort medium]
                      [--prompts-ref GIT_REF] [--compare OLD/summary.json] [--out selftest-report]
 
@@ -554,7 +554,7 @@ def main(argv=None) -> int:
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
-    p.add_argument("--max-calls", type=int, default=45)
+    p.add_argument("--max-calls", type=int, default=60)
     p.add_argument("--max-usd", type=float, default=0.25)
     p.add_argument("--date", default="2026-11-27")
     p.add_argument("--seed", type=int, default=1)

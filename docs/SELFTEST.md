@@ -75,7 +75,7 @@ builds it with the real pipeline and writes the episode with provider `anthropic
 `claude-haiku-5-5`, effort `medium` (structured JSON output, adaptive thinking).
 
 ```
-tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 45, --max-usd 0.25
+tools/story-eval                       # defaults: all scenarios, 3 voices, --max-calls 60, --max-usd 0.25
 tools/story-eval --provider fake       # same report, no network (what selftest.sh step 2 runs)
 tools/story-eval --prompts-ref origin/main --label baseline   # the prompts of another commit
 tools/story-eval --compare selftest-report/<run>-baseline/summary.json
