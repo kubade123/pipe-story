@@ -84,8 +84,18 @@ fn covers(rule: &Value, profile: &str, port: u16) -> bool {
     enabled && prof_ok && proto_ok && port_ok
 }
 
-fn check(id: &str, status: &str, title: &str, detail: String, fix: Option<&str>) -> Value {
-    json!({ "id": id, "status": status, "title": title, "detail": detail, "fix": fix })
+/// One check: English `title`/`detail` (logs, older UIs) plus a message `key` under
+/// `ui.reach.` and its `params`, which the app shows in its own language (docs/I18N.md).
+fn check(
+    id: &str,
+    status: &str,
+    key: &str,
+    params: Value,
+    title: &str,
+    detail: String,
+    fix: Option<&str>,
+) -> Value {
+    json!({ "id": id, "status": status, "key": key, "params": params, "title": title, "detail": detail, "fix": fix })
 }
 
 /// The checks Settings shows, worst first decides the headline.
@@ -104,6 +114,8 @@ pub fn assess(
         Some(a) => checks.push(check(
             "listener",
             "ok",
+            "listener_ok",
+            json!({ "addr": a }),
             "PipeStory is listening",
             format!("on {a} (all networks of this PC)"),
             None,
@@ -111,6 +123,8 @@ pub fn assess(
         None => checks.push(check(
             "listener",
             "fail",
+            "listener_off",
+            json!({}),
             "Phone companion is not running",
             "Turn it on above.".into(),
             None,
@@ -128,6 +142,8 @@ pub fn assess(
         checks.push(check(
             "address",
             "ok",
+            "address",
+            json!({ "list": named.join(" → ") }),
             "Address in the QR code",
             format!("the phone tries {}", named.join(", then ")),
             None,
@@ -138,18 +154,20 @@ pub fn assess(
         match network_of(p, &best) {
             Some((alias, "Public")) => {
                 profile = "Public";
-                checks.push(check("network", "fail", "Windows treats this network as Public",
+                checks.push(check("network", "fail", "network_public", json!({ "alias": alias }), "Windows treats this network as Public",
                     format!("\"{alias}\" is set to Public, so Windows blocks phones from reaching PipeStory. If this is your home network, set it to Private: Network settings → {alias} → Network profile type → Private network."),
                     Some("network_settings")));
             }
             Some((alias, "DomainAuthenticated")) => {
                 profile = "Domain";
-                checks.push(check("network", "warn", "This is a work (domain) network",
+                checks.push(check("network", "warn", "network_domain", json!({ "alias": alias }), "This is a work (domain) network",
                     format!("\"{alias}\" is a managed work network; PipeStory accepts phones only on private (home) networks."), None));
             }
             Some((alias, cat)) => checks.push(check(
                 "network",
                 "ok",
+                "network_private",
+                json!({ "alias": alias, "category": cat }),
                 "Network is Private",
                 format!("\"{alias}\" ({cat})"),
                 None,
@@ -157,6 +175,8 @@ pub fn assess(
             None => checks.push(check(
                 "network",
                 "warn",
+                "network_unknown",
+                json!({ "ip": best }),
                 "Network profile unknown",
                 format!("no Windows network found for {best}"),
                 None,
@@ -176,28 +196,48 @@ pub fn assess(
             .rules
             .iter()
             .any(|r| s(r, "action").eq_ignore_ascii_case("allow") && covers(r, fp, port));
+        // the installer's rule covers home (Private) networks; on a Public network that
+        // rule is fine and the network profile is the only thing to fix
+        let home_ok =
+            p.rules.iter().any(|r| {
+                s(r, "action").eq_ignore_ascii_case("allow") && covers(r, "Private", port)
+            }) && !p.rules.iter().any(|r| {
+                s(r, "action").eq_ignore_ascii_case("block") && covers(r, "Private", port)
+            });
         if let Some(b) = blocks.first() {
-            checks.push(check("firewall", "fail", "Windows Firewall blocks PipeStory",
+            checks.push(check("firewall", "fail", "firewall_block", json!({ "rule": s(b, "name") }), "Windows Firewall blocks PipeStory",
                 format!("the rule \"{}\" blocks phones (Windows creates it when its firewall question is dismissed). Repair replaces it with the PipeStory rule.", s(b, "name")),
                 Some("repair_firewall")));
         } else if allows {
             checks.push(check(
                 "firewall",
                 "ok",
+                "firewall_ok",
+                json!({ "port": port, "profile": fp }),
                 "Windows Firewall lets phones in",
                 format!("TCP {port} on {fp} networks"),
                 None,
             ));
+        } else if profile == "Public" && home_ok {
+            checks.push(check(
+                "firewall",
+                "ok",
+                "firewall_home_ok",
+                json!({ "port": port }),
+                "Windows Firewall is ready for home networks",
+                format!("The PipeStory rule lets phones in on Private networks (TCP {port}). The only problem is that this network is set to Public: use Open network settings above to make it Private."),
+                None,
+            ));
         } else {
-            checks.push(check("firewall", if profile == "Public" { "warn" } else { "fail" }, "No Windows Firewall rule for PipeStory",
+            checks.push(check("firewall", if profile == "Public" { "warn" } else { "fail" }, "firewall_missing", json!({ "profile": fp, "rule": RULE_NAME, "port": port }), "No Windows Firewall rule for PipeStory",
                 format!("phones are blocked on {fp} networks. Repair adds the rule \"{RULE_NAME}\" (TCP {port}, Private networks; Windows asks for permission)."),
                 Some("repair_firewall")));
         }
     }
     match last_seen {
-        Some(l) if connections > 0 => checks.push(check("seen", "ok", "A phone reached this PC",
+        Some(l) if connections > 0 => checks.push(check("seen", "ok", "seen_ok", json!({ "from": s(l, "from"), "utc": s(l, "utc"), "outcome": s(l, "outcome"), "count": connections }), "A phone reached this PC",
             format!("last from {} at {}: {} ({connections} connection(s) since PipeStory started)", s(l, "from"), s(l, "utc"), s(l, "outcome")), None)),
-        _ => checks.push(check("seen", "warn", "No phone has reached this PC yet",
+        _ => checks.push(check("seen", "warn", "seen_none", json!({}), "No phone has reached this PC yet",
             "since Phone companion started, nothing arrived from a phone. If the phone says \"timed out\", its connection is stopped before it gets here: fix anything red above, make sure the phone is on the same Wi-Fi (not a guest network), with VPN off.".into(), None)),
     }
     let worst = if checks.iter().any(|c| c["status"] == "fail") {
@@ -303,6 +343,47 @@ mod tests {
             .iter()
             .any(|c| c["fix"] == "network_settings"));
         assert_eq!(st(&v, "firewall"), "warn");
+        let fw = v["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "firewall")
+            .unwrap()
+            .clone();
+        assert_eq!(fw["key"], "firewall_missing");
+    }
+
+    #[test]
+    fn public_network_with_the_installer_rule_blames_only_the_network() {
+        // the owner's case: the rule for Private networks exists, Wi-Fi is set to Public
+        let text = r#"{"rules":[{"name":"PipeStory phone companion","action":"Allow","enabled":"True","profile":"Private","protocol":"TCP","port":"47823"}],"profiles":[{"alias":"Wi-Fi","category":"Public","ips":["192.168.1.75"]}]}"#;
+        let v = assess(
+            Some("0.0.0.0:47823"),
+            &["192.168.1.75".into()],
+            &[],
+            Some(&parse_probe(text).unwrap()),
+            None,
+            0,
+            47823,
+        );
+        let checks = v["checks"].as_array().unwrap();
+        let fw = checks.iter().find(|c| c["id"] == "firewall").unwrap();
+        assert_eq!(fw["status"], "ok", "{fw}");
+        assert_eq!(fw["key"], "firewall_home_ok");
+        assert!(
+            fw["fix"].is_null(),
+            "no firewall repair: the network is the fix"
+        );
+        assert!(!fw["title"]
+            .as_str()
+            .unwrap()
+            .contains("No Windows Firewall rule"));
+        let net = checks.iter().find(|c| c["id"] == "network").unwrap();
+        assert_eq!(net["fix"], "network_settings");
+        assert_eq!(net["key"], "network_public");
+        assert!(checks
+            .iter()
+            .all(|c| c["key"].is_string() && c["params"].is_object()));
     }
 
     #[test]

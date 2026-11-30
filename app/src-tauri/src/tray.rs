@@ -12,6 +12,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
+use crate::i18n::tr;
 use crate::morning::BUILD_LOCK;
 use crate::tracking::{self, app_log};
 use crate::{cli_capture, collector_exe, data_home};
@@ -22,7 +23,27 @@ pub struct TrayState {
     pub pause: Submenu<Wry>,
     pub resume: MenuItem<Wry>,
     pub run: MenuItem<Wry>,
+    /// the items whose text never changes except with the language
+    pub fixed: Vec<(MenuItem<Wry>, &'static str)>,
     pub last: Mutex<Option<Option<String>>>,
+}
+
+fn t(key: &str) -> String {
+    tr(key, &[])
+}
+
+/// "Paused until 14:30" / "Paused until you resume" in the app language.
+pub fn pause_text(state: Option<Option<chrono::DateTime<chrono::Utc>>>) -> Option<String> {
+    match state? {
+        None => Some(t("tray.paused_forever")),
+        Some(at) => Some(tr(
+            "tray.paused_until",
+            &[(
+                "time",
+                at.with_timezone(&chrono::Local).format("%H:%M").to_string(),
+            )],
+        )),
+    }
 }
 
 const ICON: &[u8] = include_bytes!("../icons/tray.png");
@@ -66,35 +87,23 @@ pub fn navigate(app: &AppHandle, view: &str) {
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open today's episode", true, None::<&str>)?;
-    let note = MenuItem::with_id(
-        app,
-        "note",
-        "Record a note (coming in the next version)",
-        false,
-        None::<&str>,
-    )?;
-    let p15 = MenuItem::with_id(app, "pause15", "For 15 minutes", true, None::<&str>)?;
-    let p60 = MenuItem::with_id(app, "pause60", "For 1 hour", true, None::<&str>)?;
-    let pinf = MenuItem::with_id(app, "pause", "Until I resume", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", t("tray.open"), true, None::<&str>)?;
+    let note = MenuItem::with_id(app, "note", t("tray.note"), true, None::<&str>)?;
+    let p15 = MenuItem::with_id(app, "pause15", t("tray.pause15"), true, None::<&str>)?;
+    let p60 = MenuItem::with_id(app, "pause60", t("tray.pause60"), true, None::<&str>)?;
+    let pinf = MenuItem::with_id(app, "pause", t("tray.pause_forever"), true, None::<&str>)?;
     let pause = Submenu::with_id_and_items(
         app,
         "pausemenu",
-        "Pause tracking",
+        t("tray.pause"),
         true,
         &[&p15, &p60, &pinf],
     )?;
-    let resume = MenuItem::with_id(app, "resume", "Resume tracking", false, None::<&str>)?;
-    let shots = MenuItem::with_id(app, "shots", "Screenshots: off", true, None::<&str>)?;
-    let run = MenuItem::with_id(app, "run", "Run episode now", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-    let quit = MenuItem::with_id(
-        app,
-        "quit",
-        "Quit PipeStory (stops tracking)",
-        true,
-        None::<&str>,
-    )?;
+    let resume = MenuItem::with_id(app, "resume", t("tray.resume"), false, None::<&str>)?;
+    let shots = MenuItem::with_id(app, "shots", t("tray.shots_off"), true, None::<&str>)?;
+    let run = MenuItem::with_id(app, "run", t("tray.run"), true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", t("tray.settings"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", t("tray.quit"), true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -126,6 +135,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         pause,
         resume,
         run,
+        fixed: vec![
+            (open, "tray.open"),
+            (note, "tray.note"),
+            (p15, "tray.pause15"),
+            (p60, "tray.pause60"),
+            (pinf, "tray.pause_forever"),
+            (settings, "tray.settings"),
+            (quit, "tray.quit"),
+        ],
         last: Mutex::new(None),
     });
     refresh(app);
@@ -137,12 +155,24 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The app language changed: every label again, then the state-dependent ones.
+pub fn relabel(app: &AppHandle) {
+    if let Some(st) = app.try_state::<TrayState>() {
+        for (item, key) in &st.fixed {
+            let _ = item.set_text(t(key));
+        }
+        let _ = st.pause.set_text(t("tray.pause"));
+        let _ = st.run.set_text(t("tray.run"));
+    }
+    force_refresh(app);
+}
+
 /// Icon, tooltip and Pause/Resume items follow the pause file.
 pub fn refresh(app: &AppHandle) {
     let Some(st) = app.try_state::<TrayState>() else {
         return;
     };
-    let pause = tracking::pause_label(tracking::pause_state(&data_home()));
+    let pause = pause_text(tracking::pause_state(&data_home()));
     let shots_on = screenshots_on(&data_home());
     let label = pause
         .clone()
@@ -161,24 +191,24 @@ pub fn refresh(app: &AppHandle) {
         ICON
     };
     let _ = st.shots.set_text(if shots_on {
-        "Screenshots: on (turn off)"
+        t("tray.shots_on")
     } else {
-        "Screenshots: off (turn on)"
+        t("tray.shots_off")
     });
     if let Ok(img) = Image::from_bytes(icon) {
         let _ = st.tray.set_icon(Some(img));
     }
     let tip = match &pause {
-        Some(l) => format!("PipeStory: {l}"),
-        None if shots_on => "PipeStory: tracking, screenshots on".to_string(),
-        None => "PipeStory: tracking".to_string(),
+        Some(l) => tr("tray.tip_paused", &[("label", l.clone())]),
+        None if shots_on => t("tray.tip_shots"),
+        None => t("tray.tip_tracking"),
     };
     let _ = st.tray.set_tooltip(Some(&tip));
     let _ = st.pause.set_enabled(!paused);
     let _ = st.resume.set_enabled(paused);
     let _ = st.resume.set_text(match &pause {
-        Some(l) => format!("Resume tracking ({})", l.to_lowercase()),
-        None => "Resume tracking".to_string(),
+        Some(l) => tr("tray.resume_label", &[("label", l.to_lowercase())]),
+        None => t("tray.resume"),
     });
     *last = Some(label);
     let _ = app.emit("tracking", tracking::status_json(&collector_exe()));
@@ -243,7 +273,7 @@ fn run_now(app: &AppHandle) {
     let h = app.clone();
     if let Some(st) = app.try_state::<TrayState>() {
         let _ = st.run.set_enabled(false);
-        let _ = st.run.set_text("Building today's episode…");
+        let _ = st.run.set_text(t("tray.running"));
     }
     let _ = app.emit("build", json!({"state": "running", "by": "tray"}));
     std::thread::spawn(move || {
@@ -270,7 +300,7 @@ fn run_now(app: &AppHandle) {
         );
         if let Some(st) = h.try_state::<TrayState>() {
             let _ = st.run.set_enabled(true);
-            let _ = st.run.set_text("Run episode now");
+            let _ = st.run.set_text(t("tray.run"));
         }
         let _ = h.emit(
             "build",

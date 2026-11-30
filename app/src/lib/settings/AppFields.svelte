@@ -1,19 +1,21 @@
 <script lang="ts">
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
+  import Required from "./Required.svelte";
+  import { t } from "../i18n.svelte";
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
 </script>
 
 <fieldset class="group">
-  <legend>App</legend>
+  <legend>{t("ui.settings.app.legend")}</legend>
   <label class="toggle" for="a-autostart">
     <input id="a-autostart" type="checkbox" bind:checked={values.app!.autostart} />
-    Start PipeStory with Windows (in the tray, no window)
+    {t("ui.settings.app.autostart")}
   </label>
-  <p class="hint">Recording and the morning episode need PipeStory running. Closing the window keeps it in the tray; Quit is in the tray menu.</p>
-  <label for="a-morning">Build yesterday's episode at</label>
+  <p class="hint">{t("ui.settings.app.autostart_hint")}</p>
+  <label for="a-morning">{t("ui.settings.app.morning")}<Required field="app.morning_time" {values} /></label>
   <input id="a-morning" type="time" bind:value={values.app!.morning_time} />
-  <p class="hint">Or as soon as you log on, unlock or wake the PC after that time. A Windows scheduled task does it if the app is not running.</p>
+  <p class="hint">{t("ui.settings.app.morning_hint")}</p>
   <FieldError {errors} name="app.morning_time" />
 </fieldset>

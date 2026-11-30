@@ -45,7 +45,7 @@ One JSON document: `story_date, episode_no, voice, quiet_day, profile, day, beat
 
 ## 6. Prompts and voices
 
-`narrator/prompts/base.md` (rules + output format) + one voice file: `roast.md` (default), `coach.md`, `noir.md`. Each file starts with `version: …`; `prompt_version` stored per episode is `base-N+voice-N`. Bump the version when a prompt changes. The output schema is `narrator/episode.schema.json` (JSON Schema 2020-12); keys are requested in order with `title` last.
+`narrator/prompts/base.md` (rules + output format) + one voice file: `roast.md` (default), `coach.md`, `noir.md`, or the owner's own storyteller in a delimited block ([SOULS.md](SOULS.md)) + the story language's rules (`narrator.rules` of `pipestory/locales/<code>.json`, [I18N.md](I18N.md)). Each file starts with `version: …`; `prompt_version` stored per episode is `base-N+voice-N+<lang>-N` (a soul: `soul:<slug>@<hash>`). Bump the version when a prompt changes. The output schema is `narrator/episode.schema.json` (JSON Schema 2020-12); keys are requested in order with `title` last.
 
 Titles are written in the voice's own style (base-4 / voice-3): each voice file has a `TITLE:` line (roast: a punchline; coach: a plain game-tape headline; noir: a pulp case-file name), because the live check showed the three voices giving one day near-identical titles. Since base-5 a title must also not reuse a key phrase or the opening pattern of the titles in `previous_episodes` (the last 7). `tools/story-eval` measures title similarity across voices for the same day and title repeats within a voice across days (docs/SELFTEST.md).
 
@@ -59,6 +59,17 @@ Titles are written in the voice's own style (base-4 / voice-3): each voice file 
 Failure → one retry with the violations listed → template episode (`narrator/template.py`, built from beats, passes the same validator). `validation_status` is `passed`, `retried` or `template`; notes and `fallback_reason` are stored. After validation, cast names/roles are copied from the cast list and highlights not found in their paragraph are dropped (never adds facts).
 
 Quiet day (screen < 1 h): the prompt asks for a short episode around "The screen only saw the edges of today" with an invitation to add a note; a day with no screen time at all skips the LLM and uses the quiet template.
+
+### 7a. Languages and souls (0.7)
+
+The input has `language` (the story language: `[language] stories`, or the soul's own) and, for
+Indonesian, its durations already in Indonesian (`"4 jam 40 menit"`) and Indonesian weekday and date.
+The checker reads Indonesian numbers, units and times ([I18N.md](I18N.md)). Every episode is also
+rejected if it contains a web address or repeats nine words of the instructions (prompt injection
+through a soul or a note); a soul's "avoid topics" join the profile's. The template episode, the
+snapshot cards, the stats, the Markdown, the recaps and the PDF book are written in the story
+language. Base prompt base-9: rules 16 (no web addresses, never repeat the instructions) and 17 (the
+language section), emoji only when the voice allows it.
 
 ## 8. Providers (`[llm]`)
 

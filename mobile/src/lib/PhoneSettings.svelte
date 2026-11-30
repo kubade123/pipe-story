@@ -1,64 +1,76 @@
 <script lang="ts">
-  import { openUsageAccess, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
+  import { applyLanguage, languagePref, openUsageAccess, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
+  import { LANGS, detect, t } from "$shared/i18n.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let name = $state("");
   let msg = $state("");
+  let lang = $state(languagePref());
+  const phoneLang = LANGS.find((l) => l.code === detect())?.name ?? "";
   $effect(() => { name = st.device_name; });
 
   async function doUnpair() {
-    if (!confirm(`Unpair from ${st.pc_name}? This phone stops syncing until you pair again.`)) return;
+    if (!confirm(t("phone.settings.unpair_confirm", { name: st.pc_name ?? "" }))) return;
     onstate(await unpair());
   }
   async function notif() {
     const r = await requestNotifications();
-    msg = r.notifications ? "" : "Notifications stay off. You can change this in Android settings.";
+    msg = r.notifications ? "" : t("phone.settings.notif_off");
     onstate(await getState());
   }
 </script>
 
-<section class="screen" data-screen="settings" aria-label="Settings">
-  <h1>Settings</h1>
+<section class="screen" data-screen="settings" aria-label={t("ui.app.settings")}>
+  <h1>{t("ui.app.settings")}</h1>
+
+  <div class="card" data-testid="phone-language">
+    <label class="field" for="phonelang">{t("phone.settings.language")}</label>
+    <select id="phonelang" bind:value={lang} onchange={() => applyLanguage(lang)}>
+      <option value="auto">{t("phone.settings.language_auto", { name: phoneLang })}</option>
+      {#each LANGS as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+    </select>
+    <p class="hint">{t("phone.settings.language_hint")}</p>
+  </div>
 
   <div class="card">
-    <label class="toggle"><span><b>Pause phone tracking</b><br /><span class="hint">While paused nothing is read, not even later.</span></span>
+    <label class="toggle"><span><b>{t("phone.settings.pause")}</b><br /><span class="hint">{t("phone.settings.pause_hint")}</span></span>
       <input type="checkbox" checked={st.paused} onchange={async (e) => onstate(await setPaused(e.currentTarget.checked))} /></label>
   </div>
 
   <div class="card">
-    <b>Usage Access</b> <span data-testid="usage-access" class={st.usage_access ? "ok" : "err"}>{st.usage_access ? "on" : "off"}</span>
-    <p class="hint">Lets PipeStory see which app was open and for how long. Turn it on or off in Android settings.</p>
-    <button type="button" class="btn" onclick={() => openUsageAccess()}>Open Usage Access settings</button>
+    <b>{t("phone.settings.usage")}</b> <span data-testid="usage-access" data-on={st.usage_access} class={st.usage_access ? "ok" : "err"}>{st.usage_access ? t("ui.common.on") : t("ui.common.off")}</span>
+    <p class="hint">{t("phone.settings.usage_hint")}</p>
+    <button type="button" class="btn" onclick={() => openUsageAccess()}>{t("phone.settings.usage_open")}</button>
   </div>
 
   <div class="card">
-    <b>Notifications</b> <span class={st.notifications ? "ok" : "hint"}>{st.notifications ? "on" : "off"}</span>
-    <p class="hint">Optional: only to tell you a new episode is ready.</p>
-    {#if !st.notifications}<button type="button" class="btn" onclick={notif}>Allow notifications</button>{/if}
+    <b>{t("phone.settings.notifications")}</b> <span class={st.notifications ? "ok" : "hint"}>{st.notifications ? t("ui.common.on") : t("ui.common.off")}</span>
+    <p class="hint">{t("phone.settings.notifications_hint")}</p>
+    {#if !st.notifications}<button type="button" class="btn" onclick={notif}>{t("phone.settings.notifications_allow")}</button>{/if}
     {#if msg}<p class="hint">{msg}</p>{/if}
   </div>
 
   <div class="card">
-    <label class="field" for="devname">This phone's name on the PC</label>
+    <label class="field" for="devname">{t("phone.settings.name")}</label>
     <div class="row"><input id="devname" type="text" bind:value={name} style="flex:1" />
-      <button type="button" class="btn" onclick={async () => onstate(await setDeviceName(name))}>Save</button></div>
+      <button type="button" class="btn" onclick={async () => onstate(await setDeviceName(name))}>{t("ui.common.save")}</button></div>
   </div>
 
-  <h2>What is collected</h2>
+  <h2>{t("phone.settings.collected_title")}</h2>
   <ul class="collected hint" data-testid="collected">
-    <li><b>Collected:</b> which app was in front and when (app name and times), your notes when you save them.</li>
-    <li><b>Never collected:</b> notification or message content, what you type, web pages, location, contacts, SMS, call log, photos.</li>
-    <li>The microphone is on only while you record; the camera only while you scan the pairing code.</li>
-    <li>Everything goes only to your paired PC over your own network. Before any storyteller sees it, the PC scrubs it like its own data.</li>
+    <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")}</li>
+    <li><b>{t("phone.settings.never")}</b> {t("phone.settings.never_text")}</li>
+    <li>{t("phone.settings.mic_camera")}</li>
+    <li>{t("phone.settings.only_pc")}</li>
   </ul>
 
   <div class="card">
     <dl class="kv">
-      <dt>Paired with</dt><dd>{st.pc_name} ({st.pc_address})</dd>
-      <dt>Certificate</dt><dd><code>{st.pin?.slice(0, 16)}…</code></dd>
-      <dt>Phone id</dt><dd><code>{st.device_id}</code></dd>
-      <dt>App</dt><dd>{st.version}{st.debug ? " (debug)" : ""}</dd>
+      <dt>{t("phone.settings.paired_with")}</dt><dd>{st.pc_name} ({st.pc_address})</dd>
+      <dt>{t("phone.settings.certificate")}</dt><dd><code>{st.pin?.slice(0, 16)}…</code></dd>
+      <dt>{t("phone.settings.phone_id")}</dt><dd><code>{st.device_id}</code></dd>
+      <dt>{t("phone.settings.app")}</dt><dd>{st.version}{st.debug ? ` (${t("phone.settings.debug")})` : ""}</dd>
     </dl>
-    <button type="button" class="btn danger block" onclick={doUnpair}>Unpair from this PC</button>
+    <button type="button" class="btn danger block" data-action="unpair" onclick={doUnpair}>{t("phone.settings.unpair")}</button>
   </div>
 </section>

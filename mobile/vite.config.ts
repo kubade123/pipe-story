@@ -18,7 +18,7 @@ export default defineConfig({
     strictPort: true,
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 5175 } : undefined,
-    fs: { allow: [".", "../app/src"] },
+    fs: { allow: [".", "../app/src", "../pipeline/pipestory/locales"] },
   },
   build: { target: "es2022", outDir: "dist", emptyOutDir: true },
   test: { environment: "jsdom", include: ["src/**/*.test.ts"] },

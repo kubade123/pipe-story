@@ -8,9 +8,12 @@
     notesAddText, notesAddVoice, notesDelete, notesList, notesProcess, readNoteAudio, voiceSetup, voiceStatus, writeNoteAudio,
   } from "./api";
   import { extFor, fromBase64, MAX_SECONDS, mmss, newStem, startRecording, toBase64, toWav16k, type Recorder } from "./audio";
+  import { t, tl } from "./i18n.svelte";
   import type { Note, VoiceStatus } from "./types";
 
-  let { date, compact = false }: { date: string; compact?: boolean } = $props();
+  // `storyLang`: the commentary heading and its prompts follow the episode's language
+  let { date, compact = false, storyLang = null }: { date: string; compact?: boolean; storyLang?: string | null } = $props();
+  const S = $derived(tl(storyLang));
 
   let list: Note[] = $state([]);
   let mode: "idle" | "recording" | "writing" | "saving" = $state("idle");
@@ -25,7 +28,6 @@
   let players: Record<string, string> = $state({});
   let converting = new Set<string>();
 
-  const MOOD: Record<string, string> = { positive: "upbeat", negative: "low", mixed: "mixed", neutral: "calm" };
 
   async function refresh() {
     try {
@@ -44,7 +46,7 @@
           const wav = await toWav16k(fromBase64(a.data).buffer as ArrayBuffer);
           await writeNoteAudio(date, n.audio!.split(".")[0], "16k.wav", toBase64(wav));
         } catch (e) {
-          error = `Could not prepare a note for transcription: ${e}`;
+          error = t("ui.notes.prepare_failed", { error: String(e) });
         }
       }
       await process();
@@ -52,15 +54,15 @@
   }
 
   async function process() {
-    status = "Listening to your note…";
+    status = t("ui.notes.listening");
     try {
-      const r = await notesProcess(date, (e) => { if (e.what === "transcribing") status = "Transcribing on this PC (low priority)…"; });
+      const r = await notesProcess(date, (e) => { if (e.what === "transcribing") status = t("ui.notes.transcribing"); });
       if (r.needs_model) {
         needModel = await voiceStatus();
         status = "";
       } else {
         needModel = null;
-        status = r.errors.length ? "" : r.transcribed ? "Transcribed." : "";
+        status = r.errors.length ? "" : r.transcribed ? t("ui.notes.transcribed") : "";
         if (r.errors.length) error = r.errors.join(" / ");
       }
     } catch (e) {
@@ -78,7 +80,7 @@
       const st = await voiceSetup(needModel.model, (e) => {
         download = { what: String(e.what ?? ""), pct: Number(e.pct ?? 0), done: Number(e.done_mb ?? 0), total: Number(e.total_mb ?? 0) };
       });
-      if (!st.ready) throw new Error(st.message || "the speech model is not ready");
+      if (!st.ready) throw new Error(st.message || t("ui.notes.model_not_ready"));
       download = null;
       needModel = null;
       await process();
@@ -96,7 +98,7 @@
       elapsed = 0;
       tick = setInterval(() => (elapsed = Math.round((Date.now() - (rec?.started ?? Date.now())) / 1000)), 250);
     } catch (e) {
-      error = `The microphone is not available: ${e instanceof Error ? e.message : e}. Check Windows Settings > Privacy & security > Microphone.`;
+      error = t("ui.notes.no_mic", { error: e instanceof Error ? e.message : String(e) });
       mode = "idle";
     }
   }
@@ -105,7 +107,7 @@
     if (!rec || mode !== "recording") return;
     clearInterval(tick);
     mode = "saving";
-    status = "Saving…";
+    status = t("ui.common.saving");
     try {
       const r = await rec.stop();
       rec = null;
@@ -119,7 +121,7 @@
       mode = "idle";
       await process();
     } catch (e) {
-      error = `Could not save the note: ${e}`;
+      error = t("ui.notes.save_failed", { error: String(e) });
       mode = "idle";
       status = "";
     }
@@ -143,7 +145,7 @@
       mode = "idle";
       await process();
     } catch (e) {
-      error = `Could not save the note: ${e}`;
+      error = t("ui.notes.save_failed", { error: String(e) });
       mode = "writing";
     }
   }
@@ -179,34 +181,34 @@
   });
 </script>
 
-<section class="commentary" aria-label="Director's commentary" data-testid="commentary">
-  <div class="eyebrow">Director's commentary</div>
+<section class="commentary" aria-label={S("story.md.commentary")} data-testid="commentary">
+  <div class="eyebrow">{S("story.md.commentary")}</div>
   {#if !list.length && !compact}
-    <p class="hint">Your own words make the story true. What happened off screen? How did it feel? Anything to promise for tomorrow?</p>
+    <p class="hint">{S("ui.notes.prompt")}</p>
   {/if}
 
   {#each list as n (n.note_id)}
     <article class="note" data-testid="note" data-state={n.state} data-kind={n.kind}>
       <header>
         <span class="note-time">{n.time}</span>
-        <span class="kind">{n.kind === "voice" ? `voice note${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : "text note"}{n.source !== "windows" ? ` · from ${n.source}` : ""}</span>
-        {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{MOOD[n.mood] ?? n.mood}</span>{/if}
-        <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? "Delete for good?" : "Delete"}</button>
+        <span class="kind">{n.kind === "voice" ? `${t("ui.notes.voice_note")}${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : t("ui.notes.text_note")}{n.source !== "windows" ? ` · ${t("ui.notes.from", { source: n.source })}` : ""}</span>
+        {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{t(`ui.notes.mood.${n.mood}`)}</span>{/if}
+        <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? t("ui.notes.delete_confirm") : t("ui.notes.delete")}</button>
       </header>
       {#if n.text}
         <blockquote>{n.text}</blockquote>
       {:else if n.state === "audio_deleted"}
-        <p class="hint">The recording was deleted after the retention period.</p>
+        <p class="hint">{t("ui.notes.audio_deleted")}</p>
       {:else}
-        <p class="hint">Not transcribed yet.</p>
+        <p class="hint">{t("ui.notes.not_transcribed")}</p>
       {/if}
-      {#if n.promises.length}<p class="promise"><b>Promised:</b> {n.promises.join(" · ")}</p>{/if}
-      {#if n.corrections.length}<p class="promise"><b>For the record:</b> {n.corrections.join(" · ")}</p>{/if}
+      {#if n.promises.length}<p class="promise"><b>{t("ui.notes.promised")}</b> {n.promises.join(" · ")}</p>{/if}
+      {#if n.corrections.length}<p class="promise"><b>{t("ui.notes.for_the_record")}</b> {n.corrections.join(" · ")}</p>{/if}
       {#if n.audio}
         {#if players[n.note_id]}
           <audio controls src={players[n.note_id]}></audio>
         {:else}
-          <button type="button" class="btn" onclick={() => play(n)}>▶ Play</button>
+          <button type="button" class="btn" onclick={() => play(n)}>▶ {t("ui.notes.play")}</button>
         {/if}
       {/if}
     </article>
@@ -215,33 +217,33 @@
   {#if mode === "recording"}
     <div class="recbar" role="status">
       <span class="dot" aria-hidden="true"></span>
-      Recording {mmss(elapsed)} / {mmss(MAX_SECONDS)}
-      <button type="button" class="btn primary" onclick={stopRecording}>Stop and save</button>
-      <button type="button" class="btn" onclick={cancel}>Cancel</button>
+      {t("ui.notes.recording", { elapsed: mmss(elapsed), max: mmss(MAX_SECONDS) })}
+      <button type="button" class="btn primary" onclick={stopRecording}>{t("ui.notes.stop_save")}</button>
+      <button type="button" class="btn" onclick={cancel}>{t("ui.common.cancel")}</button>
     </div>
   {:else if mode === "writing"}
-    <label for="note-text" class="sr-only">Your note</label>
-    <textarea id="note-text" rows="4" bind:value={text} maxlength="5000" placeholder="What happened today, in your words…"></textarea>
+    <label for="note-text" class="sr-only">{t("ui.notes.your_note")}</label>
+    <textarea id="note-text" rows="4" bind:value={text} maxlength="5000" placeholder={t("ui.notes.placeholder")}></textarea>
     <div class="row">
-      <button type="button" class="btn primary" onclick={saveText} disabled={!text.trim()}>Save note</button>
-      <button type="button" class="btn" onclick={() => (mode = "idle")}>Cancel</button>
+      <button type="button" class="btn primary" onclick={saveText} disabled={!text.trim()}>{t("ui.notes.save")}</button>
+      <button type="button" class="btn" onclick={() => (mode = "idle")}>{t("ui.common.cancel")}</button>
     </div>
   {:else}
     <div class="row">
-      <button type="button" class="btn primary" onclick={record} disabled={mode === "saving"}>🎙 Record a voice note</button>
-      <button type="button" class="btn" onclick={() => (mode = "writing")} disabled={mode === "saving"}>✎ Write a note</button>
+      <button type="button" class="btn primary" data-testid="record" onclick={record} disabled={mode === "saving"}>🎙 {t("ui.notes.record")}</button>
+      <button type="button" class="btn" data-testid="write-note" onclick={() => (mode = "writing")} disabled={mode === "saving"}>✎ {t("ui.notes.write")}</button>
     </div>
-    <p class="hint">Up to 10 minutes. The microphone is on only while you record; the recording stays on this PC and is transcribed here.</p>
+    <p class="hint">{t("ui.notes.mic_hint")}</p>
   {/if}
 
   {#if needModel}
     <div class="notice" data-testid="need-model">
-      <p>To turn your voice into text, PipeStory needs its speech model once: <b>{needModel.model_label}</b>, about <b>{needModel.download_mb} MB</b> (change it in Settings → Voice notes). It is downloaded, checked and kept on this PC.</p>
+      <p>{t("ui.notes.need_model_1")}<b>{needModel.model_label}</b>{t("ui.notes.need_model_2")}<b>{needModel.download_mb} MB</b>{t("ui.notes.need_model_3")}</p>
       {#if download}
-        <p role="status">{download.what || "Downloading"}: {download.pct}% ({download.done} of {download.total} MB)</p>
+        <p role="status">{download.what || t("ui.notes.downloading")}: {download.pct}% ({t("ui.notes.of_mb", { done: download.done, total: download.total })})</p>
         <progress max="100" value={download.pct}></progress>
       {:else}
-        <button type="button" class="btn primary" onclick={getModel}>Download the speech model ({needModel.download_mb} MB)</button>
+        <button type="button" class="btn primary" data-testid="download-model" onclick={getModel}>{t("ui.notes.download", { mb: needModel.download_mb })}</button>
       {/if}
     </div>
   {/if}

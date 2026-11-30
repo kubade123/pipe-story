@@ -29,6 +29,11 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
     from fpdf import FPDF  # noqa: PLC0415
 
     fonts = _fonts()
+    from . import i18n  # noqa: PLC0415
+    from .config import Config as _C  # noqa: PLC0415
+
+    L = i18n.story_language(_C.load(home))
+    T = i18n.translator(L)
 
     class Book(FPDF):
         def footer(self):
@@ -74,15 +79,15 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
     pdf.cell(0, 8, t(label), align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(6)
     pdf.set_font(FAM, "", 10)
-    pdf.cell(0, 6, f"{len(eps)} episode{'s' if len(eps) != 1 else ''}", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, t(T("story.book.episodes", count=len(eps))), align="C", new_x="LMARGIN", new_y="NEXT")
     # contents
     pdf.add_page()
     pdf.set_font(FAM, "B", 16)
-    pdf.cell(0, 10, "Contents", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 10, t(T("story.book.contents")), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
     for e in eps:
         star = " *" if e["story_date"] in starred else ""
-        para(f"Episode {e.get('episode_no')} - {e.get('date_label') or e['story_date']}: {e.get('title')}{star}", 10, "", 40, 5)
+        para(T("story.book.episode_line", n=e.get("episode_no"), date=e.get("date_label") or e["story_date"], title=e.get("title")) + star, 10, "", 40, 5)
     from .notes import listing  # noqa: PLC0415
     from .config import Config  # noqa: PLC0415
 
@@ -91,7 +96,8 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
         pdf.add_page()
         pdf.set_font(FAM, "", 8)
         pdf.set_text_color(90)
-        pdf.cell(0, 5, t(f"EPISODE {e.get('episode_no')} - {(e.get('date_label') or e['story_date']).upper()}"), new_x="LMARGIN", new_y="NEXT")
+        el = e.get("language") or "en"
+        pdf.cell(0, 5, t(f"{i18n.t('story.md.episode', el, n=e.get('episode_no')).upper()} - {(e.get('date_label') or e['story_date']).upper()}"), new_x="LMARGIN", new_y="NEXT")
         pdf.set_text_color(15)
         pdf.set_font(FAM, "B", 19)
         pdf.multi_cell(0, 9, t(e.get("title")), new_x="LMARGIN", new_y="NEXT")
@@ -101,7 +107,7 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
             if p.strip():
                 para(p, 11)
         if e.get("previously_on"):
-            para("Previously on PipeStory: " + e["previously_on"], 9.5, "I", 80)
+            para(i18n.t("story.book.previously", el) + e["previously_on"], 9.5, "I", 80)
         beats = {b["beat_id"]: b for b in e.get("beats", [])}
         shots = {p["beat_id"]: p for p in e.get("photos", []) if p.get("kind") == "shot" and p.get("image")}
         for a in e.get("acts", []):
@@ -130,13 +136,13 @@ def write_book(home: Path, eps: list[dict], out: Path, label: str, starred: dict
         notes = [n for n in listing(home, cfg, __import__("datetime").date.fromisoformat(e["story_date"])) if n.get("text")]
         if notes:
             pdf.ln(2)
-            para("Director's commentary", 12, "B")
+            para(i18n.t("story.book.commentary", el), 12, "B")
             for n in notes:
                 para(f"{n['time']} ({n['kind']}{', ' + n['mood'] if n.get('mood') else ''}): \"{n['text']}\"", 10, "I", 50)
         nt = e.get("next_time") or {}
         if nt:
             pdf.ln(2)
-            para("Next time: " + (nt.get("heading") or ""), 11, "B")
+            para(i18n.t("story.book.next", el) + (nt.get("heading") or ""), 11, "B")
             para(nt.get("body"), 10)
     pdf.output(str(out))
     return pdf.page_no()

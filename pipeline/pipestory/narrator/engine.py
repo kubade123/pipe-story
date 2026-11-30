@@ -10,7 +10,6 @@ anything is sent, so the owner can inspect what would leave the machine."""
 
 from __future__ import annotations
 
-import calendar
 import hashlib
 import json
 import os
@@ -18,7 +17,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .. import db
+from .. import db, i18n
+from .. import souls as soulmod
 from ..config import Config, Paths
 from ..ingest import now_utc
 from ..scrub import Scrubber
@@ -49,10 +49,17 @@ def _prompt_file(name: str) -> tuple[str, str]:
     return body.strip(), version
 
 
-def system_prompt(voice: str) -> tuple[str, str]:
+def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None) -> tuple[str, str]:
+    """base rules + the voice (a built-in voice file, or the owner's soul in a
+    delimited block) + the story language's rules (from its translation file)."""
     base, bv = _prompt_file("base")
-    v, vv = _prompt_file(voice)
-    return f"{base}\n\n{v}", f"{bv}+{vv}"
+    if soul is not None:
+        v, vv = soulmod.prompt_section(soul, scrub)
+    else:
+        v, vv = _prompt_file(voice)
+    rules = i18n.get("narrator.rules", lang)
+    lv = i18n.get("narrator.version", lang)
+    return f"{base}\n\n{v}\n\n{rules}", f"{bv}+{vv}+{lv}"
 
 
 def schema_errors(ep: dict) -> list[str]:
@@ -71,8 +78,22 @@ def episode_number(con, d: date) -> int:
     return int(n) + 1
 
 
-def date_label(d: date) -> tuple[str, str]:
-    return calendar.day_name[d.weekday()], f"{d.day} {calendar.month_name[d.month]}"
+def date_label(d: date, lang: str = "en") -> tuple[str, str]:
+    return i18n.date_label(d, lang)
+
+
+def localize(v, lang: str):
+    """Durations stored as '4h 40m' -> the story language ('4 jam 40 menit'), in
+    every string of the narrator input (receipts, day numbers, top apps)."""
+    if lang == "en":
+        return v
+    if isinstance(v, dict):
+        return {k: localize(x, lang) for k, x in v.items()}
+    if isinstance(v, list):
+        return [localize(x, lang) for x in v]
+    if isinstance(v, str):
+        return i18n.localize_duration(v, lang, "long")
+    return v
 
 
 def _scrub_profile(p: dict, scrubber: Scrubber) -> dict:
@@ -101,7 +122,7 @@ def key_facts(day: dict, beats: list[dict]) -> list[str]:
     return kf
 
 
-def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None) -> dict:
+def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None, lang: str = "en", soul=None) -> dict:
     row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
     if not row:
         raise EpisodeError(f"no gold_daily_metrics for {d}: run `pipestory run --date {d}` first")
@@ -116,13 +137,13 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
     focus = m.get("focus") or {}
     la = focus.get("longest_arc") or {}
     br = m.get("browsing") or {}
-    wd, dl = date_label(d)
+    wd, dl = date_label(d, lang)
     from ..story import app_name  # noqa: PLC0415
 
     day = {
         "weekday": wd,
         "date": dl,
-        "day_runs": f"{cfg.day_start} to {cfg.day_start}",
+        "day_runs": i18n.t("story.day_runs", lang, start=cfg.day_start, end=cfg.day_start),
         "late_night_from": "23:00",
         "screen_time": fmt_dur(t["screen_sec"]),
         "screen_min": minutes(t["screen_sec"]),
@@ -197,16 +218,21 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         extra["recent_notes"] = recent_notes
     if soften:
         extra["soften"] = True
+    profile = _scrub_profile(cfg.profile or {}, scrubber)
+    if soul is not None and soul.avoid_topics:
+        # the soul's own "never mention" words are checked like the profile's
+        profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
     return {
         "story_date": d.isoformat(),
         "episode_no": episode_no,
         "voice": voice,
+        "language": lang,
         "quiet_day": t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC,
-        "profile": _scrub_profile(cfg.profile or {}, scrubber),
-        "day": day,
+        "profile": profile,
+        "day": localize(day, lang),
         "beats": [
-            {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles", "receipts")}
-            | {"cast_ids": b["cast_ids"]}
+            {k: b[k] for k in ("beat_id", "type", "start", "end", "apps", "titles")}
+            | {"receipts": localize(b["receipts"], lang), "cast_ids": b["cast_ids"]}
             | ({"photo": shot_hints[b["beat_id"]]} if b["beat_id"] in shot_hints else {})
             for b in beats
         ],
@@ -216,8 +242,67 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
     } | extra
 
 
-def input_hash(inp: dict) -> str:
-    return hashlib.sha256(json.dumps(inp, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+def input_hash(inp: dict, soul=None) -> str:
+    """Same input (and, for a custom storyteller, the same soul text) = same episode."""
+    blob = json.dumps(inp, sort_keys=True, ensure_ascii=False) + (f"|soul:{soulmod.soul_hash(soul)}" if soul is not None else "")
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def resolve_voice(home: Path, cfg: Config, voice: str | None) -> tuple[str, "soulmod.Soul | None", str]:
+    """-> (voice id, the owner's soul or None for a built-in voice, story language)."""
+    voice = (voice or default_voice(cfg, home)).lower()
+    soul = None
+    if voice not in VOICES:
+        if not soulmod.exists(home, voice):
+            names = ", ".join([*VOICES, *(x["slug"] for x in soulmod.list_all(home) if not x.get("builtin"))])
+            raise EpisodeError(f"voice must be one of {names}")
+        soul = soulmod.load(home, voice)
+        errs = soulmod.validate(soul)
+        if errs:
+            raise EpisodeError(f"storyteller {voice}: {'; '.join(f'{k}: {v}' for k, v in errs.items())}")
+    lang = (soul.language if soul is not None and soul.language else None) or i18n.story_language(cfg)
+    return voice, soul, lang
+
+
+def preview_episode(home: Path, soul_data: dict, d: date | None = None, log=print) -> dict:
+    """Settings → Storytellers → "Rewrite yesterday with this soul": the newest built
+    day (or `d`) written with an unsaved soul. Nothing is stored (only the prompt log);
+    the configured provider and the same cloud approval rules apply."""
+    paths = Paths(home)
+    cfg = Config.load(home)
+    soul = soulmod.from_dict(soul_data)
+    soul.slug = soul.slug or soulmod.slugify(soul.name)
+    errs = soulmod.validate(soul)
+    if errs:
+        return {"ok": False, "errors": errs}
+    if not paths.db.exists():
+        return {"ok": False, "message": i18n.t("cli.soul.err_no_day")}
+    con = db.connect(paths.db, read_only=True)
+    try:
+        if d is None:  # yesterday when it has an episode, else the newest day that has one
+            from datetime import timedelta  # noqa: PLC0415
+
+            y = cfg.clock.today() - timedelta(days=1)
+            row = con.execute("SELECT story_date FROM gold_episodes WHERE story_date = ?", [y]).fetchone() or con.execute(
+                "SELECT max(story_date) FROM gold_episodes"
+            ).fetchone()
+            d = row[0] if row else None
+        if d is None or not con.execute("SELECT 1 FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone():
+            return {"ok": False, "message": i18n.t("cli.soul.err_no_day")}
+        lang = soul.language or i18n.story_language(cfg)
+        no = con.execute("SELECT episode_no FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
+        inp = build_input(con, cfg, d, soul.slug, no[0] if no else episode_number(con, d), home, lang, soul)
+        metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
+        beats = load_beats(con, d)
+    finally:
+        con.close()
+    outcome, s, pv = narrate(paths, cfg, d, inp, False, log, soul)
+    ep = tidy(outcome.episode, inp)
+    doc = build_document(ep, outcome, inp, metrics, s, pv, input_hash(inp, soul), soul)
+    doc["key_facts"] = key_facts(inp["day"], beats)
+    doc["preview"] = True
+    doc["markdown_path"] = ""
+    return {"ok": True, "date": d.isoformat(), "episode": doc}
 
 
 # --------------------------------------------------------- generation ------
@@ -233,7 +318,8 @@ class Outcome:
 
 
 def user_message(inp: dict) -> str:
-    return "Write today's episode. Answer with the JSON object only.\n\nINPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
+    lang = i18n.get("meta.english_name", inp.get("language") or "en")
+    return f"Write today's episode in {lang}. Answer with the JSON object only.\n\nINPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
 
 
 def retry_message(errs: list[str]) -> str:
@@ -246,7 +332,7 @@ def retry_message(errs: list[str]) -> str:
     )
 
 
-def evaluate(text: str, inp: dict) -> tuple[dict | None, list[str]]:
+def evaluate(text: str, inp: dict, instructions: str = "") -> tuple[dict | None, list[str]]:
     try:
         ep = parse_json_text(text)
     except ValueError as e:
@@ -255,7 +341,7 @@ def evaluate(text: str, inp: dict) -> tuple[dict | None, list[str]]:
     if errs:
         return ep, errs
     ep["episode_no"] = inp["episode_no"]
-    return ep, facts.check_episode(ep, inp)
+    return ep, facts.check_episode(ep, inp) + (facts.echo_errors(ep, instructions) if instructions else [])
 
 
 class PromptLog:
@@ -292,9 +378,10 @@ def record_approval(paths: Paths, s: LLMSettings, payload_path: Path) -> None:
     paths.cloud_approval.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
-def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, log) -> tuple[Outcome, LLMSettings | None, str]:
+def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, log, soul=None) -> tuple[Outcome, LLMSettings | None, str]:
     voice = inp["voice"]
-    system, prompt_version = system_prompt(voice)
+    scrubber = Scrubber(cfg.internal_hostnames)
+    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)
     schema = load_schema()
@@ -342,7 +429,7 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
         except Exception as e:  # noqa: BLE001 - any provider crash falls back
             plog.write(f"attempt{attempt}", {"error": repr(e)})
             return fallback(f"{s.provider} failed: {type(e).__name__}: {e}", notes, attempt, s)
-        ep, errs = evaluate(text, inp)
+        ep, errs = evaluate(text, inp, system)
         plog.write(f"attempt{attempt}", {"response": text, "violations": errs, "usage": provider.last_usage})
         if not errs:
             return Outcome(ep, "passed" if attempt == 1 else "retried", notes, None, attempt), s, prompt_version
@@ -360,7 +447,7 @@ def tidy(ep: dict, inp: dict) -> dict:
         if c["cast_id"] in names:
             c["name"], c["role"] = names[c["cast_id"]]["name"], names[c["cast_id"]]["role"]
         elif c["cast_id"] == "you":
-            c["name"], c["role"] = "You", "hero"
+            c["name"], c["role"] = i18n.t("story.template.you", inp.get("language") or "en"), "hero"
     for a in ep.get("acts", []):
         body = " ".join(a["paragraphs"])
         a["highlights"] = [h for h in a.get("highlights", []) if h and h in body]
@@ -372,29 +459,38 @@ def tidy(ep: dict, inp: dict) -> dict:
 # ------------------------------------------------------------ public -------
 
 
-def default_voice(cfg: Config) -> str:
+def default_voice(cfg: Config, home: Path | None = None) -> str:
     v = str((cfg.narrator or {}).get("default_voice") or "roast").lower()
-    return v if v in VOICES else "roast"
+    return v if v in VOICES or soulmod.exists(home, v) else "roast"
 
 
-def _stats(day: dict) -> list[dict]:
-    out = [{"label": "on screen", "value": day.get("screen_time", "0m")}]
+def _stats(day: dict, lang: str = "en") -> list[dict]:
+    """Headline numbers. `id` and `min` are language-neutral (Looking back sums
+    them); `label` and `value` are in the story language."""
+    S = lambda k: i18n.t(f"story.stats.{k}", lang)  # noqa: E731
+    dur = lambda s: i18n.short_duration(s, lang)  # noqa: E731
+    out = [{"id": "screen", "label": S("screen"), "value": dur(day.get("screen_time", "0m")), "min": _mins(day.get("screen_time"))}]
     if day.get("longest_focus"):
-        out.append({"label": "longest focus", "value": day["longest_focus"]})
+        out.append({"id": "focus", "label": S("focus"), "value": dur(day["longest_focus"]), "min": _mins(day["longest_focus"])})
     if day.get("phone_time"):
-        out.append({"label": "on the phone", "value": day["phone_time"]})
+        out.append({"id": "phone", "label": S("phone"), "value": dur(day["phone_time"]), "min": _mins(day["phone_time"])})
     if day.get("pages_visited"):
-        out.append({"label": "pages visited", "value": str(day["pages_visited"])})
+        out.append({"id": "pages", "label": S("pages"), "value": i18n.fmt_int(day["pages_visited"], lang)})
     if day.get("after_23_time"):
-        out.append({"label": "after 23:00", "value": day["after_23_time"]})
+        out.append({"id": "late", "label": S("late"), "value": dur(day["after_23_time"]), "min": _mins(day["after_23_time"])})
     elif day.get("app_switches"):
-        out.append({"label": "app switches", "value": str(day["app_switches"])})
+        out.append({"id": "switches", "label": S("switches"), "value": i18n.fmt_int(day["app_switches"], lang)})
     return out
 
 
-def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMSettings | None, prompt_version: str, ihash: str) -> dict:
+def _mins(s) -> int:
+    return i18n.parse_minutes(s)
+
+
+def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMSettings | None, prompt_version: str, ihash: str, soul=None) -> dict:
     d = date.fromisoformat(inp["story_date"])
-    wd, dl = date_label(d)
+    lang = inp.get("language") or "en"
+    wd, dl = date_label(d, lang)
     cast_by = {c["cast_id"]: c for c in inp["cast"]}
     doc = dict(ep)
     doc.update(
@@ -402,9 +498,11 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "schema": "pipestory.episode/1",
             "story_date": inp["story_date"],
             "weekday": wd,
-            "date_label": f"{wd}, {dl}",
+            "date_label": i18n.t("story.date_label", lang, weekday=wd, date=dl),
             "mode": "story",
             "voice": inp["voice"],
+            "language": lang,
+            "soul": ({"slug": soul.slug, "name": soul.name, "hash": soulmod.soul_hash(soul), "version": soul.version, "emoji": soul.emoji} if soul is not None else None),
             "quiet_day": inp["quiet_day"],
             "validation_status": outcome.status,
             "validation_notes": outcome.notes,
@@ -414,9 +512,9 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "prompt_version": prompt_version,
             "input_hash": ihash,
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "stats": _stats(inp["day"]),
-            "top_apps": inp["day"].get("top_apps", []),
-            "phone_top_apps": inp["day"].get("phone_top_apps", []),
+            "stats": _stats(inp["day"], lang),
+            "top_apps": [a | {"time": i18n.short_duration(a["time"], lang)} for a in inp["day"].get("top_apps", [])],
+            "phone_top_apps": [a | {"time": i18n.short_duration(a["time"], lang)} for a in inp["day"].get("phone_top_apps", [])],
             "phone_strip": metrics.get("phone_strip", []),
             "beats": [{"beat_id": b["beat_id"], "type": b["type"], "start": b["start"], "end": b["end"]} for b in inp["beats"]],
             "cast_details": {
@@ -516,6 +614,8 @@ def write_index(con, paths: Paths) -> Path:
                 "validation_status": st,
                 "markdown_path": mdp,
                 "file": f"{d.isoformat()}.json",
+                "language": e.get("language") or "en",
+                "soul_name": (e.get("soul") or {}).get("name"),
             }
         )
     p = paths.episodes / "index.json"
@@ -529,7 +629,7 @@ def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log) 
     from .. import photos  # noqa: PLC0415
 
     try:
-        shots = photos.photo_entries(home, cfg, d, beats, doc.get("acts", []))
+        shots = photos.photo_entries(home, cfg, d, beats, doc.get("acts", []), doc.get("language") or "en")
         doc["photos"] = photos.merge_into(doc.get("photos", []), shots)
         n = photos.prune_unchosen(home, cfg, d, {s["shot_id"] for s in shots.values()})
         if shots or n:
@@ -538,12 +638,12 @@ def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log) 
         log(f"  screenshots skipped: {type(e).__name__}: {e}")
 
 
-def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None) -> list[dict]:
+def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None, lang: str = "en") -> list[dict]:
     """Generated snapshot cards (M3); a failure never stops the episode."""
     from .. import snapshots  # noqa: PLC0415
 
     try:
-        return snapshots.build_cards(con, cfg, paths, d, load_beats(con, d), chrome_dir)
+        return snapshots.build_cards(con, cfg, paths, d, load_beats(con, d), chrome_dir, lang)
     except Exception as e:  # noqa: BLE001
         log(f"  snapshot cards skipped: {type(e).__name__}: {e}")
         return []
@@ -572,12 +672,10 @@ def build_episode(
     own = con is None
     con = con or db.connect(paths.db)
     try:
-        voice = (voice or default_voice(cfg)).lower()
-        if voice not in VOICES:
-            raise EpisodeError(f"voice must be one of {', '.join(VOICES)}")
+        voice, soul, lang = resolve_voice(home, cfg, voice)
         no = episode_number(con, d)
-        inp = build_input(con, cfg, d, voice, no, home)
-        ihash = input_hash(inp)
+        inp = build_input(con, cfg, d, voice, no, home, lang, soul)
+        ihash = input_hash(inp, soul)
         cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
         if not force and cur and cur[0] == voice and cur[1] == ihash:
             doc = json.loads(cur[2])
@@ -594,18 +692,18 @@ def build_episode(
                 doc = None
             if doc and doc.get("input_hash") == ihash:
                 if "photos" not in doc:
-                    doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir)
+                    doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang)
                 write_outputs(con, paths, cfg, doc)
                 write_index(con, paths)
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
                 return EpisodeResult(doc, "restored", Path(doc["markdown_path"]))
         log(f"writing episode {no} for {d} in the {voice} voice ...")
         metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
-        outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log)
+        outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log, soul)
         ep = tidy(outcome.episode, inp)
-        doc = build_document(ep, outcome, inp, metrics, s, pv, ihash)
+        doc = build_document(ep, outcome, inp, metrics, s, pv, ihash, soul)
         doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
-        doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir)
+        doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang)
         _shots(home, cfg, d, doc, load_beats(con, d), log)
         write_outputs(con, paths, cfg, doc)
         renumber(con, paths, cfg, log)

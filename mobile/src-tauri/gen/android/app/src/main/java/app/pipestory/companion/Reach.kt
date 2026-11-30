@@ -20,9 +20,6 @@ object Reach {
         // next address
       }
     }
-    throw SyncException(
-      "PC not reachable at ${hosts.joinToString(" / ") { "$it:$port" }} (timed out). " +
-        "The phone's connection never reached PipeStory on the PC.", -1,
-    )
+    throw SyncException(I18n.msg("unreachable_timeout", "address" to hosts.joinToString(" / ") { "$it:$port" }), -1)
   }
 }

@@ -96,7 +96,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   @PermissionCallback
   fun localNetworkAnswered(invoke: Invoke) {
-    if (needsLocalNetwork()) invoke.reject("PipeStory needs to reach your PC on your home network. Allow \"local network\" access and try again.")
+    if (needsLocalNetwork()) invoke.reject(I18n.msg("local_network"))
     else doPair(invoke)
   }
 
@@ -121,7 +121,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     activity.runOnUiThread {
       val intent = IntentIntegrator(activity)
         .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-        .setPrompt("Point at the QR code in PipeStory on your PC (Settings → Phone companion)")
+        .setPrompt(I18n.text(store, "scan_prompt", "Point at the QR code in PipeStory on your PC (Settings → Phone companion)"))
         .setBeepEnabled(false)
         .setOrientationLocked(false)
         .createScanIntent()
@@ -132,7 +132,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   @ActivityCallback
   fun scanned(invoke: Invoke, result: ActivityResult) {
     val text = IntentIntegrator.parseActivityResult(result.resultCode, result.data)?.contents
-    if (text.isNullOrBlank()) invoke.reject("Scan cancelled.") else invoke.resolve(JSObject().put("code", text))
+    if (text.isNullOrBlank()) invoke.reject(I18n.msg("scan_cancelled")) else invoke.resolve(JSObject().put("code", text))
   }
 
   @Command
@@ -168,7 +168,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     if (!f.exists() && store.paired) {
       f.writeText(PinnedClient(store.host!!, store.port, store.pin!!).call("GET", "/v1/episodes/$date", store.token).toString())
     }
-    require(f.exists()) { "This episode is not on the phone yet. Sync when you are on the same Wi-Fi as your PC." }
+    require(f.exists()) { I18n.msg("episode_missing") }
     JSONObject(f.readText())
   }
 
@@ -215,7 +215,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   @PermissionCallback
   fun micAnswered(invoke: Invoke) {
     if (getPermissionState("microphone") == PermissionState.GRANTED) startRecording(invoke)
-    else invoke.reject("Microphone not allowed. You can still type a note.")
+    else invoke.reject(I18n.msg("no_mic"))
   }
 
   private fun startRecording(invoke: Invoke) = work(invoke) {
@@ -227,7 +227,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun recordStop(invoke: Invoke) = work(invoke) {
-    val r = recorder.stop() ?: throw IllegalArgumentException("Nothing was recorded.")
+    val r = recorder.stop() ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
     lastRecording = r
     JSONObject().put("seconds", r.second)
   }
@@ -246,14 +246,14 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     val a = invoke.getArgs()
     val kind = a.optString("kind", "text")
     val day = a.optString("story_date", "")
-    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { "Pick the day this note is about." }
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
     val id = if (kind == "voice") {
-      val (f, s) = lastRecording ?: throw IllegalArgumentException("Record a note first.")
+      val (f, s) = lastRecording ?: throw IllegalArgumentException(I18n.msg("record_first"))
       lastRecording = null
       Sync.queueNote(store, "voice", day, a.optString("text", "").ifBlank { null }, f, s)
     } else {
       val t = a.optString("text", "").trim()
-      require(t.isNotEmpty()) { "The note is empty." }
+      require(t.isNotEmpty()) { I18n.msg("empty_note") }
       Sync.queueNote(store, "text", day, t.take(5000), null, null)
     }
     if (store.paired) bg.execute { Sync.run(activity) }
@@ -272,6 +272,16 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   @PermissionCallback
   fun notificationsAnswered(invoke: Invoke) {
     invoke.resolve(JSObject().put("notifications", getPermissionState("notifications") == PermissionState.GRANTED))
+  }
+
+  /** `{strings: {notify_title, channel, scan_prompt}}`: Android's own text in the UI's language. */
+  @Command
+  fun setStrings(invoke: Invoke) = work(invoke) {
+    val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
+    val e = store.prefs.edit()
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    e.apply()
+    JSONObject().put("ok", true)
   }
 
   /** Test hook only (TestHooks): queue a simulated phone day (CI emulator test). */

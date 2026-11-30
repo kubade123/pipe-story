@@ -4,7 +4,8 @@
 #   tools/selftest.sh            pytest + every simulated scenario x voice through the
 #                                pipeline with the fake LLM (free, no network)
 #   tools/selftest.sh --live     ... then the live story evaluation with Claude Haiku 5.5
-#                                (cost guard: --max-calls 60, --max-usd 0.25)
+#                                (tracks en:roast,en:coach,en:noir,id:roast,id:mbak-senja;
+#                                cost guard: --max-calls 120, --max-usd 0.25)
 #
 # Anything after --live is passed to tools/story-eval (e.g. --max-usd 0.10 --scenarios quiet-day).
 # The API key is read by story-eval itself from ANTHROPIC_API_KEY or
@@ -71,7 +72,7 @@ if [[ $LIVE -eq 1 ]]; then
   SUMMARY+=("live:          $(grep '^story-eval:' "$LOGDIR/$STAMP-live.log" || echo "did not finish (exit $rc)")")
   # no silent PASS: missing package/key or 0 live calls is a failure with its reason
   while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -hE '^LIVE EVALUATION (NOT POSSIBLE|FAILED)' "$LOGDIR/$STAMP-live.log")
-  while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -E '^  (roast |coach |noir |cost |privacy: |title |before )' "$LOGDIR/$STAMP-live.log" | sed 's/^ *//')
+  while IFS= read -r l; do SUMMARY+=("               $l"); done < <(grep -E '^  (roast |coach |noir |en:|id:|language |judge |cost |privacy: |title |before )' "$LOGDIR/$STAMP-live.log" | sed 's/^ *//')
 else
   echo "== 3/3 live story evaluation skipped (use --live)"
 fi

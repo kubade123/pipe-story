@@ -2,33 +2,35 @@
   import type { SettingsValues } from "../settings-types";
   import FieldError from "./FieldError.svelte";
   import ListArea from "./ListArea.svelte";
+  import Required from "./Required.svelte";
+  import { t } from "../i18n.svelte";
 
   let { values = $bindable(), errors = {} }: { values: SettingsValues; errors?: Record<string, string> } = $props();
 </script>
 
 <fieldset class="group">
-  <legend>Screenshots (optional)</legend>
+  <legend>{t("ui.settings.shots.legend")}</legend>
   <label class="toggle" for="s-on">
     <input id="s-on" type="checkbox" bind:checked={values.screenshots!.enabled} />
-    Take screenshots of the window in front at story moments
+    {t("ui.settings.shots.enable")}
   </label>
-  <p class="hint">Off by default. Only the active window, only at moments (a new file, a rabbit hole, the middle of a long focus, late nights), at most a few hundred a day. Never: password managers, banking, messaging, incognito/InPrivate windows, the lock screen, and anything below. Text that looks private (emails, phone numbers, keys, passwords) is blurred on this PC before saving; a shot that is mostly private is dropped. 3–6 photos per episode are kept, the rest deleted. Screenshots never leave this PC and are never sent to any AI.</p>
+  <p class="hint">{t("ui.settings.shots.hint")}</p>
   <label class="toggle" for="s-pol">
     <input id="s-pol" type="checkbox" bind:checked={values.screenshots!.polaroid_filter} />
-    Polaroid look (light blur and grain)
+    {t("ui.settings.shots.polaroid")}
   </label>
-  <label for="s-apps">Never screenshot these apps</label>
+  <label for="s-apps">{t("ui.settings.shots.apps")}</label>
   <ListArea id="s-apps" bind:value={values.screenshots!.exclude_apps} placeholder="Excel.exe" />
-  <label for="s-titles">Never screenshot windows whose title contains</label>
-  <ListArea id="s-titles" bind:value={values.screenshots!.exclude_title_patterns} placeholder="salary" />
-  <label for="s-ocr">Text read from screenshots may help the storyteller write captions</label>
+  <label for="s-titles">{t("ui.settings.shots.titles")}</label>
+  <ListArea id="s-titles" bind:value={values.screenshots!.exclude_title_patterns} placeholder={t("ui.settings.profile.avoid_ph")} />
+  <label for="s-ocr">{t("ui.settings.shots.ocr")}</label>
   <select id="s-ocr" bind:value={values.screenshots!.ocr_to_storyteller}>
-    <option value="local_only">only with a storyteller on this PC (recommended)</option>
-    <option value="allowed">also with a cloud storyteller (scrubbed text only)</option>
-    <option value="never">never</option>
+    <option value="local_only">{t("ui.settings.shots.ocr_local")}</option>
+    <option value="allowed">{t("ui.settings.shots.ocr_cloud")}</option>
+    <option value="never">{t("ui.settings.shots.ocr_never")}</option>
   </select>
   <FieldError {errors} name="screenshots.ocr_to_storyteller" />
-  <label for="s-max">At most per day</label>
+  <label for="s-max">{t("ui.settings.shots.max")}<Required field="screenshots.max_per_day" {values} /></label>
   <input id="s-max" type="number" min="1" max="500" bind:value={values.screenshots!.max_per_day} />
   <FieldError {errors} name="screenshots.max_per_day" />
 </fieldset>

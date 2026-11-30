@@ -7,7 +7,8 @@
   import Pair from "./lib/Pair.svelte";
   import PhoneSettings from "./lib/PhoneSettings.svelte";
   import SyncView from "./lib/SyncView.svelte";
-  import { episode as loadEpisode, getState, type PhoneState } from "./lib/phone";
+  import { applyLanguage, episode as loadEpisode, errText, getState, type PhoneState } from "./lib/phone";
+  import { t } from "$shared/i18n.svelte";
 
   type Tab = "episodes" | "note" | "sync" | "settings";
   let st: PhoneState | null = $state(null);
@@ -22,7 +23,7 @@
       st = await getState();
       loadError = "";
     } catch (e) {
-      loadError = String(e);
+      loadError = errText(e);
     }
   }
 
@@ -32,7 +33,7 @@
       reading = await loadEpisode(date);
       scrollTo({ top: 0 });
     } catch (e) {
-      readError = String(e);
+      readError = errText(e);
     }
   }
 
@@ -44,6 +45,7 @@
   }
 
   onMount(() => {
+    applyLanguage();
     refresh();
     // back from the Usage Access settings page: show the new state
     const onVis = () => { if (document.visibilityState === "visible") refresh(); };
@@ -54,7 +56,7 @@
 
 <header class="topbar">
   <div class="logo">Pipe<span>Story</span></div>
-  {#if st?.paired}<div class="who">synced with<br />{st.pc_name}</div>{/if}
+  {#if st?.paired}<div class="who">{t("phone.synced_with")}<br />{st.pc_name}</div>{/if}
 </header>
 
 {#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
@@ -64,9 +66,9 @@
 {:else if st}
   {#if reading}
     <div data-screen="reader">
-      <button type="button" class="btn back" onclick={() => (reading = null)}>← All episodes</button>
+      <button type="button" class="btn back" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button>
       <main class="gutter"><EpisodeView episode={reading} voices={false} /></main>
-      <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>Add a note to this episode</button></div>
+      <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>{t("phone.add_note")}</button></div>
     </div>
   {:else if tab === "episodes"}
     <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} />
@@ -77,12 +79,12 @@
   {:else}
     <PhoneSettings state={st} onstate={(s) => (st = s)} />
   {/if}
-  <nav class="tabbar" aria-label="Sections">
-    <button type="button" aria-current={tab === "episodes" && !reading} onclick={() => go("episodes")}>Episodes</button>
-    <button type="button" aria-current={tab === "note"} onclick={() => go("note")}>Note</button>
-    <button type="button" aria-current={tab === "sync"} onclick={() => go("sync")}>Sync</button>
-    <button type="button" aria-current={tab === "settings"} onclick={() => go("settings")}>Settings</button>
+  <nav class="tabbar" aria-label={t("ui.app.sections")}>
+    <button type="button" data-tab="episodes" aria-current={tab === "episodes" && !reading} onclick={() => go("episodes")}>{t("phone.tab.episodes")}</button>
+    <button type="button" data-tab="note" aria-current={tab === "note"} onclick={() => go("note")}>{t("phone.tab.note")}</button>
+    <button type="button" data-tab="sync" aria-current={tab === "sync"} onclick={() => go("sync")}>{t("phone.tab.sync")}</button>
+    <button type="button" data-tab="settings" aria-current={tab === "settings"} onclick={() => go("settings")}>{t("phone.tab.settings")}</button>
   </nav>
 {:else if !loadError}
-  <p class="screen hint" role="status">Loading…</p>
+  <p class="screen hint" role="status">{t("ui.common.loading")}</p>
 {/if}

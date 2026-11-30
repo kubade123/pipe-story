@@ -30,6 +30,7 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 mod companion;
+pub mod i18n;
 pub mod morning;
 pub mod notes;
 pub mod sync;
@@ -63,8 +64,14 @@ pub fn valid_date(s: &str) -> bool {
         })
 }
 
+/// A built-in voice or the file name of one of the owner's storytellers (souls):
+/// `[a-z0-9][a-z0-9-]{1,39}`, so it can never be a path or an option.
 pub fn valid_voice(s: &str) -> bool {
-    matches!(s, "roast" | "coach" | "noir")
+    let b = s.as_bytes();
+    (2..=40).contains(&b.len())
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
 /// `pipestory://episode/2026-11-27` (optionally with a trailing slash) -> date.
@@ -139,6 +146,7 @@ pub(crate) fn hidden(cmd: &mut Command) -> &mut Command {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd.env("PYTHONUNBUFFERED", "1")
+        .env("PIPESTORY_LANG", i18n::lang())
 }
 
 /// Subcommands the UI may run. Everything else is refused.
@@ -163,6 +171,8 @@ pub fn allowed(args: &[String]) -> bool {
                 | "lookback"
                 | "star"
                 | "export"
+                | "soul"
+                | "languages"
         )
     )
 }
@@ -334,6 +344,19 @@ fn app_info() -> Value {
     })
 }
 
+/// The webview resolved the app language ("auto" -> Windows): tray, toasts and the
+/// pipeline's messages follow it.
+#[tauri::command]
+fn set_language(app: tauri::AppHandle, lang: String) -> String {
+    let before = i18n::lang();
+    let now = i18n::set(&lang);
+    if now != before {
+        tray::relabel(&app);
+        tracking::app_log(&data_home(), &format!("app language: {now}"));
+    }
+    now
+}
+
 #[tauri::command]
 fn data_folder() -> String {
     data_home().display().to_string()
@@ -498,6 +521,8 @@ pub fn run() {
     };
     let headless = kind == Launch::Morning;
     let background = kind == Launch::Background;
+    // tray, toasts and CLI messages start in the saved language; the webview confirms it
+    i18n::set(&i18n::from_settings(&data_home()));
     tauri::Builder::default()
         // must be the first plugin: a second launch exits here and hands over its arguments
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -600,6 +625,7 @@ pub fn run() {
             data_folder,
             reveal_export,
             open_data_folder,
+            set_language,
             companion::companion_status,
             companion::companion_enable,
             companion::companion_pair,
@@ -637,6 +663,10 @@ mod tests {
         assert_eq!(date_from_link("pipestory://episode/..%2F"), None);
         assert_eq!(date_from_link("C:\\x.md"), None);
         assert!(valid_voice("noir") && !valid_voice("--force"));
+        assert!(valid_voice("mbak-senja") && valid_voice("roast-copy"));
+        assert!(
+            !valid_voice("../x") && !valid_voice("A") && !valid_voice("a b") && !valid_voice("")
+        );
     }
 
     #[test]

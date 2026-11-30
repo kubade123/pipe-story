@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { extFor, fromBase64, mmss, newStem, toBase64, wavBytes } from "../lib/audio";
 
 const api = vi.hoisted(() => ({
+  soulList: vi.fn(async () => ({ souls: [], folder: "souls" })),
+  setNativeLanguage: vi.fn(async () => {}),
   notesList: vi.fn(),
   notesAddText: vi.fn(),
   notesAddVoice: vi.fn(),

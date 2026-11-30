@@ -25,7 +25,7 @@ export interface SettingsValues {
   stories_dir: string;
   profile: { name: string; role: string; city: string; weekly_goal: string; inside_jokes: string[]; avoid_topics: string[] };
   llm: LlmValues;
-  narrator: { default_voice: "roast" | "coach" | "noir" };
+  narrator: { default_voice: string };
   notify?: { toast?: boolean };
   app?: { autostart?: boolean; morning_time?: string };
   screenshots?: {
@@ -37,6 +37,8 @@ export interface SettingsValues {
     ocr_to_storyteller?: "local_only" | "allowed" | "never";
   };
   voice?: { enabled?: boolean; whisper_model?: "tiny" | "base" | "small"; keep_audio_days?: number; max_minutes?: number };
+  /** app: "auto" (Windows' language) or a code; stories: "same" (as the app) or a code. */
+  language?: { app: string; stories: string };
   [k: string]: unknown;
 }
 
@@ -52,6 +54,8 @@ export interface ConfigShow {
   stories_dir_effective: string;
   api_key_stored: Record<string, boolean>;
   cloud: { is_cloud: boolean; approved: boolean };
+  languages?: { code: string; name: string; english_name: string }[];
+  system_language?: string;
 }
 
 export interface SaveResult {
@@ -68,6 +72,9 @@ export interface LlmCheck {
 }
 
 export interface HealthCheck {
+  /** a message key (Rust and Python checks can send one; the UI translates it) */
+  key?: string;
+  params?: Record<string, unknown>;
   id: string;
   label: string;
   status: "ok" | "warn" | "fail";

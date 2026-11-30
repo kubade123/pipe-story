@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { companionCheck, companionFixFirewall, companionOpenNetworkSettings, type Reachability } from "../companion";
+  import { companionCheck, companionFixFirewall, companionOpenNetworkSettings, type ReachCheck, type Reachability } from "../companion";
+  import { has, t } from "../i18n.svelte";
 
   // `live`: re-check every 15 s (while a pairing code is on screen), so a phone's first
   // connection shows up here at once.
@@ -27,7 +28,7 @@
     msg = "";
     try {
       r = await companionFixFirewall();
-      msg = "Windows Firewall now lets phones reach PipeStory on private networks.";
+      msg = t("ui.reach.repaired");
     } catch (e) {
       msg = String(e);
     } finally {
@@ -36,6 +37,9 @@
   }
 
   const icon = { ok: "✓", warn: "!", fail: "✗" } as const;
+  // the Rust side sends a message key and its values; older builds only English text
+  const title = (c: ReachCheck) => (c.key && has(`ui.reach.${c.key}.title`) ? t(`ui.reach.${c.key}.title`, c.params) : c.title);
+  const detail = (c: ReachCheck) => (c.key && has(`ui.reach.${c.key}.detail`) ? t(`ui.reach.${c.key}.detail`, c.params) : c.detail);
 
   onMount(() => {
     check();
@@ -44,10 +48,10 @@
   onDestroy(() => clearInterval(timer));
 </script>
 
-<section class="reach" aria-label="Phone reachability">
+<section class="reach" aria-label={t("ui.reach.title")}>
   <div class="row">
-    <h3 class="sub">Phone reachability</h3>
-    <button type="button" class="btn" disabled={busy} onclick={check}>{busy ? "Checking…" : "Check again"}</button>
+    <h3 class="sub">{t("ui.reach.title")}</h3>
+    <button type="button" class="btn" disabled={busy} onclick={check}>{busy ? t("ui.common.checking") : t("ui.common.check_again")}</button>
   </div>
   {#if r}
     <ul class="checks">
@@ -55,14 +59,14 @@
         <li class="check {c.status}" data-check={c.id}>
           <span class="mark" aria-hidden="true">{icon[c.status]}</span>
           <div>
-            <b>{c.title}</b>
-            <p class="hint">{c.detail}</p>
+            <b>{title(c)}</b>
+            <p class="hint">{detail(c)}</p>
             {#if c.fix === "repair_firewall"}
-              <button type="button" class="btn primary" disabled={busy} onclick={repair}>Repair Windows Firewall</button>
-              <span class="hint">Windows asks for permission once.</span>
+              <button type="button" class="btn primary" disabled={busy} onclick={repair}>{t("ui.reach.repair")}</button>
+              <span class="hint">{t("ui.reach.repair_hint")}</span>
             {:else if c.fix === "network_settings"}
-              <button type="button" class="btn primary" onclick={() => companionOpenNetworkSettings()}>Open network settings</button>
-              <span class="hint">Choose your Wi-Fi → Network profile type → <b>Private network</b>, then Check again.</span>
+              <button type="button" class="btn primary" onclick={() => companionOpenNetworkSettings()}>{t("ui.reach.network")}</button>
+              <span class="hint">{t("ui.reach.network_hint_1")}<b>{t("ui.reach.network_private")}</b>{t("ui.reach.network_hint_2")}</span>
             {/if}
           </div>
         </li>

@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  soulList: vi.fn(async () => ({ souls: [], folder: "souls" })),
+  setNativeLanguage: vi.fn(async () => {}),
   configShow: vi.fn(),
   configSave: vi.fn(),
   collector: vi.fn(),

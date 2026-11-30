@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
-ROLE_LABEL = {"hero": "The hero", "villain": "The villain", "temptation": "The temptation", "sidekick": "The sidekick", "place": "The place", "extra": "Also starring"}
+from .. import i18n
 
 
 def markdown_name(d: date, episode_no: int) -> str:
@@ -26,7 +26,12 @@ def _mark(text: str, highlights: list[str]) -> str:
 
 
 def markdown(doc: dict) -> str:
-    stats = {s["label"]: s["value"] for s in doc.get("stats", [])}
+    """In the episode's own language (`doc.language`, English for older episodes);
+    the frontmatter keys stay English so Obsidian queries keep working."""
+    lang = doc.get("language") or "en"
+    T = i18n.translator(lang)
+    roles = i18n.get("story.roles", lang)
+    screen = next((s["value"] for s in doc.get("stats", []) if s.get("id") == "screen" or s.get("label") == "on screen"), "0m")
     top_apps = [a["name"] for a in doc.get("top_apps", [])[:5]]
     tags = ["pipestory", "pipestory/episode", f"pipestory/voice/{doc['voice']}"]
     if doc.get("quiet_day"):
@@ -38,8 +43,10 @@ def markdown(doc: dict) -> str:
         f"title: {_y(doc['title'])}",
         f"dek: {_y(doc['dek'])}",
         f"voice: {doc['voice']}",
+        f"language: {lang}",
+        *([f"storyteller: {_y(doc['soul']['name'])}", f"soul_hash: {doc['soul'].get('hash', '')}"] if doc.get("soul") else []),
         f"mode: {doc.get('mode', 'story')}",
-        f"screen_time: {_y(stats.get('on screen', '0m'))}",
+        f"screen_time: {_y(screen)}",
         f"top_apps: [{', '.join(_y(a) for a in top_apps)}]",
         f"tags: [{', '.join(tags)}]",
         f"validation: {doc['validation_status']}",
@@ -49,7 +56,7 @@ def markdown(doc: dict) -> str:
         "",
     ]
     out = fm + [
-        f"*Episode {doc['episode_no']} · {doc.get('date_label', doc['story_date'])}*",
+        f"*{T('story.md.episode', n=doc['episode_no'])} · {doc.get('date_label', doc['story_date'])}*",
         "",
         f"# {doc['title']}",
         "",
@@ -57,19 +64,19 @@ def markdown(doc: dict) -> str:
         "",
         doc["hook"],
         "",
-        f"> **Previously on PipeStory.** {doc['previously_on']}",
+        f"> **{T('story.md.previously')}** {doc['previously_on']}",
         "",
     ]
     if doc.get("cast"):
-        out += ["## Starring", ""]
+        out += [f"## {T('story.md.starring')}", ""]
         for c in doc["cast"]:
             det = (doc.get("cast_details") or {}).get(c["cast_id"]) or {}
             n = det.get("appearances")
-            extra = f" ({n} episode{'s' if n != 1 else ''})" if n else ""
-            out.append(f"- **{ROLE_LABEL.get(c['role'], c['role'])}: {c['name']}**{extra}. {c['line']}")
+            extra = f" ({T('story.md.appearances', count=n)})" if n else ""
+            out.append(f"- **{roles.get(c['role'], c['role'])}: {c['name']}**{extra}. {c['line']}")
         out.append("")
     if doc.get("stats"):
-        out += ["## The day in numbers", "", " · ".join(f"**{s['value']}** {s['label']}" for s in doc["stats"]), ""]
+        out += [f"## {T('story.md.day_numbers')}", "", " · ".join(f"**{s['value']}** {s['label']}" for s in doc["stats"]), ""]
     times = {b["beat_id"]: b for b in doc.get("beats", [])}
     for a in doc.get("acts", []):
         b = times.get(a["beat_id"], {})
@@ -78,22 +85,25 @@ def markdown(doc: dict) -> str:
         for p in a["paragraphs"]:
             out += [_mark(p, a.get("highlights", [])), ""]
         if a.get("receipts"):
-            out += ["Receipts: " + " ".join(f"`{r}`" for r in a["receipts"]), ""]
+            out += [f"{T('story.md.receipts')}: " + " ".join(f"`{r}`" for r in a["receipts"]), ""]
     nt = doc["next_time"]
     if doc.get("commentary"):
-        out += ["## Director's commentary", ""]
+        out += [f"## {T('story.md.commentary')}", ""]
+        kinds = i18n.get("story.md.note_kind", lang)
         for n in doc["commentary"]:
             mood = f" ({n['mood']})" if n.get("mood") else ""
-            out += [f"*{n['time']}, {n['kind']} note{mood}*", "", "> " + (n.get("text") or "").replace("\n", "\n> "), ""]
-    out += ["## Next time, on PipeStory", "", f"**{nt['heading']}**", "", nt["body"], "", f"*{nt['prediction']}*", ""]
+            out += [f"*{n['time']}, {kinds.get(n['kind'], n['kind'])}{mood}*", "", "> " + (n.get("text") or "").replace("\n", "\n> "), ""]
+    out += [f"## {T('story.md.next')}", "", f"**{nt['heading']}**", "", nt["body"], "", f"*{nt['prediction']}*", ""]
     if doc.get("learned"):
-        out += ["## What I've learned about you", ""] + [f"- {x}" for x in doc["learned"]] + [""]
+        out += [f"## {T('story.md.learned')}", ""] + [f"- {x}" for x in doc["learned"]] + [""]
     cov = doc.get("coverage_pct")
-    footer = f"Built from gold_daily_metrics for {doc['story_date']}"
+    footer = T("story.md.footer", date=doc["story_date"])
     if cov is not None:
-        footer += f" · coverage {cov}%"
-    footer += f" · {doc.get('secrets_sent', 0)} secrets sent · narrator: {doc.get('model')} ({doc['validation_status']})"
+        footer += " · " + T("story.md.coverage", pct=cov)
+    footer += " · " + T("story.md.secrets", n=doc.get("secrets_sent", 0)) + " · " + T("story.md.narrator", model=doc.get("model"), status=doc["validation_status"])
+    if doc.get("soul"):
+        footer += " · " + T("story.md.told_by", name=doc["soul"]["name"])
     if doc.get("fallback_reason"):
-        footer += f" · template because: {doc['fallback_reason']}"
+        footer += " · " + T("story.md.template_because", reason=doc["fallback_reason"])
     out += ["---", "", f"<small>{footer}</small>", ""]
     return "\n".join(out)

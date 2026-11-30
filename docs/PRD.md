@@ -74,7 +74,7 @@ Interaction and motion:
 - Scroll progress bar; timeline rail fills as you read; each act's dot lights up when reached.
 - Highlighted phrases draw in like a marker when their act comes into view.
 - Polaroids drop in with a slight tilt; hover straightens them.
-- Narrator voice switch: Roast (default), Coach, Noir; rewrites title, dek and hook.
+- Narrator voice switch: Roast (default), Coach, Noir, and the owner's own storytellers (0.7, docs/SOULS.md); rewrites title, dek and hook.
 - Everything is readable with motion off (`prefers-reduced-motion`).
 - Navigation between episodes; "On this day" link when a past year exists.
 
@@ -259,6 +259,10 @@ allow_cloud = false
 [narrator]
 default_voice = "roast"   # roast | coach | noir
 
+[language]                # 0.7, docs/I18N.md
+app = "auto"              # auto (Windows) | en | id
+stories = "same"          # same (as the app) | en | id
+
 [screenshots]
 enabled = false
 max_per_day = 200
@@ -282,6 +286,7 @@ keep_audio_days = 30
 | M4 Your voice | Voice and text notes, local transcription, insights feeding next episode, quiet-day episodes |
 | M5 Photos | Opt-in screenshots with OCR blur and best-moment picking |
 | M6 Looking back | On this day, summaries, proud moments, seasons, export |
+| 0.7 Languages and souls | English and Indonesian everywhere (docs/I18N.md); the owner's own storytellers (docs/SOULS.md) |
 | M7 Modes | Data, Portfolio, Learner, Balance modes |
 | Later | Phone and other device sources, peer-to-peer sync |
 

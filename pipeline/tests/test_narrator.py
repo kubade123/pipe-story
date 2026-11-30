@@ -142,13 +142,13 @@ def test_fixture_provider_passes(home):
     assert run(home, D, **quiet) == 0
     no, title, voice, st, ej, mode, model, pv = episode_row(home)
     assert (no, title, voice, st, mode, model) == (1, "The Byzantine Morning", "roast", "passed", "story", "fake-1")
-    assert pv == "base-8+roast-4"
+    assert pv == "base-9+roast-4+en-1"
     doc = json.loads(ej)
     assert doc["hook"].startswith("At 10:31") and doc["validation_notes"] == []
     assert [a["beat_id"].split("-")[-1] for a in doc["acts"]] == ["setup", "spiral", "turn", "breakthrough", "interlude", "post_credits"]
     assert doc["cast"][1] == {"cast_id": "file:main.rs", "name": "main.rs", "role": "villain", "line": "opened, closed, opened again"}
     assert doc["cast_details"]["file:main.rs"]["appearances"] == 1
-    assert doc["stats"][0] == {"label": "on screen", "value": "9h 10m"}
+    assert doc["stats"][0] == {"id": "screen", "label": "on screen", "value": "9h 10m", "min": 550}
     assert doc["strip"] and doc["key_facts"][0] == "screen time 9h 10m"
 
 
@@ -279,7 +279,7 @@ def test_prompt_payload_is_scrubbed_gold_only(home):
     body = json.loads(payload)
     assert body["leaves_this_pc"] is False and body["provider"] == "fake"
     inp = json.loads(body["request"]["messages"][1]["content"].split("INPUT:", 1)[1])
-    assert set(inp) == {"story_date", "episode_no", "voice", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes"}
+    assert set(inp) == {"story_date", "episode_no", "voice", "language", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes"}
     assert inp["profile"]["weekly_goal"] == "ship the partition fix"
     assert inp["strongest_beat_id"] == "2026-11-27-spiral"
 

@@ -61,7 +61,7 @@ def cmd_ops(home, d: date) -> int:
 
 
 def _episode_args(sp, with_force=True):
-    sp.add_argument("--voice", choices=["roast", "coach", "noir"], help="narrator voice (default: [narrator] default_voice, else roast)")
+    sp.add_argument("--voice", help="narrator voice: roast, coach, noir or the file name of one of your storytellers (default: [narrator] default_voice, else roast)")
     sp.add_argument("--no-toast", action="store_true", help="do not show the Windows toast")
     sp.add_argument("--approve-cloud", action="store_true", help="approve sending the logged payload to the configured cloud LLM (asked once)")
 
@@ -107,6 +107,66 @@ def cmd_config_json(home, action: str) -> int:
     res = settings.save(home, values)
     _out(res)
     return 0 if res["ok"] else 2
+
+
+def cmd_soul(home, a) -> int:
+    """Storytellers the owner writes (docs/SOULS.md); JSON in and out for the app."""
+    from . import i18n, souls
+
+    lang = i18n.ui_lang()
+    if a.action == "list":
+        _out({"souls": souls.list_all(home, lang), "folder": str(souls.folder(home))})
+        return 0
+    if a.action == "show":
+        try:
+            _out({"ok": True, "soul": souls.builtin(a.slug, lang).as_dict() if a.slug in souls.BUILTIN else souls.load(home, a.slug).as_dict()})
+            return 0
+        except (KeyError, OSError, ValueError) as e:
+            _out({"ok": False, "message": str(e).strip("'")})
+            return 2
+    if a.action == "duplicate":
+        try:
+            _out({"ok": True, "soul": souls.duplicate(home, a.slug, lang)})
+            return 0
+        except (KeyError, OSError, ValueError) as e:
+            _out({"ok": False, "message": str(e).strip("'")})
+            return 2
+    if a.action == "delete":
+        res = souls.delete(home, a.slug or "")
+        _out(res)
+        return 0 if res["ok"] else 2
+    if a.action == "import":
+        if a.path:
+            res = souls.import_file(home, Path(a.path))
+        else:
+            raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode()
+            res = souls.import_file(home, text=raw.decode("utf-8-sig", errors="replace"))
+        _out(res)
+        return 0 if res["ok"] else 2
+    if a.action == "export":
+        try:
+            _out(souls.export_file(home, a.slug, Path(a.path) if a.path else None))
+            return 0
+        except (KeyError, OSError) as e:
+            _out({"ok": False, "message": str(e).strip("'")})
+            return 2
+    try:
+        data = _stdin_json()
+    except ValueError as e:
+        _out({"ok": False, "errors": {"_": f"not JSON ({e})"}})
+        return 2
+    if a.action == "save":
+        res = souls.save(home, data, a.slug)
+        _out(res)
+        return 0 if res["ok"] else 2
+    if a.action == "preview":
+        from .narrator.engine import preview_episode
+
+        d = resolve_date(a.date, home) if a.date else None
+        res = preview_episode(home, data, d, log=lambda *x: print(*x, file=sys.stderr))
+        _out(res)
+        return 0 if res["ok"] else 2
+    return 2
 
 
 def cmd_llm_stdin(home, a, llm_cfg: dict | None = None) -> int:
@@ -498,6 +558,12 @@ def _main(argv: list[str] | None, home) -> int:
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
     mo.add_argument("--no-toast", action="store_true")
+    so = sub.add_parser("soul", help="your own storytellers: list, show, save (JSON on stdin), delete, duplicate, import, export, preview (JSON on stdin)")
+    so.add_argument("action", choices=["list", "show", "save", "delete", "duplicate", "import", "export", "preview"])
+    so.add_argument("--slug", help="the storyteller's file name (show, save over, delete, duplicate, export)")
+    so.add_argument("--path", help="import/export: the .md file")
+    so.add_argument("--date", help="preview: the day to rewrite (default: the newest day with an episode)")
+    sub.add_parser("languages", help="the languages PipeStory speaks (JSON)")
     sm = sub.add_parser("simulate", help="write a simulated day (spool + Chrome history) into PIPESTORY_HOME for self-tests")
     sm.add_argument("--scenario", required=True, help="scenario name, or 'list'")
     sm.add_argument("--date", default="2026-11-27", help="YYYY-MM-DD story date (default 2026-11-27)")
@@ -513,6 +579,13 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_secret(a)
     if a.cmd == "morning":
         return cmd_morning(home, a)
+    if a.cmd == "soul":
+        return cmd_soul(home, a)
+    if a.cmd == "languages":
+        from . import i18n
+
+        _out({"languages": i18n.languages(), "system": i18n.system_language(), "app": i18n.ui_lang()})
+        return 0
     if a.cmd == "notes":
         return cmd_notes(home, a)
     if a.cmd in ("lookback", "star", "export"):

@@ -22,6 +22,7 @@ import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import i18n
 from .config import Config, Paths
 
 SCHEMA = {
@@ -55,17 +56,21 @@ def episodes(home: Path) -> list[dict]:
 
 
 def _minutes(s: str | None) -> int:
-    m = re.fullmatch(r"\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*", s or "")
-    return int(m.group(1) or 0) * 60 + int(m.group(2) or 0) if m and (m.group(1) or m.group(2)) else 0
+    return i18n.parse_minutes(s)
 
 
-def _fmt(minutes: int) -> str:
-    h, m = divmod(int(minutes), 60)
-    return f"{h}h {m}m" if h and m else f"{h}h" if h else f"{m}m"
+def _fmt(minutes: int, lang: str = "en") -> str:
+    return i18n.fmt_minutes(minutes, lang, "long")
 
 
-def _stat(ep: dict, label: str) -> int:
-    return next((_minutes(s["value"]) for s in ep.get("stats", []) if s.get("label") == label), 0)
+STAT_LABELS = {"screen": "on screen", "focus": "longest focus"}  # episodes before 0.7 had no stat ids
+
+
+def _stat(ep: dict, sid: str) -> int:
+    for s in ep.get("stats", []):
+        if s.get("id") == sid or (not s.get("id") and s.get("label") == STAT_LABELS.get(sid)):
+            return int(s["min"]) if isinstance(s.get("min"), int) else _minutes(s.get("value"))
+    return 0
 
 
 def brief(ep: dict) -> dict:
@@ -135,7 +140,7 @@ def on_this_day(home: Path, d: date) -> list[dict]:
 # ------------------------------------------------------------- periods --
 
 
-def period_dates(kind: str, key: str) -> tuple[date, date, str]:
+def period_dates(kind: str, key: str, lang: str = "en") -> tuple[date, date, str]:
     """('week', '2026-W48') or ('month', '2026-11') or ('year', '2026') -> (first, last, label)."""
     if kind == "week":
         m = re.fullmatch(r"(\d{4})-W(\d{2})", key)
@@ -143,18 +148,18 @@ def period_dates(kind: str, key: str) -> tuple[date, date, str]:
             raise ValueError("week must look like 2026-W48")
         first = date.fromisocalendar(int(m.group(1)), int(m.group(2)), 1)
         last = first + timedelta(days=6)
-        return first, last, f"Week of {first.day} {first.strftime('%B')} {first.year}"
+        return first, last, i18n.t("story.recap.week_label", lang, day=first.day, month=i18n.month_name(first.month, lang), year=first.year)
     if kind == "month":
         m = re.fullmatch(r"(\d{4})-(\d{2})", key)
         if not m or not 1 <= int(m.group(2)) <= 12:
             raise ValueError("month must look like 2026-11")
         first = date(int(m.group(1)), int(m.group(2)), 1)
         last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-        return first, last, first.strftime("%B %Y")
+        return first, last, i18n.t("story.recap.month_label", lang, month=i18n.month_name(first.month, lang), year=first.year)
     if kind == "year":
         if not re.fullmatch(r"\d{4}", key):
             raise ValueError("year must look like 2026")
-        return date(int(key), 1, 1), date(int(key), 12, 31), f"Season {key}"
+        return date(int(key), 1, 1), date(int(key), 12, 31), i18n.t("story.recap.season_label", lang, year=key)
     raise ValueError("kind must be week, month or year")
 
 
@@ -191,13 +196,13 @@ def _notes_moods(home: Path, d1: date, d2: date) -> list[str]:
     return moods
 
 
-def facts_for(home: Path, kind: str, key: str) -> dict:
-    """Deterministic content of a period: its episodes and numbers."""
-    first, last, label = period_dates(kind, key)
+def facts_for(home: Path, kind: str, key: str, lang: str = "en") -> dict:
+    """Deterministic content of a period: its episodes and numbers (words in `lang`)."""
+    first, last, label = period_dates(kind, key, lang)
     eps = [e for e in episodes(home) if first.isoformat() <= e["story_date"] <= last.isoformat()]
     stars = [s for s in shelf(home) if first.isoformat() <= s["date"] <= last.isoformat()]
-    screen = [(e["story_date"], _stat(e, "on screen")) for e in eps]
-    focus = [(e["story_date"], _stat(e, "longest focus")) for e in eps]
+    screen = [(e["story_date"], _stat(e, "screen")) for e in eps]
+    focus = [(e["story_date"], _stat(e, "focus")) for e in eps]
     cast: dict[str, dict] = {}
     for e in eps:
         for c in e.get("cast", []):
@@ -210,18 +215,19 @@ def facts_for(home: Path, kind: str, key: str) -> dict:
     comeback = None
     for (d0, f0), (d1, f1) in zip(focus, focus[1:]):
         if f1 - f0 >= 30 and (comeback is None or f1 - f0 > comeback["gain_min"]):
-            comeback = {"date": d1, "from": d0, "gain_min": f1 - f0, "gain": _fmt(f1 - f0)}
+            comeback = {"date": d1, "from": d0, "gain_min": f1 - f0, "gain": _fmt(f1 - f0, lang)}
     moods = _notes_moods(home, first, last)
     out = {
         "kind": kind,
         "key": key,
         "label": label,
+        "language": lang,
         "from": first.isoformat(),
         "to": last.isoformat(),
         "episodes": [brief(e) | {"key_facts": e.get("key_facts", [])} for e in eps],
         "episode_count": len(eps),
-        "screen_time": _fmt(sum(m for _, m in screen)),
-        "best_focus": {"date": best[0], "longest_focus": _fmt(best[1]), "title": next(e["title"] for e in eps if e["story_date"] == best[0])} if best and best[1] else None,
+        "screen_time": _fmt(sum(m for _, m in screen), lang),
+        "best_focus": {"date": best[0], "longest_focus": _fmt(best[1], lang), "title": next(e["title"] for e in eps if e["story_date"] == best[0])} if best and best[1] else None,
         "biggest_comeback": comeback and comeback | {"title": next(e["title"] for e in eps if e["story_date"] == comeback["date"])},
         "recurring_cast": sorted(cast.values(), key=lambda c: (-c["episodes"], c["name"]))[:5],
         "proud_moments": [{k: s.get(k) for k in ("date", "title", "heading", "time")} for s in stars][:8],
@@ -231,21 +237,22 @@ def facts_for(home: Path, kind: str, key: str) -> dict:
 
 
 def _template(f: dict) -> dict:
+    lang = f.get("language") or "en"
+    T = i18n.translator(lang)
+    R = "story.recap."
     if not f["episodes"]:
-        return {"title": f"{f['label']}: nothing recorded", "arc": "No episodes in this stretch. The screen took a break, and so did the story."}
+        return {"title": T(R + "nothing_title", label=f["label"]), "arc": T(R + "nothing_arc")}
     cast = f["recurring_cast"][0]["name"] if f["recurring_cast"] else None
-    parts = [f"{f['episode_count']} episodes and {f['screen_time']} on screen."]
+    parts = [T(R + "count", n=f["episode_count"], time=f["screen_time"])]
     if f["best_focus"]:
-        parts.append(f"The deepest focus was {f['best_focus']['longest_focus']} in \"{f['best_focus']['title']}\".")
+        parts.append(T(R + "deepest", time=f["best_focus"]["longest_focus"], title=f["best_focus"]["title"]))
     if f["biggest_comeback"]:
-        parts.append(f"The comeback came in \"{f['biggest_comeback']['title']}\".")
+        parts.append(T(R + "comeback", title=f["biggest_comeback"]["title"]))
     if cast:
-        parts.append(f"{cast} kept coming back.")
+        parts.append(T(R + "kept_coming_back", name=cast))
     if f["proud_moments"]:
-        parts.append(f"You starred {len(f['proud_moments'])} moment{'s' if len(f['proud_moments']) != 1 else ''}.")
-    title = {"week": "The Week in Review", "month": "The Month So Far", "year": "The Season Finale"}[f["kind"]]
-    if f["best_focus"]:
-        title = {"week": "A Week of Deep Work", "month": "The Long Focus Month", "year": "The Season of Deep Work"}[f["kind"]]
+        parts.append(T(R + "starred", count=len(f["proud_moments"])))
+    title = i18n.get(R + ("titles_focus" if f["best_focus"] else "titles"), lang)[f["kind"]]
     return {"title": title, "arc": " ".join(parts)}
 
 
@@ -260,8 +267,8 @@ def _llm(home: Path, cfg: Config, f: dict, log) -> dict | None:
         return None
     if s.provider in ("none", "fake") or (s.is_cloud and not (s.allow_cloud and cloud_approved(Paths(home), s))):
         return None
-    inp = {k: f[k] for k in ("kind", "label", "episodes", "episode_count", "screen_time", "best_focus", "biggest_comeback", "recurring_cast", "proud_moments", "notes")}
-    messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": "INPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)}]
+    inp = {k: f[k] for k in ("kind", "label", "language", "episodes", "episode_count", "screen_time", "best_focus", "biggest_comeback", "recurring_cast", "proud_moments", "notes")}
+    messages = [{"role": "system", "content": PROMPT + " " + i18n.t("story.recap.language_rule", f.get("language") or "en")}, {"role": "user", "content": "INPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)}]
     prov = make_provider(s)
     logdir = Paths(home).prompt_logs / "lookback"
     logdir.mkdir(parents=True, exist_ok=True)
@@ -278,7 +285,7 @@ def _llm(home: Path, cfg: Config, f: dict, log) -> dict | None:
         log(f"  recap: {s.provider} failed ({type(e).__name__}); template used")
         return None
     allowed = fc.allowed_facts(inp)
-    errs = fc.check_text("title", out["title"], allowed) + fc.check_text("arc", out["arc"], allowed)
+    errs = fc.check_text("title", out["title"], allowed) + fc.check_text("arc", out["arc"], allowed) + fc.privacy_errors(out)
     if errs:
         log(f"  recap: fact check failed ({errs[0]}); template used")
         return None
@@ -288,7 +295,7 @@ def _llm(home: Path, cfg: Config, f: dict, log) -> dict | None:
 def summary(home: Path, kind: str, key: str, force: bool = False, log=print) -> dict:
     """A week/month summary or a year's season finale (cached)."""
     cfg = Config.load(home)
-    f = facts_for(home, kind, key)
+    f = facts_for(home, kind, key, i18n.story_language(cfg))
     h = hashlib.sha256(json.dumps(f, sort_keys=True).encode()).hexdigest()[:16]
     cache = home / "summaries" / f"{kind}-{key}.json"
     if not force and cache.exists():
@@ -308,6 +315,13 @@ def summary(home: Path, kind: str, key: str, force: bool = False, log=print) -> 
 
 
 # --------------------------------------------------------------- export --
+
+
+def _lang(home: Path) -> str:
+    try:
+        return i18n.story_language(Config.load(home))
+    except Exception:  # noqa: BLE001
+        return "en"
 
 
 def _in_range(home: Path, d1: date, d2: date) -> list[dict]:
@@ -334,7 +348,7 @@ def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None
     if fmt == "json":
         p = out_dir / f"{stem}.json.zip"
         with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("README.txt", "PipeStory archive: one JSON file per episode (the app's own format), notes (scrubbed text, mood, promises) and stars.\n")
+            z.writestr("README.txt", i18n.t("story.book.archive_readme", _lang(home)) + "\n")
             for e in eps:
                 z.writestr(f"episodes/{e['story_date']}.json", json.dumps(e, ensure_ascii=False, indent=1))
                 ns = _notes_for(home, e["story_date"])
@@ -346,12 +360,13 @@ def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None
         from .narrator.render import markdown, markdown_name  # noqa: PLC0415
 
         p = out_dir / f"{stem}.md.zip"
-        index = [f"# PipeStory, {d1.isoformat()} to {d2.isoformat()}", ""]
+        L = _lang(home)
+        index = [f"# PipeStory, {i18n.t('story.book.range', L, **{'from': d1.isoformat(), 'to': d2.isoformat()})}", ""]
         with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
             for e in eps:
                 name = markdown_name(date.fromisoformat(e["story_date"]), e["episode_no"])
                 z.writestr(name, markdown(e))
-                index.append(f"- [{e['story_date']} · Episode {e['episode_no']}: {e['title']}]({name})")
+                index.append(f"- [{i18n.t('story.book.index_line', L, date=e['story_date'], n=e['episode_no'], title=e['title'])}]({name})")
                 for ph in e.get("photos", []):
                     if ph.get("kind") == "shot" and ph.get("image"):
                         src = home / "media" / e["story_date"] / ph["image"]
@@ -363,6 +378,6 @@ def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None
         from .book import write_book  # noqa: PLC0415
 
         p = out_dir / f"{stem}.pdf"
-        pages = write_book(home, eps, p, f"{d1.isoformat()} to {d2.isoformat()}", {s["date"]: s for s in shelf(home)})
+        pages = write_book(home, eps, p, i18n.t("story.book.range", _lang(home), **{"from": d1.isoformat(), "to": d2.isoformat()}), {s["date"]: s for s in shelf(home)})
         return {"ok": True, "format": fmt, "path": str(p), "episodes": len(eps), "pages": pages}
     raise ValueError("format must be pdf, md or json")

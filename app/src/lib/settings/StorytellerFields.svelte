@@ -2,6 +2,9 @@
   import { cloudApprove, cloudPreview, llmCheck, llmModels, secretDelete, secretSet } from "../api";
   import type { CloudPreview, ConfigShow, LlmCheck, LlmValues, Provider } from "../settings-types";
   import FieldError from "./FieldError.svelte";
+  import Required from "./Required.svelte";
+  import type { SettingsValues } from "../settings-types";
+  import { t } from "../i18n.svelte";
 
   let {
     llm = $bindable(),
@@ -9,18 +12,16 @@
     errors = {},
   }: { llm: LlmValues; info: ConfigShow; errors?: Record<string, string> } = $props();
 
-  const PROVIDERS: { id: Provider; label: string; hint: string }[] = [
-    { id: "ollama", label: "Ollama (on this PC)", hint: "Private and free. Needs Ollama from ollama.com and about 8 GB of free memory." },
-    { id: "openai_compatible", label: "9router / OpenAI-compatible", hint: "9router, OpenAI, Gemini, OpenRouter or Groq. Sends the day's summary to that service." },
-    { id: "anthropic", label: "Claude (Anthropic API)", hint: "Best prose. Sends the day's summary to Anthropic; needs an API key." },
-    { id: "none", label: "No LLM (template episodes)", hint: "Nothing is sent anywhere; episodes use a simple built-in template." },
-  ];
+  const PROVIDERS: Provider[] = ["ollama", "openai_compatible", "anthropic", "none"];
   const CLAUDE = [
-    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5: cheapest, good for testing", cost: "$0.10 / $0.50 per million tokens, about $0.003 per episode" },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5: recommended", cost: "$2 / $10 per million tokens, about $0.05 per episode" },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5: most capable", cost: "$4 / $20 per million tokens, about $0.10 per episode" },
+    { id: "claude-haiku-5-5", key: "haiku", cost: "$0.10 / $0.50", per: "$0.003" },
+    { id: "claude-sonnet-5-5", key: "sonnet", cost: "$2 / $10", per: "$0.05" },
+    { id: "claude-opus-5-5", key: "opus", cost: "$4 / $20", per: "$0.10" },
   ];
-  const claudeCost = $derived(CLAUDE.find((c) => c.id === llm.model)?.cost ?? "");
+  const claudeCost = $derived.by(() => {
+    const c = CLAUDE.find((x) => x.id === llm.model);
+    return c ? t("ui.storyteller.cost", { cost: c.cost, per: c.per }) : "";
+  });
   const isCloud = $derived(llm.provider === "openai_compatible" || llm.provider === "anthropic");
   const needsUrl = $derived(llm.provider === "ollama" || llm.provider === "openai_compatible");
   const keyProvider = $derived(isCloud ? llm.provider : null);
@@ -84,7 +85,7 @@
   async function saveKey() {
     if (!keyProvider || !key.trim()) return;
     const r = await secretSet(keyProvider, key.trim()).catch((e) => ({ ok: false, message: String(e) }));
-    keyMsg = r.ok ? "Saved in Windows Credential Manager (not in the settings file)." : r.message ?? "Could not save the key.";
+    keyMsg = r.ok ? t("ui.storyteller.key_saved") : r.message ?? t("ui.storyteller.key_failed");
     if (r.ok) {
       keyStored = true;
       key = "";
@@ -95,7 +96,7 @@
     if (!keyProvider) return;
     await secretDelete(keyProvider).catch(() => null);
     keyStored = false;
-    keyMsg = "Key removed.";
+    keyMsg = t("ui.storyteller.key_removed");
   }
 
   async function showPreview() {
@@ -116,82 +117,78 @@
 </script>
 
 <fieldset class="group">
-  <legend>Storyteller</legend>
-  <div class="choices" role="radiogroup" aria-label="Storyteller">
-    {#each PROVIDERS as p (p.id)}
-      <label class="choice" class:on={llm.provider === p.id}>
-        <input type="radio" name="provider" value={p.id} checked={llm.provider === p.id} onchange={() => choose(p.id)} />
-        <b>{p.label}</b><span>{p.hint}</span>
+  <legend>{t("ui.storyteller.legend")}</legend>
+  <div class="choices" id="llm-provider" tabindex="-1" role="radiogroup" aria-label={t("ui.storyteller.legend")}>
+    {#each PROVIDERS as p (p)}
+      <label class="choice" class:on={llm.provider === p}>
+        <input type="radio" name="provider" value={p} checked={llm.provider === p} onchange={() => choose(p)} />
+        <b>{t(`ui.storyteller.provider.${p}`)}</b><span>{t(`ui.storyteller.provider.${p}_hint`)}</span>
       </label>
     {/each}
   </div>
   <FieldError {errors} name="llm.provider" />
 
-  {#if needsUrl}
-    <label for="llm-url">Address</label>
+  {#if needsUrl || (llm.provider === "anthropic" && (llm.base_url || errors["llm.base_url"]))}
+    <label for="llm-url">{t("ui.storyteller.address")}<Required field="llm.base_url" values={{ llm } as unknown as SettingsValues} /></label>
     <input id="llm-url" type="url" bind:value={llm.base_url} onchange={refreshModels} placeholder={llm.provider === "ollama" ? "http://localhost:11434" : "http://localhost:20128/v1"} />
-    {#if llm.provider === "openai_compatible"}<p class="hint">9router: http://localhost:20128/v1 (check it runs at http://localhost:20128/dashboard).</p>{/if}
+    {#if llm.provider === "openai_compatible"}<p class="hint">{t("ui.storyteller.router_hint")}</p>{/if}
     <FieldError {errors} name="llm.base_url" />
   {/if}
 
   {#if llm.provider === "anthropic"}
-    <label for="llm-claude">Model</label>
+    <label for="llm-claude">{t("ui.storyteller.model")}</label>
     <select id="llm-claude" bind:value={llm.model}>
-      {#each CLAUDE as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+      {#each CLAUDE as c (c.id)}<option value={c.id}>{t(`ui.storyteller.claude.${c.key}`)}</option>{/each}
       {#if llm.model && !CLAUDE.some((c) => c.id === llm.model)}<option value={llm.model}>{llm.model}</option>{/if}
     </select>
-    {#if claudeCost}<p class="hint">{claudeCost} (a rewrite after a failed fact check costs the same again).</p>{/if}
+    {#if claudeCost}<p class="hint">{claudeCost}</p>{/if}
     <FieldError {errors} name="llm.model" />
-    <label for="llm-effort">Effort</label>
+    <label for="llm-effort">{t("ui.storyteller.effort")}</label>
     <select id="llm-effort" bind:value={llm.effort}>
-      <option value="low">Low: fastest, cheapest</option>
-      <option value="medium">Medium (default)</option>
-      <option value="high">High</option>
-      <option value="xhigh">Extra high</option>
-      <option value="max">Max: slowest, most thorough</option>
+      {#each ["low", "medium", "high", "xhigh", "max"] as e (e)}<option value={e}>{t(`ui.storyteller.effort_${e}`)}</option>{/each}
     </select>
     <FieldError {errors} name="llm.effort" />
   {:else if llm.provider !== "none"}
-    <label for="llm-model">Model</label>
+    <label for="llm-model">{t("ui.storyteller.model")}<Required field="llm.model" values={{ llm } as unknown as SettingsValues} /></label>
     <div class="row">
-      <input id="llm-model" list="llm-model-list" bind:value={llm.model} placeholder="model name" />
+      <input id="llm-model" list="llm-model-list" bind:value={llm.model} placeholder={t("ui.storyteller.model_ph")} />
       <datalist id="llm-model-list">{#each models as m (m)}<option value={m}></option>{/each}</datalist>
-      {#if needsUrl}<button type="button" class="btn" onclick={refreshModels} disabled={busy === "models"}>{busy === "models" ? "Loading…" : "Load list"}</button>{/if}
+      {#if needsUrl}<button type="button" class="btn" onclick={refreshModels} disabled={busy === "models"}>{busy === "models" ? t("ui.common.loading") : t("ui.storyteller.load_list")}</button>{/if}
     </div>
     {#if modelsMsg}<p class="hint">{modelsMsg}</p>{/if}
     <FieldError {errors} name="llm.model" />
   {/if}
 
   {#if keyProvider}
-    <label for="llm-key">API key</label>
-    {#if keyStored}<p class="hint ok-text">A key is saved in Windows Credential Manager. <button type="button" class="linkish" onclick={removeKey}>Remove it</button></p>{/if}
+    <label for="llm-key">{t("ui.storyteller.api_key")}</label>
+    {#if keyStored}<p class="hint ok-text">{t("ui.storyteller.key_stored")} <button type="button" class="linkish" onclick={removeKey}>{t("ui.storyteller.key_remove")}</button></p>{/if}
     <div class="row">
-      <input id="llm-key" type="password" autocomplete="off" bind:value={key} placeholder={keyStored ? "paste a new key to replace it" : llm.provider === "openai_compatible" ? "optional for 9router" : "sk-ant-…"} />
-      <button type="button" class="btn" onclick={saveKey} disabled={!key.trim()}>Save key</button>
+      <input id="llm-key" type="password" autocomplete="off" bind:value={key} placeholder={keyStored ? t("ui.storyteller.key_replace_ph") : llm.provider === "openai_compatible" ? t("ui.storyteller.key_optional_ph") : "sk-ant-…"} />
+      <button type="button" class="btn" onclick={saveKey} disabled={!key.trim()}>{t("ui.storyteller.key_save")}</button>
     </div>
     {#if keyMsg}<p class="hint">{keyMsg}</p>{/if}
     <details>
-      <summary>Use an environment variable instead</summary>
-      <label for="llm-env">Environment variable name</label>
+      <summary>{t("ui.storyteller.env_instead")}</summary>
+      <label for="llm-env">{t("ui.storyteller.env_name")}</label>
       <input id="llm-env" bind:value={llm.api_key_env} placeholder="ANTHROPIC_API_KEY" />
       <FieldError {errors} name="llm.api_key_env" />
     </details>
 
-    <label class="toggle"><input type="checkbox" bind:checked={llm.allow_cloud} /> Allow sending the day's summary to this service</label>
-    <p class="hint">Only scrubbed summaries (apps, site names, times, totals) are sent; never screenshots, raw URLs or passwords. The first time, you approve the exact data below.</p>
+    <label class="toggle"><input type="checkbox" bind:checked={llm.allow_cloud} /> {t("ui.storyteller.allow_cloud")}</label>
+    <p class="hint">{t("ui.storyteller.allow_cloud_hint")}</p>
     {#if llm.allow_cloud}
       <div class="approval">
         {#if approved}
-          <p class="ok-text">Approved for this service.</p>
+          <p class="ok-text">{t("ui.storyteller.approved")}</p>
         {:else}
-          <p>Before the first episode is sent, look at exactly what would leave this PC.</p>
-          <button type="button" class="btn" onclick={showPreview} disabled={busy === "preview"}>{busy === "preview" ? "Preparing…" : "Show what would be sent"}</button>
+          <p>{t("ui.storyteller.before_first")}</p>
+          <button type="button" class="btn" onclick={showPreview} disabled={busy === "preview"}>{busy === "preview" ? t("ui.storyteller.preparing") : t("ui.storyteller.show_payload")}</button>
           {#if preview}
             {#if preview.payload}
-              <p class="hint">Data for {preview.date} (save your settings first if you changed the storyteller):</p>
+              <p class="hint">{t("ui.storyteller.payload_for", { date: preview.date })}</p>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable: keyboard users need focus to scroll) -->
-              <pre class="payload" tabindex="0" aria-label="Exact data that would be sent">{JSON.stringify(preview.payload, null, 1)}</pre>
-              <button type="button" class="btn primary" onclick={approve}>I approve sending this kind of data</button>
+              <pre class="payload" tabindex="0" aria-label={t("ui.storyteller.payload_aria")}>{JSON.stringify(preview.payload, null, 1)}</pre>
+              <button type="button" class="btn primary" onclick={approve}>{t("ui.storyteller.approve")}</button>
             {:else}
               <p class="hint">{preview.message}</p>
             {/if}
@@ -202,7 +199,7 @@
   {/if}
 
   <div class="row">
-    <button type="button" class="btn" onclick={runTest} disabled={testing}>{testing ? "Testing…" : "Test connection"}</button>
+    <button type="button" class="btn" data-action="test-llm" onclick={runTest} disabled={testing}>{testing ? t("ui.storyteller.testing") : t("ui.storyteller.test")}</button>
     {#if test}<p class="result" class:good={test.ok} class:bad={!test.ok} role="status">{test.ok ? "✓ " : "✗ "}{test.message}</p>{/if}
   </div>
 </fieldset>

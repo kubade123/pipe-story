@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { pair, scan, type PhoneState } from "./phone";
+  import { errText, pair, scan, type PhoneState } from "./phone";
+  import { t } from "$shared/i18n.svelte";
   import ReachHelp from "./ReachHelp.svelte";
 
   let { state: st, onpaired }: { state: PhoneState; onpaired: (s: PhoneState) => void } = $props();
@@ -33,29 +34,29 @@
   }
 </script>
 
-<section class="screen" data-screen="pair" aria-label="Pair with your PC">
-  <h1>Pair with your PC</h1>
-  {#if st.last_error}<p class="card err" role="alert">{st.last_error}</p>{/if}
-  <p>PipeStory on your PC writes the episodes. This phone reads them, sends your notes and, if you allow it, how long you used each app.</p>
+<section class="screen" data-screen="pair" aria-label={t("phone.pair.title")}>
+  <h1>{t("phone.pair.title")}</h1>
+  {#if st.last_error}<p class="card err" role="alert">{errText(st.last_error)}</p>{/if}
+  <p>{t("phone.pair.intro")}</p>
   <ol class="hint">
-    <li>On the PC: PipeStory → <b>Settings</b> → <b>Phone companion</b> → turn it on.</li>
-    <li>Keep this phone on the same Wi-Fi as the PC.</li>
-    <li>Scan the QR code the PC shows.</li>
+    <li>{t("phone.pair.step1_before")}<b>{t("ui.app.settings")}</b> → <b>{t("ui.phone.legend")}</b>{t("phone.pair.step1_after")}</li>
+    <li>{t("phone.pair.step2")}</li>
+    <li>{t("phone.pair.step3")}</li>
   </ol>
-  <button type="button" class="btn primary block" disabled={busy} onclick={doScan}>Scan the QR code</button>
-  <p class="hint">The camera is used only to read the code.</p>
+  <button type="button" class="btn primary block" data-action="scan" disabled={busy} onclick={doScan}>{t("phone.pair.scan")}</button>
+  <p class="hint">{t("phone.pair.camera")}</p>
   {#if manual}
-    <label class="field" for="paircode">Pairing code (the text under the QR code)</label>
+    <label class="field" for="paircode">{t("phone.pair.code_label")}</label>
     <textarea id="paircode" bind:value={code} placeholder="pipestory-pair:v1?h=…" autocapitalize="off" spellcheck="false"></textarea>
-    <button type="button" class="btn primary block" disabled={busy || !code.trim()} onclick={() => connect(code)}>{busy ? "Pairing…" : "Pair"}</button>
+    <button type="button" class="btn primary block" data-action="pair" disabled={busy || !code.trim()} onclick={() => connect(code)}>{busy ? t("phone.pair.pairing") : t("phone.pair.pair")}</button>
   {:else}
-    <button type="button" class="btn block" onclick={() => (manual = true)}>Enter code instead</button>
+    <button type="button" class="btn block" data-action="enter-code" onclick={() => (manual = true)}>{t("phone.pair.enter")}</button>
   {/if}
-  {#if busy}<p role="status">Connecting to your PC…</p>{/if}
-  {#if msg}<p class="err" role="alert">{msg}</p>{/if}
+  {#if busy}<p role="status">{t("phone.pair.connecting")}</p>{/if}
+  {#if msg}<p class="err" role="alert">{errText(msg)}</p>{/if}
   {#if msg && lastCode}<ReachHelp message={msg} onretry={busy ? undefined : () => connect(lastCode)} />{/if}
   <div class="card tint">
-    <b>Private by design.</b>
-    <p class="hint">The phone talks only to your PC, over your own network, and checks the PC's certificate fingerprint from the code. No cloud, no account.</p>
+    <b>{t("phone.pair.private")}</b>
+    <p class="hint">{t("phone.pair.private_hint")}</p>
   </div>
 </section>

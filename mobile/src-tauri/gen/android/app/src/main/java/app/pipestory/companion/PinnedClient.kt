@@ -60,22 +60,22 @@ class PinnedClient(private val host: String, private val port: Int, private val 
       val stream = if (code in 200..299) conn.inputStream else conn.errorStream
       val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
       val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
-      if (code !in 200..299) throw SyncException(json.optString("error", "The PC answered $code."), code)
+      if (code !in 200..299) throw SyncException(json.optString("error", I18n.msg("pc_answered", "code" to code)), code)
       return json
     } catch (e: SyncException) {
       throw e
     } catch (e: SSLException) {
       if (generateSequence(e as Throwable) { it.cause }.any { it.message?.contains("PIN_MISMATCH") == true })
-        throw SyncException("The PC's certificate changed, so nothing was sent. If you reinstalled PipeStory on the PC, pair again.", 495)
-      throw SyncException("Secure connection to the PC failed: ${e.message}")
+        throw SyncException(I18n.msg("cert_changed"), 495)
+      throw SyncException(I18n.msg("tls", "error" to e.message))
     } catch (e: ConnectException) {
-      throw SyncException("PC not reachable at $host:$port. Is the PC on, on the same Wi-Fi, with Phone companion turned on?")
+      throw SyncException(I18n.msg("unreachable_refused", "address" to "$host:$port"))
     } catch (e: SocketTimeoutException) {
-      throw SyncException("PC not reachable at $host:$port (timed out).")
+      throw SyncException(I18n.msg("unreachable_timeout", "address" to "$host:$port"))
     } catch (e: NoRouteToHostException) {
-      throw SyncException("PC not reachable at $host:$port (not on this network).")
+      throw SyncException(I18n.msg("unreachable_network", "address" to "$host:$port"))
     } catch (e: UnknownHostException) {
-      throw SyncException("PC address $host not found.")
+      throw SyncException(I18n.msg("no_host", "host" to host))
     } finally {
       conn.disconnect()
     }

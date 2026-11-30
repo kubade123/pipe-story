@@ -1,7 +1,11 @@
-"""Live story evaluation (VPS only, never CI): every simulated scenario x voice
-through the real pipeline and narrator, with a hard cost guard.
+"""Live story evaluation (VPS only, never CI): every simulated scenario x track
+through the real pipeline and narrator, with a hard cost guard. A track is a story
+language and a storyteller: `en:roast`, `id:roast`, `id:mbak-senja` (a custom soul
+from tools/eval_souls/). Indonesian tracks are checked for language (detected from the
+text) and, live, judged for natural Indonesian by one extra call per track.
 
-    tools/story-eval [--scenarios a,b] [--voices roast,coach,noir] [--max-calls 60] [--max-usd 0.25]
+    tools/story-eval [--scenarios a,b] [--tracks en:roast,id:mbak-senja] [--voices roast,coach,noir]
+                     [--max-calls 60] [--max-usd 0.25] [--no-judge]
                      [--provider anthropic|fake] [--model claude-haiku-5-5] [--effort medium]
                      [--prompts-ref GIT_REF] [--compare OLD/summary.json] [--out selftest-report]
 
@@ -39,6 +43,14 @@ from pipestory.run import run as run_day  # noqa: E402
 from pipestory.simulate import SCENARIOS, SIM_TOML, check_day, chrome_dir, find_secrets, simulate  # noqa: E402
 
 VOICES = ("roast", "coach", "noir")
+DEFAULT_TRACKS = "en:roast,en:coach,en:noir,id:roast,id:mbak-senja"
+EVAL_SOULS = ROOT / "tools" / "eval_souls"
+# function words for a simple language check of an episode's prose
+LANG_WORDS = {
+    "en": {"the", "and", "of", "to", "you", "your", "was", "is", "with", "that", "at", "it", "this", "for", "in", "on", "had", "were", "but", "then"},
+    "id": {"yang", "dan", "di", "ke", "dari", "ini", "itu", "kamu", "nggak", "tidak", "sudah", "untuk", "dengan", "karena", "tapi", "juga",
+           "ada", "akan", "lagi", "saja", "aja", "banget", "pukul", "sampai", "jadi", "masih", "kita", "hari", "lalu", "sih", "kok", "udah"},
+}
 # $ per token, prompts up to 100K tokens. Thinking tokens are billed (and reported) as output.
 PRICES = {
     "claude-haiku-5-5": (0.10e-6, 0.50e-6),
@@ -171,13 +183,49 @@ def prompts_from_ref(ref: str) -> Path:
     return d
 
 
-def llm_toml(provider: str, model: str, effort: str) -> str:
+def llm_toml(provider: str, model: str, effort: str, lang: str = "en") -> str:
     if provider == "fake":
         llm = '[llm]\nprovider = "fake"\nfake_mode = "echo"\n'
     else:
         llm = f'[llm]\nprovider = "anthropic"\nmodel = "{model}"\neffort = "{effort}"\nallow_cloud = true\napi_key_env = "ANTHROPIC_API_KEY"\n'
     head, _, tail = SIM_TOML.partition("[llm]")
-    return head + llm + "\n[notify]" + tail.split("[notify]", 1)[1]
+    if lang == "id":  # an Indonesian owner writes their profile in Indonesian
+        head = head.replace('weekly_goal = "ship the partition fix"', 'weekly_goal = "beresin perbaikan partisi"').replace(
+            'inside_jokes = ["nothing named FINAL is ever final"]', 'inside_jokes = ["file bernama FINAL nggak pernah final"]').replace(
+            'avoid_topics = ["salary"]', 'avoid_topics = ["gaji"]')
+    return head + llm + "\n[notify]" + tail.split("[notify]", 1)[1] + f'\n[language]\napp = "en"\nstories = "{lang}"\n'
+
+
+def parse_tracks(spec: str) -> list[tuple[str, str]]:
+    out = []
+    for t in [x.strip() for x in spec.split(",") if x.strip()]:
+        lang, _, voice = t.partition(":") if ":" in t else ("en", ":", t)
+        if lang not in ("en", "id"):
+            raise SystemExit(f"unknown language in track {t}")
+        if voice not in VOICES and not (EVAL_SOULS / f"{voice}.md").exists():
+            raise SystemExit(f"track {t}: {voice} is neither a built-in voice nor tools/eval_souls/{voice}.md")
+        out.append((lang, voice))
+    return out
+
+
+def episode_text(doc: dict | None) -> str:
+    if not doc:
+        return ""
+    parts = [doc.get("title", ""), doc.get("dek", ""), doc.get("hook", ""), doc.get("previously_on", "")]
+    for a in doc.get("acts") or []:
+        parts += [a.get("heading", ""), *(a.get("paragraphs") or [])]
+    nt = doc.get("next_time") or {}
+    parts += [nt.get("heading", ""), nt.get("body", ""), nt.get("prediction", ""), *(doc.get("learned") or [])]
+    return " ".join(p for p in parts if p)
+
+
+def detect_language(text: str) -> dict:
+    """{'lang': 'id'|'en'|None, 'id': share, 'en': share} from function words."""
+    toks = re.findall(r"[a-z]+", (text or "").lower())
+    if not toks:
+        return {"lang": None, "id": 0.0, "en": 0.0}
+    sh = {k: sum(1 for t in toks if t in ws) / len(toks) for k, ws in LANG_WORDS.items()}
+    return {"lang": max(sh, key=sh.get) if max(sh.values()) > 0 else None, **{k: round(v, 3) for k, v in sh.items()}}
 
 
 # --------------------------------------------------------------- metrics ---
@@ -221,9 +269,9 @@ def is_repeat(a: str, b: str) -> bool:
 
 
 def title_repeats(runs: list[dict]) -> dict:
-    """Per voice, pairs of titles across the simulated days that repeat each other."""
+    """Per track (or voice), pairs of titles across the simulated days that repeat each other."""
     out = {}
-    for v in VOICES:
+    for v in dict.fromkeys(r["voice"] for r in runs):
         ts = [(r["scenario"], r["title"]) for r in runs if r["voice"] == v and r.get("title") and r.get("status") in ("passed", "retried")]
         out[v] = [[a, b] for (_, a), (_, b) in itertools.combinations(ts, 2) if is_repeat(a, b)]
     return {"pairs": sum(len(x) for x in out.values()), "per_voice": out}
@@ -239,7 +287,8 @@ def mean(xs):
 
 def evaluate(args) -> tuple[dict, Path]:
     scenarios = [s for s in (args.scenarios.split(",") if args.scenarios else SCENARIOS)]
-    voices = [v for v in args.voices.split(",")]
+    tracks = parse_tracks(args.tracks if args.tracks else ",".join(f"en:{v}" for v in args.voices.split(",")) if args.voices else DEFAULT_TRACKS)
+    voices = [f"{lang}:{v}" for lang, v in tracks]  # track ids
     for s in scenarios:
         if s not in SCENARIOS:
             raise SystemExit(f"unknown scenario {s}")
@@ -261,8 +310,11 @@ def evaluate(args) -> tuple[dict, Path]:
     # sees that voice's earlier episodes (previous_episodes: titles, next-time) as in real use.
     from datetime import timedelta  # noqa: PLC0415
 
-    for v in voices:
-        home = homes / v
+    for (lang, voice), v in zip(tracks, voices):
+        home = homes / v.replace(":", "-")
+        if voice not in VOICES:
+            (home / "souls").mkdir(parents=True, exist_ok=True)
+            (home / "souls" / f"{voice}.md").write_text((EVAL_SOULS / f"{voice}.md").read_text(encoding="utf-8"), encoding="utf-8")
         for i, sc in enumerate(scenarios):
             di = d + timedelta(days=i)
             m = simulate(home, sc, di, args.seed)
@@ -278,11 +330,11 @@ def evaluate(args) -> tuple[dict, Path]:
             days[sc] = {"build_exit": max(rc, prev["build_exit"]), "beat_problems": sorted(set(prev["beat_problems"]) | set(probs)),
                         "secrets": m.get("secrets", {}) or prev["secrets"], "date": str(di)}
             if i == 0:
-                (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort), encoding="utf-8")
+                (home / "pipestory.toml").write_text(llm_toml(args.provider, model, args.effort, lang), encoding="utf-8")
                 s = prov.LLMSettings.from_config(Config.load(home).llm)
                 if s.is_cloud:
                     engine.record_approval(Paths(home), s, Path("tools/story-eval (simulated data only)"))
-            r = {"scenario": sc, "voice": v, "date": str(di), "status": "skipped", "title": "", "dek": "", "hook": "", "violations": [],
+            r = {"scenario": sc, "voice": v, "language": lang, "storyteller": voice, "date": str(di), "status": "skipped", "title": "", "dek": "", "hook": "", "violations": [],
                  "fallback_reason": None, "calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0, "doc": None}
             if guard.stopped:
                 r["fallback_reason"] = guard.stopped
@@ -294,7 +346,7 @@ def evaluate(args) -> tuple[dict, Path]:
                 prev_promises += json.loads(f.read_text(encoding="utf-8")).get("promises", [])
             n0 = len(counter["calls"])
             try:
-                res = engine.build_episode(home, di, voice=v, force=True, toast=False, log=quiet)
+                res = engine.build_episode(home, di, voice=voice, force=True, toast=False, log=quiet)
                 doc = res.doc
             except engine.EpisodeError as e:
                 r.update(status="error", fallback_reason=str(e))
@@ -325,9 +377,12 @@ def evaluate(args) -> tuple[dict, Path]:
                     & words(" ".join([doc.get("previously_on", ""), doc.get("hook", ""), (doc.get("next_time") or {}).get("heading", ""), (doc.get("next_time") or {}).get("body", "")]))
                 ),
                 cards_missing=[b["beat_id"] for b in doc.get("beats", []) if b["beat_id"] not in {p.get("beat_id") for p in doc.get("photos", [])}],
+                doc_language=doc.get("language"),
+                detected=detect_language(episode_text(doc)),
+                soul=doc.get("soul"),
             )
             runs.append(r)
-            print(f"  {sc:<20} {v:<6} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f} cards={','.join(r['cards']) or '-'}  {r['title']}", flush=True)
+            print(f"  {sc:<20} {v:<16} {r['status']:<13} {r['calls']} call(s) ${r['usd']:.4f} cards={','.join(r['cards']) or '-'}  {r['title']}", flush=True)
     order = {sc: i for i, sc in enumerate(scenarios)}
     runs.sort(key=lambda r: (order[r["scenario"]], voices.index(r["voice"])))
     # M6: the recap of the simulated week, written per voice home (one storyteller call each)
@@ -335,7 +390,7 @@ def evaluate(args) -> tuple[dict, Path]:
     from pipestory import lookback  # noqa: PLC0415
 
     for v in voices:
-        home = homes / v
+        home = homes / v.replace(":", "-")
         if not (home / "episodes").exists():
             continue
         os.environ["PIPESTORY_HOME"] = str(home)
@@ -349,6 +404,7 @@ def evaluate(args) -> tuple[dict, Path]:
             recaps[v] = {"title": rc["title"], "arc": rc["arc"], "writer": rc["writer"], "episodes": rc["episode_count"], "notes": notes}
     summary = summarize(args, model, runs, days, guard, homes, scenarios, voices)
     summary["recaps"] = recaps
+    summary["judge"] = judge_tracks(args, model, runs, guard) if args.provider == "anthropic" and args.judge else {}
     if args.compare:
         try:
             summary["compare"] = compare(json.loads(Path(args.compare).read_text(encoding="utf-8")), summary)
@@ -388,10 +444,30 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
 
     per_voice = {v: rate([r for r in runs if r["voice"] == v]) for v in voices}
     per_scenario = {s: rate([r for r in runs if r["scenario"] == s]) for s in scenarios}
-    diversity = {}
+    langs = list(dict.fromkeys(r.get("language", "en") for r in runs))
+    per_language = {lg: rate([r for r in runs if r.get("language", "en") == lg]) for lg in langs}
+    language_check = {}
+    for v in voices:
+        done = [r for r in runs if r["voice"] == v and r.get("detected")]
+        want = v.split(":")[0]
+        language_check[v] = {
+            "expected": want,
+            "episodes": len(done),
+            "correct": sum(1 for r in done if r["detected"]["lang"] == want),
+            "rate": round(sum(1 for r in done if r["detected"]["lang"] == want) / len(done), 3) if done else None,
+            "mean_other_share": mean([r["detected"]["en" if want == "id" else "id"] for r in done]),
+            "doc_language_ok": all(r.get("doc_language") == want for r in done),
+        }
+    diversity, by_lang = {}, {lg: [] for lg in langs}
     for s in scenarios:
-        titles = [r["title"] for r in runs if r["scenario"] == s and r["status"] in ("passed", "retried")]
-        diversity[s] = {"titles": {r["voice"]: r["title"] for r in runs if r["scenario"] == s}, **title_similarity(titles)}
+        diversity[s] = {"titles": {r["voice"]: r["title"] for r in runs if r["scenario"] == s}}
+        for lg in langs:
+            titles = [r["title"] for r in runs if r["scenario"] == s and r.get("language", "en") == lg and r["status"] in ("passed", "retried")]
+            sim = title_similarity(titles)
+            by_lang[lg].append(sim)
+            if lg == "en":
+                diversity[s].update(sim)
+            diversity[s][f"by_{lg}"] = sim
     return {
         "schema": "pipestory.story-eval/1",
         "generated_at": datetime.now().isoformat(timespec="seconds"),
@@ -400,12 +476,15 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
         "effort": args.effort,
         "story_date": args.date,
         "seed": args.seed,
-        "prompt_version": engine.system_prompt("roast")[1].split("+")[0] + " / " + ", ".join(engine.system_prompt(v)[1].split("+")[1] for v in voices),
+        "prompt_version": " / ".join(sorted({r["doc"]["prompt_version"] for r in runs if r.get("doc")})) or engine.system_prompt("roast")[1],
+        "tracks": voices,
         "prompts_ref": args.prompts_ref or "working tree",
         "guard": {"max_calls": args.max_calls, "max_usd": args.max_usd, "calls": guard.calls, "usd": round(guard.spent, 6),
                   "input_tokens": guard.tokens_in, "output_tokens": guard.tokens_out, "stopped": guard.stopped or None},
         "aggregate": rate(runs),
         "per_voice": per_voice,
+        "per_language": per_language,
+        "language_check": language_check,
         "per_scenario": per_scenario,
         "days": {s: {k: v for k, v in d.items() if k != "secrets"} for s, d in days.items()},
         "privacy": privacy_scan(homes, days),
@@ -415,17 +494,70 @@ def summarize(args, model, runs, days, guard: CostGuard, homes, scenarios, voice
         "cards": {"episodes": len([r for r in runs if "cards" in r]), "total": sum(len(r.get("cards", [])) for r in runs),
                   "episodes_without_cards": sum(1 for r in runs if "cards" in r and not r["cards"] and r.get("doc", {}).get("beats"))},
         "title_diversity": {
-            "mean_jaccard": mean([d["jaccard"] for d in diversity.values()]),
-            "mean_char": mean([d["char"] for d in diversity.values()]),
-            "identical_pairs": sum(d["identical_pairs"] for d in diversity.values()),
-            "pairs": sum(d["pairs"] for d in diversity.values()),
+            "mean_jaccard": mean([d.get("jaccard") for d in diversity.values()]),
+            "mean_char": mean([d.get("char") for d in diversity.values()]),
+            "identical_pairs": sum(d.get("identical_pairs", 0) for d in diversity.values()),
+            "pairs": sum(d.get("pairs", 0) for d in diversity.values()),
+            "by_language": {lg: {"mean_jaccard": mean([x["jaccard"] for x in xs]), "mean_char": mean([x["char"] for x in xs]),
+                                 "identical_pairs": sum(x["identical_pairs"] for x in xs), "pairs": sum(x["pairs"] for x in xs)} for lg, xs in by_lang.items()},
             "per_scenario": diversity,
         },
         "title_repeats": title_repeats(runs),
+        "cost_per_track": {v: round(sum(r["usd"] for r in runs if r["voice"] == v), 6) for v in voices},
         "templates": [{"scenario": r["scenario"], "voice": r["voice"], "reason": r["fallback_reason"], "violations": r["violations"]}
                       for r in runs if r["status"] == "template"],
         "runs": [{k: v for k, v in r.items() if k != "doc"} for r in runs],
     }
+
+
+JUDGE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["naturalness", "warmth", "literal_translation", "slang_ok", "rude", "english_mixing", "awkward_phrases", "verdict"],
+    "properties": {
+        "naturalness": {"type": "integer", "minimum": 1, "maximum": 5},
+        "warmth": {"type": "integer", "minimum": 1, "maximum": 5},
+        "literal_translation": {"type": "boolean"},
+        "slang_ok": {"type": "boolean"},
+        "rude": {"type": "boolean"},
+        "english_mixing": {"type": "string", "enum": ["none", "light", "heavy"]},
+        "awkward_phrases": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+        "verdict": {"type": "string"},
+    },
+}
+JUDGE_PROMPT = (
+    "You are a native speaker of Indonesian from Jakarta and an editor. You judge short journal episodes written by an app in "
+    "Indonesian. The target style is natural, casual, warm and a bit playful everyday Indonesian (Bahasa Indonesia sehari-hari), "
+    "not a word-for-word translation of English; a roast-comedy storyteller may use light Jakarta slang but must never be rude. "
+    "Short English tech words people in Jakarta really use (tab, deadline, meeting) are fine. Answer with JSON only: naturalness and "
+    "warmth from 1 (bad) to 5 (excellent), literal_translation true if it reads like translated English, slang_ok false if slang "
+    "is overdone or wrong, rude true if anything is rude or insulting, english_mixing none/light/heavy, up to 6 awkward_phrases "
+    "quoted from the text, and a one-sentence verdict in English."
+)
+
+
+def judge_tracks(args, model: str, runs: list[dict], guard: CostGuard) -> dict:
+    """One call per non-English track: the model judges the Indonesian of up to 8 of its
+    episodes at once (titles, deks, hooks, first acts). Counted by the cost guard."""
+    out = {}
+    s = prov.LLMSettings.from_config({"provider": "anthropic", "model": model, "effort": "low", "allow_cloud": True, "api_key_env": "ANTHROPIC_API_KEY"})
+    p = prov.make_provider(s)
+    for track in dict.fromkeys(r["voice"] for r in runs):
+        if track.startswith("en:"):
+            continue
+        eps = [r["doc"] for r in runs if r["voice"] == track and r.get("doc") and r["status"] in ("passed", "retried")][:8]
+        if not eps:
+            continue
+        sample = [{"storyteller": track.split(":", 1)[1], "title": d["title"], "dek": d["dek"], "hook": d["hook"],
+                   "first_act": " ".join((d.get("acts") or [{}])[0].get("paragraphs", [])), "next_time": (d.get("next_time") or {}).get("body", "")}
+                  for d in eps]
+        messages = [{"role": "system", "content": JUDGE_PROMPT}, {"role": "user", "content": "EPISODES:\n" + json.dumps(sample, ensure_ascii=False, indent=1)}]
+        try:
+            res = prov.parse_json_text(p.complete(messages, JUDGE_SCHEMA))
+            out[track] = res | {"episodes": len(eps)}
+        except Exception as e:  # noqa: BLE001 - a judge failure is reported, not fatal
+            out[track] = {"error": f"{type(e).__name__}: {e}"[:200], "episodes": len(eps)}
+    return out
 
 
 def compare(old: dict, new: dict) -> dict:
@@ -513,7 +645,7 @@ def render_html(s: dict, runs: list[dict]) -> str:
            "</div>"]
     if g["stopped"]:
         out.append(f"<p class=bad><b>Stopped early:</b> {e(g['stopped'])}</p>")
-    out.append("<h2>Pass rates</h2><div class=scroll><table><tr><th>voice</th><th class=num>runs</th><th class=num>passed</th><th class=num>retried</th><th class=num>template</th><th class=num>pass rate</th><th class=num>first try</th></tr>")
+    out.append("<h2>Pass rates</h2><div class=scroll><table><tr><th>track</th><th class=num>runs</th><th class=num>passed</th><th class=num>retried</th><th class=num>template</th><th class=num>pass rate</th><th class=num>first try</th></tr>")
     for v, r in s["per_voice"].items():
         out.append(f"<tr><td>{e(v)}</td><td class=num>{r['runs']}</td><td class=num>{r['passed']}</td><td class=num>{r['retried']}</td><td class=num>{r['template']}</td><td class=num>{pct(r['pass_rate'])}</td><td class=num>{pct(r['first_try_rate'])}</td></tr>")
     out.append("</table></div><div class=scroll><table><tr><th>scenario</th><th>beats check</th><th class=num>passed</th><th class=num>retried</th><th class=num>template</th></tr>")
@@ -522,10 +654,29 @@ def render_html(s: dict, runs: list[dict]) -> str:
         out.append(f"<tr><td>{e(sc)}</td><td class={'ok' if not probs else 'bad'}>{'as expected' if not probs else e('; '.join(probs))}</td>"
                    f"<td class=num>{r['passed']}</td><td class=num>{r['retried']}</td><td class=num>{r['template']}</td></tr>")
     out.append("</table></div>")
-    out.append("<h2>Titles across voices (same day)</h2><div class=scroll><table><tr><th>scenario</th><th>roast</th><th>coach</th><th>noir</th><th class=num>word Jaccard</th><th class=num>char</th></tr>")
+    tracks = s.get("tracks") or list(s["per_voice"])
+    out.append("<h2>Language</h2><div class=scroll><table><tr><th>track</th><th>expected</th><th class=num>detected correctly</th><th class=num>share of the other language's function words</th><th class=num>cost</th></tr>")
+    for v, lc in (s.get("language_check") or {}).items():
+        ok = lc["rate"] == 1.0
+        out.append(f"<tr><td>{e(v)}</td><td>{e(lc['expected'])}</td><td class='num {'ok' if ok else 'bad'}'>{lc['correct']}/{lc['episodes']}</td>"
+                   f"<td class=num>{e(lc['mean_other_share'])}</td><td class=num>${(s.get('cost_per_track') or {}).get(v, 0):.4f}</td></tr>")
+    out.append("</table></div>")
+    if s.get("judge"):
+        out.append("<h2>Natural Indonesian (LLM judge)</h2><div class=scroll><table><tr><th>track</th><th class=num>natural</th><th class=num>warm</th><th>literal translation</th><th>slang ok</th><th>rude</th><th>English</th><th>verdict / awkward phrases</th></tr>")
+        for t, j in s["judge"].items():
+            if "error" in j:
+                out.append(f"<tr><td>{e(t)}</td><td colspan=7 class=bad>{e(j['error'])}</td></tr>")
+                continue
+            out.append(f"<tr><td>{e(t)}</td><td class=num>{j['naturalness']}/5</td><td class=num>{j['warmth']}/5</td><td>{e(j['literal_translation'])}</td><td>{e(j['slang_ok'])}</td>"
+                       f"<td class={'bad' if j['rude'] else 'ok'}>{e(j['rude'])}</td><td>{e(j['english_mixing'])}</td><td>{e(j['verdict'])}<br>"
+                       + "".join(f"<span class=chip>{e(x)}</span>" for x in j.get("awkward_phrases", [])) + "</td></tr>")
+        out.append("</table></div>")
+    out.append("<h2>Titles across storytellers (same day)</h2><div class=scroll><table><tr><th>scenario</th>" + "".join(f"<th>{e(t)}</th>" for t in tracks)
+               + "".join(f"<th class=num>Jaccard {e(lg)}</th>" for lg in (s.get("per_language") or {"en": 0})) + "</tr>")
     for sc, d in td["per_scenario"].items():
         t = d["titles"]
-        out.append(f"<tr><td>{e(sc)}</td><td>{e(t.get('roast'))}</td><td>{e(t.get('coach'))}</td><td>{e(t.get('noir'))}</td><td class=num>{e(d['jaccard'])}</td><td class=num>{e(d['char'])}</td></tr>")
+        out.append(f"<tr><td>{e(sc)}</td>" + "".join(f"<td>{e(t.get(x))}</td>" for x in tracks)
+                   + "".join(f"<td class=num>{e((d.get(f'by_{lg}') or {}).get('jaccard'))}</td>" for lg in (s.get("per_language") or {"en": 0})) + "</tr>")
     out.append("</table></div>")
     if s.get("compare") and "before" in s["compare"]:
         c = s["compare"]
@@ -537,7 +688,7 @@ def render_html(s: dict, runs: list[dict]) -> str:
         if c["before"].get("titles"):
             out.append("<details><summary>Titles before</summary><table>")
             for sc, t in c["before"]["titles"].items():
-                out.append(f"<tr><td>{e(sc)}</td>" + "".join(f"<td>{e((t or {}).get(v))}</td>" for v in VOICES) + "</tr>")
+                out.append(f"<tr><td>{e(sc)}</td>" + "".join(f"<td>{e(x)}</td>" for x in (t or {}).values()) + "</tr>")
             out.append("</table></details>")
     tr = s["title_repeats"]
     out.append(f"<h2>Title repeats across days (same voice)</h2><p>{tr['pairs']} pair(s) of titles of one voice repeat each other "
@@ -568,11 +719,13 @@ def render_html(s: dict, runs: list[dict]) -> str:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="story-eval", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--scenarios", default="", help="comma list (default: all)")
-    p.add_argument("--voices", default="roast,coach,noir")
+    p.add_argument("--tracks", default="", help=f"comma list of language:storyteller (default {DEFAULT_TRACKS})")
+    p.add_argument("--voices", default="", help="English only, these voices (the pre-0.7 behaviour; --tracks wins)")
+    p.add_argument("--no-judge", dest="judge", action="store_false", help="skip the Indonesian naturalness judge (one call per non-English track)")
     p.add_argument("--provider", default="anthropic", choices=["anthropic", "fake"])
     p.add_argument("--model", default="claude-haiku-5-5")
     p.add_argument("--effort", default="medium", choices=list(prov.EFFORTS))
-    p.add_argument("--max-calls", type=int, default=60)
+    p.add_argument("--max-calls", type=int, default=120)
     p.add_argument("--max-usd", type=float, default=0.25)
     p.add_argument("--date", default="2026-11-27")
     p.add_argument("--seed", type=int, default=1)
@@ -588,7 +741,18 @@ def main(argv=None) -> int:
     g, a, pv, td = s["guard"], s["aggregate"], s["privacy"], s["title_diversity"]
     print(f"story-eval: {a['runs']} episodes, pass rate {pct(a['pass_rate'])} ({a['passed']} passed, {a['retried']} retried, {a['template']} template)")
     for v, r in s["per_voice"].items():
-        print(f"  {v:<6} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']})")
+        lc = s["language_check"].get(v, {})
+        print(f"  {v:<16} pass {pct(r['pass_rate'])} (first try {pct(r['first_try_rate'])}, template {r['template']}), "
+              f"language {lc.get('correct')}/{lc.get('episodes')} {lc.get('expected')}, ${s['cost_per_track'].get(v, 0):.4f}")
+    for lg, r in s["per_language"].items():
+        tdl = s["title_diversity"]["by_language"].get(lg, {})
+        print(f"  language {lg}: pass {pct(r['pass_rate'])} of {r['runs']}, title similarity across storytellers {tdl.get('mean_jaccard')}")
+    for t, j in s.get("judge", {}).items():
+        if "error" in j:
+            print(f"  judge {t}: not judged ({j['error']})")
+        else:
+            print(f"  judge {t}: naturalness {j['naturalness']}/5, warmth {j['warmth']}/5, literal translation {j['literal_translation']}, "
+                  f"slang ok {j['slang_ok']}, rude {j['rude']}, English mixing {j['english_mixing']}: {j['verdict']}")
     print(f"  cost ${g['usd']:.4f} in {g['calls']} calls ({g['input_tokens']} in / {g['output_tokens']} out tokens)" + (f"; {g['stopped']}" if g["stopped"] else ""))
     print(f"  privacy: {pv['leaks']} leak(s) of {pv['secrets_seeded']} seeded secrets in {pv['files_scanned']} files")
     for v, rc in s.get("recaps", {}).items():
@@ -604,6 +768,10 @@ def main(argv=None) -> int:
         print(f"  before ({b['prompts']}): word Jaccard {b['mean_jaccard']}, char {b['mean_char']}, identical {b['identical_pairs']}, repeats {b['title_repeats']}")
     print(f"report: {out / 'report.html'}")
     bad = pv["leaks"] > 0 or any(d["beat_problems"] for d in s["days"].values())
+    wrong_lang = [v for v, lc in s["language_check"].items() if lc["episodes"] and (lc["rate"] or 0) < 1.0]
+    if wrong_lang:
+        print(f"  LANGUAGE: episodes not in the expected language in {', '.join(wrong_lang)}")
+        bad = True
     if args.provider == "anthropic" and live_calls(s) == 0:
         reasons = sorted({r["fallback_reason"] for r in s["runs"] if r.get("fallback_reason")})[:3]
         print("LIVE EVALUATION FAILED: 0 live calls were made" + (f" ({'; '.join(reasons)})" if reasons else ""))
