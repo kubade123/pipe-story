@@ -597,12 +597,12 @@ class UiTest:
 
         today = h["today"]
         yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
-        y_title = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["title"]
+        y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"]
         self.click(self.button("Episodes", "//nav"))
         self.wait(lambda: self.css('[data-testid="episode"]'), 20, "episode view")
-        if self.h1() != y_title:
+        if y_label not in self.eyebrow():
             self.click(self.one("nav.epnav button.prev"))
-            self.wait(lambda: self.h1() == y_title, 20, "yesterday's episode")
+            self.wait(lambda: y_label in self.eyebrow(), 20, "yesterday's episode")
         # a text note with a promise
         self.click(self.button("✎ Write a note"))
         self.type_into("#note-text", "Long day but I'm proud of the release. Tomorrow I will write the release notes.")
@@ -617,7 +617,7 @@ class UiTest:
         print(f"  text note on {yday}: mood {mood!r}")
         # a voice note on today's episode
         self.click(self.one("nav.epnav button.next"))
-        self.wait(lambda: self.h1() != y_title, 20, "today's episode")
+        self.wait(lambda: self.eyebrow() and y_label not in self.eyebrow(), 20, "today's episode")
         self.click(self.button("🎙 Record a voice note"))
         self.wait(lambda: "Recording" in self.text(".recbar"), 15, "recording started")
         self.shot("note-recording")
