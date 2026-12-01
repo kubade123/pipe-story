@@ -19,6 +19,7 @@
   import StatsPage from "./lib/stats/StatsPage.svelte";
   import Wizard from "./lib/Wizard.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
+  import PauseBanner from "./lib/PauseBanner.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
   import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
@@ -361,6 +362,7 @@
 
   <main>
     <UpdateBanner page={currentPage} />
+    <PauseBanner />
     {#if view === "lookback"}
       <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
         onopen={async (d) => { await refresh(); await open(d); }} />

@@ -384,17 +384,26 @@ async fn collector(action: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Pause tracking for `minutes` (None or 0 = until resumed).
+/// Pause tracking for `minutes` (None or 0 = until resumed); `scope` "both" (default),
+/// "pc" or "phone" (0.16).
 #[tauri::command]
-fn pause_tracking(app: tauri::AppHandle, minutes: Option<i64>) -> Result<Value, String> {
-    tracking::pause(&data_home(), minutes)?;
+fn pause_tracking(
+    app: tauri::AppHandle,
+    minutes: Option<i64>,
+    scope: Option<String>,
+) -> Result<Value, String> {
+    let scope = tracking::Scope::parse(scope.as_deref()).ok_or("unknown pause scope")?;
+    tracking::pause(&data_home(), minutes, scope)?;
     tray::force_refresh(&app);
     Ok(tracking::status_json(&collector_exe()))
 }
 
 #[tauri::command]
-fn resume_tracking(app: tauri::AppHandle) -> Value {
-    tracking::resume(&data_home());
+fn resume_tracking(app: tauri::AppHandle, scope: Option<String>) -> Value {
+    tracking::resume(
+        &data_home(),
+        tracking::Scope::parse(scope.as_deref()).unwrap_or(tracking::Scope::Both),
+    );
     tray::force_refresh(&app);
     tracking::status_json(&collector_exe())
 }

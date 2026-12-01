@@ -74,6 +74,10 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("device_id", store.deviceId)
       .put("device_name", store.deviceName)
       .put("paused", store.paused)
+      // 0.16 pause for PC + phone
+      .put("pause_until_ms", store.pauseUntilMs.takeIf { store.paused && it != PauseRules.FOREVER } ?: JSONObject.NULL)
+      .put("pc_pause", store.pcPause ?: JSONObject.NULL)
+      .put("pc_pause_supported", store.pcPauseSupported ?: JSONObject.NULL)
       .put("usage_access", UsageReader.hasAccess(activity))
       .put("notifications", notif)
       .put("microphone", getPermissionState("microphone")?.toString() ?: "prompt")
@@ -207,12 +211,31 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** Before 0.16: the phone's own switch (on = until resumed). */
   @Command
   fun setPaused(invoke: Invoke) = work(invoke) {
-    val p = invoke.getArgs().optBoolean("paused", false)
-    if (!p) store.usageReadMs = System.currentTimeMillis() // nothing from the paused time is read later
-    store.paused = p
+    Sync.setPause(store, "phone", invoke.getArgs().optBoolean("paused", false), null)
     MediaListener.refresh() // a song playing right now ends at the pause
+    state()
+  }
+
+  /** 0.16: `{scope: both|pc|phone, pause, minutes?}` (no minutes = until resumed). The PC hears it right away if it can be reached. */
+  @Command
+  fun setPause(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val scope = a.optString("scope", "both").ifBlank { "both" }
+    val minutes = if (a.has("minutes") && !a.isNull("minutes")) a.optInt("minutes") else null
+    Sync.setPause(store, scope, a.optBoolean("pause", true), minutes)
+    MediaListener.refresh()
+    if (store.paired) Sync.pauseNow(activity)
+    state()
+  }
+
+  /** 0.16: on app open, what the PC says about pause (fast; the full sync stays in the background). */
+  @Command
+  fun pauseRefresh(invoke: Invoke) = work(invoke) {
+    if (store.paired) Sync.pauseNow(activity)
+    MediaListener.refresh()
     state()
   }
 

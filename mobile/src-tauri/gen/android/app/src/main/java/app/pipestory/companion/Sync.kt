@@ -45,7 +45,11 @@ object Sync {
       return 0
     }
     if (!UsageReader.hasAccess(context)) return 0
-    val (sessions, next) = UsageReader.read(context, store.usageReadMs, now)
+    val (read, next) = UsageReader.read(context, store.usageReadMs, now)
+    // 0.16: time inside a pause (also one that ran out since the last read) is cut out
+    val wins = store.pauseWindows
+    val sessions = read.flatMap { s -> PauseRules.clip(s.start, s.end, wins).map { (a, b) -> s.copy(start = a, end = b) } }
+      .filter { it.end - it.start >= 5_000L }
     sessions.chunked(MAX_BATCH).forEach { enqueueSessions(store, it) }
     AppIcons.remember(store, sessions.map { it.pkg }.toSet())
     store.usageReadMs = next
@@ -80,6 +84,9 @@ object Sync {
       return out.put("error", e.message)
     }
     try {
+      // 0.16 pause first: what the PC changed applies before anything is sent
+      pauseSync(store, client)
+      dropPaused(store)
       var sent = 0
       for (f in store.queued("usage")) {
         val r = client.call("POST", "/v1/usage", store.token, JSONObject(f.readText()))
@@ -118,6 +125,103 @@ object Sync {
       out.put("error", store.lastError)
     }
     out
+  }
+
+  // ------------------------------------------------------------------ pause --
+
+  /**
+   * 0.16: pause or resume from the phone. `scope` both / pc / phone. The phone's side
+   * applies here at once; the PC hears it on the next sync (queued, so it also works
+   * while the PC is off).
+   */
+  fun setPause(store: Store, scope: String, pause: Boolean, minutes: Int?): Long {
+    val now = System.currentTimeMillis()
+    val until = PauseRules.untilFor(minutes, now)
+    val body = PauseRules.command(scope, pause, until, now)
+    if (scope != "pc") {
+      if (pause) store.pausePhone(now, until) else store.resumePhone()
+    }
+    if (store.paired) store.enqueue("pause", "$now-${UUID.randomUUID()}", body)
+    return until
+  }
+
+  /**
+   * Send queued pause changes, then read the PC's pause (`GET /v1/pause`). A PC before
+   * 0.16 answers 404: the changes are dropped (the phone's own side already applied) and
+   * nothing else changes.
+   */
+  fun pauseSync(store: Store, client: PinnedClient) {
+    try {
+      for (f in store.queued("pause")) {
+        val r = try {
+          client.call("POST", "/v1/pause", store.token, JSONObject(f.readText()))
+        } catch (e: SyncException) {
+          if (e.code == 400) { f.delete(); continue } else throw e
+        }
+        f.delete()
+        adopt(store, r)
+      }
+      adopt(store, client.call("GET", "/v1/pause", store.token))
+      store.pcPauseSupported = true
+    } catch (e: SyncException) {
+      if (e.code != 404) throw e
+      store.pcPauseSupported = false
+      store.pcPause = null
+      store.queued("pause").forEach { it.delete() }
+    }
+  }
+
+  private fun adopt(store: Store, r: JSONObject) {
+    store.pcPause = r.optJSONObject("pc")
+    val phone = r.optJSONObject("phone") ?: return
+    when (val a = PauseRules.adopt(phone, store.pauseSeenMs, System.currentTimeMillis())) {
+      is PauseRules.Adopt.Pause -> { store.pausePhone(a.from, a.until); MediaListener.refresh() }
+      PauseRules.Adopt.Resume -> store.resumePhone()
+      PauseRules.Adopt.Keep -> {}
+    }
+    store.pauseSeenMs = maxOf(store.pauseSeenMs, phone.optLong("updated_ms", 0L))
+  }
+
+  /** App open / a pause change: only the pause, quickly (no usage, notes or episodes). */
+  fun pauseNow(context: Context): JSONObject = synchronized(lock) {
+    val store = Store(context)
+    val out = JSONObject()
+    if (!store.paired) return out
+    try {
+      val client = PinnedClient(Reach.pick(store.hosts, store.port), store.port, store.pin!!)
+      pauseSync(store, client)
+      dropPaused(store)
+    } catch (e: SyncException) {
+      if (e.code == 401) { store.forgetPairing(); store.lastError = I18n.msg("unpaired_on_pc") }
+      out.put("error", e.message)
+    } catch (e: Exception) {
+      out.put("error", e.message)
+    }
+    out
+  }
+
+  /** Queued usage and songs from inside a pause the phone learned of later are dropped. */
+  fun dropPaused(store: Store) {
+    val wins = store.pauseWindows
+    if (wins.isEmpty()) return
+    for ((kind, key) in listOf("usage" to "events", "media" to "tracks")) {
+      for (f in store.queued(kind)) {
+        val body = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+        val items = body.optJSONArray(key) ?: continue
+        val keep = JSONArray()
+        for (i in 0 until items.length()) {
+          val o = items.getJSONObject(i)
+          val (s, e) = o.optLong("start_ms") to o.optLong("end_ms")
+          if (kind == "media") { if (!PauseRules.overlaps(s, e, wins)) keep.put(o); continue }
+          PauseRules.clip(s, e, wins).filter { it.second - it.first >= 5_000L }.forEach { (a, b) ->
+            keep.put(JSONObject(o.toString()).put("start_ms", a).put("end_ms", b).put("id", if (a == s) o.optString("id") else "${o.optString("id")}-$a".take(64)))
+          }
+        }
+        if (keep.length() != items.length() || (0 until keep.length()).any { keep.getJSONObject(it).optLong("start_ms") != items.getJSONObject(it).optLong("start_ms") }) {
+          if (keep.length() == 0) f.delete() else f.writeText(body.put(key, keep).toString())
+        }
+      }
+    }
   }
 
   /**

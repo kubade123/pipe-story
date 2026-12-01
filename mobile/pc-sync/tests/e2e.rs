@@ -693,3 +693,125 @@ fn phone_music_and_old_phone_compat() {
     svc.stop();
     let _ = std::fs::remove_dir_all(&h);
 }
+
+/// 0.16 pause: the phone reads the PC's pause for both sides, pauses or resumes over the
+/// same TLS channel, and an unknown call (what a PC before 0.16 does with /v1/pause) is
+/// a plain 404 the phone ignores.
+#[test]
+fn pause_both_ways() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    let dev = "android-00000000000000cc";
+    let ok = json!({"secret": secret, "device_id": dev, "device_name": "Pixel", "app_version": "0.12.0"});
+    let (_, r) = call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok)).unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    let t = Some(token.as_str());
+
+    let (code, st) = call(port, &pin, false, "GET", "/v1/pause", t, None).unwrap();
+    assert_eq!(code, 200, "{st}");
+    assert_eq!(
+        (
+            st["pc"]["paused"].as_bool(),
+            st["phone"]["paused"].as_bool()
+        ),
+        (Some(false), Some(false))
+    );
+
+    // PC + phone paused on the PC for 15 minutes: the phone sees both
+    let now = sync::store::now_ms();
+    sync::pause::apply(
+        &h,
+        sync::pause::Scope::Both,
+        Some(Some(now + 900_000)),
+        "pc",
+        now,
+        now,
+    )
+    .unwrap();
+    let (_, st) = call(port, &pin, false, "GET", "/v1/pause", t, None).unwrap();
+    assert_eq!(st["phone"]["paused"].as_bool(), Some(true));
+    assert_eq!(
+        st["phone"]["until_ms"].as_u64(),
+        Some((now + 900_000) / 1000 * 1000),
+        "whole seconds in the file"
+    );
+    let seen = st["phone"]["updated_ms"].as_u64().unwrap();
+
+    // the phone resumes the PC only
+    let (code, st) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/pause",
+        t,
+        Some(&json!({"scope": "pc", "action": "resume"})),
+    )
+    .unwrap();
+    assert_eq!(code, 200, "{st}");
+    assert_eq!(
+        (
+            st["pc"]["paused"].as_bool(),
+            st["phone"]["paused"].as_bool()
+        ),
+        (Some(false), Some(true))
+    );
+    assert_eq!(
+        st["phone"]["updated_ms"].as_u64(),
+        Some(seen),
+        "the phone's side did not change"
+    );
+    assert!(!h.join("pause_until").exists());
+
+    // the phone pauses only itself, until resumed
+    let (_, st) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/pause",
+        t,
+        Some(&json!({"scope": "phone", "action": "pause", "until_ms": null, "at_ms": now})),
+    )
+    .unwrap();
+    assert_eq!(st["phone"]["forever"].as_bool(), Some(true));
+    assert_eq!(st["pc"]["paused"].as_bool(), Some(false));
+
+    let (code, _) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/pause",
+        t,
+        Some(&json!({"scope": "tv", "action": "pause"})),
+    )
+    .unwrap();
+    assert_eq!(code, 400);
+    let (code, _) = call(port, &pin, false, "GET", "/v1/pause", None, None).unwrap();
+    assert_eq!(code, 401);
+    let (code, _) = call(port, &pin, false, "GET", "/v1/no-such-call", t, None).unwrap();
+    assert_eq!(code, 404);
+    assert!(
+        std::fs::read_to_string(h.join("pause_log.jsonl"))
+            .unwrap()
+            .lines()
+            .count()
+            >= 4
+    );
+    svc.stop();
+    let _ = std::fs::remove_dir_all(&h);
+}

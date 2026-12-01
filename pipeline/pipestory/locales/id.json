@@ -1753,6 +1753,22 @@
    "always": "Selalu dihitung musik",
    "never": "Tidak pernah dihitung musik",
    "leaves": "Judul lagu dan nama artis yang dilihat pencerita disaring dulu, seperti judul jendela; tidak ada hal lain soal musik yang keluar dari PC ini."
+  },
+  "pause": {
+   "banner_label": "Status jeda",
+   "resume": "Lanjutkan",
+   "scope_label": "Jeda apa",
+   "scope_both": "PC + HP",
+   "scope_pc": "Hanya PC",
+   "scope_phone": "Hanya HP",
+   "pc_on": "PC mencatat",
+   "pc_until": "PC dijeda sampai {time}",
+   "pc_forever": "PC dijeda sampai kamu lanjutkan",
+   "phone_on": "HP mencatat",
+   "phone_until": "HP dijeda sampai {time}",
+   "phone_forever": "HP dijeda sampai kamu lanjutkan",
+   "phone_later": "HP berhenti pada sinkronisasi berikutnya (saat aplikasi dibuka atau dalam 30 menit). Apa pun yang tercatat di antaranya dibuang di sini.",
+   "no_phone": "Belum ada HP yang dipasangkan, jadi hanya PC ini yang dijeda."
   }
  },
  "souls": {
@@ -1975,6 +1991,9 @@
    "queued": {
     "other": "{count} lagu menunggu sinkron"
    }
+  },
+  "pause": {
+   "old_pc": "PC ini memakai PipeStory versi lama, jadi dari sini hanya HP yang dijeda. Perbarui PipeStory di PC agar PC juga bisa dijeda dari HP."
   }
  },
  "tray": {
@@ -1996,6 +2015,15 @@
   "tip_shots": "PipeStory: mencatat, tangkapan layar nyala",
   "tip_paused": "PipeStory: {label}",
   "paused_until": "Dijeda sampai {time}",
-  "paused_forever": "Dijeda sampai kamu lanjutkan"
+  "paused_forever": "Dijeda sampai kamu lanjutkan",
+  "scope_both": "PC + HP",
+  "scope_pc": "Hanya PC",
+  "scope_phone": "Hanya HP",
+  "pc_recording": "PC mencatat",
+  "pc_paused_until": "PC dijeda sampai {time}",
+  "pc_paused_forever": "PC dijeda sampai kamu lanjutkan",
+  "phone_recording": "HP mencatat",
+  "phone_paused_until": "HP dijeda sampai {time}",
+  "phone_paused_forever": "HP dijeda sampai kamu lanjutkan"
  }
 }

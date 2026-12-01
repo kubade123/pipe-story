@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { collector, health, listEpisodes, morningCheck, onAppEvent, pauseTracking, resumeTracking, runJob, soulList } from "./api";
-  import { fmtWhen, msg, t, tm, type Msg } from "./i18n.svelte";
+  import { msg, t, tm, type Msg } from "./i18n.svelte";
   import type { CollectorState, HealthCheck, MorningAnswer } from "./settings-types";
   import { BUILTIN_VOICES, type Soul, type Voice } from "./types";
+  import { anyPaused, pauseLine, SCOPES, type PauseScope } from "./pause";
 
   let { onepisode }: { onepisode?: (date: string | null) => void } = $props();
 
@@ -21,9 +22,8 @@
   const morningText = (m: MorningAnswer) =>
     t(`ui.health.morning_${m.action}`, { date: m.date, at: m.due_local?.slice(11), time: m.morning_time, title: m.title ?? "", message: m.message ?? "" });
 
-  /** The collector's pause, from its UTC end (the Rust side also sends an English label). */
-  const pauseText = (c: CollectorState) =>
-    c.paused_until ? t("ui.health.paused_until", { time: fmtWhen(c.paused_until) }) : t("ui.health.paused_forever");
+  /** 0.16: what Pause applies to (PC + phone by default). */
+  let scope: PauseScope = $state("both");
 
   async function checkMorning() {
     morningBusy = true;
@@ -38,7 +38,7 @@
 
   async function pause(minutes: number | null) {
     try {
-      col = minutes === -1 ? await resumeTracking() : await pauseTracking(minutes);
+      col = minutes === -1 ? await resumeTracking("both") : await pauseTracking(minutes, scope);
     } catch (e) {
       loadError = String(e);
     }
@@ -115,16 +115,25 @@
         {/if}
       </div>
     </li>
-    <li class="check {col?.paused ? 'warn' : 'ok'}" data-testid="tracking">
+    <li class="check {anyPaused(col) ? 'warn' : 'ok'}" data-testid="tracking">
       <span class="dot" aria-hidden="true"></span>
       <div>
         <b>{t("ui.health.tracking")}</b>
-        <p>{col?.paused ? t("ui.health.paused_text", { label: pauseText(col) }) : t("ui.health.tracking_on")}</p>
+        <p>{col && anyPaused(col) ? t("ui.health.paused_text", { label: pauseLine(col) }) : t("ui.health.tracking_on")}</p>
+        {#if col?.phone_paused && !col?.phone_paired}<p class="fix">{t("ui.pause.no_phone")}</p>{:else if col?.phone_paused}<p class="fix">{t("ui.pause.phone_later")}</p>{/if}
+        {#if !(col?.paused && col?.phone_paused)}
+          <div class="scopes" role="radiogroup" aria-label={t("ui.pause.scope_label")} data-testid="pause-scope">
+            {#each SCOPES as s (s)}
+              <button type="button" role="radio" class="chip" aria-checked={scope === s} data-scope={s} onclick={() => (scope = s)}>{t(`ui.pause.scope_${s}`)}</button>
+            {/each}
+          </div>
+        {/if}
       </div>
       <div class="actions wrap">
-        {#if col?.paused}
+        {#if anyPaused(col)}
           <button type="button" class="btn primary" data-action="resume" onclick={() => pause(-1)}>{t("ui.health.resume")}</button>
-        {:else}
+        {/if}
+        {#if !(col?.paused && col?.phone_paused)}
           <button type="button" class="btn" data-action="pause15" onclick={() => pause(15)}>{t("ui.health.pause15")}</button>
           <button type="button" class="btn" data-action="pause60" onclick={() => pause(60)}>{t("ui.health.pause60")}</button>
           <button type="button" class="btn" data-action="pause" onclick={() => pause(null)}>{t("ui.health.pause_forever")}</button>
@@ -178,3 +187,9 @@
     {/if}
   </fieldset>
 </section>
+
+<style>
+  .scopes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .chip { border: 1px solid var(--rule-2); background: none; color: var(--ink); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip[aria-checked="true"] { background: var(--accent-soft); border-color: var(--rail); font-weight: 600; }
+</style>

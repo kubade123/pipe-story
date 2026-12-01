@@ -1,6 +1,6 @@
 [package]
 name = "pipestory-app"
-version = "0.15.1"
+version = "0.16.0"
 description = "PipeStory: journal app, tray, collector supervisor and morning trigger"
 edition = "2021"
 publish = false

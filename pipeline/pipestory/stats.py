@@ -206,7 +206,7 @@ def live_con(home: Path, cfg: Config, days: list[date]):
     for d in days:
         ingest.ingest_spool(con, cfg, paths.spool, d)
         try:
-            ingest.ingest_chrome(con, cfg, chrome, dev, d)
+            ingest.ingest_chrome(con, cfg, chrome, dev, d, home)
         except Exception:  # noqa: BLE001 - Chrome missing or busy: apps only
             pass
         try:
@@ -222,7 +222,8 @@ def live_con(home: Path, cfg: Config, days: list[date]):
 
 # A live day is built once and kept in cache/stats-live/<day>.json (scrubbed rows, like
 # the journal holds for built days) until one of its inputs changes: the spool file, a
-# Chrome History, the phone inbox, pipestory.toml (denylists), the device or the zone.
+# Chrome History, the phone inbox, pipestory.toml (denylists), the device, the zone or
+# a pause (0.16).
 # Today, Week, Month and an app's history opened one after another build today once.
 LIVE_CACHE_VERSION = 1
 LIVE_CACHE_MAX_AGE = 600  # s: rebuilt after this anyway
@@ -265,6 +266,8 @@ def _live_key(home: Path, cfg: Config, dev: str, d: date) -> str:
         "v": LIVE_CACHE_VERSION, "pipestory": __version__, "day": d.isoformat(), "config": repr(cfg), "device": dev,
         "bounds": [start.isoformat(), end.isoformat()], "spool": _stat(paths.spool / f"{d.isoformat()}.jsonl"),
         "chrome": [str(chrome), _stat(chrome / "Local State"), prof], "phone": phone,
+        # 0.16: a pause or resume changes what is dropped from Chrome and the phone
+        "pause": [_stat(home / "pause_log.jsonl"), _stat(home / "pause_until")],
     }
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 

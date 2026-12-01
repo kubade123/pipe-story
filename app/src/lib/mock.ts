@@ -42,7 +42,7 @@ if (configured) {
   note("2026-11-29", "text", "21:40", "Tomorrow I will write the runbook.", "neutral");
   note("2026-11-26", "text", "01:10", "Masih melek, tapi dashboard-nya jadi. Besok tidur siang.", "mixed");
 }
-const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null };
+const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null, phonePaused: null as string | null };
 
 function show(): ConfigShow {
   return {
@@ -190,11 +190,15 @@ export const mock = {
   status(): CollectorState {
     return {
       running: state.collector, exe: "pipestory-collector.exe", log: "logs\\collector.log", wanted: state.collector, restarts: 0,
-      paused: state.paused !== null, paused_until: null, pause_label: state.paused,
+      paused: state.paused !== null, paused_until: state.paused || null, pause_label: state.paused === null ? null : "Paused",
+      phone_paused: state.phonePaused !== null, phone_paused_until: state.phonePaused || null, phone_paired: true,
     };
   },
-  async pause(minutes: number | null): Promise<CollectorState> {
-    state.paused = minutes === -1 ? null : minutes ? `Paused for ${minutes} min` : "Paused until you resume";
+  /** minutes -1 = resume; null = until resumed (kept as ""), else an ISO end */
+  async pause(minutes: number | null, scope: "both" | "pc" | "phone" = "both"): Promise<CollectorState> {
+    const v = minutes === -1 ? null : minutes ? new Date(Date.now() + minutes * 60000).toISOString() : "";
+    if (scope !== "phone") state.paused = v;
+    if (scope !== "pc") state.phonePaused = v;
     return mock.status();
   },
   async job(args: string[], onLine: (l: string) => void): Promise<JobResult> {

@@ -3,7 +3,7 @@
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
 import type { Episode, IndexEntry } from "$shared/types";
-import { resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
+import { fmtWhen, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
 
 export interface PhoneState {
@@ -30,7 +30,28 @@ export interface PhoneState {
   /** the PC's answer: false = "Music on your phone" is off on the PC; null = not known yet */
   pc_music?: boolean | null;
   queued_songs?: number;
+  /** 0.16 pause for PC + phone (older apps: absent). The phone's end (null = until resumed). */
+  pause_until_ms?: number | null;
+  /** the PC's own pause as it last said; null = not known (not synced yet, or an older PC) */
+  pc_pause?: { paused: boolean; forever?: boolean; until_ms?: number | null } | null;
+  /** false = the PC is older than 0.16 and cannot be paused from the phone */
+  pc_pause_supported?: boolean | null;
 }
+
+export type PauseScope = "both" | "pc" | "phone";
+
+const hm = (ms: number) => fmtWhen(new Date(ms).toISOString());
+
+/** "PC paused until 15:30 · phone recording" (the PC's part only when the phone knows it). */
+export function pauseLine(st: PhoneState): string {
+  const parts: string[] = [];
+  const pc = st.pc_pause;
+  if (pc) parts.push(!pc.paused ? t("ui.pause.pc_on") : pc.until_ms ? t("ui.pause.pc_until", { time: hm(pc.until_ms) }) : t("ui.pause.pc_forever"));
+  parts.push(!st.paused ? t("ui.pause.phone_on") : st.pause_until_ms ? t("ui.pause.phone_until", { time: hm(st.pause_until_ms) }) : t("ui.pause.phone_forever"));
+  return parts.join(" · ");
+}
+
+export const anyPaused = (st: PhoneState | null) => Boolean(st && (st.paused || st.pc_pause?.paused));
 
 export interface SyncResult {
   read_sessions?: number;
@@ -65,6 +86,10 @@ export const episode = (date: string) => call<Episode>("episode", { date });
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 export const openUsageAccess = () => call<{ opened: boolean }>("openUsageAccess");
 export const setPaused = (paused: boolean) => call<PhoneState>("setPaused", { paused });
+/** 0.16: pause (minutes null = until resumed) or resume PC + phone, the PC or the phone. */
+export const setPause = (scope: PauseScope, pause: boolean, minutes: number | null = null) => call<PhoneState>("setPause", { scope, pause, minutes });
+/** 0.16: what the PC says about pause, right now (app open). */
+export const pauseRefresh = () => call<PhoneState>("pauseRefresh");
 export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
@@ -149,6 +174,9 @@ const mock: PhoneState & { notes: unknown[] } = {
   music_access: false,
   pc_music: null,
   queued_songs: 0,
+  pause_until_ms: null,
+  pc_pause: null,
+  pc_pause_supported: previewPaired ? true : null,
   notes: [],
 };
 
@@ -198,6 +226,16 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     }
     case "setPaused":
       mock.paused = Boolean(args.paused);
+      mock.pause_until_ms = null;
+      return st() as T;
+    case "setPause": {
+      const until = args.pause ? (args.minutes ? Date.now() + Number(args.minutes) * 60000 : null) : null;
+      if (args.scope !== "pc") Object.assign(mock, { paused: Boolean(args.pause), pause_until_ms: until });
+      if (args.scope !== "phone" && mock.paired) mock.pc_pause = { paused: Boolean(args.pause), forever: Boolean(args.pause) && until === null, until_ms: until };
+      return st() as T;
+    }
+    case "pauseRefresh":
+      if (mock.paired && !mock.pc_pause) mock.pc_pause = { paused: false, forever: false, until_ms: null };
       return st() as T;
     case "setDeviceName":
       mock.device_name = String(args.name || mock.device_name);

@@ -177,6 +177,15 @@ pub const TRAY_KEYS: &[&str] = &[
     "tray.tip_paused",
     "tray.paused_until",
     "tray.paused_forever",
+    "tray.scope_both",
+    "tray.scope_pc",
+    "tray.scope_phone",
+    "tray.pc_recording",
+    "tray.pc_paused_until",
+    "tray.pc_paused_forever",
+    "tray.phone_recording",
+    "tray.phone_paused_until",
+    "tray.phone_paused_forever",
 ];
 
 #[cfg(test)]

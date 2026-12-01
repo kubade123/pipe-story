@@ -360,11 +360,15 @@ describe("Health: tracking and morning (M3)", () => {
     render(Health);
     expect(await screen.findByText(/Restarted 2 times/)).toBeTruthy();
     await fireEvent.click(await screen.findByRole("button", { name: "Pause 15 min" }));
-    expect(api.pauseTracking).toHaveBeenCalledWith(15);
-    expect(await screen.findByText(/Paused until 14:30/)).toBeTruthy();
+    expect(api.pauseTracking).toHaveBeenCalledWith(15, "both");
+    expect(await screen.findByText(/PC paused until 14:30 · phone recording/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Resume tracking" }));
-    expect(api.resumeTracking).toHaveBeenCalled();
+    expect(api.resumeTracking).toHaveBeenCalledWith("both");
     expect(await screen.findByRole("button", { name: "Pause until resumed" })).toBeTruthy();
+    // 0.16: PC + phone by default, or PC only / phone only
+    await fireEvent.click(screen.getByRole("radio", { name: "Phone only" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pause 1 hour" }));
+    expect(api.pauseTracking).toHaveBeenLastCalledWith(60, "phone");
     await fireEvent.click(screen.getByRole("button", { name: "Check the morning build now" }));
     expect(await screen.findByText("Yesterday's episode (2026-11-29) will be built at 08:30.")).toBeTruthy();
   });

@@ -114,6 +114,29 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("GET", "/v1/icons") => super::icons::list(&sh.home),
                 ("POST", "/v1/icons") => super::icons::receive(&sh.home, &body()),
                 ("POST", "/v1/media") => media(sh, &dev, &body()),
+                // 0.16 pause for PC + phone (a PC before 0.16 answers 404; the phone ignores it)
+                ("GET", "/v1/pause") => {
+                    touch(sh, &dev, |_| {});
+                    (200, super::pause::state(&sh.home, now_ms()))
+                }
+                ("POST", "/v1/pause") => {
+                    match super::pause::from_phone(&sh.home, &dev, &body(), now_ms()) {
+                        Ok(v) => {
+                            log(
+                                &sh.home,
+                                &format!(
+                                    "pause change from {dev}: {}",
+                                    String::from_utf8_lossy(&req.body)
+                                        .chars()
+                                        .take(200)
+                                        .collect::<String>()
+                                ),
+                            );
+                            (200, v)
+                        }
+                        Err(e) => err(400, &e),
+                    }
+                }
                 ("GET", "/v1/episodes") => episodes(&sh.home),
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
                     &sh.home,

@@ -17,7 +17,7 @@
   import SyncView from "./lib/SyncView.svelte";
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
-  import { ago, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, type PhoneState } from "./lib/phone";
+  import { ago, anyPaused, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
@@ -42,6 +42,16 @@
     try {
       st = await getState();
       loadError = "";
+    } catch (e) {
+      loadError = errText(e);
+    }
+    // 0.16: a pause set on the PC applies as soon as the app opens
+    if (st?.paired) pauseRefresh().then((s) => (st = s)).catch(() => {});
+  }
+
+  async function resumeAll() {
+    try {
+      st = await setPause("both", false);
     } catch (e) {
       loadError = errText(e);
     }
@@ -106,6 +116,12 @@
 
 {#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
 {#if !reading}<PhoneUpdate kind="banner" />{/if}
+{#if st && !reading && anyPaused(st)}
+  <div class="pausebar" role="status" aria-label={t("ui.pause.banner_label")} data-testid="pause-banner">
+    <Icon name="pause" size="sm" /><span>{pauseLine(st)}</span>
+    <button type="button" class="btn small primary" data-action="banner-resume" onclick={resumeAll}>{t("ui.pause.resume")}</button>
+  </div>
+{/if}
 
 {#if st && !st.paired}
   <Pair state={st} onpaired={(s) => { st = s; go("episodes"); }} />
@@ -180,3 +196,9 @@
 {:else if !loadError}
   <p class="screen hint" role="status">{t("ui.common.loading")}</p>
 {/if}
+
+<style>
+  .pausebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--rule-2);
+    background: var(--accent-soft); border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .pausebar span { flex: 1 1 180px; min-width: 0; }
+</style>
