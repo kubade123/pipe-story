@@ -33,6 +33,7 @@ PY
 cp "$NEW" "$FEED/PipeStory-other.apk"
 "$BT/apksigner" sign --ks "$FEED/other.jks" --ks-pass pass:otherpass --ks-key-alias other "$FEED/PipeStory-other.apk"
 "$BT/apksigner" verify --print-certs "$FEED/PipeStory-other.apk" > "$FEED/certs-other.txt"
+cat "$FEED/certs.txt" "$FEED/certs-other.txt"
 python3 tools/release_feed.py android --version "$VERSION" --apk "$FEED/PipeStory-other.apk" --url "http://127.0.0.1:$PORT/PipeStory-other.apk" \
   --apksigner-certs "$FEED/certs-other.txt" --notes "$NOTES" --out "$FEED/badsigner/android-latest.json"
 for d in good badhash badsigner; do cp "$FEED/$d/android-latest.json" "$OUT/feed-$d.json"; done

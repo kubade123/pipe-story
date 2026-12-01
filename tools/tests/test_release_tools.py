@@ -85,6 +85,8 @@ def test_signer_from_both_apksigner_formats():
     new = "V2 Signer: certificate DN: CN=PipeStory, O=PipeStory\nV2 Signer: certificate SHA-256 digest: " + "cd" * 32 + "\nV2 Signer: certificate SHA-1 digest: " + "ef" * 20
     assert rf.signer_from_apksigner(old) == "ab" * 32
     assert rf.signer_from_apksigner(new) == "cd" * 32
+    v31 = "Verified using v3.1 scheme: true\nV3.1 Signer: certificate SHA-256 digest: " + "12" * 32 + "\nV2 Signer: certificate SHA-256 digest: " + "34" * 32
+    assert rf.signer_from_apksigner(v31) == "12" * 32
     with pytest.raises(ValueError):
         rf.signer_from_apksigner("WARNING: nothing here")
 
