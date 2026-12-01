@@ -1157,6 +1157,9 @@ class UiTest:
         print(f"  learner: answered {q!r} today")
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.one('[data-testid="episode"]')
+        # 0.12: today's Chrome time is simulated (no exe path); record Chrome's real path in
+        # apps.json as the collector does when it sees Chrome, so Stats extracts its real icon
+        self.record_real_exe("chrome.exe", [Path(os.environ.get(v, "")) / "Google" / "Chrome" / "Application" / "chrome.exe" for v in ("ProgramFiles", "ProgramFiles(x86)")])
         # 0.11: Stats in the sidebar opens its own page (pipestory stats, read-only, no storyteller)
         self.nav("stats")
         self.wait(lambda: self.css('[data-testid="stats-story"]'), 120, "Stats -> the Stats page")
@@ -1168,6 +1171,18 @@ class UiTest:
         self.wait(lambda: self.text('[data-testid="stats-when"]') != when, 120, "Stats -> Week")
         self.shot("stats-week")
         self.nav("home")
+
+    def record_real_exe(self, key: str, candidates: list[Path]) -> None:
+        exe = next((c for c in candidates if c.is_file()), None)
+        assert exe, f"no {key} on this runner ({[str(c) for c in candidates]})"
+        f = DATA / "apps.json"
+        try:
+            paths = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            paths = {}
+        paths[key] = str(exe)
+        f.write_text(json.dumps(paths, indent=2), encoding="utf-8")
+        print(f"  apps.json: {key} -> {exe}")
 
     def real_icons(self) -> None:
         """0.12: apps the collector recorded on this PC (apps.json: key -> exe path) show
@@ -1204,6 +1219,7 @@ class UiTest:
             if r["w"] == 48 and r["h"] == 48 and r["drawn"] * 20 >= 48 * 48 and r["colors"] >= 4:
                 good.append(r["app"])
         assert good, f"no real (48 px, drawn, more than one colour) icon on Stats: {[(r['app'], r.get('colors')) for r in rows]}"
+        assert "Chrome" in good, f"Chrome shows its own icon ({good})"
         cached = list((DATA / "icons" / "pc").glob("*.png"))
         assert cached, "the extracted icons are cached in icons/pc/"
         print(f"  real icons on Stats: {good}; {len(cached)} cached in icons/pc/")
