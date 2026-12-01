@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from .config import Config
+from .db import insert_rows
 from .patterns import app_matches, domain_matches, title_matches
 from .timeutil import parse_utc, utc_to_webkit, webkit_to_utc
 
@@ -103,7 +104,7 @@ def ingest_spool(con, cfg: Config, spool_dir: Path, d: date) -> StepResult:
     con.execute("BEGIN")
     con.execute("DELETE FROM bronze_window_segments WHERE story_date = ?", [d])
     if out:
-        con.executemany("INSERT INTO bronze_window_segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", out)
+        insert_rows(con, "bronze_window_segments", out)
     con.execute("COMMIT")
     msg = f"files={','.join(files) or 'none'} malformed={bad} denylisted={dropped}"
     status = "ok" if files else "warn"
@@ -228,7 +229,7 @@ def ingest_chrome(con, cfg: Config, user_data: Path, device_id: str, d: date) ->
     con.execute("BEGIN")
     con.execute("DELETE FROM bronze_chrome_visits WHERE story_date = ?", [d])
     if rows:
-        con.executemany("INSERT INTO bronze_chrome_visits VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        insert_rows(con, "bronze_chrome_visits", rows)
     con.execute("COMMIT")
     if not profiles:
         return StepResult(0, 0, f"no Chrome profiles found under {user_data}", "skipped")

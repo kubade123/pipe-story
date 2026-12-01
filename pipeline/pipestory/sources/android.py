@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from ..config import Config
+from ..db import insert_rows
 from ..ingest import StepResult, id_base, now_utc
 from ..patterns import app_matches, title_matches
 from ..scrub import Scrubber
@@ -217,7 +218,7 @@ def ingest_android(con, cfg: Config, home: Path, scrubber: Scrubber, d: date) ->
     con.execute("BEGIN")
     con.execute("DELETE FROM bronze_window_segments WHERE story_date = ? AND source = ?", [d, SOURCE])
     if out:
-        con.executemany("INSERT INTO bronze_window_segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", out)
+        insert_rows(con, "bronze_window_segments", out)
     for _low, (pkg, lb, dev) in labels.items():
         con.execute("DELETE FROM dim_android_app WHERE lower(package) = lower(?)", [pkg])
         con.execute("INSERT INTO dim_android_app VALUES (?,?,?,?)", [pkg, lb, dev, d])
