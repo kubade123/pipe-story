@@ -1611,7 +1611,7 @@
   "updates": {
    "title": "Updates",
    "auto": "Check for updates automatically",
-   "auto_hint": "About once a day, only on an unmetered connection and when the battery is not low.",
+   "auto_hint": "About once a day, when you are online and the battery is not low.",
    "channel": "Channel",
    "channel_preview": "Preview (early versions)",
    "channel_stable": "Stable",

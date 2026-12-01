@@ -42,6 +42,12 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
   return core.invoke<T>("phone", { call: name, args });
 }
 
+/** A call to the Kotlin plugin (for modules with their own browser stand-in). */
+export async function phoneCall<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const core = await import("@tauri-apps/api/core");
+  return core.invoke<T>("phone", { call: name, args });
+}
+
 export const getState = () => call<PhoneState>("state");
 export const pair = (code: string, deviceName?: string) => call<PhoneState>("pair", { code, device_name: deviceName ?? "" });
 export const scan = () => call<{ code: string }>("scan");
@@ -72,7 +78,8 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
   try { localStorage.setItem("pipestory.lang", pref); } catch { /* storage may be unavailable */ }
   const lang = setLang(resolve(pref));
   // what Android shows itself: the "episode ready" notification and the QR scanner prompt
-  await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt") }).catch(() => null);
+  await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt"),
+    update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title") }).catch(() => null);
   return lang;
 }
 

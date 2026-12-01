@@ -1,6 +1,7 @@
 <script lang="ts">
   import { applyLanguage, languagePref, openUsageAccess, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
+  import PhoneUpdate from "./PhoneUpdate.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let name = $state("");
@@ -55,6 +56,8 @@
     <div class="row"><input id="devname" type="text" bind:value={name} style="flex:1" />
       <button type="button" class="btn" onclick={async () => onstate(await setDeviceName(name))}>{t("ui.common.save")}</button></div>
   </div>
+
+  <PhoneUpdate kind="settings" />
 
   <h2>{t("phone.settings.collected_title")}</h2>
   <ul class="collected hint" data-testid="collected">

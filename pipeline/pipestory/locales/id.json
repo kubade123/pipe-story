@@ -1614,7 +1614,7 @@
   "updates": {
    "title": "Pembaruan",
    "auto": "Cek pembaruan otomatis",
-   "auto_hint": "Kira-kira sekali sehari, hanya di koneksi tanpa kuota terbatas dan saat baterai tidak lemah.",
+   "auto_hint": "Kira-kira sekali sehari, saat online dan baterai tidak lemah.",
    "channel": "Jalur",
    "channel_preview": "Pratinjau (versi awal)",
    "channel_stable": "Stabil",
