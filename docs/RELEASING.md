@@ -41,7 +41,7 @@ The `release` workflow (`.github/workflows/release.yml`) then:
 
 - refuses a tag that differs from the version in the files (`tools/bump_version.py check-tag`)
   or has no notes; this is the check that would have caught 0.9.1 saying 0.9.0;
-- desktop: builds the collector, `pipestory.exe` and the NSIS installer, checks that the app
+- desktop: builds the collector, `pipestory.exe` (one-folder, `tools/ci/pyinstaller.ps1`) and the NSIS installer, checks that the app
   and the CLI report the tag's version, signs `PipeStory-setup.exe` with the updater key
   (bound to the version: `tauri signer sign --app-version`), and checks the signature against
   the public key in `app/src-tauri/tauri.conf.json` (`tools/verify_updater_sig.py`);
