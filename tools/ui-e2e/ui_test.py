@@ -180,7 +180,7 @@ class UiTest:
 
     def wait(self, fn, timeout=20, what="condition"):
         try:
-            return WebDriverWait(self.d, timeout, poll_frequency=0.25).until(lambda d: fn())
+            return WebDriverWait(self.d, timeout, poll_frequency=0.25, ignored_exceptions=(StaleElementReferenceException,)).until(lambda d: fn())
         except TimeoutException as e:
             raise AssertionError(f"timed out after {timeout}s waiting for {what}") from e
 
