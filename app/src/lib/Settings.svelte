@@ -14,6 +14,7 @@
   import ModesFields from "./settings/ModesFields.svelte";
   import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
+  import { activeTable } from "./settings/llm";
   import Picker from "./settings/Picker.svelte";
   import Required from "./settings/Required.svelte";
   import Row from "./settings/Row.svelte";
@@ -189,7 +190,11 @@
   const count = (n: number | undefined) => t("ui.settings.items", { count: n ?? 0 });
   const system = $derived(normalize(info?.system_language) ?? resolve("auto"));
   const systemName = $derived(LANGS.find((l) => l.code === system)?.name ?? system);
-  const provider = $derived(values ? t(`ui.storyteller.provider.${values.llm.provider}`) + (values.llm.model && values.llm.provider !== "none" ? ` · ${values.llm.model}` : "") : "");
+  const provider = $derived.by(() => {
+    if (!values) return "";
+    const m = activeTable(values.llm).model;
+    return t(`ui.storyteller.provider.${values.llm.provider}`) + (m && values.llm.provider !== "none" ? ` · ${m}` : "");
+  });
   const crumb = (x: Tab) => `${t("ui.app.settings")} › ${t(`ui.settings.tab.${x}`)}`;
 
   onMount(() => {

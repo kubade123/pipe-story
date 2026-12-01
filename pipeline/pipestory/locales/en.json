@@ -1061,7 +1061,10 @@
    "payload_aria": "Exact data that would be sent",
    "approve": "I approve sending this kind of data",
    "testing": "Testing…",
-   "test": "Test connection"
+   "test": "Test connection",
+   "endpoint": "Custom endpoint (optional, advanced)",
+   "endpoint_label": "Endpoint address",
+   "endpoint_hint": "Leave empty to use the official Claude API. Only for a company proxy that speaks the Anthropic API (https)."
   },
   "souls": {
    "deleted": "Deleted {name}.",

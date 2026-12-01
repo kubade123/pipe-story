@@ -5,6 +5,7 @@ loaded either works or every error names a field the app shows for those values
 (app/src/lib/settings/fields.json, the same map the UI uses for its summary)."""
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -84,7 +85,11 @@ def test_expected_outcomes(home):
 
     for ok_case in ("0.2.3", "0.3", "0.4", "0.5", "0.6", "wizard, no LLM", "BOM and CRLF from Notepad", "ollama with a stale effort and key variable"):
         assert save(CASES[ok_case])["ok"], ok_case
-    assert set(save(CASES["anthropic with the old Ollama address"])["errors"]) == {"llm.base_url"}
+    # owner's bug (0.10.1): the Ollama address left from before choosing Claude neither
+    # blocks saving nor stays in the file; Ollama keeps its own address in its table
+    assert save(CASES["anthropic with the old Ollama address"])["ok"]
+    llm = tomllib.loads(toml.read_text(encoding="utf-8"))["llm"]
+    assert llm["provider"] == "anthropic" and "base_url" not in llm and "base_url" not in llm.get("anthropic", {})
     assert set(save(CASES["9router without a model"])["errors"]) == {"llm.model"}
     # a file the pipeline cannot read: the app shows "cannot be read" with Reset, and loads defaults
     toml.write_text(CASES["a broken time zone and morning time"], encoding="utf-8")

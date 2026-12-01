@@ -84,6 +84,57 @@ def _why(e: BaseException) -> str:
     return str(r or e) or type(e).__name__
 
 
+# 0.10.1: each provider keeps its own settings in pipestory.toml, so switching providers
+# never shows or uses another provider's address:
+#
+#   [llm]                       provider = "anthropic", allow_cloud = true
+#   [llm.ollama]                base_url, model
+#   [llm.openai_compatible]     base_url, model, api_key_env
+#   [llm.anthropic]             model, effort, api_key_env, base_url (custom endpoint; empty = official API)
+#
+# Files from 0.10.0 and older have these keys flat in [llm]; they belong to the provider
+# that was selected then (migrate_llm). A non-https address is never Claude's: a stale
+# http://localhost:11434 left from Ollama used to be sent to the Anthropic client.
+PROVIDERS = ("ollama", "openai_compatible", "anthropic", "none", "fake")
+PROVIDER_KEYS = ("base_url", "model", "api_key_env", "effort")
+
+
+def _usable_url(provider: str, url) -> str:
+    u = str(url or "").strip()
+    if provider == "anthropic" and not u.lower().startswith("https://"):
+        return ""  # an Ollama/router address left from another provider: the official API
+    if provider in ("none",):
+        return ""
+    return u
+
+
+def migrate_llm(d: dict | None) -> dict:
+    """[llm] as stored (flat, 0.10.0 and older; or with provider tables) -> provider tables.
+    Flat provider keys move into the table of the provider selected in that file (a table
+    already there wins); an address that cannot be that provider's is dropped."""
+    d = dict(d or {})
+    p = str(d.get("provider") or "ollama").strip().lower()
+    flat = {k: d.pop(k) for k in PROVIDER_KEYS if k in d and not isinstance(d[k], dict)}
+    if p in PROVIDERS and p != "none" and flat:
+        t = dict(flat)
+        if "base_url" in t:
+            t["base_url"] = _usable_url(p, t["base_url"])
+        t = {k: v for k, v in t.items() if v not in ("", None)}
+        d[p] = t | (d[p] if isinstance(d.get(p), dict) else {})
+    return d
+
+
+def resolve_llm(d: dict | None) -> dict:
+    """The flat settings of the selected provider: [llm]'s shared keys + its own table."""
+    m = migrate_llm(d)
+    p = str(m.get("provider") or "ollama").strip().lower()
+    out = {k: v for k, v in m.items() if not isinstance(v, dict)}
+    out.update(m.get(p) if isinstance(m.get(p), dict) else {})
+    if "base_url" in out:
+        out["base_url"] = _usable_url(p, out["base_url"])
+    return out
+
+
 @dataclass
 class LLMSettings:
     provider: str = "ollama"
@@ -107,7 +158,7 @@ class LLMSettings:
 
     @classmethod
     def _from_config(cls, d: dict | None) -> "LLMSettings":
-        d = dict(d or {})
+        d = resolve_llm(d)
         p = str(d.get("provider") or "ollama").strip().lower()
         if p not in DEFAULTS:
             raise ProviderError(f"[llm] provider must be one of {', '.join(DEFAULTS)} (got {p!r})")

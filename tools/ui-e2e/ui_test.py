@@ -109,6 +109,7 @@ class UiTest:
         self.errors: list[dict] = []
         self.steps: list[dict] = []
         self.proc = None
+        self.app, self.edgedriver, self.port = app, edgedriver, port
         if port:
             self.d = self.attach(app, edgedriver, port)
         else:
@@ -478,6 +479,69 @@ class UiTest:
         assert not self.css('#s-apps-list [data-key^="com." i]'), "phone apps in the screenshot list"
         self.click(self.one('details[data-sub="shots-never"] [data-action="sub-done"]'))
         self.wait(lambda: "Fiddle*.exe" in self.toml_list("exclude_apps", "screenshots"), 30, "screenshots.exclude_apps written")
+
+    def restart_app(self) -> None:
+        """Quit the app (and its recorder) and start it again, attached as before."""
+        assert self.port, "restarting needs --attach-port"
+        try:
+            self.d.quit()
+        except WebDriverException:
+            pass
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        for exe in ("pipestory-app.exe", "pipestory-collector.exe"):
+            subprocess.run(["taskkill", "/F", "/IM", exe], capture_output=True)
+        deadline = time.time() + 30
+        while app_processes() and time.time() < deadline:
+            time.sleep(0.5)
+        self.d = self.attach(self.app, self.edgedriver, self.port)
+        self.d.implicitly_wait(0)
+
+    def claude_has_no_ollama_address(self) -> None:
+        """0.10.1, owner's bug: "http://localhost:11434 always comes back after I chose
+        Claude". Choose Claude (Anthropic API), save, restart the app, reopen Settings › AI:
+        no address shown, and pipestory.toml keeps Ollama's address only under [llm.ollama].
+        Screenshots in English and Indonesian."""
+        import tomllib
+
+        self.settings_tab("ai")
+        self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='anthropic']]"))
+        self.one("#llm-claude", 10)
+        assert self.one("#llm-url").get_attribute("value") == "", "an address is filled in for Claude"
+        assert not self.one("#llm-url").is_displayed(), "the custom endpoint should start closed"
+        self.save_settings()
+        llm = tomllib.loads((DATA / "pipestory.toml").read_text(encoding="utf-8"))["llm"]
+        assert llm["provider"] == "anthropic", llm
+        assert "base_url" not in llm and "base_url" not in llm.get("anthropic", {}), f"an address saved for Claude: {llm}"
+        assert "localhost:11434" not in str(llm.get("anthropic", {})), llm
+        print(f"  pipestory.toml [llm]: provider = anthropic, [llm.anthropic] = {llm.get('anthropic')}, [llm.ollama] = {llm.get('ollama')}")
+        self.restart_app()
+        self.wait(lambda: self.css("h1"), 60, "the app after the restart")
+        self.settings_tab("ai")
+        self.one("#llm-claude", 30)
+        self.wait(lambda: self.one('input[name="provider"][value="anthropic"]').is_selected(), 10, "Claude still chosen after the restart")
+        ai = self.text('[data-tab="ai"]')
+        assert "localhost:11434" not in ai, f"the Ollama address came back: {ai[:300]}"
+        assert self.one("#llm-url").get_attribute("value") == "" and not self.one("#llm-url").is_displayed()
+        self.d.execute_script("document.getElementById('llm-provider').scrollIntoView({block: 'start'})")
+        self.shot("settings-ai-claude-after-restart")
+        # the same page in Indonesian
+        self.settings_tab("app")
+        lang = self.one("#l-app").get_attribute("value")
+        self.d.execute_script("const s = document.getElementById('l-app'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
+        self.wait(lambda: self.h1() == "Pengaturan", 30, "Settings in Indonesian")
+        self.settings_tab("ai")
+        ai = self.text('[data-tab="ai"]')
+        assert "localhost:11434" not in ai and "Endpoint khusus" in ai, ai[:300]
+        self.d.execute_script("document.getElementById('llm-provider').scrollIntoView({block: 'start'})")
+        self.shot("id-settings-ai-claude")
+        self.settings_tab("app")
+        self.d.execute_script(f"const s = document.getElementById('l-app'); s.value = {json.dumps(lang)}; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        self.wait(lambda: self.h1() == "Settings", 30, "Settings back in English")
+        # back to No LLM for the next steps (they switch to the fake storyteller)
+        self.settings_tab("ai")
+        self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
+        self.save_settings()
 
     def hidden_field_error(self) -> None:
         """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
@@ -1398,6 +1462,7 @@ def main() -> int:
         t.wizard()
         t.settings()
         t.pickers()
+        t.claude_has_no_ollama_address()
         t.use_fake_llm()
         t.health_and_collector()
         t.add_simulated_morning(a.cli)

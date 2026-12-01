@@ -1075,7 +1075,10 @@
    "payload_aria": "Data persis yang akan dikirim",
    "approve": "Aku setuju data seperti ini dikirim",
    "testing": "Mengetes…",
-   "test": "Tes koneksi"
+   "test": "Tes koneksi",
+   "endpoint": "Endpoint khusus (opsional, lanjutan)",
+   "endpoint_label": "Alamat endpoint",
+   "endpoint_hint": "Biarkan kosong untuk memakai API Claude resmi. Hanya untuk proxy kantor yang memakai API Anthropic (https)."
   },
   "souls": {
    "deleted": "{name} dihapus.",

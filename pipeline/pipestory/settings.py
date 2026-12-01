@@ -20,6 +20,7 @@ from pathlib import Path
 from . import i18n
 from .config import Config, ConfigError, Paths, chrome_user_data_dir, parse_toml
 from .i18n import t
+from .narrator.providers import PROVIDER_KEYS, migrate_llm
 from .timeutil import Tz, parse_day_start
 
 LIST_KEYS = [
@@ -33,7 +34,7 @@ LIST_KEYS = [
 ]
 PROFILE_KEYS = ["name", "role", "city", "weekly_goal", "inside_jokes", "avoid_topics"]
 VOICES = ["roast", "coach", "noir"]  # plus the owner's souls (souls.py)
-PROVIDERS = ["ollama", "openai_compatible", "anthropic", "none", "fake"]
+PROVIDERS = ["ollama", "openai_compatible", "anthropic", "none", "fake"]  # = narrator.providers.PROVIDERS
 R_ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 R_DOMAIN = re.compile(r"^[A-Za-z0-9*?._-]+$")
 
@@ -45,7 +46,7 @@ def defaults() -> dict:
     c = Config()
     v = {f.name: getattr(c, f.name) for f in fields(c) if f.name != "load_warnings"}
     v["profile"] = {"name": "", "role": "data engineer", "city": "", "weekly_goal": "", "inside_jokes": [], "avoid_topics": []}
-    v["llm"] = {"provider": "ollama", "model": "llama3.1:8b", "base_url": "http://localhost:11434", "api_key_env": "", "allow_cloud": False}
+    v["llm"] = default_llm()
     v["narrator"] = {"default_voice": "roast", "id_register": "auto"}
     v["notify"] = {"toast": True}
     v["app"] = {"autostart": True, "morning_time": "08:30"}
@@ -54,6 +55,17 @@ def defaults() -> dict:
     v["language"] = {"app": "auto", "stories": "same"}
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     return v
+
+
+def default_llm() -> dict:
+    """[llm] with each provider's own table (0.10.1, narrator/providers.py)."""
+    return {
+        "provider": "ollama",
+        "allow_cloud": False,
+        "ollama": {"base_url": "http://localhost:11434", "model": "llama3.1:8b"},
+        "openai_compatible": {"base_url": "http://localhost:20128/v1", "model": "", "api_key_env": ""},
+        "anthropic": {"model": "claude-haiku-5-5", "effort": "medium", "api_key_env": "", "base_url": ""},
+    }
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -86,6 +98,8 @@ def show(home: Path) -> dict:
     try:
         raw = parse_toml(toml.read_bytes(), toml, out["warnings"]) if toml.exists() else {}
         Config.from_dict(raw)  # type checks
+        if isinstance(raw.get("llm"), dict):
+            raw = raw | {"llm": migrate_llm(raw["llm"])}  # 0.10.0 files: flat [llm] keys
         out["values"] = _merge(out["values"], raw)
     except ConfigError as e:
         out["ok"], out["error"] = False, str(e)
@@ -120,7 +134,10 @@ def _clean_domain(d: str) -> str:
 
 def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, str]]:
     """UI values -> (clean values, {field: message}). Field names are dotted."""
-    v = _merge(defaults(), values or {})
+    values = dict(values or {})
+    if isinstance(values.get("llm"), dict):  # flat [llm] keys (older apps, scripts) before the defaults' tables
+        values["llm"] = migrate_llm(values["llm"])
+    v = _merge(defaults(), values)
     err: dict[str, str] = {}
     tz = str(v.get("timezone") or "system").strip()
     try:
@@ -216,29 +233,37 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     if bad:
         err["modes.learning_domains"] = f"Not a site name: {bad[0]} (use names like docs.example.com or *.example.org)."
     v["modes"] = mo
-    llm = dict(v.get("llm") or {})
+    llm = migrate_llm(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
         err["llm.provider"] = t("cli.err.provider")
-    url = str(llm.get("base_url") or "").strip().rstrip("/")
-    if prov in ("ollama", "openai_compatible"):
-        if not re.match(r"^https?://[^\s/]+", url):
-            err["llm.base_url"] = t("cli.err.base_url")
-        if not str(llm.get("model") or "").strip():
-            err["llm.model"] = t("cli.err.model")
-    if prov == "anthropic" and url and not url.startswith("https://"):
-        err["llm.base_url"] = t("cli.err.anthropic_url")
-    env = str(llm.get("api_key_env") or "").strip()
-    # only what the UI shows for this provider can block saving (an Ollama user never sees
-    # the key's variable name or the effort; their old values are kept as they are)
-    if env and not R_ENV.match(env) and prov in ("openai_compatible", "anthropic"):
-        err["llm.api_key_env"] = t("cli.err.env_name")
-    llm.update({"provider": prov, "base_url": url, "model": str(llm.get("model") or "").strip(), "api_key_env": env})
+    # every provider's own table is cleaned; only the selected one can block saving (an
+    # Anthropic user is never asked for an Ollama address, and the other way round)
+    for p in ("ollama", "openai_compatible", "anthropic"):
+        tb = dict(llm.get(p) or {}) if isinstance(llm.get(p), dict) else {}
+        for k in PROVIDER_KEYS:
+            if k in tb:
+                tb[k] = str(tb[k] or "").strip()
+        if "base_url" in tb:
+            tb["base_url"] = tb["base_url"].rstrip("/")
+        if "effort" in tb:
+            tb["effort"] = tb["effort"].lower()
+        if p == prov:
+            url, env, eff = tb.get("base_url", ""), tb.get("api_key_env", ""), tb.get("effort", "")
+            if p in ("ollama", "openai_compatible"):
+                if not re.match(r"^https?://[^\s/]+", url):
+                    err["llm.base_url"] = t("cli.err.base_url")
+                if not tb.get("model"):
+                    err["llm.model"] = t("cli.err.model")
+            if p == "anthropic" and url and not url.startswith("https://"):
+                err["llm.base_url"] = t("cli.err.anthropic_url")
+            if env and not R_ENV.match(env) and p in ("openai_compatible", "anthropic"):
+                err["llm.api_key_env"] = t("cli.err.env_name")
+            if eff and eff not in ("low", "medium", "high", "xhigh", "max") and p == "anthropic":
+                err["llm.effort"] = t("cli.err.choose_list")
+        llm[p] = {k: x for k, x in tb.items() if x not in ("", None)}
+    llm["provider"] = prov
     llm["allow_cloud"] = bool(llm.get("allow_cloud"))
-    eff = str(llm.get("effort") or "").strip().lower()
-    if eff and eff not in ("low", "medium", "high", "xhigh", "max") and prov == "anthropic":
-        err["llm.effort"] = t("cli.err.choose_list")
-    llm["effort"] = eff
     for k in [k for k in llm if llm[k] in ("", None)]:
         del llm[k]
     v["llm"] = llm
@@ -302,9 +327,21 @@ def save(home: Path, values: dict) -> dict:
         except ConfigError:
             existing = {}
     merged = _merge(existing, clean)
-    # the app owns these keys: a cleared field must not come back from the old file
-    known_llm = {"provider", "model", "base_url", "api_key_env", "allow_cloud", "effort"}
-    merged["llm"] = {k: x for k, x in (existing.get("llm") or {}).items() if k not in known_llm} | clean["llm"]
+    # the app owns these keys: a cleared field must not come back from the old file, and
+    # the flat keys of 0.10.0 files are gone once each provider has its own table
+    old_llm = existing.get("llm") or {}
+    known = {"provider", "allow_cloud", *PROVIDER_KEYS}
+    llm = {k: x for k, x in old_llm.items() if k not in known and not isinstance(x, dict)}
+    for k, x in old_llm.items():  # a table the app does not know ([llm.fake]) stays
+        if isinstance(x, dict) and k not in clean["llm"]:
+            llm[k] = x
+    for k, x in clean["llm"].items():
+        if isinstance(x, dict):  # unknown keys in a provider's table stay (timeout_seconds)
+            keep = old_llm.get(k) if isinstance(old_llm.get(k), dict) else {}
+            llm[k] = {a: b for a, b in keep.items() if a not in PROVIDER_KEYS} | x
+        else:
+            llm[k] = x
+    merged["llm"] = llm
     text = to_toml(merged)
     try:
         tomllib.loads(text)  # never write something we cannot read back
