@@ -135,6 +135,12 @@
     els[n].focus();
   }
 
+  /** The viewer lives directly in <body>: no ancestor's stacking context (the sticky top bar) can cover it. */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
   onMount(() => {
     const before = document.activeElement as HTMLElement | null;
     const html = document.documentElement;
@@ -148,7 +154,7 @@
   });
 </script>
 
-<div class="viewer" bind:this={root} role="dialog" aria-modal="true" aria-label={t("ui.viewer.label")} tabindex="-1" {onkeydown} data-testid="viewer">
+<div class="viewer" use:portal bind:this={root} role="dialog" aria-modal="true" aria-label={t("ui.viewer.label")} tabindex="-1" {onkeydown} data-testid="viewer">
   <div class="bar">
     <span class="count" aria-live="polite">{t("ui.viewer.count", { n: index + 1, total: photos.length })}</span>
     <span class="gap"></span>
@@ -180,7 +186,7 @@
 </div>
 
 <style>
-  .viewer { position: fixed; inset: 0; z-index: 90; background: rgba(10, 11, 14, .94); color: #f3f1ea; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; outline: none; }
+  .viewer { position: fixed; inset: 0; z-index: 1000; background: #0b0c0f; color: #f3f1ea; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; outline: none; }
   .bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; }
   .gap { flex: 1; }
   .count, .pct { font: 500 13px/1 var(--sans); color: #c9c6bd; font-variant-numeric: tabular-nums; }

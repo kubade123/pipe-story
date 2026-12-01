@@ -97,19 +97,19 @@ describe("the photo viewer (0.13)", () => {
   it("shows the caption, goes to the next / previous photo, zooms and closes with Esc", async () => {
     const onclose = vi.fn();
     const photos = [card("first"), card("second"), card("third")].map((p) => ({ ...p, lines: [] }));
-    const { container } = render(Lightbox, { photos, index: 0, date: "2026-11-27", onclose });
+    render(Lightbox, { photos, index: 0, date: "2026-11-27", onclose });
     const dialog = screen.getByRole("dialog", { name: "Photo viewer" });
-    expect(container.querySelector(".cap")?.textContent).toContain("first");
+    expect(document.querySelector(".cap")?.textContent).toContain("first");
     expect(screen.getByText("1 of 3")).toBeTruthy();
     await fireEvent.keyDown(dialog, { key: "ArrowRight" });
-    expect(container.querySelector(".cap")?.textContent).toContain("second");
+    expect(document.querySelector(".cap")?.textContent).toContain("second");
     await fireEvent.click(screen.getByRole("button", { name: "Previous photo" }));
     await fireEvent.click(screen.getByRole("button", { name: "Previous photo" }));
-    expect(container.querySelector(".cap")?.textContent).toContain("third");
+    expect(document.querySelector(".cap")?.textContent).toContain("third");
     await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    expect((container.querySelector(".frame") as HTMLElement).style.transform).toContain("scale(1.5)");
+    expect((document.querySelector(".frame") as HTMLElement).style.transform).toContain("scale(1.5)");
     await fireEvent.keyDown(dialog, { key: "0" });
-    expect((container.querySelector(".frame") as HTMLElement).style.transform).toContain("scale(1)");
+    expect((document.querySelector(".frame") as HTMLElement).style.transform).toContain("scale(1)");
     await fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onclose).toHaveBeenCalledOnce();
   });
