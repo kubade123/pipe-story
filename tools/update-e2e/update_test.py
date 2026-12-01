@@ -23,6 +23,7 @@ import argparse
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -189,7 +190,10 @@ class Run:
                              self.ok("Install & restart" in banner.text and "Later" in banner.text, "Install & restart · Later")])
         ui.click(ui.one('[data-action="update-notes"]'))
         notes = ui.one('[data-testid="update-notes"]')
-        self.step("banner-whats-new", [self.ok("Updates arrive in the app" in notes.text, "What's new shows the release notes"),
+        # the first bold headline of this version's notes (docs/releases/v<ver>-preview.en.md), as text
+        md = (Path(__file__).resolve().parents[2] / "docs" / "releases" / f"v{new_version}-preview.en.md").read_text(encoding="utf-8")
+        headline = re.search(r"\*\*(.+?)\*\*", md).group(1).rstrip(".")
+        self.step("banner-whats-new", [self.ok(headline in notes.text, f"What's new shows the release notes ({headline!r})"),
                                        self.ok("*" not in notes.text and "*" not in banner.text, "no Markdown asterisks shown"),
                                        self.ok(ui.css('[data-testid="update-notes"] li b'), "bold rendered as bold")])
         ui.d.execute_script("document.querySelector('[data-testid=updates]').scrollIntoView({block: 'start'})")

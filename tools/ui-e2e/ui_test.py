@@ -451,7 +451,10 @@ class UiTest:
         chrome = self.pick("pv-apps", "pv-apps", "chr", "chrome.exe")
         self.custom("pv-apps", "KeePass*.exe")
         assert "pattern" in self.text('[data-testid="picker-pv-apps"] [data-chip="KeePass*.exe"]').lower()
-        self.d.find_element(By.ID, "pv-apps").send_keys(Keys.ESCAPE)  # clears the search, the panel stays
+        # Esc with a search typed clears it and keeps the panel (with an empty box Esc closes it)
+        self.type_into("#pv-apps", "zo")
+        self.d.find_element(By.ID, "pv-apps").send_keys(Keys.ESCAPE)
+        self.wait(lambda: self.one("#pv-apps").get_attribute("value") == "", 5, "Esc cleared the search")
         assert self.d.execute_script("return document.querySelector('details[data-sub=\"pv-apps\"]').open"), "Esc closed the panel"
         self.shot("settings-picker-chosen")
         self.click(self.one('details[data-sub="pv-apps"] [data-action="sub-done"]'))
