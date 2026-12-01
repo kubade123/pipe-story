@@ -123,6 +123,14 @@ class Run:
             self.ui.shot(name)
         self.steps.append({"step": name, "asserted": asserted})
 
+    def settings_app(self) -> None:
+        """Settings › App (works from any page, also the empty home without an h1)."""
+        ui = self.ui
+        if not ui.css('[data-stab="app"]'):
+            ui.nav("settings")
+        ui.click(ui.one('[data-stab="app"]', 30))
+        ui.wait(lambda: ui.one('[data-stab="app"]').get_attribute("aria-selected") == "true", 10, "the App tab")
+
     def wait_for(self, fn, timeout: float, what: str, every: float = 1.0):
         end = time.time() + timeout
         while time.time() < end:
@@ -163,7 +171,7 @@ class Run:
         self.ok(fw.startswith("True|Inbound|"), f"firewall rule present ({fw})")
 
         # 1. automatic checks off: nothing is fetched (the first check would run after 60 s)
-        ui.settings_tab("app")
+        self.settings_app()
         ui.one('[data-testid="updates"]')
         ui.d.execute_script("document.querySelector('[data-testid=updates]').scrollIntoView({block: 'start'})")
         time.sleep(75)
