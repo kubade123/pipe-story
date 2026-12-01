@@ -106,6 +106,8 @@ class Run:
         self.ok(st["available"] and st["available"]["version_code"] == good["versionCode"],
                 f"the feed's version is offered (last_error {st.get('last_error')}, current {st.get('current_code')})")
         p.wait("!!document.querySelector('[data-testid=update-banner]')", "the update banner")
+        # the banner is there before its text (the version) is: wait for the text, not just the element
+        p.wait(f"document.body.innerText.includes('Update available: PipeStory {good['version']}')", "the banner's text", 30)
         self.shot("update-available", [self.ok(f"Update available: PipeStory {good['version']}" in p.text(), "banner: Update available"),
                                        self.ok("Download & install" in p.text(), "Download & install")])
         p.tap("[data-action=update-notes]")

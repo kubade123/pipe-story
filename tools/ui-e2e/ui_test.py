@@ -847,7 +847,9 @@ class UiTest:
         (speech fixture), the speech model download with progress, the transcript,
         playback, and the next build remembering the promise."""
         self.settings_tab("capture")
-        sel = self.one("#v-model", 30)
+        # Settings reloads after the window came back from the tray, right after a morning
+        # build: 15 s on a quiet runner, once over 30 s
+        sel = self.one("#v-model", 90)
         self.d.execute_script("arguments[0].value = 'tiny'; arguments[0].dispatchEvent(new Event('change', {bubbles: true}));", sel)
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", sel)
         self.shot("settings-voice")
