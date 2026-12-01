@@ -4,39 +4,112 @@ name: android
 # (debug + signed release APK) and an emulator end-to-end test against the sync
 # service and the pipeline (fake LLM). CI never calls a real LLM.
 
-# Runs only when the phone app, the desktop app (sync service, shared UI), the pipeline
-# or this test changed; superseded runs are cancelled (concurrency below).
+# Two tiers, like ci.yml (docs/CI.md):
+#   FAST, every push to a pull request that touches the phone app, the desktop app (sync
+#     service, shared UI) or this test: sync service + phone UI (cargo test, svelte-check,
+#     vitest) and the APKs (build only). Gate: the check "android-fast".
+#   FULL, before merge (pull requests that are ready for review or carry the label
+#     "full-ci", the merge queue, main, release/**, manual runs): plus the emulator e2e and
+#     the release cold starts (API 26 + API 36 16 KB on pull requests, all six on main,
+#     release/** and manual runs). Gate: the commit status "android/full".
+# Pipeline-only and docs-only pull requests build nothing here (pushes to main run all).
+# The workflow always starts (no "paths:"), so its gates are always reported.
 on:
   pull_request:
-    paths:
-      - "mobile/**"
-      - "app/**"
-      - "pipeline/**"
-      - "tools/android-e2e/**"
-      - ".github/workflows/android.yml"
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
-    branches: [main]
-    paths:
-      - "mobile/**"
-      - "app/**"
-      - "pipeline/**"
-      - "tools/android-e2e/**"
-      - ".github/workflows/android.yml"
+    branches: [main, "release/**"]
+  merge_group:
   workflow_dispatch:
+    inputs:
+      tier:
+        description: "fast = sync + APKs only; full = everything"
+        type: choice
+        options: [full, fast]
+        default: full
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run (pushes to main always finish).
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NDK_VERSION: "27.2.12479018"
 
 jobs:
+  plan:
+    # The tier (FAST or FULL), whether the phone app is affected, the cold-start matrix;
+    # marks "android/full" pending on the commit.
+    name: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      full: ${{ steps.p.outputs.full }}
+      android: ${{ steps.p.outputs.android }}
+      coldstart: ${{ steps.p.outputs.coldstart }}
+      expect_fast: ${{ steps.p.outputs.expect_fast }}
+      expect_full: ${{ steps.p.outputs.expect_full }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            android:
+              - 'mobile/**'
+              - 'app/**'
+              - 'tools/android-e2e/**'
+              - '.github/workflows/android.yml'
+              - '.github/actions/android-emulator-deps/**'
+      - name: tier and jobs
+        id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          TIER: ${{ inputs.tier }}
+          F_ANDROID: ${{ steps.f.outputs.android }}
+        run: |
+          full=true
+          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && ! grep -q '"full-ci"' <<< "$LABELS"; then full=false; fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$TIER" = fast ]; then full=false; fi
+          android=$F_ANDROID; [ "$EVENT" != pull_request ] && android=true
+          # cold starts: the oldest (API 26) and the 16 KB page image on pull requests and the
+          # merge queue; all six on main, release/** and manual runs. cache: images PRs use.
+          if [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; then
+            cs='{"include":[{"api":26,"target":"google_apis","cache":true},{"api":30,"target":"default","cache":false},{"api":34,"target":"default","cache":true},{"api":35,"target":"google_apis","cache":false},{"api":36,"target":"google_apis","cache":false},{"api":36,"target":"google_apis_ps16k","cache":true}]}'
+          else
+            cs='{"include":[{"api":26,"target":"google_apis","cache":true},{"api":36,"target":"google_apis_ps16k","cache":true}]}'
+          fi
+          fast="plan"; [ "$android" = true ] && fast="plan sync apk"
+          all="$fast"; [ "$full" = true ] && [ "$android" = true ] && all="$all emulator update coldstart"
+          { echo "full=$full"; echo "android=$android"; echo "coldstart=$cs"
+            echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
+          echo "### android: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
+      - name: android/full pending
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FULL: ${{ steps.p.outputs.full }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$FULL" = true ]; then d="FULL tier running (emulator e2e, update e2e, cold starts)"
+          else d="FULL not run: draft. Mark ready for review or add the full-ci label"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=android/full -f description="$d" -f target_url="$URL" > /dev/null
+
   sync:
     name: sync service + phone UI (cargo test, vitest)
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +118,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: mobile/pc-sync
+          # the 10 GB cache budget: only main saves, pull requests restore main's cache
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo fmt (sync module + pipestory-sync)
         working-directory: mobile/pc-sync
         run: cargo fmt --check
@@ -76,6 +151,8 @@ jobs:
 
   apk:
     name: android APKs (debug, signed release)
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -99,10 +176,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: mobile/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Android NDK and platform
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+          for i in 1 2 3 4; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;36.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 && break
+            tail -5 "$RUNNER_TEMP/sdk.log"; echo "::warning::sdkmanager attempt $i failed"; [ $i = 4 ] && exit 1; sleep $((i * 20))
+          done
           echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - name: npm ci (phone app + the shared journal components' app/ config)
         working-directory: mobile
@@ -131,6 +212,8 @@ jobs:
           npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
           cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)" "$RUNNER_TEMP/release.apk"
       - name: The OLD APK for the update test (0.0.1, versionCode 1, x86_64, same release key)
+        # only the update e2e (FULL tier) installs it
+        if: needs.plan.outputs.full == 'true'
         working-directory: mobile
         run: |
           mkdir -p ../dist-apk-old
@@ -178,7 +261,8 @@ jobs:
   emulator:
     # drives the signed RELEASE APK, the one that is published (v0.5.0 crashed only in release)
     name: android emulator e2e, release APK (pair, sync, note, episode; fake LLM)
-    needs: [sync, apk]
+    needs: [plan, sync, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -201,6 +285,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: 34
+          target: default
+          save: true
       - name: Emulator (API 34) + end-to-end test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -227,7 +316,8 @@ jobs:
     # signing key are refused, the one-time "Install unknown apps" step is explained, then
     # Android's installer confirms and the new versionCode is installed.
     name: android update e2e (old APK -> new, refused tampered APKs)
-    needs: apk
+    needs: [plan, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -250,6 +340,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: 34
+          target: default
+          save: true
       - name: Emulator (API 34) + update test
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -271,19 +366,15 @@ jobs:
     # the signed release APK must start (and stay up) from cold on the oldest and newest
     # Android versions, including a 16 KB page-size image (Android 15+ devices)
     name: "release cold start (API ${{ matrix.api }} ${{ matrix.target }})"
-    needs: apk
+    needs: [plan, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { api: 26, target: google_apis }  # the AOSP API 26 image has no WebView
-          - { api: 30, target: default }
-          - { api: 34, target: default }
-          - { api: 35, target: google_apis }
-          - { api: 36, target: google_apis }
-          - { api: 36, target: google_apis_ps16k }
+      # pull requests: API 26 (google_apis: the AOSP API 26 image has no WebView) and API 36
+      # 16 KB pages; main, release/** and manual runs add API 30, 34, 35, 36 (plan job)
+      matrix: ${{ fromJSON(needs.plan.outputs.coldstart) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -295,6 +386,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          save: ${{ matrix.cache }}
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -309,3 +405,54 @@ jobs:
         with:
           name: coldstart-api${{ matrix.api }}-${{ matrix.target }}
           path: coldstart
+
+  android-fast:
+    # The FAST signal: sync service, phone UI, APKs (when the phone app is affected). Required check.
+    name: android-fast
+    needs: [plan, sync, apk]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_fast || 'plan' }}
+        run: python3 tools/ci/gate.py
+
+  android-full:
+    # FULL tier verdict, written to the commit status "android/full" (the required one).
+    # On FAST-only runs this job is skipped and "android/full" stays pending (set by plan).
+    name: android-full (sets status android/full)
+    needs: [plan, sync, apk, emulator, update, coldstart]
+    if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        id: v
+        continue-on-error: true
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_full }}
+        run: python3 tools/ci/gate.py
+      - name: android/full
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          OK: ${{ steps.v.outcome == 'success' }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OK" = true ]; then s=success; d="FULL tier passed"; else s=failure; d="FULL tier failed: see the android-full job"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=$s -f context=android/full -f description="$d" -f target_url="$URL" > /dev/null
+      - name: result
+        if: steps.v.outcome != 'success'
+        run: exit 1
