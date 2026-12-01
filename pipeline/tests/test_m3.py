@@ -133,7 +133,7 @@ def test_cards_never_reach_the_prompt(sim_home):
     assert payloads
     for p in payloads:
         text = p.read_text(encoding="utf-8")
-        assert "data:image" not in text and "photos" not in text
+        assert "data:image" not in text and '"photos"' not in text  # (the prompt itself mentions owner_photos)
 
 
 def test_app_icons_from_apps_json_cache(sim_home):

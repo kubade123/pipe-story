@@ -279,15 +279,25 @@ mark { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 85% / 1
 .receipts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
 .receipts .chip { border-radius: 6px; background: none; border: 1px solid var(--rule-2); }
 
-/* polaroids (generated snapshot cards; M5 screenshots) */
-.photos { display: flex; gap: 26px; flex-wrap: wrap; justify-content: center; margin: 28px 0 12px; }
-.polaroid { --tilt: -2deg; position: relative; margin: 0; width: min(100%, 250px); background: var(--frame); padding: 10px 10px 0; box-shadow: var(--shadow); transform: rotate(var(--tilt)); transition: transform .35s ease; }
-.polaroid:hover, .polaroid:focus-within { transform: rotate(0) scale(1.02); }
-.polaroid::before { content: ""; position: absolute; top: -9px; left: 50%; width: 70px; height: 20px; background: var(--tape); transform: translateX(-50%) rotate(-3deg); z-index: 1; }
+/* polaroids (generated snapshot cards; M5 screenshots; 0.13 the owner's pictures).
+   0.13: they sit straight in the reading column, in a grid of equal columns (one
+   photo: centered, at most 320 px), never wider than the column, so nothing
+   overlaps the text or the timeline rail; a slight tilt only on hover. */
+.photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 26px 22px; justify-items: center; align-items: start; margin: 28px 0 12px; }
+.photos:has(> .polaroid:only-child) { grid-template-columns: minmax(0, 320px); justify-content: center; }
+.polaroid { --tilt: -2deg; position: relative; margin: 0; width: 100%; max-width: 320px; min-width: 0; box-sizing: border-box; background: var(--frame); padding: 10px 10px 0; box-shadow: var(--shadow); transform: none; transition: transform .35s ease, box-shadow .35s ease; }
+@media (hover: hover) { .polaroid:hover { transform: rotate(calc(var(--tilt) * .6)) translateY(-2px); } }
+.polaroid:focus-within { transform: none; }
+.polaroid[draggable="true"] { cursor: grab; }
+.polaroid::before { content: ""; position: absolute; top: -9px; left: 50%; width: 70px; height: 20px; background: var(--tape); transform: translateX(-50%) rotate(-3deg); z-index: 1; pointer-events: none; }
 .polaroid figcaption { font-family: var(--hand); font-weight: 600; font-size: 21px; line-height: 1.1; color: var(--frame-ink); text-align: center; padding: 10px 6px 14px; overflow-wrap: anywhere; }
 .armed .chapter:not(.seen) .polaroid.drop { opacity: 0; }
 .armed .chapter.seen .polaroid.drop { animation: drop .9s cubic-bezier(.2, .9, .25, 1.15) both; }
-@keyframes drop { 0% { opacity: 0; transform: translateY(-20px) rotate(calc(var(--tilt) * -4)); } 100% { opacity: 1; transform: rotate(var(--tilt)); } }
+/* dropping pictures on the episode, or an own picture on another act */
+.chapter.droptarget .body { outline: 2px dashed var(--rail); outline-offset: 8px; border-radius: 6px; }
+.dropnote { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 80; background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 999px; font-size: 14px; box-shadow: var(--pop); pointer-events: none; }
+article.dropping { outline: 2px dashed var(--rule-2); outline-offset: 6px; }
+@keyframes drop { 0% { opacity: 0; transform: translateY(-16px); } 100% { opacity: 1; transform: none; } }
 
 .epnav { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 30px 0 40px; }
 .epnav button { color: var(--ink); background: none; border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; cursor: pointer; text-align: left; display: grid; gap: 2px; font-size: 14px; }

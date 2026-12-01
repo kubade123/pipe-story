@@ -597,6 +597,46 @@ def log_crash(home, argv) -> str:
     return "(could not write a log file)"
 
 
+def cmd_myphotos(home: Path, a, d) -> int:
+    """0.13: the owner's own pictures (pipestory/myphotos.py). JSON answers; errors
+    carry an i18n key in `error` for the app to translate."""
+    from . import myphotos
+
+    cfg = Config.load(home)
+    try:
+        if a.action == "mine":
+            _out(myphotos.listing(home, cfg, d, not a.no_suggestions))
+        elif a.action == "add":
+            if a.gamebar:
+                p = myphotos.add_gamebar(home, cfg, d, a.gamebar, a.beat)
+            else:
+                import base64
+                import binascii
+
+                try:
+                    raw = base64.b64decode(sys.stdin.read().strip(), validate=True)
+                except (binascii.Error, ValueError):
+                    raise myphotos.PhotoError("ui.photos.err_not_picture") from None
+                p = myphotos.add(home, cfg, d, raw, a.source, a.mtime, a.beat)
+            _out({"ok": True, "photo": p})
+        elif a.action == "caption":
+            p = myphotos.set_caption(home, d, a.id or "", sys.stdin.read())
+            _out({"ok": p is not None, **({"photo": p} if p else {"error": "ui.photos.err_gone"})})
+        elif a.action == "move":
+            p = myphotos.move(home, d, a.id or "", a.beat)
+            _out({"ok": p is not None, **({"photo": p} if p else {"error": "ui.photos.err_gone"})})
+        elif a.action == "delete":
+            ok = myphotos.remove(home, d, a.id or "")
+            _out({"ok": ok, **({} if ok else {"error": "ui.photos.err_gone"})})
+        else:
+            myphotos.dismiss(home, d, a.gamebar or "")
+            _out({"ok": True})
+    except myphotos.PhotoError as e:
+        _out({"ok": False, "error": str(e)})
+        return 2
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Every command: no Python traceback for the owner. Known problems are
     explained in one or two sentences; anything else is logged in full."""
@@ -673,10 +713,16 @@ def _main(argv: list[str] | None, home) -> int:
     vo.add_argument("--model", help="tiny, base or small (default: [voice] whisper_model)")
     ss = sub.add_parser("screenshots", help="turn screenshots on or off (the tray), or show the setting")
     ss.add_argument("action", choices=["on", "off", "status"])
-    ph = sub.add_parser("photos", help="screenshots of a day: list, remove one (Remove photo)")
-    ph.add_argument("action", choices=["list", "remove"])
+    ph = sub.add_parser("photos", help="screenshots of a day: list, remove one (Remove photo); the owner's own pictures (mine, add, caption, move, delete, dismiss)")
+    ph.add_argument("action", choices=["list", "remove", "mine", "add", "caption", "move", "delete", "dismiss"])
     ph.add_argument("--date", required=True)
     ph.add_argument("--shot", help="remove: shot_id")
+    ph.add_argument("--id", help="caption/move/delete: photo_id of one of the owner's pictures")
+    ph.add_argument("--beat", help="add/move: put the picture next to this act (beat_id); move without it: back to by-time")
+    ph.add_argument("--source", default="file", help="add: file, drop or paste (the picture's bytes come base64-encoded on stdin)")
+    ph.add_argument("--mtime", type=float, help="add: the file's time (seconds since 1970) when the picture has no EXIF time")
+    ph.add_argument("--gamebar", help="add/dismiss: the name of a suggested Xbox Game Bar capture")
+    ph.add_argument("--no-suggestions", action="store_true", help="mine: skip the Game Bar folder")
     lb = sub.add_parser("lookback", help="looking back: onthisday, periods, summary (week/month/year), shelf")
     lb.add_argument("action", choices=["onthisday", "periods", "summary", "shelf", "stars"])
     lb.add_argument("--date")
@@ -794,6 +840,8 @@ def _main(argv: list[str] | None, home) -> int:
         if a.action == "remove":
             _out(photos.remove_and_patch(home, d, a.shot or ""))
             return 0
+        if a.action in ("mine", "add", "caption", "move", "delete", "dismiss"):
+            return cmd_myphotos(home, a, d)
         _out({"date": d.isoformat(), "shots": [{k: s.get(k) for k in ("shot_id", "captured_utc", "app_key", "trigger", "image", "ocr_redactions")} for s in photos.scan(home, d)]})
         return 0
     if a.cmd == "voice":

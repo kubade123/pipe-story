@@ -66,8 +66,9 @@ export interface PhotoLine {
 
 export interface Photo {
   beat_id: string;
-  kind: "tabs" | "switch" | "away" | "file" | "moon" | "focus" | "shot";
-  source: "card" | "shot";
+  /** "mine": one of the owner's own pictures (0.13, `pipestory photos mine`), shown in the app only */
+  kind: "tabs" | "switch" | "away" | "file" | "moon" | "focus" | "shot" | "mine";
+  source: "card" | "shot" | "mine";
   time: string;
   big: string;
   lines: PhotoLine[];
@@ -75,6 +76,39 @@ export interface Photo {
   app?: string | null;
   image?: string | null;
   shot_id?: string;
+  photo_id?: string;
+  animated?: boolean;
+}
+
+/** 0.13: one of the owner's own pictures (`pipestory photos mine`). */
+export interface MyPhoto {
+  photo_id: string;
+  file: string;
+  source: "file" | "drop" | "paste" | "gamebar";
+  taken_local: string;
+  taken_from: "exif" | "file";
+  /** the act it sits next to: the owner's choice ("owner") or by taken time ("time"); null without acts */
+  beat_id: string | null;
+  placed_by: "owner" | "time";
+  caption: string;
+  width: number;
+  height: number;
+  animated: boolean;
+}
+
+/** 0.13: a screenshot in the Xbox Game Bar captures folder from this story day. */
+export interface PhotoSuggestion {
+  name: string;
+  taken_local: string;
+  thumb?: string | null;
+}
+
+export interface MyPhotos {
+  date: string;
+  max: number;
+  photos: MyPhoto[];
+  suggestions: PhotoSuggestion[];
+  gamebar: boolean;
 }
 
 export interface Episode {

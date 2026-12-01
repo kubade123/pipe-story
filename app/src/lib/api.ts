@@ -2,7 +2,7 @@
 // the pipeline writes (never the DuckDB file) and runs the pipeline CLI (a
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
-import type { Episode, IndexEntry, Note, NotesProcessResult, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
+import type { Episode, IndexEntry, MyPhoto, MyPhotos, Note, NotesProcessResult, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
 import type {
   CloudPreview,
@@ -265,4 +265,25 @@ export async function runJob(args: string[], onLine: (line: string) => void): Pr
   } finally {
     un();
   }
+}
+
+// ------------------------------------------------- 0.13 the owner's pictures --
+
+type PhotoAnswer = { ok: boolean; photo?: MyPhoto; error?: string };
+export const myPhotos = async (date: string) => (await cli<MyPhotos>(["photos", "mine", "--date", date])).data;
+/** `data` is the picture's bytes, base64 (copied, downscaled and stripped of metadata by the pipeline). */
+export const photoAdd = async (date: string, data: string, source: "file" | "drop" | "paste", mtimeMs?: number, beat?: string | null) =>
+  (await cli<PhotoAnswer>(["photos", "add", "--date", date, "--source", source,
+    ...(mtimeMs ? ["--mtime", String(mtimeMs / 1000)] : []), ...(beat ? ["--beat", beat] : [])], data)).data;
+export const photoAddGamebar = async (date: string, name: string) => (await cli<PhotoAnswer>(["photos", "add", "--date", date, "--gamebar", name])).data;
+export const photoDismiss = async (date: string, name: string) => (await cli<PhotoAnswer>(["photos", "dismiss", "--date", date, "--gamebar", name])).data;
+export const photoCaption = async (date: string, id: string, text: string) => (await cli<PhotoAnswer>(["photos", "caption", "--date", date, "--id", id], text)).data;
+export const photoMove = async (date: string, id: string, beat: string | null) =>
+  (await cli<PhotoAnswer>(["photos", "move", "--date", date, "--id", id, ...(beat ? ["--beat", beat] : [])])).data;
+export const photoDelete = async (date: string, id: string) => (await cli<PhotoAnswer>(["photos", "delete", "--date", date, "--id", id])).data;
+
+/** One of the owner's pictures as a data URL. */
+export async function readMyPhoto(date: string, file: string): Promise<string> {
+  if (inTauri()) return invoke<string>("read_photo", { date, file });
+  return mock.photo(date, file);
 }

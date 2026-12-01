@@ -91,7 +91,7 @@ async function shot(p, name, lang, size, checks) {
   all.push(check(!p.errors.length, `no console errors ${p.errors.length ? JSON.stringify(p.errors.slice(0, 3)) : ""}`));
   p.errors.length = 0;
   const file = `${lang}-${size}-${name}.png`;
-  await p.screenshot({ path: join(OUT, file), fullPage: size === "desktop" || !name.includes("drawer") });
+  await p.screenshot({ path: join(OUT, file), fullPage: !name.includes("viewer") && (size === "desktop" || !name.includes("drawer")) });
   const bad = all.filter((c) => !c.ok);
   results.push({ lang, size, name, png: file, checks: all });
   console.log(`${bad.length ? "FAIL" : "ok  "} ${lang} ${size} ${name}${bad.length ? ": " + bad.map((c) => c.what).join("; ") : ""}`);
@@ -172,6 +172,31 @@ async function desktopScreens(ctx, base, L, size) {
   await shot(p, "06c-reader-portfolio", L, size, [[await visible(p, '[data-testid="pf-entry"]') >= 0, "the Portfolio page"]]);
   await p.click('[data-testid="mode-tab-story"]');
   await p.waitForSelector('[data-testid="episode"] h1');
+  // 0.13 photos: the owner's pictures beside their acts, straight in the column; Add photo and the
+  // Xbox Game Bar suggestions; the full-screen viewer (simulated pictures, app/src/lib/photos-mock.ts)
+  await p.waitForSelector('[data-testid="my-photos"]');
+  await p.evaluate(() => document.querySelector('[data-photo="mine-00000000a001"]').scrollIntoView({ block: "center" }));
+  const photosFit = await p.evaluate(() => [...document.querySelectorAll('.chapter [data-testid="polaroid"]')].every((e) => {
+    const r = e.getBoundingClientRect(), b = e.closest(".body").getBoundingClientRect();
+    return r.left >= b.left - 1 && r.right <= b.right + 1 && getComputedStyle(e).transform === "none";
+  }));
+  await shot(p, "06d-reader-photos", L, size, ["Lunch with the team, not YouTube", t("ui.photos.untitled", { time: "16:30" }),
+    [await visible(p, '.chapter [data-testid="polaroid"][data-kind="mine"]') === 2, "2 own pictures beside their acts"], [photosFit, "photos sit straight inside the reading column"]]);
+  await p.evaluate(() => document.querySelector('[data-testid="my-photos"]').scrollIntoView({ block: "start" }));
+  await shot(p, "06e-add-photo", L, size, [t("ui.photos.title"), t("ui.photos.add"), t("ui.photos.count", { n: 2, max: 12 }), t("ui.photos.gamebar_title"),
+    t("ui.photos.gamebar_at", { time: "21:14" }), t("ui.photos.add_suggestion"), [await visible(p, '[data-testid="photo-suggestions"] li') === 2, "2 Game Bar suggestions"]]);
+  await p.click('[data-testid="photo-suggestions"] [data-action="add-suggestion"]');
+  await p.waitForFunction(() => document.querySelectorAll('[data-testid="photo-suggestions"] li').length === 1, null, { timeout: 5000 }).catch(() => null);
+  const added = await visible(p, '[data-testid="polaroid"][data-kind="mine"]');
+  await p.click('[data-photo="mine-00000000a001"] [data-action="open-photo"]');
+  await p.waitForSelector('[data-testid="viewer"] img');
+  await shot(p, "06f-viewer", L, size, [t("ui.viewer.close"), t("ui.viewer.fit"), "Lunch with the team, not YouTube", [added === 3, "the suggestion was added (3 own pictures)"],
+    [await p.evaluate(() => document.activeElement?.dataset.action === "close-viewer"), "focus moves into the viewer"]]);
+  await p.click('[data-action="zoom-in"]');
+  await p.click('[data-action="zoom-in"]');
+  await shot(p, "06g-viewer-zoomed", L, size, [[await p.evaluate(() => document.querySelector('[data-testid="viewer"] .frame').style.transform.includes("scale(2.25)")), "zoomed in"]]);
+  await p.keyboard.press("Escape");
+  await p.waitForSelector('[data-testid="viewer"]', { state: "detached" });
   await p.evaluate(() => document.querySelector('[data-testid="commentary"]').scrollIntoView());
   await shot(p, "07-reader-commentary", L, size, ["The loss curve finally bent", t("ui.notes.voice_note")]);
   // the episode told by the owner's own storyteller, written in Indonesian
