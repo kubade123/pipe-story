@@ -2710,7 +2710,7 @@ dependencies = [
 
 [[package]]
 name = "pipestory-app"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",

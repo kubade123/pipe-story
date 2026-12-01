@@ -182,6 +182,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "portfolio"
                 | "learner"
                 | "pick"
+                | "stats"
         )
     )
 }
@@ -748,6 +749,8 @@ mod tests {
                 && allowed(&a(&["portfolio", "decide"]))
                 && allowed(&a(&["learner", "answer"]))
                 && allowed(&a(&["pick", "sources"]))
+                && allowed(&a(&["stats", "show"]))
+                && !builds(&a(&["stats", "show"]))
         );
         assert!(
             builds(&a(&["mode", "show"]))

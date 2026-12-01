@@ -1152,13 +1152,16 @@ class UiTest:
         print(f"  learner: answered {q!r} today")
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.one('[data-testid="episode"]')
-        # 0.9: Stats in the sidebar opens the newest day's Data page
+        # 0.11: Stats in the sidebar opens its own page (pipestory stats, read-only, no storyteller)
         self.nav("stats")
-        self.wait(lambda: self.css('[data-testid="mode-page-data"]'), 120, "Stats -> the Data page")
-        assert self.one('[data-testid="mode-tab-data"]').get_attribute("aria-selected") == "true"
-        self.shot("stats-data-page")
-        self.click(self.one('[data-testid="mode-tab-story"]'))
-        self.one('[data-testid="episode"]')
+        self.wait(lambda: self.css('[data-testid="stats-story"]'), 120, "Stats -> the Stats page")
+        assert self.text('[data-testid="stats-story"]').strip(), "the Stats page has its paragraph"
+        self.shot("stats-today")
+        when = self.text('[data-testid="stats-when"]')
+        self.click(self.one('[data-period="week"]'))
+        self.wait(lambda: self.text('[data-testid="stats-when"]') != when, 120, "Stats -> Week")
+        self.shot("stats-week")
+        self.nav("home")
 
     def data_folder_button(self) -> None:
         self.settings_tab("advanced")

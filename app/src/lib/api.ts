@@ -121,6 +121,14 @@ export const secretDelete = async (provider: string) => (await cli<{ ok: boolean
 /** 0.10.1 Settings pickers: apps and sites to choose from (local only, settings/pick.ts). */
 export const pickSources = async () => (await cli<PickSources>(["pick", "sources"])).data;
 
+// ------------------------------------------------------------------- stats --
+
+/** 0.11 Stats page: a day, week or month (read-only, local, no storyteller call). */
+export const statsShow = async (period: "day" | "week" | "month", date: string) =>
+  (await cli<import("./stats/types").StatsPage | { ok: false; message: string }>(["stats", "show", "--period", period, "--date", date])).data;
+export const statsApp = async (name: string, date: string) =>
+  (await cli<import("./stats/types").AppHistory | { ok: false; message: string }>(["stats", "app", "--name", name, "--date", date])).data;
+
 // ------------------------------------------------------------------ health --
 
 export const health = async () => (await cli<{ checks: HealthCheck[]; today: string; data_home: string }>(["health", "--json"])).data;

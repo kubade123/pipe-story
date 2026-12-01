@@ -470,6 +470,25 @@ def cmd_lookback(home, a) -> int:
     return 0
 
 
+def cmd_stats(home, a) -> int:
+    """0.11 Stats page: read-only, deterministic, no LLM (stats.py)."""
+    from . import stats
+
+    today = date.fromisoformat(a.today) if a.today else None
+    d = date.fromisoformat(a.today) if a.today and a.date == "today" else resolve_date(a.date, home)
+    try:
+        if a.action == "app":
+            if not a.name:
+                raise ValueError("give --name")
+            _out(stats.app_history(home, a.name, d, today=today))
+        else:
+            _out(stats.show(home, a.period, d, today=today))
+    except ValueError as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    return 0
+
+
 def cmd_modes(home, a) -> int:
     """M7: episode modes, portfolio decisions and roll-ups, learner reviews (JSON answers)."""
     from . import modes
@@ -711,6 +730,12 @@ def _main(argv: list[str] | None, home) -> int:
     pk.add_argument("--today", default=None, help="the story day the last 90 days end on (tests)")
     pk.add_argument("--no-installed", action="store_true", help="leave out the programs installed on this PC")
     pk.add_argument("--no-icons", action="store_true", help="no icons for installed programs")
+    sa = sub.add_parser("stats", help="Stats page: screen time of a day/week/month (PC + phone) with a written summary, or one app's history (JSON, local only)")
+    sa.add_argument("action", choices=["show", "app"])
+    sa.add_argument("--period", choices=["day", "week", "month"], default="day")
+    sa.add_argument("--date", default="today", help="YYYY-MM-DD, today or yesterday (any day inside the week or month)")
+    sa.add_argument("--name", help="app: the app's name as the Stats page shows it")
+    sa.add_argument("--today", default=None, help="the story day that counts as today (tests)")
     sy = sub.add_parser("style", help="Write like me: show, save (text on stdin), delete, transcripts (recent notes), preview (an episode in your style)")
     sy.add_argument("action", choices=["show", "save", "delete", "transcripts", "preview", "toggle"])
     sy.add_argument("--off", action="store_true", help="toggle: this storyteller does not borrow your style")
@@ -747,6 +772,8 @@ def _main(argv: list[str] | None, home) -> int:
         return 0
     if a.cmd == "notes":
         return cmd_notes(home, a)
+    if a.cmd == "stats":
+        return cmd_stats(home, a)
     if a.cmd in ("lookback", "star", "export"):
         return cmd_lookback(home, a)
     if a.cmd in ("mode", "portfolio", "learner"):

@@ -162,7 +162,7 @@ async function desktopScreens(ctx, base, L, size) {
   await shot(p, "06-reader", L, size, ["The Model That Finally Trained", t("ui.episode.read_time", { count: 1 }).replace("1", ""), t("ui.episode.voice_group"), t("ui.episode.notes_link"),
     "Previously on PipeStory", [await visible(p, ".chapter") >= 3, "3+ acts"], [await visible(p, '[data-testid="polaroid"]') >= 2, "polaroids"],
     ...(narrow ? [] : [t("ui.lookback.season", { year: 2026 }), t("ui.reader.in_this_episode")])]);
-  // M7: the day's tabs in the reader, and Stats in the sidebar opens the Data page
+  // M7: the day's tabs in the reader
   await p.click('[data-testid="mode-tab-data"]');
   await p.waitForSelector('[data-testid="mode-page-data"]');
   await shot(p, "06b-reader-data", L, size, [t("ui.modes.tabs.story"), t("ui.modes.tabs.portfolio"), t("ui.modes.tabs.learner"), t("ui.modes.data.title"),
@@ -190,6 +190,19 @@ async function desktopScreens(ctx, base, L, size) {
   await nav("lookback");
   await p.waitForSelector('[data-testid="shelf"] .moment');
   await shot(p, "11-looking-back", L, size, [t("ui.app.lookback"), t("ui.lookback.proud"), t("ui.lookback.periods"), t("ui.lookback.export"), [await visible(p, '[data-testid="shelf"] .moment') === 2, "2 proud moments"]]);
+  // 0.11 Stats: the written day first, then the numbers; Week; the expected words come from
+  // the demo answers (tools/stats_demo.py, simulated days)
+  const SD = (kind) => JSON.parse(readFileSync(join(ROOT, "app/public/demo/stats", `${kind}.2026-11-29.${L}.json`), "utf-8"));
+  await nav("stats");
+  await p.waitForSelector('[data-testid="stats-tiles"]');
+  const sd = SD("day");
+  await shot(p, "11b-stats-today", L, size, [t("ui.stats.title"), t("ui.stats.period.day"), sd.story.paragraph[1], sd.story.callouts[0].text, t("ui.stats.chapter.night"),
+    t("ui.stats.apps"), t("ui.stats.categories"), [await visible(p, '[data-testid="stats-chart"] > *') === 24, "24 hourly bars"],
+    [await p.getAttribute('[data-nav="stats"]', "aria-current") === "true", "Stats is the current page"]]);
+  await p.click('[data-period="week"]');
+  await p.waitForFunction(() => document.querySelectorAll('[data-testid="stats-chart"] > *').length === 7);
+  const sw = SD("week");
+  await shot(p, "11c-stats-week", L, size, [t("ui.stats.period.week"), sw.story.paragraph[1], sw.story.callouts[0].text, t("ui.stats.sites"), sw.summary.sites[0].domain]);
   await nav("notes");
   await p.waitForSelector('[data-testid="notes-item"]');
   await shot(p, "12-notes", L, size, [t("ui.nav.notes"), t("ui.notespage.lede"), [await visible(p, '[data-testid="notes-item"]') === 3, "3 notes"], "Tomorrow I will write the runbook."]);

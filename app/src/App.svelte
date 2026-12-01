@@ -1,7 +1,7 @@
 <script lang="ts">
   // 0.9 shell (docs/mockups/app-redesign.html): a thin top bar (menu, wordmark, search,
   // Record a note, notifications, your menu), a left sidebar (Home, Library, Looking
-  // back, Stats, Notes, the recurring Cast, Settings, Health, phone status) that becomes
+  // back, Stats (0.11: its own page), Notes, the recurring Cast, Settings, Health, phone status) that becomes
   // a drawer on narrow windows, and the pages.
   import { onMount } from "svelte";
   import EpisodeView from "./lib/Episode.svelte";
@@ -16,6 +16,7 @@
   import Settings from "./lib/Settings.svelte";
   import Commentary from "./lib/Commentary.svelte";
   import LookBack from "./lib/LookBack.svelte";
+  import StatsPage from "./lib/stats/StatsPage.svelte";
   import Wizard from "./lib/Wizard.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
@@ -30,7 +31,7 @@
   import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Soul, Voice } from "./lib/types";
 
-  type View = "home" | "library" | "lookback" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note";
+  type View = "home" | "library" | "lookback" | "stats" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note";
 
   let view: View = $state("home");
   let setupInfo: ConfigShow | null = $state(null);
@@ -119,13 +120,6 @@
     go("settings");
   }
 
-  /** Stats: the newest day's Data page (M7). */
-  async function openStats() {
-    if (!episodes[0]) return go("home");
-    mode = "data";
-    await open(episodes[0].story_date);
-  }
-
   function openCast(id: string) {
     castId = id;
     go("cast");
@@ -151,7 +145,7 @@
   function currentPage(): string {
     if (view === "reader" && selected) return `episode:${selected}`;
     if (view === "settings") return `settings:${settingsTab || "profile"}`;
-    return ["home", "library", "lookback", "notes", "health"].includes(view) ? view : "home";
+    return ["home", "library", "lookback", "stats", "notes", "health"].includes(view) ? view : "home";
   }
 
   /** From the tray, a toast click (second launch), the morning build or an update restart. */
@@ -168,7 +162,7 @@
       openSettings(target.slice(9));
       return;
     }
-    if (["home", "library", "lookback", "notes"].includes(target)) {
+    if (["home", "library", "lookback", "stats", "notes"].includes(target)) {
       go(target as View);
       return;
     }
@@ -263,7 +257,7 @@
     { id: "home", icon: "home", key: "ui.nav.home", run: () => go("home") },
     { id: "library", icon: "library", key: "ui.nav.library", run: () => go("library") },
     { id: "lookback", icon: "back", key: "ui.app.lookback", run: () => go("lookback") },
-    { id: "reader", icon: "stats", key: "ui.nav.stats", run: () => openStats() },
+    { id: "stats", icon: "stats", key: "ui.nav.stats", run: () => go("stats") },
     { id: "notes", icon: "note", key: "ui.nav.notes", run: () => go("notes") },
   ];
 </script>
@@ -330,7 +324,7 @@
       <button type="button" class="iconbtn" aria-label={t("ui.common.close")} onclick={() => (drawer = false)}><Icon name="x" /></button></div>
     <div class="nav">
       {#each NAV as n (n.key)}
-        <button type="button" data-nav={n.key.split(".").pop()} aria-current={n.id === "reader" ? view === "reader" && mode === "data" : view === n.id} onclick={n.run}>
+        <button type="button" data-nav={n.key.split(".").pop()} aria-current={view === n.id} onclick={n.run}>
           <Icon name={n.icon} />{t(n.key)}
           {#if n.id === "home" && episodes.length}<span class="count">{episodes.length}</span>{/if}
         </button>
@@ -368,6 +362,8 @@
     {#if view === "lookback"}
       <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
         onopen={async (d) => { await refresh(); await open(d); }} />
+    {:else if view === "stats"}
+      <StatsPage onepisode={async (d) => { mode = "story"; await refresh(); await open(d); }} />
     {:else if view === "note"}
       <section class="col page gutter" aria-label={t("ui.app.note_title")}>
         <h1 class="page-title">{t("ui.app.note_title")}</h1>
