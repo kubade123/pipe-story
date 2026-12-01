@@ -110,6 +110,9 @@ jobs:
       - name: Debug APK (x86_64 for the emulator, arm64 for phones)
         working-directory: mobile
         run: npx tauri android build --debug --apk --target x86_64 --target aarch64
+      - name: Kotlin unit tests (update feed parsing, version compare, APK verdict)
+        working-directory: mobile/src-tauri/gen/android
+        run: ./gradlew --no-daemon :app:testUniversalDebugUnitTest
       - name: Release signing key (from secrets; never committed)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -124,14 +127,24 @@ jobs:
           { echo "storeFile=$RUNNER_TEMP/release.jks"; echo "storePassword=$KS_PASS"; echo "keyAlias=$KEY_ALIAS"; echo "keyPassword=$KEY_PASS"; } > "$d/keystore.properties"
       - name: Release APK (arm64, armv7, x86_64)
         working-directory: mobile
-        run: npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
+        run: |
+          npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)" "$RUNNER_TEMP/release.apk"
+      - name: The OLD APK for the update test (0.0.1, versionCode 1, x86_64, same release key)
+        working-directory: mobile
+        run: |
+          mkdir -p ../dist-apk-old
+          if [ ! -f src-tauri/gen/android/keystore.properties ]; then echo "::warning::no release key: no old APK for the update test"; exit 0; fi
+          npx tauri android build --apk --target x86_64 --config '{"version":"0.0.1","bundle":{"android":{"versionCode":1}}}'
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' -newer "$RUNNER_TEMP/release.apk" | head -1)" ../dist-apk-old/PipeStory-old.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging ../dist-apk-old/PipeStory-old.apk | grep -E "^package"
       - name: Collect, verify signature, checksums
         run: |
           set -euo pipefail
           rm -f mobile/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.jks"
           out=dist-apk; mkdir -p $out
           find mobile/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
-          cp "$(find mobile/src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)" $out/PipeStory.apk
+          cp "$RUNNER_TEMP/release.apk" $out/PipeStory.apk
           cp "$(find mobile/src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)" $out/PipeStory-debug.apk
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/apksigner" verify --print-certs $out/PipeStory.apk | tee $out/PipeStory.apk.cert.txt
@@ -151,6 +164,11 @@ jobs:
             dist-apk/PipeStory.apk.cert.txt
             dist-apk/PipeStory.apk.badging.txt
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-android-apk-old
+          path: dist-apk-old/PipeStory-old.apk
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: pipestory-android-debug-apk
@@ -202,6 +220,52 @@ jobs:
           path: android-screenshots
           if-no-files-found: warn
 
+
+  update:
+    # 0.9: updates without the Play Store (tools/android-e2e/update_test.py): the OLD APK
+    # installed, a local feed with this commit's release APK; a wrong checksum and another
+    # signing key are refused, the one-time "Install unknown apps" step is explained, then
+    # Android's installer confirms and the new versionCode is installed.
+    name: android update e2e (old APK -> new, refused tampered APKs)
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk-old
+          path: apk-old
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test driver
+        run: python -m pip install --upgrade pip && python -m pip install "websocket-client==1.8.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator (API 34) + update test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/android-e2e/run-update-test.sh apk-old/PipeStory-old.apk apk/PipeStory.apk android-update-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-update-screenshots
+          path: android-update-screenshots
+          if-no-files-found: warn
 
   coldstart:
     # the signed release APK must start (and stay up) from cold on the oldest and newest

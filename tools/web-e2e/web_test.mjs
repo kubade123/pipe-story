@@ -246,6 +246,44 @@ async function desktopScreens(ctx, base, L, size) {
   await shot(p, `${n++}-health`, L, size, [t("ui.health.title")]);
   await p.close();
 
+  // 0.10 updates: the banner and Settings › App › Updates in every state (the browser
+  // stand-in, `?update=<state>`, app/src/lib/updates.ts)
+  const upd = async (state, fn) => {
+    const u = await page(ctx, `${base}/?configured&update=${state}`);
+    await u.waitForSelector('[data-testid="feed-card"]');
+    await fn(u);
+    await u.close();
+  };
+  const toUpdates = async (u) => {
+    if (narrow) { await u.click('[data-action="menu"]'); await u.waitForTimeout(250); }
+    await u.click('.side [data-nav="settings"]');
+    await u.click('[data-stab="app"]');
+    await u.waitForSelector('[data-testid="updates"]');
+    await u.evaluate(() => document.querySelector('[data-testid="updates"]').scrollIntoView({ block: "start" }));
+  };
+  await upd("available", async (u) => {
+    await shot(u, `${n++}-update-banner`, L, size, [t("ui.updates.ready", { version: "0.10.1" }), t("ui.updates.whats_new"), t("ui.updates.install"), t("ui.updates.later")]);
+    await u.click('[data-action="update-notes"]');
+    await shot(u, `${n++}-update-whats-new`, L, size, [t("ui.updates.notes_title", { version: "0.10.1" }), t("ui.updates.keeps"), [await visible(u, '[data-testid="update-notes"] li') === 3, "3 notes"]]);
+    await toUpdates(u);
+    await shot(u, `${n++}-settings-updates-available`, L, size, [t("ui.updates.title"), t("ui.updates.privacy"), t("ui.updates.auto"), t("ui.updates.channel"), t("ui.updates.check_now"),
+      t("ui.updates.version", { version: "0.10.0" }), [await u.isChecked("#u-auto"), "automatic checks on by default"], [await u.inputValue("#u-channel") === "preview", "Preview channel by default"]]);
+    await u.click('[data-action="update-later"]');
+    await shot(u, `${n++}-update-later`, L, size, [[!(await visible(u, '[data-testid="update-banner"]')), "Later hides the banner"]]);
+  });
+  await upd("downloading", async (u) => shot(u, `${n++}-update-downloading`, L, size, [t("ui.updates.downloading", { version: "0.10.1" }), "43%", [await visible(u, '[role="progressbar"]') === 1, "a progress bar"]]));
+  await upd("waiting", (u) => shot(u, `${n++}-update-waiting-build`, L, size, [t("ui.updates.waiting_build")]));
+  await upd("installing", (u) => shot(u, `${n++}-update-installing`, L, size, [t("ui.updates.installing", { version: "0.10.1" })]));
+  await upd("error-signature", (u) => shot(u, `${n++}-update-bad-signature`, L, size, [t("ui.updates.err.signature")]));
+  await upd("uptodate", async (u) => {
+    await toUpdates(u);
+    await shot(u, `${n++}-settings-updates-uptodate`, L, size, [t("ui.updates.uptodate", { version: "0.10.0" }), [!(await visible(u, '[data-testid="update-banner"]')), "no banner"]]);
+  });
+  await upd("off", async (u) => {
+    await toUpdates(u);
+    await shot(u, `${n++}-settings-updates-off`, L, size, [t("ui.updates.off_note"), t("ui.updates.never_checked"), [!(await u.isChecked("#u-auto")), "automatic checks off"]]);
+  });
+
   // the first-run wizard (no settings file yet)
   const w = await page(ctx, `${base}/`);
   await w.waitForSelector("label.choice");
@@ -286,7 +324,33 @@ async function phoneScreens(ctx, base, L, size) {
   await shot(p, "p08-sync", L, size, [t("phone.tab.sync")]);
   await p.click('[data-tab="settings"]');
   await shot(p, "p09-settings", L, size, [t("ui.app.settings")]);
+  await p.evaluate(() => document.querySelector('[data-testid="phone-updates"]').scrollIntoView({ block: "start" }));
+  await shot(p, "p10-settings-updates", L, size, [t("phone.updates.title"), t("phone.updates.auto"), t("phone.updates.privacy"), t("phone.updates.check_now"), [await p.isChecked("#upd-auto"), "automatic checks on"]]);
   await p.close();
+
+  // 0.9 updates on the phone, every state (`?update=<state>`, mobile/src/lib/updates.ts)
+  const pu = async (state, name, checks, settings = false) => {
+    const q = await page(ctx, `${base}/?paired&update=${state}`);
+    await q.waitForSelector('[data-testid="feed-card"]');
+    if (settings) {
+      await q.click('[data-tab="settings"]');
+      await q.evaluate(() => document.querySelector('[data-testid="phone-updates"]').scrollIntoView({ block: "start" }));
+    }
+    await shot(q, name, L, size, await checks(q));
+    await q.close();
+  };
+  await pu("available", "p11-update-banner", async (q) => {
+    await q.click('[data-action="update-notes"]');
+    return [t("phone.updates.available", { version: "0.9.1" }), t("phone.updates.download"), t("phone.updates.later"), t("phone.updates.keeps")];
+  });
+  await pu("downloading", "p12-update-downloading", async () => [t("phone.updates.downloading", { percent: 40 })]);
+  await pu("verifying", "p13-update-verifying", async () => [t("phone.updates.verifying")]);
+  await pu("permission", "p14-update-unknown-apps", async () => [t("phone.updates.unknown_title"), t("phone.updates.unknown_open"), t("phone.updates.verified")]);
+  await pu("confirm", "p15-update-android-confirms", async () => [t("phone.updates.install_prompt")]);
+  await pu("error-hash", "p16-update-bad-hash", async () => [t("phone.updates.err.hash")]);
+  await pu("error-signer", "p17-update-bad-signer", async () => [t("phone.updates.err.signer")]);
+  await pu("available", "p18-settings-update-available", async () => [t("phone.updates.available", { version: "0.9.1" }), t("phone.updates.download")], true);
+  await pu("uptodate", "p19-settings-update-uptodate", async () => [t("phone.updates.uptodate", { version: "0.9.0" })], true);
 }
 
 run()

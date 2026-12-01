@@ -1,6 +1,7 @@
 // One state for the update banner (App.svelte) and Settings › App › Updates.
-import { tmsg } from "./i18n.svelte";
+import { msg, tmsg, type Msg } from "./i18n.svelte";
 import {
+  demoError,
   demoProgress,
   onUpdateEvent,
   updateCheck,
@@ -16,8 +17,8 @@ import {
 export const upd = $state({
   status: null as UpdateStatus | null,
   progress: demoProgress() as UpdateProgress | null,
-  /** an install that failed: already translated text (from `i18n:` messages) */
-  error: "",
+  /** an install that failed (a message, shown with tm()) */
+  error: (demoError() ? msg(demoError()) : "") as Msg | string,
   checking: false,
   /** "Later" pressed in this session */
   hidden: false,

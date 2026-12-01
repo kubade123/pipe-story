@@ -312,7 +312,14 @@ pub fn set(app: &AppHandle, auto: Option<bool>, ch: Option<String>) -> Result<Va
         }
         kv.push(("channel", json!(c)));
     }
-    write_keys(&home, &kv);
+    let v = write_keys(&home, &kv);
+    // switched on (or another channel): check soon if a check is due
+    if auto_on(&v) && due(v.get("last_check_utc").and_then(Value::as_str), Utc::now()) {
+        let a = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = check(&a, false).await;
+        });
+    }
     Ok(status(app))
 }
 
@@ -333,8 +340,9 @@ pub fn take_resume() -> Option<String> {
         .get("resume")
         .and_then(Value::as_str)
         .map(str::to_string);
-    if page.is_some() {
+    if let Some(p) = &page {
         write_keys(&home, &[("resume", Value::Null)]);
+        app_log(&home, &format!("update: reopened {p} after the update"));
     }
     page.filter(|p| valid_page(p))
 }

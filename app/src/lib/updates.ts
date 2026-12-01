@@ -64,6 +64,11 @@ const mock: UpdateStatus = {
   feed: "https://github.com/kubade123/pipe-story/releases/download/updates-preview/latest.json",
   installing: false,
 };
+/** The failed install the stand-in shows for `?update=error-signature` (a message key). */
+export function demoError(): string {
+  return demoState === "error-signature" ? "ui.updates.err.signature" : "";
+}
+
 /** The progress the stand-in shows for `?update=downloading|waiting|installing`. */
 export function demoProgress(): UpdateProgress | null {
   if (demoState === "downloading") return { stage: "download", received: 23_400_000, total: 54_100_000 };

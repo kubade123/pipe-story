@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings › App › Updates (0.10): automatic checks, channel, Check now, last check,
   // what is available. Saved by itself (updates.json, not pipestory.toml): data-nosave.
-  import { fmtDateTime, t } from "../i18n.svelte";
+  import { fmtDateTime, t, tm } from "../i18n.svelte";
   import { checkNow, installNow, setUpdates, upd } from "../update-state.svelte";
   import { notesFor, noteLines } from "../updates";
   import Row from "./Row.svelte";
@@ -40,7 +40,7 @@
         <p class="hint" data-testid="update-uptodate">{t("ui.updates.uptodate", { version: s.current })}</p>
       {/if}
       {#if !s.auto}<p class="hint" data-testid="update-off">{t("ui.updates.off_note")}</p>{/if}
-      {#if upd.error}<p class="notice err" role="alert" data-testid="update-error">{upd.error}</p>{/if}
+      {#if upd.error}<p class="notice err" role="alert" data-testid="update-error">{tm(upd.error)}</p>{/if}
     </div>
   </div>
 {/if}

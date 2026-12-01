@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# CI (android update e2e job), after the emulator has booted: a local update feed on the
+# host (reached from the emulator as 127.0.0.1 through adb reverse) and the test.
+# Usage: run-update-test.sh OLD_APK NEW_APK OUT_DIR
+set -euo pipefail
+OLD=$1; NEW=$2; OUT=$3
+PORT=8766
+FEED=${RUNNER_TEMP:-/tmp}/update-feed
+rm -rf "$FEED"; mkdir -p "$FEED/good" "$FEED/badhash" "$FEED/badsigner" "$OUT"
+BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+VERSION=$(python3 -c "import json; print(json.load(open('mobile/src-tauri/tauri.conf.json'))['version'])")
+NOTES=docs/releases/v$VERSION-android-preview
+
+cp "$NEW" "$FEED/PipeStory.apk"
+"$BT/apksigner" verify --print-certs "$FEED/PipeStory.apk" > "$FEED/certs.txt"
+python3 tools/release_feed.py android --version "$VERSION" --apk "$FEED/PipeStory.apk" --url "http://127.0.0.1:$PORT/PipeStory.apk" \
+  --apksigner-certs "$FEED/certs.txt" --notes "$NOTES" --out "$FEED/good/android-latest.json"
+# the same APK, but the feed's checksum is wrong
+python3 - "$FEED" <<'PY'
+import json, sys
+f = sys.argv[1]
+d = json.load(open(f"{f}/good/android-latest.json"))
+d["sha256"] = "0" * 64
+json.dump(d, open(f"{f}/badhash/android-latest.json", "w"), indent=1)
+PY
+# the APK re-signed with a key that is not PipeStory's (feed: that file's own hash and certificate)
+keytool -genkeypair -keystore "$FEED/other.jks" -storepass otherpass -keypass otherpass -alias other -keyalg RSA -keysize 2048 \
+  -validity 365 -dname "CN=Not PipeStory" > /dev/null 2>&1
+cp "$NEW" "$FEED/PipeStory-other.apk"
+"$BT/apksigner" sign --ks "$FEED/other.jks" --ks-pass pass:otherpass --ks-key-alias other "$FEED/PipeStory-other.apk"
+"$BT/apksigner" verify --print-certs "$FEED/PipeStory-other.apk" > "$FEED/certs-other.txt"
+python3 tools/release_feed.py android --version "$VERSION" --apk "$FEED/PipeStory-other.apk" --url "http://127.0.0.1:$PORT/PipeStory-other.apk" \
+  --apksigner-certs "$FEED/certs-other.txt" --notes "$NOTES" --out "$FEED/badsigner/android-latest.json"
+for d in good badhash badsigner; do cp "$FEED/$d/android-latest.json" "$OUT/feed-$d.json"; done
+
+(cd "$FEED" && python3 -m http.server "$PORT" --bind 127.0.0.1 > "$OUT/feed-server.log" 2>&1) &
+SRV=$!
+trap 'kill $SRV 2>/dev/null || true' EXIT
+adb wait-for-device
+adb shell setprop debug.pipestory.test 1
+python tools/android-e2e/update_test.py --old "$OLD" --feed-dir "$FEED" --port "$PORT" --out "$OUT"
