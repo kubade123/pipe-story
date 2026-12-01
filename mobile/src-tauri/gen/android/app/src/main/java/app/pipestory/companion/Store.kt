@@ -55,7 +55,9 @@ class Store(context: Context) {
       .putLong("paired_ms", System.currentTimeMillis())
       // start reading phone usage from the moment of pairing
       .putLong("usage_read_ms", prefs.getLong("usage_read_ms", System.currentTimeMillis()))
-      .remove("last_error").apply()
+      .remove("last_error")
+      // another PC (or this one again): ask it which app icons it has before sending any
+      .remove("icons_sent").remove("icons_checked").remove("icons_listed").apply()
   }
 
   fun forgetPairing() {
@@ -82,6 +84,27 @@ class Store(context: Context) {
   var newestEpisode: String?
     get() = prefs.getString("newest_episode", null)
     set(v) = prefs.edit().putString("newest_episode", v).apply()
+
+  // ------------------------------------------------------- app icons --
+
+  /** Packages seen in usage whose icon the PC should have (AppIcons). */
+  var iconPackages: Set<String>
+    get() = prefs.getStringSet("icon_packages", null)?.toSet() ?: emptySet()
+    set(v) = prefs.edit().putStringSet("icon_packages", v.sorted().takeLast(500).toSet()).apply()
+
+  /** package -> SHA-256 of the icon the PC has. */
+  var iconsSent: JSONObject
+    get() = try { JSONObject(prefs.getString("icons_sent", null) ?: "{}") } catch (e: Exception) { JSONObject() }
+    set(v) = prefs.edit().putString("icons_sent", v.toString()).apply()
+
+  /** package -> when its icon was last rendered and compared. */
+  var iconsChecked: JSONObject
+    get() = try { JSONObject(prefs.getString("icons_checked", null) ?: "{}") } catch (e: Exception) { JSONObject() }
+    set(v) = prefs.edit().putString("icons_checked", v.toString()).apply()
+
+  var iconsListed: Boolean
+    get() = prefs.getBoolean("icons_listed", false)
+    set(v) = prefs.edit().putBoolean("icons_listed", v).apply()
 
   // ------------------------------------------------------------ queue --
 

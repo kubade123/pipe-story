@@ -15,6 +15,7 @@
 pub mod api;
 pub mod diag;
 pub mod http;
+pub mod icons;
 pub mod net;
 pub mod store;
 

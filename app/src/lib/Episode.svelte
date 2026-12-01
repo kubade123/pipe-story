@@ -9,6 +9,7 @@
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import { readMinutes, storytellerMark } from "./feed";
   import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
+  import { castIcon, nameIcon } from "./icons.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
   import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type Photo, type Soul, type Voice } from "./types";
 
@@ -331,9 +332,10 @@
       <div class="cast-list">
         {#each episode.cast as c (c.cast_id)}
           {@const det = episode.cast_details?.[c.cast_id]}
+          {@const ic = castIcon(c.cast_id)}
           <div class="role">
             <span>{roleLabel(c.role, episode.language ?? "en")}</span>
-            <b>{c.name}</b>
+            <b>{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{c.name}</b>
             {c.line}
             {#if det?.appearances}<small>{S("story.md.appearances", { count: det.appearances })}</small>{/if}
           </div>
@@ -348,7 +350,7 @@
     </div>
     {#if episode.strip.length}<DayStrip strip={episode.strip} lang={episode.language ?? "en"} />{/if}
     {#if episode.phone_top_apps?.length}
-      <div class="receipts phone-apps" aria-label={S("ui.episode.on_phone")}><span class="eyebrow">{S("ui.episode.on_phone")}</span>{#each episode.phone_top_apps as a (a.name)}<span class="chip">{a.name} {a.time}</span>{/each}</div>
+      <div class="receipts phone-apps" aria-label={S("ui.episode.on_phone")}><span class="eyebrow">{S("ui.episode.on_phone")}</span>{#each episode.phone_top_apps as a (a.name)}{@const ic = nameIcon(a.name)}<span class="chip">{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{a.name} {a.time}</span>{/each}</div>
     {/if}
   </div>
 

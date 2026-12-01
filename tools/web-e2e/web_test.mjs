@@ -221,9 +221,13 @@ async function desktopScreens(ctx, base, L, size) {
   await nav("stats");
   await p.waitForSelector('[data-testid="stats-tiles"]');
   const sd = SD("day");
+  // 0.12 real icons (the browser demo's simulated ones, app/src/lib/icons-sim.ts); Windows Terminal has none: its letter tile stays
+  await p.waitForSelector('[data-testid="stats-apps"] img[data-icon]');
   await shot(p, "11b-stats-today", L, size, [t("ui.stats.title"), t("ui.stats.period.day"), sd.story.paragraph[1], sd.story.callouts[0].text, t("ui.stats.chapter.night"),
     t("ui.stats.apps"), t("ui.stats.categories"), [await visible(p, '[data-testid="stats-chart"] > *') === 24, "24 hourly bars"],
-    [await p.getAttribute('[data-nav="stats"]', "aria-current") === "true", "Stats is the current page"]]);
+    [await p.getAttribute('[data-nav="stats"]', "aria-current") === "true", "Stats is the current page"],
+    [await visible(p, '[data-testid="stats-apps"] img[data-icon]') >= 5, "apps show their icons"],
+    [await visible(p, '[data-app="Windows Terminal"] span.mono') === 1, "an app without an icon keeps its letter tile"]]);
   await p.click('[data-period="week"]');
   await p.waitForFunction(() => document.querySelectorAll('[data-testid="stats-chart"] > *').length === 7);
   const sw = SD("week");
@@ -255,9 +259,11 @@ async function desktopScreens(ctx, base, L, size) {
   // the row counts the choices; a website picker with a custom wildcard
   await p.click('details[data-sub="pv-apps"] > summary');
   await p.waitForSelector('#pv-apps-list [data-key="Code.exe"]');
+  await p.waitForSelector('#pv-apps-list [data-key="Code.exe"] img[data-icon]');
   const week = t("ui.picker.week", { time: t("meta.duration.short.hm", { h: 2, m: 10 }) });
   await shot(p, `${n++}-settings-picker`, L, size, [t("ui.settings.privacy.apps"), t("ui.picker.none"), t("ui.picker.hint_apps"), "Google Chrome", week, t("ui.picker.phone"),
-    [await visible(p, "#pv-apps") === 1, "the search box is shown"], [await panelFontOk(p), "the side panel uses the interface font"]]);
+    [await visible(p, "#pv-apps") === 1, "the search box is shown"], [await panelFontOk(p), "the side panel uses the interface font"],
+    [await visible(p, '#pv-apps-list [data-key="com.instagram.android"] img[data-icon]') === 1, "a phone app shows its icon"]]);
   await p.fill("#pv-apps", "chr");
   await p.waitForFunction(() => document.querySelectorAll("#pv-apps-list [data-key]").length === 1);
   await shot(p, `${n++}-settings-picker-search`, L, size, ["Google Chrome", week, t("ui.picker.add_custom", { value: "chr.exe" }),

@@ -343,6 +343,49 @@ fn pair_sync_read_unpair() {
         .unwrap()
         .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 
+    // 0.12 phone app icons: stored once per package, listed by hash, never twice
+    let png: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x60\x00\x00\x00\x60\x08\x06\x00\x00\x00\x00\x00\x00\x00";
+    let sha = sync::sha256_hex(png);
+    let icon = json!({ "icons": [{ "package": "com.instagram.android", "label": "Instagram", "sha256": sha,
+        "png_b64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, png) }] });
+    let (code, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/icons",
+        Some(&token),
+        Some(&icon),
+    )
+    .unwrap();
+    assert_eq!((code, r["stored"].as_u64()), (200, Some(1)), "{r}");
+    let (_, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/icons",
+        Some(&token),
+        Some(&icon),
+    )
+    .unwrap();
+    assert_eq!(r["unchanged"].as_u64(), Some(1), "{r}");
+    let (_, r) = call(port, &pin, false, "GET", "/v1/icons", Some(&token), None).unwrap();
+    assert_eq!(
+        r["icons"]["com.instagram.android"].as_str(),
+        Some(sha.as_str())
+    );
+    assert_eq!(
+        std::fs::read(h.join("icons/phone/com.instagram.android.png")).unwrap(),
+        png
+    );
+    assert!(
+        call(port, &pin, false, "GET", "/v1/icons", None, None)
+            .unwrap()
+            .0
+            == 401
+    );
+
     let (code, eps) = call(port, &pin, false, "GET", "/v1/episodes", Some(&token), None).unwrap();
     assert_eq!(
         (code, eps["episodes"][0]["title"].as_str()),

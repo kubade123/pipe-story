@@ -39,6 +39,7 @@ UI (`setStrings`).
 |---|---|---|---|
 | Foreground app sessions | `UsageStatsManager.queryEvents` (`ACTIVITY_RESUMED`/`PAUSED`, `SCREEN_INTERACTIVE`/`NON_INTERACTIVE`) | `{id, package, label, start_ms, end_ms}` per session; `label` is the launcher name ("Instagram") | notification content, text, URLs, window titles, keystrokes |
 | Text notes | typed by you | `{note_id, kind:"text", story_date, recorded_utc, text}` | — |
+| App icons (0.10) | `PackageManager.getApplicationIcon` of each app seen in usage, drawn as a 96 px PNG | `{package, label, sha256, png_b64}` once per package; again only when the icon changed (another SHA-256, compared at most once a day) | anything but the paired PC; the PC never sends them on |
 | Voice notes | `MediaRecorder` (AAC/m4a mono 32 kbps), only while you hold "Record" | metadata + audio bytes | background audio, wake word |
 | Device | generated once | `device_id = "android-" + 16 hex`, a name you can change ("Pixel 8") | IMEI, phone number, accounts |
 
@@ -60,6 +61,8 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
 | `GET /v1/episodes/YYYY-MM-DD/modes` | → `{date, modes:{data?, portfolio?, learner?, balance?}}`: the mode pages the PC has built (M7, read-only on the phone; an older PC answers 404 and the phone shows the story only) |
+| `GET /v1/icons` | → `{icons:{package: sha256}}`: the phone app icons this PC has (asked once after pairing, so nothing is sent twice) |
+| `POST /v1/icons` | `{icons:[{package, label, sha256, png_b64}]}` (≤ 24 icons, each a PNG ≤ 64 KB and ≤ 256 px, the hash must match) → `{stored, unchanged, rejected}`. An older PC answers 404 and the phone simply keeps its icons. |
 | `POST /v1/unpair` | → `{ok}`; the token stops working |
 
 Idempotency: `batch_id`, event `id` (SHA-1 of device, package, start) and `note_id` (UUID)
@@ -73,6 +76,7 @@ pipeline stays the single writer):
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
 media/<story_date>/note-<recorded>-<hex>.json       the note (docs/NOTES_FORMAT.md v1), written last via .tmp
 media/<story_date>/note-<recorded>-<hex>.m4a        voice audio (if any), written first
+icons/phone/<package>.png  icons/phone/index.json    phone app icons (0.12), shown next to phone apps in the app's lists
 sync/devices.json  sync/cert.der  sync/key.der  sync/state.json  logs/sync.log
 ```
 
@@ -126,6 +130,10 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
   title denylists in `pipestory.toml` apply to packages too, and only gold-level facts
   reach the narrator. The full-prompt privacy test covers phone data.
 - Episodes sent to the phone are the same scrubbed JSON the desktop shows.
+- App icons (desktop 0.12 / companion 0.10) are pictures only: the launcher icon the phone
+  already shows. They go to the paired PC over the same pinned TLS connection, are stored in
+  `icons/phone/`, and are shown in the PC app's lists (Stats, pickers, the cast). They never
+  go to an LLM, back to the phone or anywhere else.
 
 ## 6. Battery
 

@@ -25,6 +25,7 @@ pub fn max_body(path: &str) -> usize {
     match path {
         "/v1/notes" => MAX_NOTE_BODY,
         "/v1/usage" => MAX_USAGE_BODY,
+        "/v1/icons" => super::icons::MAX_ICONS_BODY,
         _ => 16 * 1024,
     }
 }
@@ -100,6 +101,8 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("GET", "/v1/status") => status(sh, &dev),
                 ("POST", "/v1/usage") => usage(sh, &dev, &body()),
                 ("POST", "/v1/notes") => notes(sh, &dev, &body()),
+                ("GET", "/v1/icons") => super::icons::list(&sh.home),
+                ("POST", "/v1/icons") => super::icons::receive(&sh.home, &body()),
                 ("GET", "/v1/episodes") => episodes(&sh.home),
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
                     &sh.home,

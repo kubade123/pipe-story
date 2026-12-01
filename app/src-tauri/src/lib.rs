@@ -34,6 +34,7 @@ use tauri::{Emitter, Manager};
 
 mod companion;
 pub mod i18n;
+pub mod icons;
 pub mod morning;
 pub mod notes;
 pub mod sync;
@@ -460,6 +461,24 @@ async fn regenerate_episode(date: String, voice: String) -> Result<Value, String
 
 // ------------------------------------------------------------------ updates --
 
+/// 0.12 real icons for app and site lists (src/icons.rs), off the UI thread; an
+/// empty answer is never an error (the lists keep their letter tiles).
+#[tauri::command]
+async fn app_icons(apps: Vec<String>, names: Option<Vec<String>>, sites: Vec<String>) -> Value {
+    let names = names.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        icons::lookup(
+            &data_home(),
+            &icons::chrome_user_data(),
+            &apps,
+            &names,
+            &sites,
+        )
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({ "apps": {}, "names": {}, "sites": {} }))
+}
+
 #[tauri::command]
 fn update_status(app: tauri::AppHandle) -> Value {
     updates::status(&app)
@@ -674,6 +693,7 @@ pub fn run() {
             get_episode,
             regenerate_episode,
             initial_date,
+            app_icons,
             cli,
             cli_stream,
             collector,
