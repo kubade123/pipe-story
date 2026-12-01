@@ -6,7 +6,7 @@ Three layers check every build before it reaches the owner:
 |---|---|---|---|
 | unit + simulated days | Linux (VPS, CI) | free | `tools/selftest.sh` |
 | live story evaluation | the VPS only, on request | ≈ $0.15, capped at $0.25 (`--max-usd`) | `tools/selftest.sh --live` |
-| Windows UI end to end | GitHub Actions `windows-latest` | free | job `windows UI e2e` on every pull request |
+| Windows UI end to end | GitHub Actions `windows-latest` | free | job `windows UI e2e`, FULL tier: pull requests ready for review or labelled `full-ci`, main ([CI.md](CI.md)) |
 
 CI never calls a real LLM: the pipeline tests and the UI test use the `fake` provider.
 
@@ -137,8 +137,8 @@ Exit code 1 on a privacy leak, a simulated day without its beats, or an episode 
 
 ## 3. Windows UI end to end (CI)
 
-Job `windows-ui` in `.github/workflows/ci.yml`, after the `windows` job, on pull requests and
-manual runs (not on pushes to main, to keep CI time down):
+Job `windows-ui` in `.github/workflows/ci.yml`, after the `windows` job, in the FULL tier
+([CI.md](CI.md): pull requests that are ready for review or labelled `full-ci`, main, manual runs):
 
 1. downloads `pipestory-m2-windows.zip`, installs `PipeStory-setup.exe /S` (per machine, to
    Program Files) with an empty `%LOCALAPPDATA%\PipeStory`;
@@ -227,7 +227,7 @@ It uses your real `%LOCALAPPDATA%\PipeStory`, so only on a test machine.
 
 ## 4. Android companion (CI)
 
-Workflow `.github/workflows/android.yml`, on every pull request ([TESTING-ANDROID.md](TESTING-ANDROID.md#for-developers)):
+Workflow `.github/workflows/android.yml` ([TESTING-ANDROID.md](TESTING-ANDROID.md#for-developers); `sync` and `apk` in the FAST tier, the emulator jobs in the FULL tier, [CI.md](CI.md)):
 
 | job | what |
 |---|---|

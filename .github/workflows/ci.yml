@@ -1,10 +1,29 @@
 name: ci
 
+# Two tiers (docs/CI.md):
+#   FAST, every push to a pull request (~5 min): linux (cargo, pytest, svelte-check,
+#     vitest, i18n) and the web UI e2e (every screen, EN + ID). Gate: the check "ci-fast".
+#   FULL, before merge: everything above plus the Windows build, installer, smoke, pytest
+#     on Windows and the installed-app UI e2e. Runs on pull requests that are ready for
+#     review (not drafts) or carry the label "full-ci", on the merge queue, on pushes to
+#     main and release/**, and on manual runs. Gate: the commit status "ci/full", which
+#     stays "pending" on a FAST-only run so a draft's green FAST checks can never stand
+#     in for FULL.
+# Path filters (plan job): docs-only changes run no Windows job and no web e2e; changes
+# to mobile/ only run no Windows job. Pushes, the merge queue and manual runs ignore them.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
-    branches: [main]
+    branches: [main, "release/**"]
+  merge_group:
   workflow_dispatch:
+    inputs:
+      tier:
+        description: "fast = linux + web UI only; full = everything"
+        type: choice
+        options: [full, fast]
+        default: full
 
 permissions:
   contents: read
@@ -15,21 +34,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    # Which parts changed, so docs-only pull requests skip the Windows jobs
-    # (Windows minutes bill at 2x). Pushes to main and manual runs run everything.
-    name: changes
+  plan:
+    # The tier (FAST or FULL) and which parts changed; marks "ci/full" pending on the commit.
+    name: plan
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
+      statuses: write
     outputs:
-      windows: ${{ steps.f.outputs.windows }}
-      ui: ${{ steps.f.outputs.ui }}
+      full: ${{ steps.p.outputs.full }}
+      web: ${{ steps.p.outputs.web }}
+      windows: ${{ steps.p.outputs.windows }}
+      windows_ui: ${{ steps.p.outputs.windows_ui }}
+      expect_fast: ${{ steps.p.outputs.expect_fast }}
+      expect_full: ${{ steps.p.outputs.expect_full }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
         id: f
+        if: github.event_name == 'pull_request'
         with:
           filters: |
             windows:
@@ -46,6 +70,49 @@ jobs:
               - 'tools/ui-e2e/**'
               - 'tools/update-e2e/**'
               - '.github/workflows/ci.yml'
+            web:
+              - 'app/**'
+              - 'mobile/**'
+              - 'pipeline/**'
+              - 'tools/web-e2e/**'
+              - '.github/workflows/ci.yml'
+      - name: tier and jobs
+        id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          TIER: ${{ inputs.tier }}
+          F_WINDOWS: ${{ steps.f.outputs.windows }}
+          F_UI: ${{ steps.f.outputs.ui }}
+          F_WEB: ${{ steps.f.outputs.web }}
+        run: |
+          full=true
+          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && ! grep -q '"full-ci"' <<< "$LABELS"; then full=false; fi
+          if [ "$EVENT" = workflow_dispatch ] && [ "$TIER" = fast ]; then full=false; fi
+          # path filters only for pull requests; pushes, the merge queue and manual runs run everything
+          if [ "$EVENT" != pull_request ]; then F_WINDOWS=true; F_UI=true; F_WEB=true; fi
+          web=$F_WEB
+          windows=false; [ "$full" = true ] && [ "$F_WINDOWS" = true ] && windows=true
+          windows_ui=false; [ "$windows" = true ] && [ "$F_UI" = true ] && windows_ui=true
+          fast="plan linux"; [ "$web" = true ] && fast="$fast web-ui"
+          all="$fast"; [ "$windows" = true ] && all="$all windows windows-pytest windows-checks"
+          [ "$windows_ui" = true ] && all="$all windows-ui windows-update"
+          { echo "full=$full"; echo "web=$web"; echo "windows=$windows"; echo "windows_ui=$windows_ui"
+            echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
+          echo "### ci: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
+      - name: ci/full pending
+        # a fork's token cannot write statuses: then "ci/full" never appears and a maintainer runs FULL by hand
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FULL: ${{ steps.p.outputs.full }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$FULL" = true ]; then d="FULL tier running (Windows build, installer, UI e2e, update e2e)"
+          else d="FULL not run: draft. Mark ready for review or add the full-ci label"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=ci/full -f description="$d" -f target_url="$URL" > /dev/null
 
   linux:
     name: linux (cargo test, pytest)
@@ -57,6 +124,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: collector
+          # the 10 GB cache budget: only main saves, pull requests restore main's cache
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo fmt
         working-directory: collector
         run: cargo fmt --check
@@ -95,8 +164,10 @@ jobs:
   web-ui:
     # 0.9: every screen of the desktop and phone UI in a real browser (Chromium), on the
     # browser stand-ins with the demo week: screenshots and content checks in English and
-    # Bahasa Indonesia, desktop and phone widths (tools/web-e2e). Fast; runs on every change.
+    # Bahasa Indonesia, desktop and phone widths (tools/web-e2e). FAST tier.
     name: web UI e2e (every screen, EN + ID, desktop + phone)
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
     # Playwright 1.57 supports Ubuntu up to 24.04 (ubuntu-latest is newer)
     runs-on: ubuntu-24.04
     steps:
@@ -104,13 +175,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            mobile/package-lock.json
+            tools/web-e2e/package-lock.json
       - name: build the desktop and phone UI (vite)
         run: |
           (cd app && npm ci && npm run build)
           (cd mobile && npm ci && npx vite build)
-      - name: Playwright + Chromium
+      - name: Playwright browsers cache
+        id: pw
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tools/web-e2e/package-lock.json') }}
+      - name: Playwright + Chromium (cached; downloads retried)
         working-directory: tools/web-e2e
-        run: npm ci && npx playwright install --with-deps chromium
+        run: |
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "::warning::attempt $i failed: $*"; sleep $((i * 15)); done; return 1; }
+          npm ci
+          if [ "${{ steps.pw.outputs.cache-hit }}" = true ]; then retry npx playwright install-deps chromium
+          else retry npx playwright install --with-deps chromium; fi
       - name: every screen, both languages
         working-directory: tools/web-e2e
         run: node web_test.mjs --out ../../ui-screenshots-web
@@ -122,10 +208,16 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    name: windows (build, test, installer, package, smoke)
-    needs: changes
-    if: needs.changes.outputs.windows == 'true' || github.event_name != 'pull_request'
+    # FULL tier. Only what the installed-app UI e2e needs, as fast as possible: collector,
+    # pipestory.exe (PyInstaller, cached by pipeline hash), the Tauri NSIS installer, the
+    # app's cargo test + clippy. The smoke, installer and PowerShell 5.1 checks run beside
+    # the UI e2e (windows-checks) on the same installer; pytest on Windows runs on its own
+    # (windows-pytest). svelte-check and vitest run once, in the linux job.
+    name: windows (build, installer, package)
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
@@ -146,39 +238,36 @@ jobs:
       - name: cargo test (includes the real Windows API test)
         working-directory: collector
         run: cargo test -- --nocapture
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pipeline/pyproject.toml
-      - name: Install pipeline
-        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,build,anthropic]" pytest-xdist
-      - name: pytest (with real speech-to-text, downloads whisper.cpp + the tiny model)
-        working-directory: pipeline
-        env:
-          PIPESTORY_WHISPER_TEST: "1"
-        run: python -m pytest -q -n auto
-      - name: PyInstaller cache (the exe only changes with the pipeline)
+      - name: PyInstaller cache (the exe only changes with the pipeline or this workflow's flags)
         id: pyi
         uses: actions/cache@v4
         with:
           path: dist/pipestory.exe
-          key: pyi-${{ runner.os }}-${{ hashFiles('pipeline/pipestory/**', 'pipeline/pyproject.toml', 'pipeline/pyinstaller_entry.py') }}
+          key: pyi-${{ runner.os }}-${{ hashFiles('pipeline/pipestory/**', 'pipeline/pyproject.toml', 'pipeline/pyinstaller_entry.py', '.github/workflows/ci.yml') }}
+      - uses: actions/setup-python@v5
+        if: steps.pyi.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
       - name: PyInstaller build
         if: steps.pyi.outputs.cache-hit != 'true'
-        run: >
-          pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb
-          --collect-data pipestory --collect-all jsonschema --collect-all jsonschema_specifications
-          --hidden-import anthropic --collect-submodules anthropic --collect-all fpdf
-          --distpath dist --workpath build/pyi --specpath build/pyi pipeline/pyinstaller_entry.py
+        run: |
+          python -m pip install --upgrade pip && python -m pip install "./pipeline[build,anthropic]"
+          if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
+          pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb `
+            --collect-data pipestory --collect-all jsonschema --collect-all jsonschema_specifications `
+            --hidden-import anthropic --collect-submodules anthropic --collect-all fpdf `
+            --distpath dist --workpath build/pyi --specpath build/pyi pipeline/pyinstaller_entry.py
+          if ($LASTEXITCODE -ne 0) { throw 'pyinstaller failed' }
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: app (npm ci, svelte-check, vitest)
+      - name: app npm ci
         working-directory: app
-        run: npm ci && npm run check && npm test
+        run: npm ci
       - name: Stage pipestory.exe and the collector as the app's sidecars
         working-directory: app
         shell: pwsh
@@ -203,13 +292,87 @@ jobs:
           # clippy cannot run on Linux any more (the phone companion's TLS needs a Windows C toolchain)
           cargo clippy --release --features tauri/custom-protocol --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
+      - name: Package pipestory-m7-windows.zip
+        shell: pwsh
+        run: |
+          $pkg = 'pkg\pipestory-m7-windows'
+          $dev = Join-Path $pkg 'developer-tools'
+          New-Item -ItemType Directory -Force $dev | Out-Null
+          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
+          Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
+          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md, docs\TESTING-0.9.md $pkg
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
+          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m7-windows.zip -Force
+          Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-m7-windows
+          path: pkg/pipestory-m7-windows.zip
+          if-no-files-found: error
+
+  windows-pytest:
+    # FULL tier: the pipeline's tests on Windows, with real speech-to-text (whisper.cpp and
+    # the tiny model from the actions cache, else this repo's ci-mirror release, else upstream;
+    # retried, SHA-256 checked: tools/ci/fetch_whisper.py).
+    name: windows pytest (real speech-to-text)
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
+      - name: Install pipeline
+        run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev,anthropic]" pytest-xdist
+      - name: whisper.cpp + tiny model cache
+        uses: actions/cache@v4
+        with:
+          path: .whisper-cache
+          key: whisper-${{ runner.os }}-${{ hashFiles('pipeline/pipestory/whisper.py') }}
+      - name: whisper.cpp + tiny model (cache, else mirror, else upstream; retried)
+        run: python tools/ci/fetch_whisper.py .whisper-cache tiny
+      - name: pytest (with real speech-to-text from the cached files)
+        working-directory: pipeline
+        env:
+          PIPESTORY_WHISPER_TEST: "1"
+          PIPESTORY_WHISPER_CACHE: ${{ github.workspace }}/.whisper-cache
+        run: python -m pytest -q -n auto
+
+  windows-checks:
+    # FULL tier, beside the UI e2e on the same package: smoke test of the packaged exes,
+    # the installer (per-machine, sidecars, firewall rule, uninstall keeps data) and the
+    # owner scripts under Windows PowerShell 5.1.
+    name: windows (smoke, installer, PowerShell 5.1)
+    needs: [plan, windows]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-m7-windows
+          path: pkg
+      - name: Unpack the package
+        shell: pwsh
+        run: Expand-Archive pkg\pipestory-m7-windows.zip -DestinationPath pkg\pipestory-m7-windows -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
+      - name: duckdb for the smoke test's table check (the pipeline's pinned version)
+        run: python -m pip install --upgrade pip && python -m pip install ./pipeline
       - name: Smoke test (collector 30 s, run, episode, Markdown; fake LLM)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $env:PIPESTORY_HOME = Join-Path $env:RUNNER_TEMP 'pipestory-smoke'
-          $col = Resolve-Path 'collector\target\release\pipestory-collector.exe'
-          $exe = Resolve-Path 'dist\pipestory.exe'
+          $col = Resolve-Path 'pkg\pipestory-m7-windows\developer-tools\pipestory-collector.exe'
+          $exe = Resolve-Path 'pkg\pipestory-m7-windows\developer-tools\pipestory.exe'
           $out = Join-Path $env:RUNNER_TEMP 'collector.out'
           $err = Join-Path $env:RUNNER_TEMP 'collector.err'
 
@@ -277,14 +440,11 @@ jobs:
           Write-Host "morning: $($m.action) for $($m.date), next check in $($m.next_check_sec) s"
           if (-not (Test-Path (Join-Path $env:PIPESTORY_HOME 'episodes\index.json'))) { throw 'episodes/index.json missing' }
           if (-not (Get-ChildItem (Join-Path $env:PIPESTORY_HOME 'logs\prompts') -Recurse -Filter '*-payload.json')) { throw 'prompt payload log missing' }
-          # the bundled sidecar answers too
-          $side = Get-ChildItem 'app\src-tauri\target\release' -Filter 'pipestory.exe' | Select-Object -First 1
-          if ($side) { & $side.FullName --version }
       - name: Installer test (silent per-machine install, sidecars, uninstall keeps data)
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
+          $inst = Get-Item pkg\pipestory-m7-windows\PipeStory-setup.exe
           $p = Start-Process -FilePath $inst.FullName -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $dir = Join-Path $env:ProgramFiles 'PipeStory'
@@ -318,18 +478,6 @@ jobs:
           if (Test-Path (Join-Path $dir 'pipestory.exe')) { throw 'uninstall left program files behind' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'uninstall deleted the journal data' }
           Write-Host 'installer OK: per-machine install, sidecars present, silent uninstall kept the data folder'
-      - name: Package pipestory-m7-windows.zip
-        shell: pwsh
-        run: |
-          $pkg = 'pkg\pipestory-m7-windows'
-          $dev = Join-Path $pkg 'developer-tools'
-          New-Item -ItemType Directory -Force $dev | Out-Null
-          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
-          Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md, docs\TESTING-0.9.md $pkg
-          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
-          Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m7-windows.zip -Force
-          Get-ChildItem $pkg -Recurse | Format-Table FullName, Length
       - name: Windows PowerShell 5.1 - owner scripts and exe robustness (no tracebacks)
         shell: powershell
         run: |
@@ -400,19 +548,15 @@ jobs:
           Copy-Item scripts\m1-check.ps1 $pkg
           $null = Ps51 'm1-check.ps1' @('-Day', 'today', '-Unattended') @(0)
           Remove-Item (Join-Path $pkg 'm1-check.ps1')
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pipestory-m7-windows
-          path: pkg/pipestory-m7-windows.zip
-          if-no-files-found: error
 
   windows-ui:
-    # The installed app driven through WebDriver. Needs the installer from the
-    # windows job; runs on pull requests and manual runs only (not on pushes to main).
+    # FULL tier: the installed app driven through WebDriver, on the installer the windows
+    # job built (the same zip, nothing is rebuilt). Pull requests run it when the app, the
+    # pipeline, the collector or this test changed; main, release/**, the merge queue and
+    # manual runs always.
     name: windows UI e2e (installed app, WebDriver, fake LLM)
-    needs: [changes, windows]
-    # only when the app, the pipeline, the collector, the installer or this test changed
-    if: github.event_name != 'push' && (needs.changes.outputs.ui == 'true' || github.event_name == 'workflow_dispatch')
+    needs: [plan, windows]
+    if: needs.plan.outputs.windows_ui == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -438,8 +582,12 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           $zip = Join-Path $dir 'edgedriver.zip'
           $ok = $false
-          foreach ($base in 'https://msedgedriver.microsoft.com', 'https://msedgedriver.azureedge.net') {
-            try { Invoke-WebRequest "$base/$ver/edgedriver_win64.zip" -OutFile $zip -UseBasicParsing; $ok = $true; break } catch { Write-Host "  ${base}: $($_.Exception.Message)" }
+          foreach ($attempt in 1..3) {
+            foreach ($base in 'https://msedgedriver.microsoft.com', 'https://msedgedriver.azureedge.net') {
+              try { Invoke-WebRequest "$base/$ver/edgedriver_win64.zip" -OutFile $zip -UseBasicParsing; $ok = $true; break } catch { Write-Host "  ${base} (attempt $attempt): $($_.Exception.Message)" }
+            }
+            if ($ok) { break }
+            Start-Sleep -Seconds (10 * $attempt)
           }
           if ($ok) { Expand-Archive $zip -DestinationPath $dir -Force; $drv = Join-Path $dir 'msedgedriver.exe' }
           else { $drv = Join-Path $env:EDGEWEBDRIVER 'msedgedriver.exe'; Write-Host "using the runner's msedgedriver" }
@@ -507,8 +655,9 @@ jobs:
     # key is refused, automatic checks off make no request, and the data folder, autostart,
     # morning task and firewall rule survive. The real updater key is never used here.
     name: windows update e2e (old -> new from a local signed feed)
-    needs: [changes, windows]
-    if: github.event_name != 'push' && (needs.changes.outputs.ui == 'true' || github.event_name == 'workflow_dispatch')
+    # FULL tier, when the windows UI e2e runs (same filter)
+    needs: [plan, windows]
+    if: needs.plan.outputs.windows_ui == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -621,3 +770,55 @@ jobs:
           name: update-screenshots
           path: update-screenshots
           if-no-files-found: warn
+
+  ci-fast:
+    # The FAST signal: linux + web UI e2e. Required check.
+    name: ci-fast
+    needs: [plan, linux, web-ui]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_fast || 'plan' }}
+        run: python3 tools/ci/gate.py
+
+  ci-full:
+    # FULL tier verdict, written to the commit status "ci/full" (the required one; this
+    # job's own check is only its log). On FAST-only runs this job is skipped and
+    # "ci/full" stays pending (set by plan).
+    name: ci-full (sets status ci/full)
+    needs: [plan, linux, web-ui, windows, windows-pytest, windows-checks, windows-ui, windows-update]
+    if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        id: v
+        continue-on-error: true
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_full }}
+        run: python3 tools/ci/gate.py
+      - name: ci/full
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          OK: ${{ steps.v.outcome == 'success' }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OK" = true ]; then s=success; d="FULL tier passed"; else s=failure; d="FULL tier failed: see the ci-full job"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=$s -f context=ci/full -f description="$d" -f target_url="$URL" > /dev/null
+      - name: result
+        if: steps.v.outcome != 'success'
+        run: exit 1

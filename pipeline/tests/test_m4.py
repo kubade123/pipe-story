@@ -284,7 +284,13 @@ def test_needs_model_until_downloaded(sim_home):
 
 
 @pytest.mark.skipif(not os.environ.get("PIPESTORY_WHISPER_TEST"), reason="downloads whisper.cpp and the tiny model (CI windows job)")
-def test_real_transcription_of_speech(sim_home):
+def test_real_transcription_of_speech(sim_home, monkeypatch):
+    cache = os.environ.get("PIPESTORY_WHISPER_CACHE")  # CI: tools/ci/fetch_whisper.py filled it (cache, mirror, upstream)
+    if cache:
+        base = Path(cache).resolve().as_uri()
+        b = whisper.BINARIES[whisper.platform_key()]
+        monkeypatch.setitem(b, "url", f"{base}/{Path(b['url']).name}")
+        monkeypatch.setattr(whisper, "MODEL_URL", base + "/ggml-{name}.bin")
     st = whisper.setup(sim_home, "tiny")
     assert st["ready"] and whisper.exe_path(sim_home).exists()
     t = whisper.transcribe(sim_home, FIX / "audio" / "jfk.wav", "tiny")
