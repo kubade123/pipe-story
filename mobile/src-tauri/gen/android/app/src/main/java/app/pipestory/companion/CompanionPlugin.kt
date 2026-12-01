@@ -79,6 +79,11 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("microphone", getPermissionState("microphone")?.toString() ?: "prompt")
       .put("queued_usage", store.queued("usage").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("events").length() }.getOrDefault(0) })
       .put("queued_notes", store.queuedCount("note"))
+      // 0.15 music
+      .put("music", store.music)
+      .put("music_access", MediaListener.hasAccess(activity))
+      .put("pc_music", store.pcMusic ?: JSONObject.NULL)
+      .put("queued_songs", store.queued("media").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("tracks").length() }.getOrDefault(0) })
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
       .put("recording", recorder.recording)
@@ -207,7 +212,37 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     val p = invoke.getArgs().optBoolean("paused", false)
     if (!p) store.usageReadMs = System.currentTimeMillis() // nothing from the paused time is read later
     store.paused = p
+    MediaListener.refresh() // a song playing right now ends at the pause
     state()
+  }
+
+  /** 0.15 music: `{on}`. Off drops songs not sent yet; on asks Android to start the listener. */
+  @Command
+  fun setMusic(invoke: Invoke) = work(invoke) {
+    val on = invoke.getArgs().optBoolean("on", false)
+    store.music = on
+    if (on) MediaListener.rebind(activity) else {
+      MediaListener.refresh()
+      store.queued("media").forEach { it.delete() }
+    }
+    state()
+  }
+
+  /** Notification access is a special permission: the system settings page, PipeStory's entry if possible. */
+  @Command
+  fun openNotificationAccess(invoke: Invoke) {
+    activity.runOnUiThread {
+      val me = android.content.ComponentName(activity, MediaListener::class.java)
+      val detail = if (Build.VERSION.SDK_INT >= 30)
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
+      else null
+      try {
+        activity.startActivity(detail ?: Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+      } catch (e: Exception) {
+        activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+      }
+      invoke.resolve(JSObject().put("opened", true))
+    }
   }
 
   @Command

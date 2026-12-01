@@ -826,6 +826,8 @@ def narrative(f: dict, lang: str, voice: str, register: str | None, opening: str
             para.append(T("share.scroll_only", lang, scroll=s["scroll_pct"], stime=dur(s["scroll_sec"], lang)))
     if f["streak"] >= 2:
         para.append(T("streak", lang, n=f["streak"]))
+    if f.get("top_artist"):  # 0.15 music: one line, only when the soundtrack is shown
+        para.append(T("top_artist", lang, artist=f["top_artist"]))
     para.append(T(f"voice.{v}.close", lang))
     ch = {}
     for c in f.get("chapters", []):
@@ -839,6 +841,26 @@ def narrative(f: dict, lang: str, voice: str, register: str | None, opening: str
             line += " " + T("chapter.phone_some", lang, phone=dur(c["phone_sec"], lang))
         ch[c["key"]] = line
     return _register({"paragraph": para, "callouts": callouts, "chapters": ch}, register)
+
+
+def top_artist(con, cfg: Config, a: date, b: date) -> str | None:
+    """The artist heard most in the period (silver_music_tracks), unless the soundtrack is
+    turned off; music only unless `[music] counts = "everything"`."""
+    from . import music  # noqa: PLC0415
+
+    ms = music.settings(cfg)
+    if ms["show"] == "off" or con is None:
+        return None
+    try:
+        r = con.execute(
+            "SELECT artist FROM silver_music_tracks WHERE story_date BETWEEN ? AND ? AND artist IS NOT NULL"
+            + (" AND is_music" if ms["counts"] == "music" else "")
+            + " GROUP BY artist HAVING sum(listened_sec) >= 600 ORDER BY sum(listened_sec) DESC, artist LIMIT 1",
+            [a, b],
+        ).fetchone()
+    except Exception:  # noqa: BLE001  (an older data file without the table)
+        return None
+    return r[0] if r else None
 
 
 def _register(out: dict, register: str | None) -> dict:
@@ -972,6 +994,8 @@ def _show(con, busy: bool, home: Path, cfg: Config, kind: str, d: date, today: d
         "voice": voice,
         "register": register,
     }
+    if ta := top_artist(con, cfg, a, min(b, today)):
+        facts["top_artist"] = ta
     facts["story"] = narrative(facts, lang, voice, register, (ep or {}).get("opening"))
     # trim what the page does not need
     s["apps"] = [x for x in s["apps"] if x["sec"] >= 30][:30]

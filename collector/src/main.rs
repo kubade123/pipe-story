@@ -154,6 +154,7 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
         use chrono::Timelike;
         use pipestory_collector::capture;
         use pipestory_collector::config::Settings;
+        use pipestory_collector::nowplaying;
         use pipestory_collector::segment::{classify, Builder, EndReason};
         use pipestory_collector::segment::{Observation, Sample, State};
         use pipestory_collector::shots::{self, Planner, ShotConfig, Trigger};
@@ -203,6 +204,17 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             let mut b = Builder::new(device_id, &settings);
             let mut app_paths = pipestory_collector::apps::AppPaths::load(home);
             let mut shooter = Shooter::new(home, &settings);
+            // 0.15 music: what plays on this PC, on its own thread (event-driven)
+            let (media_tx, media_rx) = std::sync::mpsc::channel();
+            let media = {
+                let (home, settings, device_id, tx) = (home.to_path_buf(), settings.clone(), device_id.to_string(), media_tx.clone());
+                std::thread::Builder::new()
+                    .name("media".into())
+                    .spawn(move || {
+                        nowplaying::run(&home, &settings, &device_id, tx, media_rx, &|m: &str| log(&home, console, m));
+                    })
+                    .ok()
+            };
             if let Some(cp) = spool.take_checkpoint() {
                 let rec = b.recover(&cp);
                 log(home, console, &format!("recovered {} segment(s) from an unclean exit", rec.len()));
@@ -257,6 +269,10 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
                 if let win::Wake::Stop = w.wait(poll) {
                     break;
                 }
+            }
+            let _ = media_tx.send(nowplaying::Wake::Stop);
+            if let Some(h) = media {
+                let _ = h.join();
             }
             let segs = b.finish(now(), EndReason::Stop);
             if console {

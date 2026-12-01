@@ -93,6 +93,13 @@ def markdown(doc: dict) -> str:
         for n in doc["commentary"]:
             mood = f" ({n['mood']})" if n.get("mood") else ""
             out += [f"*{n['time']}, {kinds.get(n['kind'], n['kind'])}{mood}*", "", "> " + (n.get("text") or "").replace("\n", "\n> "), ""]
+    snd = doc.get("soundtrack") or {}
+    if snd.get("tracks"):  # 0.15 music
+        out += [f"## {T('story.md.soundtrack')}", "", f"*{T('story.md.soundtrack_listened', time=snd.get('listened', ''))}*", ""]
+        for x in snd["tracks"]:
+            by = f" — {x['artist']}" if x.get("artist") else ""
+            out.append(f"- {x['start']} · \"{x['title']}\"{by} ({x['app']})")
+        out.append("")
     out += [f"## {T('story.md.next')}", "", f"**{nt['heading']}**", "", nt["body"], "", f"*{nt['prediction']}*", ""]
     if doc.get("learned"):
         out += [f"## {T('story.md.learned')}", ""] + [f"- {x}" for x in doc["learned"]] + [""]

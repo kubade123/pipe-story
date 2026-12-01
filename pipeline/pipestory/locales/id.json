@@ -135,7 +135,9 @@
    "secrets": "{n} rahasia terkirim",
    "narrator": "narator: {model} ({status})",
    "told_by": "diceritakan oleh {name}",
-   "template_because": "template karena: {reason}"
+   "template_because": "template karena: {reason}",
+   "soundtrack": "Soundtrack hari ini",
+   "soundtrack_listened": "{time} musik"
   },
   "cards": {
    "pages_big": "{pages} halaman",
@@ -480,7 +482,8 @@
    },
    "app": {
     "usual": "{app}: sekitar {avg} di hari kamu memakainya, biasanya sekitar pukul {hour}, {part}."
-   }
+   },
+   "top_artist": "Diputar berulang: {artist}."
   }
  },
  "toast": {
@@ -677,7 +680,11 @@
    "read_time": {
     "other": "{count} menit baca"
    },
-   "notes_link": "Catatan"
+   "notes_link": "Catatan",
+   "soundtrack_label": "Soundtrack hari ini: yang diputar",
+   "playing": "Diputar",
+   "on_phone_short": "HP",
+   "top_artists": "Paling sering: {list}"
   },
   "strip": {
    "aria": "Harimu dari {from} sampai {to}, diwarnai per aplikasi",
@@ -876,7 +883,7 @@
    "steps": "Langkah penyiapan",
    "loading": "Memuat pengaturanmu…",
    "who": "Siapa yang menulis episodemu? Bisa diganti kapan saja di Pengaturan.",
-   "records": "PipeStory mencatat aplikasi mana yang sedang di depan, tiap beberapa detik, dan tidak lebih: tanpa ketikan, tanpa tangkapan layar. Ia jalan di latar belakang, juga saat jendela ini ditutup.",
+   "records": "PipeStory mencatat aplikasi mana yang sedang di depan, tiap beberapa detik, dan yang ditampilkan Windows sebagai sedang diputar (lagu, artis dan aplikasinya; matikan di Pengaturan › Musik). Tidak lebih: tanpa ketikan, tanpa tangkapan layar, tanpa audio. Ia jalan di latar belakang, juga saat jendela ini ditutup.",
    "running": "Perekaman sedang jalan.",
    "checking": "Mengecek perekam…",
    "tray_hint": "PipeStory ikut menyala bersama Windows dan tinggal di baki (menutup jendela tidak mematikannya). Tiap pagi pukul 08:30 ia menulis episode kemarin dan menampilkan notifikasi. Keduanya bisa diubah di Pengaturan.",
@@ -980,7 +987,8 @@
     "phone": "HP",
     "ai": "Model AI",
     "app": "Aplikasi",
-    "advanced": "Lanjutan"
+    "advanced": "Lanjutan",
+    "music": "Musik"
    },
    "tabs": "Bagian pengaturan",
    "autosave": "Perubahan langsung tersimpan. Baris bertanda › membuka halamannya sendiri.",
@@ -1014,7 +1022,8 @@
     "i18n": "Bahasa",
     "selftest": "Uji mandiri",
     "lookback": "Kilas balik dan ekspor",
-    "updates": "Pembaruan: jalur, tanda tangan, privasi"
+    "updates": "Pembaruan: jalur, tanda tangan, privasi",
+    "music": "Musik: soundtrack episodemu"
    },
    "row": {
     "goal_hint": "“Episode berikutnya” dan rekap mingguan mengikutinya.",
@@ -1717,6 +1726,29 @@
     "other": "Lainnya"
    },
    "privacy": "Semua di sini dihitung di PC ini dari yang sudah dicatat PipeStory: aplikasi desktop, situs Chrome (domain saja) dan ponselmu yang tersinkron. Aplikasi dan situs yang diabaikan tidak ikut, dan tidak ada yang dikirim ke mana pun."
+  },
+  "music": {
+   "legend": "Soundtrack-mu",
+   "hint": "Yang kamu dengarkan jadi soundtrack episodemu. Hanya lagu, artis, album, aplikasinya dan kapan diputar; tidak pernah audionya.",
+   "pc": "Musik di PC ini",
+   "pc_hint": "Membaca yang ditampilkan Windows sebagai \"sedang diputar\": Spotify, YouTube dan YouTube Music di Chrome atau Edge, Apple Music, VLC, dan lainnya. Aplikasi dan judul yang disembunyikan (Privasi) tidak pernah dibaca, dan Jeda juga menghentikannya.",
+   "phone": "Musik di HP-mu",
+   "phone_hint": "Mati secara bawaan. Aplikasi HP membaca yang diputar lewat kontrol media Android dan mengirimnya saat sinkron berikutnya.",
+   "phone_steps": "Untuk menyelesaikan di HP: PipeStory › Pengaturan › Musik › nyalakan, lalu izinkan akses notifikasi saat Android meminta. PipeStory hanya membaca lagu yang sedang diputar, tidak pernah notifikasimu.",
+   "counts": "Yang dihitung",
+   "counts_hint": "Hanya musik adalah tebakan terbaik: aplikasi musik selalu dihitung; untuk YouTube dan video lain, judul dan channel yang menentukan (\"Artis - Lagu\", \"Official Video\", \"lirik\", \"- Topic\", channel musik).",
+   "counts_music": "Hanya musik (tebakan terbaik)",
+   "counts_everything": "Semua yang diputar (video, podcast)",
+   "show": "Cara tampilnya",
+   "show_hint": "Daftarnya muncul di bawah cerita. Kalau pencerita ikut, ia boleh menyebut lagu di bagian hari saat lagu itu diputar; lagu diperiksa seperti fakta lain.",
+   "show_story": "Daftar soundtrack + disebut pencerita",
+   "show_list": "Hanya daftar soundtrack",
+   "show_off": "Mati (tidak ditampilkan)",
+   "overrides": "Channel pilihanmu",
+   "overrides_hint": "Kalau tebakannya salah: channel atau artis yang selalu atau tidak pernah dihitung sebagai musik.",
+   "always": "Selalu dihitung musik",
+   "never": "Tidak pernah dihitung musik",
+   "leaves": "Judul lagu dan nama artis yang dilihat pencerita disaring dulu, seperti judul jendela; tidak ada hal lain soal musik yang keluar dari PC ini."
   }
  },
  "souls": {
@@ -1823,7 +1855,8 @@
    "phone_id": "ID HP",
    "app": "Aplikasi",
    "debug": "debug",
-   "unpair": "Putuskan dari PC ini"
+   "unpair": "Putuskan dari PC ini",
+   "music_collected": "kalau Musik nyala: lagu, artis, album dan aplikasi yang diputar, dan kapan."
   },
   "reach": {
    "title": "HP tidak bisa menjangkau PC-mu.",
@@ -1926,6 +1959,17 @@
     "feed": "Informasi pembaruan tidak bisa dibaca. PipeStory akan mencoba lagi nanti.",
     "install": "Android tidak memasang pembaruan ({detail}).",
     "busy": "Pembaruan sedang diunduh."
+   }
+  },
+  "music": {
+   "title": "Musik",
+   "hint": "Mati secara bawaan. Kalau dinyalakan, PipeStory mencatat lagu, artis dan album yang diputar lewat kontrol media Android (Spotify, YouTube Music, YouTube…), beserta aplikasi dan waktunya, lalu mengirimnya ke PC-mu saat sinkron berikutnya. Itu jadi soundtrack episodemu.",
+   "access": "Akses notifikasi",
+   "access_why": "Android hanya mengizinkan aplikasi melihat yang sedang diputar kalau punya akses notifikasi. PipeStory memakainya hanya untuk lagu yang diputar: tidak pernah membaca, menyimpan atau mengirim notifikasi atau pesanmu.",
+   "access_open": "Izinkan akses notifikasi",
+   "pc_off": "\"Musik di HP-mu\" di PC sedang mati (PC: Pengaturan › Musik), jadi lagu dari HP ini tidak dipakai.",
+   "queued": {
+    "other": "{count} lagu menunggu sinkron"
    }
   }
  },

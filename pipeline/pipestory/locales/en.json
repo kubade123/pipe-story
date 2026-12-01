@@ -101,7 +101,9 @@
    "secrets": "{n} secrets sent",
    "narrator": "narrator: {model} ({status})",
    "told_by": "told by {name}",
-   "template_because": "template because: {reason}"
+   "template_because": "template because: {reason}",
+   "soundtrack": "Today's soundtrack",
+   "soundtrack_listened": "{time} of music"
   },
   "cards": {
    "pages_big": "{pages} pages",
@@ -449,7 +451,8 @@
    },
    "app": {
     "usual": "{app}: about {avg} on a day you use it, usually around {hour}, {part}."
-   }
+   },
+   "top_artist": "On repeat: {artist}."
   }
  },
  "toast": {
@@ -653,7 +656,11 @@
     "one": "{count} min read",
     "other": "{count} min read"
    },
-   "notes_link": "Notes"
+   "notes_link": "Notes",
+   "soundtrack_label": "Today's soundtrack: what played",
+   "playing": "Playing",
+   "on_phone_short": "phone",
+   "top_artists": "Most played: {list}"
   },
   "strip": {
    "aria": "Your day from {from} to {to}, colored by app",
@@ -856,7 +863,7 @@
    "steps": "Setup steps",
    "loading": "Loading your settings…",
    "who": "Who writes your episodes? You can change this any time in Settings.",
-   "records": "PipeStory records which app is in front, every few seconds, and nothing else: no keystrokes, no screenshots. It runs in the background, also when this window is closed.",
+   "records": "PipeStory records which app is in front, every few seconds, and what Windows shows as now playing (song, artist and app; Settings › Music turns it off). Nothing else: no keystrokes, no screenshots, no audio. It runs in the background, also when this window is closed.",
    "running": "Recording is running.",
    "checking": "Checking the recorder…",
    "tray_hint": "PipeStory starts with Windows and lives in the tray (closing the window keeps it there). Every morning at 08:30 it writes yesterday's episode and shows a notification. Both can be changed in Settings.",
@@ -961,7 +968,8 @@
     "phone": "Phone",
     "ai": "AI",
     "app": "App",
-    "advanced": "Advanced"
+    "advanced": "Advanced",
+    "music": "Music"
    },
    "tabs": "Settings sections",
    "autosave": "Changes save as you make them. Rows with › open their own page.",
@@ -996,7 +1004,8 @@
     "i18n": "Languages",
     "selftest": "Self-test",
     "lookback": "Looking back and export",
-    "updates": "Updates: channels, signing, privacy"
+    "updates": "Updates: channels, signing, privacy",
+    "music": "Music: the episode's soundtrack"
    },
    "row": {
     "goal_hint": "“Next time” and the weekly recap follow it.",
@@ -1715,6 +1724,29 @@
     "other": "Other"
    },
    "privacy": "Everything here is computed on this PC from what PipeStory already records: desktop apps, Chrome sites (domains only) and your synced phone. Ignored apps and sites are left out, and nothing is sent anywhere."
+  },
+  "music": {
+   "legend": "Your soundtrack",
+   "hint": "What you listen to becomes the soundtrack of your episode. Only the song, artist, album, the app and when it played; never audio.",
+   "pc": "Music on this PC",
+   "pc_hint": "Reads what Windows shows as \"now playing\": Spotify, YouTube and YouTube Music in Chrome or Edge, Apple Music, VLC and more. Hidden apps and titles (Privacy) are never read, and Pause stops it too.",
+   "phone": "Music on your phone",
+   "phone_hint": "Off by default. The phone app reads what plays through Android's media controls and sends it with your next sync.",
+   "phone_steps": "To finish on the phone: PipeStory › Settings › Music › turn on, then allow notification access when Android asks. PipeStory only reads the playing song, never your notifications.",
+   "counts": "What counts",
+   "counts_hint": "Music only is a best guess: music apps always count; for YouTube and other videos the title and channel decide (\"Artist - Song\", \"Official Video\", \"lyrics\", \"- Topic\", music channels).",
+   "counts_music": "Music only (best guess)",
+   "counts_everything": "Everything that plays (videos, podcasts)",
+   "show": "How it shows",
+   "show_hint": "The list appears under the story. With the storyteller on, it may mention a song in the part of the day it played in; songs are checked like any other fact.",
+   "show_story": "Soundtrack list + the storyteller mentions it",
+   "show_list": "Soundtrack list only",
+   "show_off": "Off (not shown)",
+   "overrides": "Channels you decide",
+   "overrides_hint": "When the guess is wrong: a channel or artist that always or never counts as music.",
+   "always": "Always count as music",
+   "never": "Never count as music",
+   "leaves": "The song titles and artists the storyteller sees are scrubbed first, like window titles; nothing else about music leaves this PC."
   }
  },
  "souls": {
@@ -1824,7 +1856,8 @@
    "phone_id": "Phone id",
    "app": "App",
    "debug": "debug",
-   "unpair": "Unpair from this PC"
+   "unpair": "Unpair from this PC",
+   "music_collected": "with Music on: the song, artist, album and app that played, and when."
   },
   "reach": {
    "title": "The phone could not reach your PC.",
@@ -1929,6 +1962,18 @@
     "feed": "The update information could not be read. PipeStory will try again later.",
     "install": "Android did not install the update ({detail}).",
     "busy": "An update is already downloading."
+   }
+  },
+  "music": {
+   "title": "Music",
+   "hint": "Off by default. When on, PipeStory notes the song, artist and album that play through Android's media controls (Spotify, YouTube Music, YouTube…), with the app and the time, and sends them to your PC with the next sync. It becomes the soundtrack of your episode.",
+   "access": "Notification access",
+   "access_why": "Android only lets an app see what is playing if it has notification access. PipeStory uses it for the playing song only: it never reads, keeps or sends your notifications or messages.",
+   "access_open": "Allow notification access",
+   "pc_off": "Your PC has \"Music on your phone\" off (PC: Settings › Music), so songs from this phone are not used.",
+   "queued": {
+    "one": "{count} song waiting to sync",
+    "other": "{count} songs waiting to sync"
    }
   }
  },

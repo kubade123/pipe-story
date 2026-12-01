@@ -62,6 +62,19 @@
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation" />
 
+        <!-- 0.13 music (off by default): Android shows what is playing only to a notification
+             listener the user allows. Used for the media sessions alone; notifications are
+             never read (MediaListener.kt). -->
+        <service
+            android:name=".MediaListener"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- PackageInstaller's answer for an update (not exported: only the system sends it) -->
         <receiver android:name=".UpdateReceiver" android:exported="false" />
 

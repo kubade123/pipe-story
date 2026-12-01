@@ -485,6 +485,11 @@ def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: da
     if phone:
         metrics["phone"] = phone
         metrics["phone_strip"] = day_strip(con, cfg, d, android.PHONE_SQL)
+    from . import music  # noqa: PLC0415
+
+    mu = music.gold(con, cfg, d)  # 0.15: the day's soundtrack
+    if mu:
+        metrics["music"] = mu
     con.execute("BEGIN")
     con.execute("DELETE FROM gold_daily_metrics WHERE story_date = ?", [d])
     con.execute("INSERT INTO gold_daily_metrics VALUES (?,?,?,?)", [d, json.dumps(metrics), pct, now_utc()])

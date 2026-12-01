@@ -20,6 +20,8 @@ pub struct Config {
     pub denylist_title_patterns: Vec<String>,
     /// `[screenshots]` (M5, opt-in)
     pub screenshots: crate::shots::ShotConfig,
+    /// `[music]` (0.15): what plays on this PC, the episode's soundtrack
+    pub music: crate::media::MusicConfig,
 }
 
 impl Default for Config {
@@ -34,6 +36,7 @@ impl Default for Config {
             denylist_apps: vec![],
             denylist_title_patterns: vec![],
             screenshots: crate::shots::ShotConfig::default(),
+            music: crate::media::MusicConfig::default(),
         }
     }
 }
@@ -140,6 +143,9 @@ mod tests {
         assert_eq!(c.poll_seconds, 5);
         assert_eq!(c.idle_threshold_seconds, 300);
         assert!(c.passive_apps.iter().any(|a| a == "Zoom.exe"));
+        assert!(c.music.pc, "music from this PC is on by default");
+        let off = Config::parse("[music]\npc = false\ncounts = \"music\"\n").unwrap();
+        assert!(!off.music.pc);
     }
 
     #[test]

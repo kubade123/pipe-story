@@ -570,3 +570,126 @@ fn a_busy_port_is_an_error_not_another_port() {
     .unwrap();
     assert!(e.contains("already used by another program"), "{e}");
 }
+
+/// 0.15 music: `/v1/media` stores phone songs only when `[music] phone` is on, says so
+/// in `status`, dedupes batches, and leaves the usage files (old phones) untouched.
+#[test]
+fn phone_music_and_old_phone_compat() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    let dev = "android-00000000000000bb";
+    let ok =
+        json!({"secret": secret, "device_id": dev, "device_name": "Pixel", "app_version": "0.9.0"});
+    let (code, r) = call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok)).unwrap();
+    assert_eq!(code, 200, "{r}");
+    let token = r["token"].as_str().unwrap().to_string();
+    let t = Some(token.as_str());
+
+    let now = sync::store::now_ms();
+    let start = now - 2 * 3600 * 1000;
+    let songs = |batch: &str| {
+        json!({"batch_id": batch, "tracks": [
+            {"id": "ab01", "package": "com.spotify.music", "label": "Spotify", "title": "Sial\n", "artist": "Mahalini", "album": null,
+             "start_ms": start, "end_ms": start + 200_000},
+            {"id": "ab02", "package": "../../evil", "label": "x", "title": "x", "start_ms": start, "end_ms": start + 1000},
+            {"id": "ab03", "package": "com.spotify.music", "label": "Spotify", "title": "  ", "start_ms": start, "end_ms": start + 1000},
+            {"id": "ab04", "package": "com.spotify.music", "title": "Backwards", "start_ms": start + 1000, "end_ms": start}
+        ]})
+    };
+    let day = sync::store::utc_date(start);
+    let media_file = h
+        .join("inbox/android")
+        .join(dev)
+        .join(format!("media-{day}.jsonl"));
+
+    // off on the PC (the default): nothing is stored, and the phone is told
+    let (code, st) = call(port, &pin, false, "GET", "/v1/status", t, None).unwrap();
+    assert_eq!((code, st["music"].as_bool()), (200, Some(false)));
+    let (code, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/media",
+        t,
+        Some(&songs("0b-01")),
+    )
+    .unwrap();
+    assert_eq!(
+        (code, r["accepted"].as_u64(), r["music"].as_bool()),
+        (200, Some(0), Some(false)),
+        "{r}"
+    );
+    assert!(!media_file.exists());
+
+    // on: one good song of four
+    std::fs::write(
+        h.join("pipestory.toml"),
+        "[music]\npc = true\nphone = true\n",
+    )
+    .unwrap();
+    let (_, st) = call(port, &pin, false, "GET", "/v1/status", t, None).unwrap();
+    assert_eq!(st["music"].as_bool(), Some(true));
+    let (code, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/media",
+        t,
+        Some(&songs("0b-02")),
+    )
+    .unwrap();
+    assert_eq!(
+        (code, r["accepted"].as_u64(), r["rejected"].as_u64()),
+        (200, Some(1), Some(3)),
+        "{r}"
+    );
+    let (_, r) = call(
+        port,
+        &pin,
+        false,
+        "POST",
+        "/v1/media",
+        t,
+        Some(&songs("0b-02")),
+    )
+    .unwrap();
+    assert_eq!(r["batch"].as_str(), Some("already received"));
+    assert_eq!(lines(&media_file), 1);
+    let line: Value =
+        serde_json::from_str(std::fs::read_to_string(&media_file).unwrap().trim()).unwrap();
+    assert_eq!(line["title"], "Sial");
+    assert_eq!(line["artist"], "Mahalini");
+    assert_eq!(line["device_id"], dev);
+    assert!(line["album"].is_null());
+
+    // an old phone: only usage, exactly as before; the usage file never holds songs
+    let usage = json!({"batch_id": "0c-01", "events": [
+        {"id": "cc01", "package": "com.instagram.android", "label": "Instagram", "start_ms": start, "end_ms": start + 600_000}]});
+    let (code, r) = call(port, &pin, false, "POST", "/v1/usage", t, Some(&usage)).unwrap();
+    assert_eq!((code, r["accepted"].as_u64()), (200, Some(1)));
+    let usage_file = h
+        .join("inbox/android")
+        .join(dev)
+        .join(format!("usage-{day}.jsonl"));
+    assert_eq!(lines(&usage_file), 1);
+    assert!(!std::fs::read_to_string(&usage_file)
+        .unwrap()
+        .contains("Sial"));
+    svc.stop();
+    let _ = std::fs::remove_dir_all(&h);
+}

@@ -95,6 +95,15 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS gold_portfolio_entries (
         entry_id VARCHAR PRIMARY KEY, story_date DATE, kind VARCHAR, title VARCHAR, summary VARCHAR, skills JSON,
         evidence JSON, edited BOOLEAN, confirmed_at TIMESTAMP)""",
+    # 0.15 music (music.py): what played, from the PC collector and (opt-in) the phone
+    """CREATE TABLE IF NOT EXISTS bronze_media_plays (
+        play_id BIGINT, device_id VARCHAR, source VARCHAR, app_key VARCHAR, app_name VARCHAR, app_id VARCHAR,
+        title VARCHAR, artist VARCHAR, album VARCHAR, kind VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        story_date DATE, end_reason VARCHAR, source_file VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_music_tracks (
+        story_date DATE, listen_id VARCHAR, track_key VARCHAR, device_ids VARCHAR, device VARCHAR, app_key VARCHAR,
+        app_name VARCHAR, title VARCHAR, artist VARCHAR, album VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        listened_sec INTEGER, segments INTEGER, is_music BOOLEAN, reason VARCHAR, beat_id VARCHAR)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
@@ -118,6 +127,8 @@ PARTITIONED = [
     "bronze_screenshots",
     "silver_work_items",
     "silver_learning_topics",
+    "bronze_media_plays",
+    "silver_music_tracks",
 ]
 
 

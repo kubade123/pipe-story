@@ -111,6 +111,27 @@ export interface MyPhotos {
   gamebar: boolean;
 }
 
+/** One listen of the day's soundtrack (0.15). */
+export interface Track {
+  title: string;
+  artist: string | null;
+  app: string;
+  app_key?: string | null;
+  device: "pc" | "phone";
+  start: string;
+  end: string;
+  minutes: number;
+  beat_id: string | null;
+  kind: "music" | "other";
+}
+
+export interface Soundtrack {
+  show: "story" | "list";
+  listened: string;
+  tracks: Track[];
+  top_artists: string[];
+}
+
 export interface Episode {
   schema: string;
   story_date: string;
@@ -138,6 +159,8 @@ export interface Episode {
   top_apps: { name: string; time: string }[];
   /** Android companion: the phone's top apps (absent when no phone is paired). */
   phone_top_apps?: { name: string; time: string }[];
+  /** 0.15 music: what played today (absent with `[music] show = "off"` or no music). */
+  soundtrack?: Soundtrack | null;
   beats: Beat[];
   strip: StripSegment[];
   photos?: Photo[];

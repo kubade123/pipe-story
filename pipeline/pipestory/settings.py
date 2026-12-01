@@ -54,6 +54,7 @@ def defaults() -> dict:
     v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
     v["language"] = {"app": "auto", "stories": "same"}
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
+    v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
     return v
 
 
@@ -233,6 +234,18 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     if bad:
         err["modes.learning_domains"] = f"Not a site name: {bad[0]} (use names like docs.example.com or *.example.org)."
     v["modes"] = mo
+    mu = dict(v.get("music") or {})  # 0.15: the episode's soundtrack (music.py)
+    mu["pc"] = bool(mu.get("pc", True))
+    mu["phone"] = bool(mu.get("phone", False))
+    mu["counts"] = str(mu.get("counts") or "music").strip().lower()
+    if mu["counts"] not in ("music", "everything"):
+        err["music.counts"] = t("cli.err.choose_list")
+    mu["show"] = str(mu.get("show") or "story").strip().lower()
+    if mu["show"] not in ("story", "list", "off"):
+        err["music.show"] = t("cli.err.choose_list")
+    for k in ("always_channels", "never_channels"):
+        mu[k] = [x[:120] for x in _clean_list(mu.get(k))]
+    v["music"] = mu
     llm = migrate_llm(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:

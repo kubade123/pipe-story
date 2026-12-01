@@ -30,7 +30,7 @@
    "heading": "Orang yang punya rencana",
    "paragraphs": [
     "Hari dimulai pukul 14:00 di VS Code. Ada jendela bernama \"partition.py - ingest-svc\" yang setia menemani.",
-    "Kamu bertahan di situ sampai 15:35: 1 jam 35 menit fokus sebelum dunia sempat menyela."
+    "Kamu bertahan di situ sampai 15:35: 1 jam 35 menit fokus sebelum dunia sempat menyela. Latarnya: \"Evaluasi\" dari Hindia."
    ],
    "highlights": [
     "1 jam 35 menit fokus"
@@ -359,5 +359,52 @@
    "app": "Code.exe"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-26-ep04.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-26-ep04.md",
+ "soundtrack": {
+  "show": "story",
+  "listened": "14m",
+  "tracks": [
+   {
+    "title": "Evaluasi",
+    "artist": "Hindia",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "14:15",
+    "end": "14:20",
+    "minutes": 5,
+    "beat_id": "2026-11-26-setup",
+    "kind": "music"
+   },
+   {
+    "title": "Bertaut",
+    "artist": "Nadin Amizah",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "14:20",
+    "end": "14:25",
+    "minutes": 5,
+    "beat_id": "2026-11-26-setup",
+    "kind": "music"
+   },
+   {
+    "title": "Sial",
+    "artist": "Mahalini",
+    "app": "YouTube Music",
+    "app_key": "com.google.android.apps.youtube.music",
+    "device": "phone",
+    "start": "21:40",
+    "end": "21:44",
+    "minutes": 4,
+    "beat_id": "2026-11-26-interlude",
+    "kind": "music"
+   }
+  ],
+  "top_artists": [
+   "Hindia",
+   "Nadin Amizah",
+   "Mahalini"
+  ]
+ }
 }

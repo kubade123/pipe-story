@@ -16,7 +16,9 @@ use super::{ct_eq, random_hex, sha256_hex, Shared};
 
 pub const MAX_USAGE_BODY: usize = 2 * 1024 * 1024;
 pub const MAX_NOTE_BODY: usize = 12 * 1024 * 1024;
+pub const MAX_MEDIA_BODY: usize = 2 * 1024 * 1024;
 const MAX_EVENTS: usize = 5000;
+const MAX_TRACKS: usize = 2000;
 const MAX_SESSION_MS: u64 = 12 * 3600 * 1000;
 const MAX_AGE_MS: u64 = 45 * 86_400 * 1000;
 const MAX_WRONG_SECRETS: u32 = 5;
@@ -26,6 +28,7 @@ pub fn max_body(path: &str) -> usize {
         "/v1/notes" => MAX_NOTE_BODY,
         "/v1/usage" => MAX_USAGE_BODY,
         "/v1/icons" => super::icons::MAX_ICONS_BODY,
+        "/v1/media" => MAX_MEDIA_BODY,
         _ => 16 * 1024,
     }
 }
@@ -110,6 +113,7 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 }
                 ("GET", "/v1/icons") => super::icons::list(&sh.home),
                 ("POST", "/v1/icons") => super::icons::receive(&sh.home, &body()),
+                ("POST", "/v1/media") => media(sh, &dev, &body()),
                 ("GET", "/v1/episodes") => episodes(&sh.home),
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
                     &sh.home,
@@ -266,8 +270,30 @@ fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
     )
 }
 
+/// `[music] phone` in pipestory.toml (0.15; off unless the owner turned it on). Read
+/// only: the pipeline writes the file.
+pub fn music_phone_on(home: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(home.join("pipestory.toml")) else {
+        return false;
+    };
+    let mut in_section = false;
+    for line in text.lines() {
+        let l = line.trim().trim_start_matches('\u{feff}');
+        if l.starts_with('[') {
+            in_section = l.split('#').next().unwrap_or("").trim() == "[music]";
+        } else if in_section {
+            if let Some((k, v)) = l.split_once('=') {
+                if k.trim() == "phone" {
+                    return v.split('#').next().unwrap_or("").trim() == "true";
+                }
+            }
+        }
+    }
+    false
+}
+
 fn status(sh: &Shared, dev: &str) -> (u16, Value) {
-    let mut out = json!({ "pc_name": sh.pc_name, "pc_id": sh.pc_id, "server_time_ms": now_ms(), "server_time_utc": iso_utc(now_ms()) });
+    let mut out = json!({ "pc_name": sh.pc_name, "pc_id": sh.pc_id, "server_time_ms": now_ms(), "server_time_utc": iso_utc(now_ms()), "music": music_phone_on(&sh.home) });
     touch(sh, dev, |d| {
         out["device_name"] = d.get("name").cloned().unwrap_or(Value::Null);
         out["last_upload_utc"] = d.get("last_upload_utc").cloned().unwrap_or(Value::Null);
@@ -365,6 +391,115 @@ fn usage(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     (
         200,
         json!({ "accepted": accepted, "rejected": rejected, "duplicates": 0 }),
+    )
+}
+
+/// 0.15 music: songs that played on the phone, `{batch_id, tracks: [{id, package, label,
+/// title, artist, album, start_ms, end_ms}]}` -> `inbox/android/<dev>/media-<UTC date>.jsonl`.
+/// With `[music] phone` off on the PC nothing is stored (`music: false` tells the phone).
+fn media(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
+    let batch = b.get("batch_id").and_then(Value::as_str).unwrap_or("");
+    if !valid_id(batch, 64) {
+        return err(400, "bad batch_id");
+    }
+    let Some(tracks) = b.get("tracks").and_then(Value::as_array) else {
+        return err(400, "tracks missing");
+    };
+    if tracks.len() > MAX_TRACKS {
+        return err(413, "too many tracks in one batch");
+    }
+    if !music_phone_on(&sh.home) {
+        return (
+            200,
+            json!({ "accepted": 0, "ignored": tracks.len(), "music": false }),
+        );
+    }
+    let mut seen = false;
+    touch(sh, dev, |d| {
+        seen = d["recent_batches"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(batch)));
+    });
+    if seen {
+        return (
+            200,
+            json!({ "accepted": 0, "duplicates": tracks.len(), "batch": "already received", "music": true }),
+        );
+    }
+    let now = now_ms();
+    let mut by_day: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut rejected = 0usize;
+    for t in tracks {
+        let id = t.get("id").and_then(Value::as_str).unwrap_or("");
+        let pkg = t.get("package").and_then(Value::as_str).unwrap_or("");
+        let (s, en) = (
+            t.get("start_ms").and_then(Value::as_u64).unwrap_or(0),
+            t.get("end_ms").and_then(Value::as_u64).unwrap_or(0),
+        );
+        let text = |k: &str, max: usize| {
+            t.get(k)
+                .and_then(Value::as_str)
+                .map(|v| clean_text(v, max))
+                .filter(|v| !v.is_empty())
+        };
+        let Some(title) = text("title", 200) else {
+            rejected += 1;
+            continue;
+        };
+        if !valid_id(id, 64)
+            || !valid_package(pkg)
+            || en <= s
+            || en - s > MAX_SESSION_MS
+            || s + MAX_AGE_MS < now
+            || s > now + 86_400_000
+        {
+            rejected += 1;
+            continue;
+        }
+        let line = json!({
+            "v": 1, "id": id, "device_id": dev, "package": pkg, "label": text("label", 100),
+            "title": title, "artist": text("artist", 200), "album": text("album", 200),
+            "start_ms": s, "end_ms": en, "batch_id": batch, "received_ms": now,
+        });
+        by_day
+            .entry(utc_date(s))
+            .or_default()
+            .push(line.to_string());
+    }
+    let dir = sh.home.join("inbox").join("android").join(dev);
+    if let Err(e) = fs::create_dir_all(&dir) {
+        return err(500, &format!("cannot write the inbox: {e}"));
+    }
+    let mut accepted = 0usize;
+    for (day, lines) in &by_day {
+        let p = dir.join(format!("media-{day}.jsonl"));
+        let r = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&p)
+            .and_then(|mut f| {
+                f.write_all((lines.join("\n") + "\n").as_bytes())?;
+                f.sync_all()
+            });
+        if let Err(e) = r {
+            return err(500, &format!("cannot write the inbox: {e}"));
+        }
+        accepted += lines.len();
+    }
+    touch(sh, dev, |d| {
+        let mut rb: Vec<Value> = d["recent_batches"].as_array().cloned().unwrap_or_default();
+        rb.push(json!(batch));
+        let n = rb.len();
+        if n > store::MAX_RECENT_BATCHES {
+            rb.drain(..n - store::MAX_RECENT_BATCHES);
+        }
+        d["recent_batches"] = json!(rb);
+        d["last_upload_utc"] = json!(iso_utc(now));
+        d["tracks_received"] = json!(d["tracks_received"].as_u64().unwrap_or(0) + accepted as u64);
+    });
+    (
+        200,
+        json!({ "accepted": accepted, "rejected": rejected, "duplicates": 0, "music": true }),
     )
 }
 
@@ -563,6 +698,26 @@ mod tests {
         assert_eq!(code, 200);
         assert_eq!(e[0]["starred"], Value::Bool(false));
         assert_eq!(e[1]["starred"], Value::Bool(true));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn music_phone_flag() {
+        let home = std::env::temp_dir().join(format!("pipestory-musicflag-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        assert!(!music_phone_on(&home), "no settings file: off");
+        let toml = home.join("pipestory.toml");
+        std::fs::write(&toml, "[screenshots]\nphone = true\n[music]\npc = true\n").unwrap();
+        assert!(
+            !music_phone_on(&home),
+            "off by default, other sections ignored"
+        );
+        std::fs::write(
+            &toml,
+            "\u{feff}[music] # soundtrack\nphone = true # yes\n[llm]\nphone = false\n",
+        )
+        .unwrap();
+        assert!(music_phone_on(&home));
         let _ = std::fs::remove_dir_all(&home);
     }
 
