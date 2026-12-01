@@ -208,32 +208,93 @@ pub fn last_json(stdout: &str) -> Value {
 }
 
 pub(crate) fn cli_capture(args: &[String], stdin: Option<&str>) -> Result<Value, String> {
+    cli_capture_within(args, stdin, None)
+}
+
+/// Like `cli_capture`; with `timeout`, a pipeline that has not answered by then is
+/// killed and the answer says `timed_out` (0.15.1: the Stats page never waits forever).
+pub(crate) fn cli_capture_within(
+    args: &[String],
+    stdin: Option<&str>,
+    timeout: Option<std::time::Duration>,
+) -> Result<Value, String> {
     let exe = pipeline_cli();
     let mut cmd = Command::new(&exe);
-    hidden(&mut cmd)
-        .args(args)
+    hidden(&mut cmd).args(args);
+    capture(&mut cmd, stdin, timeout)
+        .map_err(|e| format!("cannot start the pipeline ({}): {e}", exe.display()))
+}
+
+/// Runs `cmd` with piped stdio and collects its answer (see `cli_capture_within`).
+fn capture(
+    cmd: &mut Command,
+    stdin: Option<&str>,
+    timeout: Option<std::time::Duration>,
+) -> Result<Value, String> {
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd
+        .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("cannot start the pipeline ({}): {e}", exe.display()))?;
+        .map_err(|e| e.to_string())?;
     if let Some(mut si) = child.stdin.take() {
         let _ = si.write_all(stdin.unwrap_or("").as_bytes());
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let drain = |r: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut s = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut s);
+            }
+            String::from_utf8_lossy(&s).to_string()
+        })
+    };
+    let out_t = drain(
+        child
+            .stdout
+            .take()
+            .map(|x| Box::new(x) as Box<dyn Read + Send>),
+    );
+    let err_t = drain(
+        child
+            .stderr
+            .take()
+            .map(|x| Box::new(x) as Box<dyn Read + Send>),
+    );
+    let deadline = timeout.map(|t| std::time::Instant::now() + t);
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
+            break Some(st);
+        }
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            let _ = child.kill();
+            let _ = child.wait();
+            timed_out = true;
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    // after a kill the pipes close with the process (no grandchildren: one-folder build)
+    let stdout = out_t.join().unwrap_or_default();
+    let stderr = err_t.join().unwrap_or_default();
     Ok(json!({
-        "code": out.status.code().unwrap_or(-1),
-        "json": last_json(&stdout),
+        "code": status.and_then(|s| s.code()).unwrap_or(-1),
+        "json": if timed_out { Value::Null } else { last_json(&stdout) },
         "stdout": stdout,
-        "stderr": String::from_utf8_lossy(&out.stderr),
+        "stderr": stderr,
+        "timed_out": timed_out,
     }))
 }
 
-/// Run the pipeline CLI (allowlisted subcommands) with optional stdin.
+/// Run the pipeline CLI (allowlisted subcommands) with optional stdin; with
+/// `timeout_ms` it is killed when it takes longer.
 #[tauri::command]
-async fn cli(args: Vec<String>, stdin: Option<String>) -> Result<Value, String> {
+async fn cli(
+    args: Vec<String>,
+    stdin: Option<String>,
+    timeout_ms: Option<u64>,
+) -> Result<Value, String> {
     if !allowed(&args) {
         return Err("not allowed".into());
     }
@@ -243,7 +304,11 @@ async fn cli(args: Vec<String>, stdin: Option<String>) -> Result<Value, String> 
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
         });
-        cli_capture(&args, stdin.as_deref())
+        cli_capture_within(
+            &args,
+            stdin.as_deref(),
+            timeout_ms.map(std::time::Duration::from_millis),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -731,6 +796,51 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0.15.1: a pipeline that never answers is killed at the deadline, and what it wrote
+    /// so far is kept (for "copy details").
+    #[test]
+    fn capture_timeout_kills_a_stuck_process() {
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("powershell");
+            c.args([
+                "-NoProfile",
+                "-Command",
+                "Write-Output started; Start-Sleep -Seconds 30",
+            ]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", "echo started; exec sleep 30"]);
+            c
+        };
+        let t0 = std::time::Instant::now();
+        let r = capture(&mut cmd, None, Some(std::time::Duration::from_millis(3000))).unwrap();
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(15),
+            "{:?}",
+            t0.elapsed()
+        );
+        assert_eq!(r["timed_out"], true);
+        assert!(r["json"].is_null());
+        assert!(r["stdout"].as_str().unwrap().contains("started"), "{r}");
+    }
+
+    #[test]
+    fn capture_without_timeout_reads_the_answer() {
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "echo {\"ok\":true}"]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", "echo '{\"ok\":true}'"]);
+            c
+        };
+        let r = capture(&mut cmd, None, Some(std::time::Duration::from_secs(20))).unwrap();
+        assert_eq!(r["timed_out"], false);
+        assert_eq!(r["json"]["ok"], true, "{r}");
+    }
 
     #[test]
     fn webview2_browser_args() {

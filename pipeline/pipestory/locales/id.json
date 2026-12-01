@@ -621,7 +621,8 @@
   "errors": {
    "needs_app": "Ini butuh aplikasi PipeStory (yang menjalankan pipeline-nya).",
    "no_episode": "tidak ada episode untuk {date}",
-   "stopped": "pipeline berhenti dengan kode {code}"
+   "stopped": "pipeline berhenti dengan kode {code}",
+   "timed_out": "pipeline tidak menjawab dalam {s} detik dan dihentikan"
   },
   "voices": {
    "roast": "Roast",
@@ -1647,6 +1648,9 @@
    "back_today": "Kembali ke hari ini",
    "range": "{from} – {to}",
    "failed": "Statistik tidak bisa dihitung: {error}",
+   "retry": "Coba lagi",
+   "copy_details": "Salin detail",
+   "copied": "Tersalin",
    "loading": "Menghitung…",
    "busy": "Build pagi sedang jalan; hari yang sudah selesai muncul lagi sebentar lagi.",
    "in_words": "Dalam kata-kata",
