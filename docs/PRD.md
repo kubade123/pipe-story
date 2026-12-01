@@ -72,7 +72,8 @@ Structure of every episode:
 Interaction and motion:
 - Scroll progress bar; timeline rail fills as you read; each act's dot lights up when reached.
 - Highlighted phrases draw in like a marker when their act comes into view.
-- Polaroids drop in with a slight tilt; hover straightens them.
+- Polaroids sit straight in the reading column (equal widths, never over the text or the rail; images shown whole, not cropped) and drop in when their act is reached; a slight tilt only on hover (0.13).
+- Any photo opens full screen (0.13): zoom (wheel, pinch, double-click, + / -), pan by drag, previous / next (buttons, ← →, swipe), caption shown, Esc closes; keyboard and phone width work, reduced motion respected.
 - Narrator voice switch: Roast (default), Coach, Noir, and the owner's own storytellers (0.7, docs/SOULS.md); rewrites title, dek and hook.
 - Everything is readable with motion off (`prefers-reduced-motion`).
 - Navigation between episodes; "On this day" link when a past year exists.
@@ -146,6 +147,13 @@ The engine turns facts into a story. It never invents facts.
 - Best-moment picking: map candidates to story beats by time → drop duplicates (perceptual hash) and blank screens → score distinctiveness → narrator picks and captions; with a local vision model it may inspect the image.
 - Screenshots never leave the device and are never sent to a cloud model. Unchosen candidates are deleted after the episode is built; 3–6 chosen photos are kept. Each photo has Remove photo.
 - Fallback: generated snapshot cards (app icons, Chrome's local favicons, stats) whenever no safe screenshot exists.
+
+#### 5.3.1 The owner's own pictures (0.13, PC app)
+- Add photo (file picker), drag and drop onto the episode, or Ctrl+V. Pictures and GIFs only (no video); at most 12 per episode; each has Remove.
+- Copied into `media/<date>/mine/` (with `mine.json`): downscaled (long edge 2048 px; GIFs stay animated, frames at most 960 px) and re-encoded from pixels, so EXIF (incl. GPS), XMP and comments are gone. Never uploaded.
+- Placement: by taken time (EXIF DateTimeOriginal, else the file time) next to the act whose beat covers it, else the nearest act; the owner can drag a picture (or use Move) to another act, and that choice is kept.
+- Xbox Game Bar: the day's screenshots in the Captures folder (the Windows "Captures" known folder, else the registry, else `Videos\Captures`; videos ignored) appear as "Add to episode?" suggestions; nothing is added without a click. The folder is looked at again when the window gets focus.
+- Captions are optional and the owner's own. When the episode is (re)written, each scrubbed caption and its time go to the storyteller in `beats[].owner_photos`, to be woven into that act. Image bytes, file names and paths never reach any model.
 
 ### 5.4 Voice notes (core, opt-in microphone)
 - Recorded only on demand from the episode or tray; maximum 10 minutes; no wake word, no background listening.

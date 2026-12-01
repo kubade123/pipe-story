@@ -161,3 +161,61 @@ mod shot_tests {
         assert!(!valid_shot_file("shot-20261127T020000Z-00000ABC.jpg"));
     }
 }
+
+/// `mine-<12 hex>.(jpg|png|gif)`: one of the owner's own pictures (0.13,
+/// `pipestory photos add`), in `media/<date>/mine/`.
+pub fn valid_photo_file(name: &str) -> Option<&'static str> {
+    let (stem, ext) = name.split_once('.')?;
+    let mime = match ext {
+        "jpg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        _ => return None,
+    };
+    let hex = stem.strip_prefix("mine-")?;
+    (hex.len() == 12
+        && hex
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+    .then_some(mime)
+}
+
+/// One of the owner's pictures as a data URL (the webview never reads files itself).
+#[tauri::command]
+pub fn read_photo(date: String, file: String) -> Result<String, String> {
+    let Some(mime) = valid_photo_file(&file) else {
+        return Err("bad picture name".into());
+    };
+    if !valid_date(&date) {
+        return Err("bad date".into());
+    }
+    let p = data_home()
+        .join("media")
+        .join(&date)
+        .join("mine")
+        .join(&file);
+    let bytes = std::fs::read(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+#[cfg(test)]
+mod photo_tests {
+    use super::*;
+
+    #[test]
+    fn photo_names() {
+        assert_eq!(
+            valid_photo_file("mine-0123456789ab.jpg"),
+            Some("image/jpeg")
+        );
+        assert_eq!(valid_photo_file("mine-0123456789ab.gif"), Some("image/gif"));
+        assert!(valid_photo_file("mine-0123456789ab.json").is_none());
+        assert!(valid_photo_file("mine-0123456789AB.png").is_none());
+        assert!(valid_photo_file("../mine-0123456789ab.png").is_none());
+        assert!(valid_photo_file("mine-0123456789ab.png/../../x").is_none());
+        assert!(valid_photo_file("mine-0123.png").is_none());
+    }
+}

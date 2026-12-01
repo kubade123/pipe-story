@@ -264,6 +264,10 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
 
     notes_today, recent_notes = for_input(con, cfg, d)
     shot_hints = photos.for_input(home or data_home(), cfg, d, beats)
+    from .. import myphotos  # noqa: PLC0415
+
+    # 0.13: the owner's own pictures reach the storyteller as caption text + time only
+    owner_pics = myphotos.for_input(home or data_home(), cfg, d, beats)
     moods = [n["mood"] for n in notes_today if n.get("mood")] or [n["mood"] for n in recent_notes[:1] if n.get("mood")]
     soften = voice == "roast" and bool(moods) and moods[-1] in ("negative", "mixed")
     extra = {}
@@ -290,6 +294,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
             | ({"spoken": f"{i18n.spoken_time_id(b['start'])} - {i18n.spoken_time_id(b['end'])}"} if lang == "id" and b.get("start") and b.get("end") else {})
             | {"receipts": localize(b["receipts"], lang), "cast_ids": b["cast_ids"]}
             | ({"photo": shot_hints[b["beat_id"]]} if b["beat_id"] in shot_hints else {})
+            | ({"owner_photos": owner_pics[b["beat_id"]]} if b["beat_id"] in owner_pics else {})
             for b in beats
         ],
         "strongest_beat_id": strongest,

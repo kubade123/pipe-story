@@ -87,6 +87,9 @@ def _act(b: dict, voice: str, lang: str) -> dict:
             receipts.append(T(P + "late_phone_chip", time=r["phone_after_23"]))
     else:
         p = [T(P + "other", start=r.get("start"), end=r.get("end"))]
+    # 0.13: the owner's own pictures, by their caption (the only thing the storyteller knows)
+    for op in b.get("owner_photos") or []:
+        p.append(T(P + "owner_photo", time=op["time"], caption=op["caption"]) if op.get("time") else T(P + "owner_photo_untimed", caption=op["caption"]))
     return {
         "beat_id": b["beat_id"],
         "kicker": kickers(voice, lang)[t],

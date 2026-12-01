@@ -685,6 +685,7 @@ pub fn run() {
             notes::write_note_audio,
             notes::read_note_audio,
             notes::read_shot,
+            notes::read_photo,
             data_folder,
             reveal_export,
             open_data_folder,

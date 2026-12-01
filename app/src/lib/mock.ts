@@ -3,6 +3,7 @@
 import type { CollectorState, ConfigShow, JobResult, SettingsValues } from "./settings-types";
 import { modesMock } from "./modes/mock";
 import { statsMock } from "./stats/mock";
+import { photoMock, photosMock } from "./photos-mock";
 
 const defaults: SettingsValues = {
   timezone: "system",
@@ -108,6 +109,7 @@ export const mock = {
     const [cmd, sub] = args;
     if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
     if (cmd === "stats") return statsMock<T>(args);  // 0.11
+    if (cmd === "photos" && sub !== "list" && sub !== "remove") return { code: 0, data: photosMock(args, stdin) as T };  // 0.13
     let data: unknown = {};
     if (cmd === "config" && sub === "show") data = show();
     else if (cmd === "config" && sub === "save") {
@@ -178,6 +180,7 @@ export const mock = {
     else data = { ok: true, message: "demo" };
     return { code: 0, data: data as T };
   },
+  photo: photoMock,
   async collector(action: "status" | "start" | "stop"): Promise<CollectorState> {
     if (action === "start") state.collector = true;
     if (action === "stop") state.collector = false;

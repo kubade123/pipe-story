@@ -382,7 +382,7 @@
         <DayView date={ep.story_date} bind:mode modes={MODES} load={modeShow} regenerate={modeRegenerate}>
           {#snippet story()}
             {#key `${ep.story_date}/${ep.voice}/${ep.generated_at}`}
-              <EpisodeView episode={ep} {busyVoice} error={tm(error) || null} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} oncast={openCast} onrecord
+              <EpisodeView episode={ep} {busyVoice} error={tm(error) || null} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} oncast={openCast} onrecord ownPhotos
                 onphotoremoved={() => current && open(current.story_date)} />
             {/key}
           {/snippet}

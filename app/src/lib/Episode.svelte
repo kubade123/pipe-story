@@ -3,11 +3,14 @@
   import Commentary from "./Commentary.svelte";
   import DayStrip from "./DayStrip.svelte";
   import Icon from "./Icon.svelte";
+  import Lightbox from "./Lightbox.svelte";
+  import MyPhotosPanel from "./MyPhotosPanel.svelte";
   import Polaroid from "./Polaroid.svelte";
+  import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import { readMinutes, storytellerMark } from "./feed";
-  import { t, tl } from "./i18n.svelte";
+  import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
-  import { BUILTIN_VOICES, type Episode, type IndexEntry, type Photo, type Soul, type Voice } from "./types";
+  import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type Photo, type Soul, type Voice } from "./types";
 
   let {
     episode,
@@ -22,6 +25,7 @@
     souls = [],
     oncast,
     onrecord,
+    ownPhotos = false,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -38,6 +42,8 @@
     oncast?: (castId: string) => void;
     /** 0.9: the action bar's "Record a note" (scrolls to the commentary) */
     onrecord?: boolean;
+    /** 0.13: the owner's own pictures (add, caption, move, remove; Game Bar suggestions). The PC app only. */
+    ownPhotos?: boolean;
   } = $props();
 
   // Text that belongs to the story follows the episode's language; buttons follow the app.
@@ -93,6 +99,111 @@
   });
   const TILTS = [-2, 2.5, -1.5, 2];
 
+  // 0.13 the owner's own pictures, placed next to their acts
+  let mine = $state<MyPhotos | null>(null);
+  let photoBusy = $state(false);
+  let photoStatus: Msg | string = $state("");
+  let photoError: Msg | string = $state("");
+  let captioned = $state(false);
+  let viewer: number | null = $state(null);
+  let dropping = $state(false);
+  let dropBeat: string | null = $state(null);
+  const actBeats = $derived(episode.beats.filter((b) => episode.acts.some((a) => a.beat_id === b.beat_id)));
+  const actIds = $derived(new Set(actBeats.map((b) => b.beat_id)));
+  const minePhotos = $derived((mine?.photos ?? []).map((p) => toPhoto(p, actBeats)));
+  const loosePhotos = $derived(minePhotos.filter((p) => !actIds.has(p.beat_id)));
+  const allByBeat = $derived.by(() => {
+    const m = new Map(photosByBeat);
+    for (const p of minePhotos) if (actIds.has(p.beat_id)) m.set(p.beat_id, [...(m.get(p.beat_id) ?? []), p]);
+    return m;
+  });
+  /** every photo in reading order (the viewer's prev / next) */
+  const viewerPhotos = $derived([...episode.acts.flatMap((a) => allByBeat.get(a.beat_id) ?? []), ...loosePhotos]);
+  const actChoices = $derived(episode.acts.map((a) => ({ beat_id: a.beat_id, label: `${beatTime.get(a.beat_id) ?? ""} · ${a.heading}` })));
+  const openPhoto = (p: Photo) => { const i = viewerPhotos.findIndex((x) => photoKey(x) === photoKey(p)); if (i >= 0) viewer = i; };
+  const errText = (key?: string): Msg | string => (key && key.startsWith("ui.") ? msg(key) : key || msg("ui.photos.err_not_picture"));
+
+  async function loadMine() {
+    if (!ownPhotos) return;
+    try {
+      const { myPhotos } = await import("./api");
+      mine = await myPhotos(episode.story_date);
+    } catch { /* the episode works without them */ }
+  }
+  async function addFiles(files: File[], source: "file" | "drop" | "paste", beat: string | null = null) {
+    if (!mine || photoBusy) return;
+    const { pictures, other } = pictureFiles(files);
+    photoError = other ? msg("ui.photos.err_not_picture") : "";
+    if (!pictures.length) return;
+    const { photoAdd } = await import("./api");
+    photoBusy = true;
+    let added = 0;
+    try {
+      for (const [i, f] of pictures.entries()) {
+        if (mine.photos.length + added >= mine.max) { photoError = msg("ui.photos.err_full"); break; }
+        if (f.size > MAX_BYTES) { photoError = msg("ui.photos.err_too_big"); continue; }
+        photoStatus = msg("ui.photos.adding", { n: i + 1, total: pictures.length });
+        const r = await photoAdd(episode.story_date, await fileBase64(f), source, f.lastModified, beat);
+        if (r.ok) added++;
+        else photoError = errText(r.error);
+      }
+    } catch (e) {
+      photoError = String(e);
+    } finally {
+      photoBusy = false;
+      photoStatus = added ? msg("ui.photos.added", { count: added }) : "";
+      await loadMine();
+    }
+  }
+  async function photoCall(fn: () => Promise<{ ok: boolean; error?: string }>) {
+    photoBusy = true;
+    photoError = "";
+    photoStatus = "";
+    try {
+      const r = await fn();
+      if (!r.ok) photoError = errText(r.error);
+    } catch (e) {
+      photoError = String(e);
+    } finally {
+      photoBusy = false;
+      await loadMine();
+    }
+  }
+  const api = () => import("./api");
+  const addSuggestion = (name: string) => photoCall(async () => (await api()).photoAddGamebar(episode.story_date, name));
+  const dismissSuggestion = (name: string) => photoCall(async () => (await api()).photoDismiss(episode.story_date, name));
+  const moveMine = (id: string, beat: string | null) => photoCall(async () => (await api()).photoMove(episode.story_date, id, beat));
+  const deleteMine = (id: string) => photoCall(async () => (await api()).photoDelete(episode.story_date, id));
+  async function captionMine(id: string, text: string) {
+    await photoCall(async () => (await api()).photoCaption(episode.story_date, id, text));
+    if (!photoError) { captioned = true; photoStatus = msg("ui.photos.caption_saved"); }
+  }
+
+  // drop pictures anywhere on the episode (onto an act: next to that act); drag an own picture to another act
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  const isPhotoDrag = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("application/x-pipestory-photo");
+  const chapterOf = (e: DragEvent) => (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".chapter")?.dataset.beat ?? null;
+  function dragOver(e: DragEvent) {
+    if (!mine || !(hasFiles(e) || isPhotoDrag(e))) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = isPhotoDrag(e) ? "move" : "copy";
+    dropping = hasFiles(e);
+    dropBeat = chapterOf(e);
+  }
+  function dragLeave(e: DragEvent) {
+    if (!(e.relatedTarget instanceof Node) || !(e.currentTarget as Node).contains(e.relatedTarget)) { dropping = false; dropBeat = null; }
+  }
+  function drop(e: DragEvent) {
+    if (!mine || !(hasFiles(e) || isPhotoDrag(e))) return;
+    e.preventDefault();
+    const beat = chapterOf(e);
+    dropping = false;
+    dropBeat = null;
+    const id = e.dataTransfer?.getData("application/x-pipestory-photo");
+    if (id) { if (beat) moveMine(id, beat); return; }
+    addFiles([...(e.dataTransfer?.files ?? [])], "drop", beat);
+  }
+
   let story: HTMLElement | undefined = $state();
   let fill: HTMLElement | undefined = $state();
   let armed = $state(false);
@@ -130,9 +241,34 @@
     onScroll();
     return () => { io.disconnect(); removeEventListener("scroll", onScroll); };
   });
+
+  // 0.13: the owner's pictures; the Game Bar folder is looked at again whenever the window gets focus
+  onMount(() => {
+    if (!ownPhotos) return;
+    loadMine();
+    const onFocus = () => { if (!photoBusy) loadMine(); };
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.("input, textarea, [contenteditable]") || viewer !== null) return;
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      e.preventDefault();
+      addFiles(files, "paste");
+    };
+    addEventListener("focus", onFocus);
+    document.addEventListener("paste", onPaste);
+    return () => { removeEventListener("focus", onFocus); document.removeEventListener("paste", onPaste); };
+  });
 </script>
 
-<article class="col" class:armed data-testid="episode" lang={episode.language ?? "en"}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+{#snippet polaroid(ph: Photo, k: number)}
+  <Polaroid photo={ph} tilt={TILTS[k % TILTS.length]} date={episode.story_date} onremove={removePhoto} onopen={() => openPhoto(ph)}
+    acts={actChoices} oncaption={ph.kind === "mine" ? captionMine : undefined} onmove={ph.kind === "mine" ? moveMine : undefined}
+    ondelete={ph.kind === "mine" ? deleteMine : undefined} />
+{/snippet}
+
+<article class="col" class:armed class:dropping data-testid="episode" lang={episode.language ?? "en"} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   <header class="hero">
     {#if castTags.length}
       <div class="tags">{#each castTags as c (c.cast_id)}<button type="button" class="chip" onclick={() => oncast?.(c.cast_id)}>{c.name}</button>{/each}{#if episode.quiet_day}<span class="chip quiet">{S("ui.episode.quiet_day")}</span>{/if}</div>
@@ -220,7 +356,7 @@
     <section class="story" aria-label={S("ui.episode.acts")} bind:this={story}>
       <div class="rail" aria-hidden="true"><i bind:this={fill}></i></div>
       {#each episode.acts as act (act.beat_id)}
-        <article class="chapter">
+        <article class="chapter" class:droptarget={dropBeat === act.beat_id} data-beat={act.beat_id}>
           <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
           <div class="body">
             <div class="kicker">{act.kicker}
@@ -231,9 +367,9 @@
             {#each act.paragraphs as p, i (i)}
               <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>
             {/each}
-            {#if photosByBeat.get(act.beat_id)?.length}
+            {#if allByBeat.get(act.beat_id)?.length}
               <div class="photos">
-                {#each photosByBeat.get(act.beat_id) ?? [] as ph, k (k)}<Polaroid photo={ph} tilt={TILTS[(k + act.beat_id.length) % TILTS.length]} date={episode.story_date} onremove={removePhoto} />{/each}
+                {#each allByBeat.get(act.beat_id) ?? [] as ph, k (photoKey(ph))}{@render polaroid(ph, k + act.beat_id.length)}{/each}
               </div>
             {/if}
             {#if act.receipts.length}
@@ -243,6 +379,21 @@
         </article>
       {/each}
     </section>
+  {/if}
+
+  {#if ownPhotos && mine}
+    <MyPhotosPanel data={mine} busy={photoBusy} status={tm(photoStatus)} error={tm(photoError)} {captioned}
+      onfiles={(f) => addFiles(f, "file")} onsuggest={addSuggestion} ondismiss={dismissSuggestion}
+      onrewrite={onvoice && voices ? () => { captioned = false; onvoice?.(episode.voice); } : undefined}>
+      {#snippet loose()}
+        {#if loosePhotos.length}<div class="photos">{#each loosePhotos as ph, k (photoKey(ph))}{@render polaroid(ph, k)}{/each}</div>{/if}
+      {/snippet}
+    </MyPhotosPanel>
+  {/if}
+
+  {#if dropping}<div class="dropnote" aria-hidden="true">{t("ui.photos.drop_here")}</div>{/if}
+  {#if viewer !== null && viewerPhotos.length}
+    <Lightbox photos={viewerPhotos} bind:index={viewer} date={episode.story_date} onclose={() => (viewer = null)} />
   {/if}
 
   <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} />
