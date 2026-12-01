@@ -294,16 +294,32 @@ R_GUE_ACTS = re.compile(
     r"\bgue\s+(?:(?:masih|lagi|udah|sudah|baru|terus|sempat|sempet|langsung|akhirnya|cuma|juga|tadi|mulai|balik|tetap|tetep)\s+)*"
     r"(?:buka|bukain|ngebuka|membuka|mantengin|ngerjain|ngerjakan|mengerjakan|nulis|ngetik|duduk|pindah|balik ke|ngoding|kerja|bekerja|"
     r"scroll|nge-?scroll|mulai|lanjut|lanjutin|nutup|tutup|klik|ngeklik|bolak-balik|nempel|tenggelam|ngilang|beresin|ngedit|edit|"
-    r"jalanin|ngejalanin|nonton|main|fokus|betah|nyelesaiin|kabur|nyasar|rapat|meeting|login|commit|push|nyoba|coba)\b",
+    r"jalanin|ngejalanin|fokus|betah|nyelesaiin|nyasar|rapat|meeting|login|commit|push)\b",
     re.I,
 )
 
 
+# one register per episode: the pronouns of the other register are mistakes
+R_NOT_GUE_LO = re.compile(r"(?<![\w-])(kamu|aku)(?![\w-])", re.I)
+R_NOT_AKU_KAMU = re.compile(r"(?<![\w-])(lo|lu|elo|elu|loe|gue|gua|gw)(?![\w-])", re.I)
+R_QUOTED = re.compile(r"[\"“][^\"”]*[\"”]")  # a note quoted word for word keeps its own words
+
+
 def register_errors(ep: dict, inp: dict) -> list[str]:
-    if inp.get("register") != "gue-lo":
+    reg = inp.get("register")
+    if reg not in ("gue-lo", "aku-kamu"):
         return []
-    return [f"{path}: '{m.group(0)}' tells the person's own action as the narrator's; the person is 'lo' (lo buka, lo duduk), 'gue' only comments"
-            for path, text in text_fields(ep) for m in R_GUE_ACTS.finditer(text)]
+    errs = []
+    other = R_NOT_GUE_LO if reg == "gue-lo" else R_NOT_AKU_KAMU
+    want = "gue/lo" if reg == "gue-lo" else "aku/kamu"
+    for path, text in text_fields(ep):
+        bare = R_QUOTED.sub(" ", text)
+        for m in other.finditer(bare):
+            errs.append(f"{path}: '{m.group(0)}' mixes registers; this episode uses {want} everywhere (every act, Previously, Next time)")
+        if reg == "gue-lo":
+            errs += [f"{path}: '{m.group(0)}' tells the person's own action as the narrator's; the person is 'lo' (lo buka, lo duduk), 'gue' only comments"
+                     for m in R_GUE_ACTS.finditer(bare)]
+    return errs
 
 
 def text_fields(ep: dict) -> list[tuple[str, str]]:

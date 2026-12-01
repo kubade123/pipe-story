@@ -226,7 +226,9 @@ def prompt_section(st: dict, voice: str) -> str:
         "Roast: take the person's register and code-switching fully. "
         if voice == "roast"
         else f"Keep your own character (tone, imagery, structure), but talk the way this person talks: use their pronouns ({pron}, this "
-        "overrides the pronoun advice above), and use some of their English code-switching and fillers in every paragraph, naturally. "
+        "overrides the pronoun advice above), and use some of their English code-switching and fillers in every paragraph, naturally"
+        + (" (this person mixes English in: every paragraph needs at least one short English word or phrase the way they use it)"
+           if c.get("code_switching") in ("light", "heavy") else "") + ". "
     )
     return (
         "THE PERSON'S OWN WAY OF TALKING (style only). The person wrote how they talk; write the episode so it sounds like them. "
