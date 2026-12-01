@@ -2,13 +2,28 @@
 
 export type Provider = "ollama" | "openai_compatible" | "anthropic" | "none";
 
-export interface LlmValues {
-  provider: Provider;
+/** One provider's own settings ([llm.<provider>] in pipestory.toml, 0.10.1). */
+export interface ProviderTable {
   base_url?: string;
   model?: string;
   api_key_env?: string;
+  effort?: "low" | "medium" | "high" | "xhigh" | "max" | "" | string;
+  [k: string]: unknown;
+}
+
+/** [llm]: the choice and what all providers share; each provider's settings in its table.
+ *  (Files from 0.10.0 had base_url/model/... flat here: settings/llm.ts normalizeLlm.) */
+export interface LlmValues {
+  provider: Provider;
   allow_cloud?: boolean;
-  effort?: "low" | "medium" | "high" | "xhigh" | "max" | "";
+  ollama?: ProviderTable;
+  openai_compatible?: ProviderTable;
+  anthropic?: ProviderTable;
+  /** old flat keys, only until normalizeLlm moved them */
+  base_url?: string;
+  model?: string;
+  api_key_env?: string;
+  effort?: string;
   [k: string]: unknown;
 }
 

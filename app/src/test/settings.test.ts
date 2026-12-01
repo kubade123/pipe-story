@@ -58,6 +58,7 @@ const api = vi.hoisted(() => ({
   collector: vi.fn(),
   listEpisodes: vi.fn(),
   runJob: vi.fn(),
+  pickSources: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -73,6 +74,7 @@ beforeEach(() => {
   api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
   api.listEpisodes.mockResolvedValue([{ story_date: "2026-11-27" }]);
   api.onAppEvent.mockResolvedValue(() => {});
+  api.pickSources.mockResolvedValue({ apps: { recorded: [{ key: "chrome.exe", name: "Chrome", week_sec: 7800, total_sec: 9000 }], installed: [], phone: [] }, sites: [], busy: false, days: 90 });
 });
 
 describe("Settings", () => {
@@ -185,7 +187,65 @@ describe("Settings", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(api.configSave).toHaveBeenCalled());
     expect(JSON.stringify(api.configSave.mock.calls[0][0])).not.toContain("sk-ant");
-    expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" });
+    expect(api.configSave.mock.calls[0][0].llm).toMatchObject({ provider: "anthropic", anthropic: { model: "claude-haiku-5-5", effort: "medium" } });
+  });
+});
+
+describe("Settings › AI, one provider at a time (0.10.1, owner's bug)", () => {
+  const withLlm = (llm: Record<string, unknown>) => {
+    const c = structuredClone(base);
+    c.values.llm = llm as never;
+    api.configShow.mockResolvedValue(c);
+  };
+  const openAi = async () => {
+    render(Settings);
+    await screen.findByLabelText("Name");
+    await fireEvent.click(screen.getByRole("tab", { name: "AI" }));
+  };
+
+  it("Claude shows no address, also for a 0.10.0 file with Ollama's address left in it", async () => {
+    withLlm({ provider: "anthropic", base_url: "http://localhost:11434", model: "claude-haiku-5-5", allow_cloud: true });
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    await openAi();
+    const ep = screen.getByTestId("claude-endpoint") as HTMLDetailsElement;
+    expect(ep.open).toBe(false);
+    expect((document.getElementById("llm-url") as HTMLInputElement).value).toBe("");
+    expect(document.body.textContent).not.toContain("localhost:11434");
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    const llm = api.configSave.mock.calls[0][0].llm;
+    expect(llm.base_url).toBeUndefined();
+    expect(llm.anthropic.base_url).toBe("");
+    expect(llm.ollama.base_url).toBe("http://localhost:11434"); // Ollama's own, kept for Ollama
+  });
+
+  it("switching providers keeps each one's address and model", async () => {
+    withLlm({ provider: "ollama", allow_cloud: false, ollama: { base_url: "http://192.168.1.5:11434", model: "qwen2.5:7b" }, anthropic: { model: "claude-opus-5-5" } });
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    await openAi();
+    expect((document.getElementById("llm-url") as HTMLInputElement).value).toBe("http://192.168.1.5:11434");
+    expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("qwen2.5:7b");
+    await fireEvent.click(screen.getByLabelText(/Claude \(Anthropic API\)/));
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("claude-opus-5-5");
+    expect((document.getElementById("llm-url") as HTMLInputElement).value).toBe("");
+    expect(document.querySelector('[data-required="llm.base_url"]')).toBeNull(); // no Ollama address demanded
+    await fireEvent.click(screen.getByLabelText(/9router/));
+    expect((document.getElementById("llm-url") as HTMLInputElement).value).toBe("http://localhost:20128/v1");
+    await fireEvent.click(screen.getByLabelText(/^Ollama/));
+    expect((document.getElementById("llm-url") as HTMLInputElement).value).toBe("http://192.168.1.5:11434");
+    await fireEvent.input(document.getElementById("llm-url")!, { target: { value: "http://10.0.0.2:11434" } });
+    await fireEvent.click(screen.getByLabelText(/Claude \(Anthropic API\)/));
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    const llm = api.configSave.mock.calls.at(-1)![0].llm;
+    expect(llm).toMatchObject({ provider: "anthropic", ollama: { base_url: "http://10.0.0.2:11434", model: "qwen2.5:7b" }, anthropic: { model: "claude-opus-5-5", base_url: "" } });
+  });
+
+  it("No LLM shows neither address nor model", async () => {
+    withLlm({ provider: "none", base_url: "http://localhost:11434" });
+    await openAi();
+    expect(document.getElementById("llm-url")).toBeNull();
+    expect(document.getElementById("llm-model")).toBeNull();
   });
 });
 

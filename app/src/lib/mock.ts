@@ -15,7 +15,8 @@ const defaults: SettingsValues = {
   internal_hostnames: [],
   stories_dir: "",
   profile: { name: "", role: "data engineer", city: "", weekly_goal: "", inside_jokes: [], avoid_topics: [] },
-  llm: { provider: "ollama", base_url: "http://localhost:11434", model: "llama3.1:8b", allow_cloud: false },
+  llm: { provider: "ollama", allow_cloud: false, ollama: { base_url: "http://localhost:11434", model: "llama3.1:8b" },
+    openai_compatible: { base_url: "http://localhost:20128/v1", model: "", api_key_env: "" }, anthropic: { model: "claude-haiku-5-5", effort: "medium", api_key_env: "", base_url: "" } },
   narrator: { default_voice: "roast" },
   app: { autostart: true, morning_time: "08:30" },
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
@@ -58,6 +59,46 @@ function show(): ConfigShow {
     stories_dir_effective: "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories",
     api_key_stored: { openai_compatible: false, anthropic: false },
     cloud: { is_cloud: ["openai_compatible", "anthropic"].includes(state.values.llm.provider), approved: false },
+  };
+}
+
+// 0.10.1 Settings pickers: a demo PC (apps used this week, installed programs, a phone)
+const demoIcon = (color: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20" rx="5" fill="${color}"/><path d="M5 10h10M10 5v10" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>`)}`;
+function pickDemo() {
+  const h = 3600;
+  return {
+    busy: false, days: 90,
+    apps: {
+      recorded: [
+        { key: "Code.exe", name: "VS Code", week_sec: 14 * h + 1200, total_sec: 120 * h },
+        { key: "chrome.exe", name: "Chrome", week_sec: 7800, total_sec: 60 * h },
+        { key: "Slack.exe", name: "Slack", week_sec: 2 * h, total_sec: 22 * h },
+        { key: "Zoom.exe", name: "Zoom", week_sec: 1500, total_sec: 9 * h },
+        { key: "EXCEL.EXE", name: "Excel", week_sec: 0, total_sec: 3 * h },
+        { key: "WindowsTerminal.exe", name: "Windows Terminal", week_sec: 3 * h, total_sec: 30 * h },
+      ],
+      installed: [
+        { key: "chrome.exe", name: "Google Chrome", icon: demoIcon("#2f6fdb") },
+        { key: "Code.exe", name: "Visual Studio Code", icon: demoIcon("#2a9bb8") },
+        { key: "KeePassXC.exe", name: "KeePassXC", icon: demoIcon("#23866a") },
+        { key: "Spotify.exe", name: "Spotify" },
+        { key: "msedge.exe", name: "Microsoft Edge" },
+        { key: "CalculatorApp.exe", name: "Kalkulator Ceria" },
+      ],
+      phone: [
+        { key: "com.instagram.android", name: "Instagram", week_sec: 4 * h, total_sec: 40 * h },
+        { key: "com.whatsapp", name: "WhatsApp", week_sec: 3 * h, total_sec: 31 * h },
+        { key: "com.kunzisoft.keepass.free", name: "KeePassDX", week_sec: 0, total_sec: 0 },
+      ],
+    },
+    sites: [
+      { key: "github.com", visits: 420, week_visits: 61 },
+      { key: "stackoverflow.com", visits: 133, week_visits: 12 },
+      { key: "youtube.com", visits: 210, week_visits: 40 },
+      { key: "docs.python.org", visits: 64, week_visits: 9 },
+      { key: "klikbca.com", visits: 8, week_visits: 1 },
+    ],
   };
 }
 
@@ -130,6 +171,7 @@ export const mock = {
       data = { folder: "C:\\Users\\you\\AppData\\Local\\PipeStory\\souls", souls: [b("roast", "Affectionate teasing"), b("coach", "Encouraging"), b("noir", "A detective story"),
         { ...b("mbak-senja", "Penyiar radio malam yang membacakan harimu seperti request lagu"), name: "Mbak Senja", language: "id", version: 3, builtin: false }] };
     } else if (cmd === "export") data = { ok: true, path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\pipestory.pdf", episodes: 2, pages: 6 };
+    else if (cmd === "pick" && sub === "sources") data = pickDemo();
     else if (cmd === "voice") data = { ready: true, model: "small", model_label: "small (488 MB, recommended)", download_mb: 0, models: {}, installed_models: ["small"] };
     else data = { ok: true, message: "demo" };
     return { code: 0, data: data as T };

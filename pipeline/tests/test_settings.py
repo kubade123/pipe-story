@@ -73,8 +73,10 @@ def test_save_writes_utf8_without_bom_and_keeps_unknown_keys(tmp_path, monkeypat
     assert not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw
     t = tomllib.loads(raw.decode())
     assert t["poll_seconds"] == 5 and t["screenshots"]["enabled"] is False  # unknown keys kept, screenshots stay off (M5: a known section)
-    assert t["llm"] == {"num_ctx": 4096, "provider": "openai_compatible", "base_url": "http://localhost:20128/v1", "model": "cc/claude-sonnet-5-5", "allow_cloud": True}
-    assert "api_key_env" not in t["llm"]  # cleared field does not come back
+    # 0.10.1: each provider's settings in its own table; the flat keys are gone
+    assert t["llm"]["num_ctx"] == 4096 and t["llm"]["provider"] == "openai_compatible" and t["llm"]["allow_cloud"] is True
+    assert t["llm"]["openai_compatible"] == {"base_url": "http://localhost:20128/v1", "model": "cc/claude-sonnet-5-5"}
+    assert not {"base_url", "model", "api_key_env"} & set(t["llm"])  # cleared field does not come back
     assert t["denylist_domains"] == ["mybank.co.id", "bank.example.com"]
     assert t["stories_dir"] == r"C:\Users\Budi\Obsidian\PipeStory"
     assert t["profile"]["avoid_topics"] == ["salary", "my manager"]

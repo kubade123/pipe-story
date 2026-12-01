@@ -787,7 +787,7 @@
    },
    "privacy": {
     "legend": "Privasi",
-    "hint": "Yang disembunyikan tidak pernah dicatat atau disimpan. Satu per baris; * cocok dengan apa saja.",
+    "hint": "Yang disembunyikan tidak pernah dicatat atau disimpan. Pilih aplikasi dan situs web dari daftar; ketik judul jendela satu per baris. * cocok dengan apa saja.",
     "apps": "Aplikasi yang diabaikan sepenuhnya",
     "titles": "Judul jendela yang disembunyikan (kata atau pola)",
     "domains": "Situs web yang diabaikan",
@@ -908,7 +908,7 @@
     "meetings": "Rapat dan video",
     "passive": "Menonton, bukan diam",
     "passive_hint": "Waktu di aplikasi atau jendela ini dihitung sebagai rapat atau video, meski tanpa mengetik.",
-    "passive_apps": "Aplikasi (satu per baris)",
+    "passive_apps": "Aplikasi",
     "passive_titles": "Judul jendela yang mengandung (satu per baris)",
     "writes": "Siapa yang menulis kata-katanya",
     "writes_hint": "Pencerita hanya melihat fakta yang sudah dibersihkan, dan setiap angka yang ditulisnya dicek. Sekarang:",
@@ -1075,7 +1075,10 @@
    "payload_aria": "Data persis yang akan dikirim",
    "approve": "Aku setuju data seperti ini dikirim",
    "testing": "Mengetes…",
-   "test": "Tes koneksi"
+   "test": "Tes koneksi",
+   "endpoint": "Endpoint khusus (opsional, lanjutan)",
+   "endpoint_label": "Alamat endpoint",
+   "endpoint_hint": "Biarkan kosong untuk memakai API Claude resmi. Hanya untuk proxy kantor yang memakai API Anthropic (https)."
   },
   "souls": {
    "deleted": "{name} dihapus.",
@@ -1284,7 +1287,7 @@
     "legend": "Cara membaca hari",
     "hint": "Setiap hari dibuka sebagai Cerita. Data, Portofolio, Belajar, dan Seimbang disusun saat tabnya pertama kali dibuka.",
     "balance": "Tampilkan tab Seimbang (jeda, malam larut, ide-ide lembut)",
-    "sites": "Situs tambahan yang dihitung sebagai belajar (satu per baris)",
+    "sites": "Situs tambahan yang dihitung sebagai belajar",
     "sites_hint": "Situs dokumentasi, tanya-jawab, dan tutorial sudah dikenali; tambahkan wiki kantor atau situs kursusmu di sini."
    },
    "balance": {
@@ -1439,6 +1442,47 @@
     "other": "Pembaruan tidak bisa dipasang. Tidak ada yang berubah. Coba lagi nanti.",
     "browser": "Pembaruan dipasang oleh aplikasi PipeStory di Windows."
    }
+  },
+  "picker": {
+   "search_apps": "Cari aplikasi, mis. chrome atau Zoom",
+   "search_sites": "Cari situs web, mis. github",
+   "list_apps": "Aplikasi yang bisa dipilih",
+   "list_sites": "Situs web yang bisa dipilih",
+   "chosen": {
+    "other": "{count} dipilih"
+   },
+   "none": "Belum ada yang dipilih.",
+   "remove": "Hapus {name}",
+   "phone": "Ponsel",
+   "pattern": {
+    "other": "pola · cocok {count}"
+   },
+   "not_seen": "belum pernah terlihat",
+   "week": "{time} minggu ini",
+   "days": "{time} dalam {days} hari",
+   "seen": "baru-baru ini dipakai",
+   "installed": "terpasang",
+   "visits_week": {
+    "other": "{count} kunjungan minggu ini"
+   },
+   "visits_days": {
+    "other": "{count} kunjungan dalam {days} hari"
+   },
+   "add_custom": "Tambah sendiri: {value}",
+   "custom_apps": "aplikasi yang belum pernah terlihat, atau pola dengan *",
+   "custom_sites": "situs yang belum dikunjungi, atau pola seperti *.bank.example",
+   "bad_app": "Pakai nama file programnya (KeePassXC.exe), aplikasi ponsel (com.example.app) atau pola dengan * (KeePass*.exe).",
+   "bad_site": "Pakai nama situs seperti mybank.example atau pola seperti *.bank.example (tanpa spasi).",
+   "loading": "Mencari aplikasi dan situs web kamu…",
+   "no_match": "Tidak ada yang cocok. Tekan Enter untuk menambahkannya apa adanya.",
+   "empty_apps": "Belum ada aplikasi. Ketik nama program untuk menambahkannya.",
+   "empty_sites": "Belum ada situs web. Ketik nama situs untuk menambahkannya.",
+   "more": {
+    "other": "{count} lagi: ketik untuk mempersempit daftar."
+   },
+   "busy": "Sedang ada proses build, jadi aplikasi yang kamu pakai belum muncul. Buka lagi sebentar lagi.",
+   "hint_apps": "Dari aplikasi yang kamu pakai 90 hari terakhir, program di PC ini dan ponselmu. Daftar ini tidak pernah keluar dari PC ini.",
+   "hint_sites": "Dari situs web di riwayat Chrome kamu (nama situs saja). Daftar ini tidak pernah keluar dari PC ini."
   }
  },
  "souls": {
