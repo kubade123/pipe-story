@@ -194,8 +194,8 @@ fn extract(_exe: &str) -> Option<Vec<u8>> {
 
 // --------------------------------------------------------------- images --
 
-/// Any PNG as a SIZE x SIZE RGBA PNG (logos come in many sizes and color types).
-pub fn fit_png(b: &[u8]) -> Option<Vec<u8>> {
+/// Any PNG as RGBA pixels (width, height, 4 bytes per pixel).
+pub fn decode_rgba(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(b));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = dec.read_info().ok()?;
@@ -216,7 +216,13 @@ pub fn fit_png(b: &[u8]) -> Option<Vec<u8>> {
         png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         png::ColorType::Indexed => return None, // EXPAND turns palettes into RGB(A)
     };
-    if (w, h) == (SIZE, SIZE) && info.color_type == png::ColorType::Rgba {
+    Some((w, h, rgba))
+}
+
+/// Any PNG as a SIZE x SIZE RGBA PNG (logos come in many sizes and color types).
+pub fn fit_png(b: &[u8]) -> Option<Vec<u8>> {
+    let (w, h, rgba) = decode_rgba(b)?;
+    if (w, h) == (SIZE, SIZE) {
         return encode_png(w, h, &rgba);
     }
     // a logo that is not square sits in the middle of a square
@@ -791,5 +797,130 @@ mod tests {
                 && !valid_domain("GitHub.com")
                 && !valid_domain("a/b.c")
         );
+    }
+
+    /// Real icons from real files on a Windows PC (CI's runner image): the exes' own
+    /// icons and one Store app's logo, each a decodable 48 px PNG with real content.
+    /// PIPESTORY_ICON_TEST_OUT=<dir> keeps the PNGs (a CI artifact).
+    #[cfg(windows)]
+    #[test]
+    fn real_exes_and_a_store_app_have_real_icons() {
+        let home = tmp("win");
+        let out = std::env::var_os("PIPESTORY_ICON_TEST_OUT").map(PathBuf::from);
+        let keep = |name: &str, png: &[u8]| {
+            if let Some(d) = &out {
+                let _ = fs::create_dir_all(d);
+                let _ = fs::write(d.join(format!("{name}.png")), png);
+            }
+        };
+        // decodable, 48 px, at least 5 % drawn, more than one colour
+        let quality = |name: &str, png: &[u8]| -> Result<(), String> {
+            let (w, h, px) = decode_rgba(png).ok_or(format!("{name}: not a decodable PNG"))?;
+            let opaque: Vec<&[u8]> = px.chunks(4).filter(|p| p[3] > 32).collect();
+            let colors: std::collections::HashSet<[u8; 4]> = opaque
+                .iter()
+                .map(|p| [p[0] >> 3, p[1] >> 3, p[2] >> 3, p[3] >> 5])
+                .collect();
+            println!(
+                "{name}: {} bytes, {w}x{h}, {} pixels drawn, {} colors",
+                png.len(),
+                opaque.len(),
+                colors.len()
+            );
+            if (w, h) != (SIZE, SIZE) {
+                return Err(format!("{name}: {w}x{h}"));
+            }
+            if opaque.len() * 20 < (w * h) as usize {
+                return Err(format!("{name}: (almost) blank"));
+            }
+            if colors.len() < 4 {
+                return Err(format!("{name}: a single colour"));
+            }
+            Ok(())
+        };
+        let real = |name: &str, png: &[u8]| quality(name, png).unwrap_or_else(|e| panic!("{e}"));
+        let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+        let win = env("SystemRoot", "C:\\Windows");
+        let (pf, pf86) = (
+            env("ProgramFiles", "C:\\Program Files"),
+            env("ProgramFiles(x86)", "C:\\Program Files (x86)"),
+        );
+        let required = [
+            format!("{win}\\explorer.exe"),
+            format!("{win}\\System32\\notepad.exe"),
+        ];
+        let optional = [
+            format!("{pf86}\\Microsoft\\Edge\\Application\\msedge.exe"),
+            format!("{pf}\\Microsoft\\Edge\\Application\\msedge.exe"),
+            format!("{pf}\\Google\\Chrome\\Application\\chrome.exe"),
+            format!("{pf86}\\Google\\Chrome\\Application\\chrome.exe"),
+        ];
+        let mut done = 0;
+        for (exe, must) in required
+            .iter()
+            .map(|e| (e, true))
+            .chain(optional.iter().map(|e| (e, false)))
+        {
+            if !must && !Path::new(exe).exists() {
+                continue;
+            }
+            let name = Path::new(exe)
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            let png = exe_icon(&home, exe).unwrap_or_else(|| panic!("no icon from {exe}"));
+            real(&name, &png);
+            keep(&name, &png);
+            // cached: the second time comes from icons/pc/
+            assert!(
+                cache_file(&home, exe, mtime_secs(Path::new(exe)).unwrap()).exists(),
+                "{name} cached"
+            );
+            assert_eq!(exe_icon(&home, exe), Some(png));
+            done += 1;
+        }
+        assert!(done >= 3, "explorer, notepad and a browser ({done} icons)");
+        // a Store (UWP) app: the first installed package whose manifest names a logo we can read
+        let ps = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", "Get-AppxPackage | Where-Object { -not $_.IsFramework } | ForEach-Object { $_.InstallLocation }"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default();
+        let pkgs: Vec<PathBuf> = ps
+            .lines()
+            .map(|l| PathBuf::from(l.trim()))
+            .filter(|p| p.join("AppxManifest.xml").exists())
+            .collect();
+        println!("{} Store packages with a manifest", pkgs.len());
+        let uwp_name = |p: &Path| {
+            format!(
+                "uwp-{}",
+                p.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .split('_')
+                    .next()
+                    .unwrap_or("app")
+            )
+        };
+        let logos: Vec<(PathBuf, Vec<u8>)> = pkgs
+            .iter()
+            .filter_map(|p| store_logo(&p.join("app.exe")).map(|png| (p.clone(), png)))
+            .collect();
+        println!("{} of them gave a logo", logos.len());
+        match logos
+            .iter()
+            .find(|(p, png)| quality(&uwp_name(p), png).is_ok())
+        {
+            Some((p, png)) => keep(&uwp_name(p), png),
+            None => assert!(
+                pkgs.is_empty(),
+                "no real logo from any of {} Store packages ({} logos read)",
+                pkgs.len(),
+                logos.len()
+            ),
+        }
+        let _ = fs::remove_dir_all(&home);
     }
 }

@@ -15,6 +15,7 @@ real LLM is ever called."""
 
 from __future__ import annotations
 
+import base64
 import argparse
 import json
 import os
@@ -1159,11 +1160,54 @@ class UiTest:
         self.wait(lambda: self.css('[data-testid="stats-story"]'), 120, "Stats -> the Stats page")
         assert self.text('[data-testid="stats-story"]').strip(), "the Stats page has its paragraph"
         self.shot("stats-today")
+        self.real_icons()
         when = self.text('[data-testid="stats-when"]')
         self.click(self.one('[data-period="week"]'))
         self.wait(lambda: self.text('[data-testid="stats-when"]') != when, 120, "Stats -> Week")
         self.shot("stats-week")
         self.nav("home")
+
+    def real_icons(self) -> None:
+        """0.12: apps the collector recorded on this PC (apps.json: key -> exe path) show
+        their exe's own icon on Stats, extracted by the app (src-tauri/src/icons.rs) and
+        cached in icons/pc/. Each must be a real picture: 48 px, drawn, more than one colour."""
+        try:
+            paths = json.loads((DATA / "apps.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            paths = {}
+        print(f"  apps.json: {sorted(paths)}")
+        self.wait(lambda: self.css('[data-testid="stats-apps"] img[data-icon]'), 90, "a real app icon on Stats")
+        time.sleep(2)  # the rest of the batch
+        rows = self.d.execute_script("""
+          return [...document.querySelectorAll('[data-testid="stats-apps"] [data-app]')].map((b) => {
+            const i = b.querySelector('img[data-icon]');
+            if (!i) return { app: b.dataset.app };
+            const c = document.createElement('canvas');
+            c.width = i.naturalWidth; c.height = i.naturalHeight;
+            const x = c.getContext('2d');
+            x.drawImage(i, 0, 0);
+            const d = x.getImageData(0, 0, c.width, c.height).data;
+            const s = new Set(); let n = 0;
+            for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 32) { n++; s.add(((d[k] >> 3) << 15) | ((d[k + 1] >> 3) << 10) | ((d[k + 2] >> 3) << 5) | (d[k + 3] >> 5)); }
+            return { app: b.dataset.app, w: i.naturalWidth, h: i.naturalHeight, drawn: n, colors: s.size, src: i.src };
+          });""")
+        good = []
+        for r in rows:
+            if "src" not in r:
+                print(f"  stats: {r['app']}: letter tile")
+                continue
+            print(f"  stats: {r['app']}: icon {r['w']}x{r['h']}, {r['drawn']} pixels drawn, {r['colors']} colours")
+            if r["src"].startswith("data:image/png;base64,"):
+                (self.out / f"real-icon-{re.sub(r'[^A-Za-z0-9._-]', '_', r['app'])}.png").write_bytes(base64.b64decode(r["src"].split(",", 1)[1]))
+            if r["w"] == 48 and r["h"] == 48 and r["drawn"] * 20 >= 48 * 48 and r["colors"] >= 4:
+                good.append(r["app"])
+        assert good, f"no real (48 px, drawn, more than one colour) icon on Stats: {[(r['app'], r.get('colors')) for r in rows]}"
+        cached = list((DATA / "icons" / "pc").glob("*.png"))
+        assert cached, "the extracted icons are cached in icons/pc/"
+        print(f"  real icons on Stats: {good}; {len(cached)} cached in icons/pc/")
+        self.d.execute_script("document.querySelector('[data-testid=\"stats-apps\"]').scrollIntoView({block: 'center'})")
+        time.sleep(0.5)
+        self.shot("stats-real-icons")
 
     def data_folder_button(self) -> None:
         self.settings_tab("advanced")

@@ -2,7 +2,7 @@
 //! The code is the desktop app's own sync module (app/src-tauri/src/sync/).
 //!
 //!   pipestory-sync serve [--home DIR] [--bind IP] [--port N] [--advertise HOST]
-//!                        [--pair-file FILE] [--qr-svg FILE] [--for SECONDS]
+//!                        [--pair-file FILE] [--qr-svg FILE] [--for SECONDS] [--no-icons]
 //!   pipestory-sync devices [--home DIR]
 //!   pipestory-sync unpair DEVICE_ID [--home DIR]
 
@@ -52,6 +52,11 @@ fn main() {
             "--advertise" => opts.advertise = Some(val()),
             "--pair-file" => pair_file = Some(PathBuf::from(val())),
             "--qr-svg" => qr_file = Some(PathBuf::from(val())),
+            "--no-icons" => {
+                opts.no_icons = true;
+                i += 1;
+                continue;
+            }
             "--for" => run_for = Some(val().parse::<u64>().unwrap_or_else(|_| usage())),
             a if !a.starts_with("--") => {
                 positional.push(a.to_string());

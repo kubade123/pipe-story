@@ -101,6 +101,13 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("GET", "/v1/status") => status(sh, &dev),
                 ("POST", "/v1/usage") => usage(sh, &dev, &body()),
                 ("POST", "/v1/notes") => notes(sh, &dev, &body()),
+                ("GET" | "POST", "/v1/icons") if sh.no_icons => {
+                    log(
+                        &sh.home,
+                        &format!("{m} /v1/icons from {dev}: answered as a PC before 0.12 (404)"),
+                    );
+                    err(404, "no such call")
+                }
                 ("GET", "/v1/icons") => super::icons::list(&sh.home),
                 ("POST", "/v1/icons") => super::icons::receive(&sh.home, &body()),
                 ("GET", "/v1/episodes") => episodes(&sh.home),

@@ -146,6 +146,7 @@ fn pair_sync_read_unpair() {
         bind: Some("127.0.0.1".parse().unwrap()),
         port: Some(0),
         advertise: Some("10.0.2.2".into()),
+        ..Default::default()
     })
     .unwrap();
     let port = svc.addr().port();
@@ -477,6 +478,7 @@ fn wrong_secrets_close_pairing_and_attempts_are_limited() {
         bind: Some("127.0.0.1".parse().unwrap()),
         port: Some(0),
         advertise: None,
+        ..Default::default()
     })
     .unwrap();
     let port = svc.addr().port();
@@ -502,6 +504,7 @@ fn refuses_public_bind_address() {
         bind: Some("8.8.8.8".parse().unwrap()),
         port: Some(0),
         advertise: None,
+        ..Default::default()
     })
     .err()
     .unwrap();
@@ -516,6 +519,7 @@ fn default_listens_on_all_networks_and_offers_ranked_addresses() {
         bind: None,
         port: Some(0),
         advertise: None,
+        ..Default::default()
     });
     let svc = match r {
         Ok(s) => s,
@@ -560,6 +564,7 @@ fn a_busy_port_is_an_error_not_another_port() {
         bind: Some("127.0.0.1".parse().unwrap()),
         port: Some(port),
         advertise: None,
+        ..Default::default()
     })
     .err()
     .unwrap();

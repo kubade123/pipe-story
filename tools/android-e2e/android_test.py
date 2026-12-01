@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 import websocket  # websocket-client
@@ -36,6 +37,45 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class Fail(Exception):
     pass
+
+
+def png_pixels(b: bytes) -> tuple[int, int, list[tuple[int, ...]]]:
+    """Decode an 8-bit RGB/RGBA PNG (what Android's Bitmap.compress writes) to pixels."""
+    if b[:8] != b"\x89PNG\r\n\x1a\n":
+        raise Fail("not a PNG")
+    i, idat, w, h, depth, ct, inter = 8, b"", 0, 0, 0, 0, 0
+    while i < len(b):
+        n, t = int.from_bytes(b[i:i + 4], "big"), b[i + 4:i + 8]
+        d = b[i + 8:i + 8 + n]
+        i += 12 + n
+        if t == b"IHDR":
+            w, h, depth, ct, inter = int.from_bytes(d[0:4], "big"), int.from_bytes(d[4:8], "big"), d[8], d[9], d[12]
+        elif t == b"IDAT":
+            idat += d
+    if depth != 8 or inter != 0 or ct not in (2, 6):
+        raise Fail(f"unexpected PNG format (depth {depth}, colour type {ct}, interlace {inter})")
+    bpp = 4 if ct == 6 else 3
+    raw, stride, pos = zlib.decompress(idat), w * bpp, 0
+    prev, out = bytearray(stride), bytearray()
+    for _ in range(h):
+        f, line = raw[pos], bytearray(raw[pos + 1:pos + 1 + stride])
+        pos += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            up, c = prev[x], (prev[x - bpp] if x >= bpp else 0)
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + up) & 255
+            elif f == 3:
+                line[x] = (line[x] + ((a + up) >> 1)) & 255
+            elif f == 4:
+                pp = a + up - c
+                pa, pb, pc = abs(pp - a), abs(pp - up), abs(pp - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else up if pb <= pc else c)) & 255
+        out += line
+        prev = line
+    return w, h, [tuple(out[k:k + bpp]) + ((255,) if bpp == 3 else ()) for k in range(0, len(out), bpp)]
 
 
 def sh(*args: str, check: bool = True, timeout: int = 120, env=None) -> str:
@@ -190,6 +230,80 @@ class Run:
     def pipestory(self, *args: str, timeout: int = 300) -> str:
         return sh(sys.executable, "-m", "pipestory", *args, env=self.env, timeout=timeout)
 
+    # ------------------------------------------------------------- app icons --
+    def phone_icons(self, packages: set[str]) -> None:
+        """0.10 phone / 0.12 PC: the launcher icon of a real installed app the phone used
+        (Settings) arrives on the PC once, is a real picture, and is not sent again; then
+        the phone still syncs with a PC that has no /v1/icons (a PC before 0.12)."""
+        p = self.page
+        idx_f = self.home / "icons" / "phone" / "index.json"
+        png_f = self.home / "icons" / "phone" / "com.android.settings.png"
+        end = time.time() + 60
+        while time.time() < end and not png_f.exists():
+            time.sleep(1)
+        self.expect(png_f.exists(), "the Settings app's icon arrived on the PC (icons/phone/)")
+        idx = json.loads(idx_f.read_text(encoding="utf-8"))
+        ent = idx.get("com.android.settings", {})
+        png = png_f.read_bytes()
+        w, h, px = png_pixels(png)
+        drawn = [q for q in px if q[3] > 32]
+        colours = {(q[0] >> 3, q[1] >> 3, q[2] >> 3, q[3] >> 5) for q in drawn}
+        print(f"  phone icon com.android.settings: {len(png)} bytes, {w}x{h}, {len(drawn)} pixels drawn, {len(colours)} colours, label {ent.get('label')!r}", flush=True)
+        (self.out / "phone-icon-com.android.settings.png").write_bytes(png)
+        self.expect((w, h) == (96, 96) and len(drawn) * 20 >= w * h and len(colours) >= 4, "the icon is a real 96 px picture (drawn, more than one colour)")
+        import hashlib  # noqa: PLC0415
+        self.expect(ent.get("sha256") == hashlib.sha256(png).hexdigest() and ent.get("label"), "the PC's index has its hash and label")
+        stamp, mtime = ent.get("received_utc"), png_f.stat().st_mtime
+        # a second sync sends nothing (same icon, same hash)
+        r = p.phone("syncNow", {}).get("result", {})
+        print(f"  second sync: {r}", flush=True)
+        self.expect(not r.get("error") and r.get("sent_icons") == 0, "a second sync sends no icon")
+        idx2 = json.loads(idx_f.read_text(encoding="utf-8"))
+        self.expect(idx2["com.android.settings"]["received_utc"] == stamp and png_f.stat().st_mtime == mtime, "the PC's copy was not written again")
+        self.old_pc(packages)
+
+    def restart_sync(self, *extra: str) -> None:
+        subprocess.run(["pkill", "-f", "pipestory-sync serve"], check=False)
+        time.sleep(1)
+        log = open(self.out / f"pipestory-sync{'-old-pc' if extra else '-again'}.out", "w")  # noqa: SIM115
+        self.sync_proc = subprocess.Popen([self.a.sync_bin, "serve", "--home", str(self.home), "--bind", "127.0.0.1", "--port", "47823",
+                                           "--advertise", "10.0.2.2", *extra], env=self.env, stdout=log, stderr=subprocess.STDOUT)
+        import socket  # noqa: PLC0415
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", 47823), 0.5).close()
+                return
+            except OSError:
+                time.sleep(0.2)
+        raise Fail("pipestory-sync did not start again")
+
+    def old_pc(self, before: set[str]) -> None:
+        """New phone + old PC: the PC answers /v1/icons with 404; the sync still succeeds."""
+        p = self.page
+        self.restart_sync("--no-icons")
+        apps = adb("shell", "cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+        pkgs = {x.split("/")[0].strip() for x in apps.splitlines() if "/" in x}
+        pick = next((x for x in ("com.android.dialer", "com.android.contacts", "com.android.deskclock", "com.android.calendar", "com.android.camera2") if x in pkgs),
+                    next((x for x in sorted(pkgs) if x not in (PKG, "com.android.settings") and "launcher" not in x), None))
+        self.expect(pick, f"another installed app to use ({sorted(pkgs)})")
+        adb("shell", "monkey", "-p", pick, "-c", "android.intent.category.LAUNCHER", "1", timeout=60)
+        time.sleep(10)
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity", timeout=60)
+        time.sleep(2)
+        r = p.phone("syncNow", {}).get("result", {})
+        print(f"  sync with an old PC ({pick} used): {r}", flush=True)
+        self.expect(not r.get("error"), "a new phone syncs with a PC before 0.12 without an error")
+        rows = [json.loads(x) for f in (self.home / "inbox" / "android").glob("android-*/usage-*.jsonl") for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+        self.expect(pick in {r["package"] for r in rows}, f"the old PC still got the phone's usage ({pick})")
+        self.expect(not (self.home / "icons" / "phone" / f"{pick}.png").exists(), "the old PC got no icon")
+        log = (self.home / "logs" / "sync.log").read_text(encoding="utf-8", errors="replace")
+        self.expect("answered as a PC before 0.12" in log, "the phone asked for /v1/icons and got the old PC's answer")
+        # back to this version's PC: the icon the old PC could not take arrives now
+        self.restart_sync()
+        r = p.phone("syncNow", {}).get("result", {})
+        print(f"  sync with the new PC again: {r}", flush=True)
+        self.expect(not r.get("error") and (self.home / "icons" / "phone" / f"{pick}.png").exists(), f"{pick}'s icon arrives once the PC knows icons")
+
     # ------------------------------------------------------------------ steps --
     def main(self) -> None:
         a, p = self.a, self.page
@@ -268,6 +382,8 @@ class Run:
         self.expect(re.fullmatch(r"note-\d{8}T\d{6}Z-[0-9a-f]{8,}\.json", notes[0].name), "note file name follows NOTES_FORMAT")
         self.expect(nd["v"] == 1 and nd["kind"] == "text" and nd["source"] == "android" and nd["story_date"] == day
                     and nd["note_id"] == f"{nd['device_id']}-{notes[0].stem[5:]}" and "lunch with the team" in nd["text"], "note JSON v1 keys")
+
+        self.phone_icons(pk)
 
         # 5. the PC builds the day (fake LLM) with the phone's evening in it
         print(self.pipestory("simulate", "--scenario", "phone-evening-scroll", "--date", day, "--no-phone"), flush=True)
@@ -410,6 +526,7 @@ def main() -> int:
         except Exception:
             pass
     finally:
+        subprocess.run(["pkill", "-f", "pipestory-sync serve"], check=False)  # also one this test restarted
         (r.out / "steps.json").write_text(json.dumps(r.steps, indent=1), encoding="utf-8")
         try:
             (r.out / "logcat.txt").write_text(sh("adb", "logcat", "-d", "-t", "3000", check=False), encoding="utf-8")
