@@ -1,0 +1,37 @@
+name: spawn-bench (temporary, measurement only)
+on:
+  push:
+    branches: [stats-spawn]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pipeline/pyproject.toml
+      - name: build onefile and onedir
+        run: |
+          python -m pip install --upgrade pip && python -m pip install "./pipeline[build,anthropic]"
+          if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
+          $flags = @('--noconfirm', '--name', 'pipestory', '--collect-all', 'duckdb', '--collect-data', 'pipestory', '--collect-all', 'jsonschema',
+                     '--collect-all', 'jsonschema_specifications', '--hidden-import', 'anthropic', '--collect-submodules', 'anthropic', '--collect-all', 'fpdf')
+          pyinstaller @flags --onefile --distpath dist/onefile --workpath build/pyi1 --specpath build/pyi1 pipeline/pyinstaller_entry.py
+          if ($LASTEXITCODE -ne 0) { throw 'pyinstaller onefile failed' }
+          pyinstaller @flags --onedir --distpath dist/onedir --workpath build/pyi2 --specpath build/pyi2 pipeline/pyinstaller_entry.py
+          if ($LASTEXITCODE -ne 0) { throw 'pyinstaller onedir failed' }
+          Get-Item dist/onefile/pipestory.exe | Format-Table Name, Length
+          "onedir: {0:N1} MB in {1} files" -f ((Get-ChildItem dist/onedir/pipestory -Recurse | Measure-Object Length -Sum).Sum / 1MB), (Get-ChildItem dist/onedir/pipestory -Recurse -File).Count
+      - name: simulated 90-day journal
+        run: python tools/stats_bench.py build $env:RUNNER_TEMP\bench
+      - name: spawn timings (onefile vs onedir)
+        run: python tools/ci/spawn_bench.py $env:RUNNER_TEMP\bench onefile=dist\onefile\pipestory.exe onedir=dist\onedir\pipestory\pipestory.exe --runs 9 | Tee-Object -FilePath spawn.md
+      - name: python -m and in-process (what a long-lived process would cost per answer)
+        run: python tools/stats_bench.py time $env:RUNNER_TEMP\bench --runs 5
+      - name: spawn timings again (order swapped)
+        run: python tools/ci/spawn_bench.py $env:RUNNER_TEMP\bench onedir=dist\onedir\pipestory\pipestory.exe onefile=dist\onefile\pipestory.exe --runs 9
