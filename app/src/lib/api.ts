@@ -31,12 +31,15 @@ interface CliResult<T> {
   json: T | null;
   stdout: string;
   stderr: string;
+  timed_out?: boolean;
 }
 
-/** Runs `pipestory <args>`; the answer is its JSON line. Plain error text otherwise. */
-export async function cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
+/** Runs `pipestory <args>`; the answer is its JSON line. Plain error text otherwise.
+ *  With `timeoutMs` the app stops the pipeline when it takes longer (0.15.1). */
+export async function cli<T>(args: string[], stdin?: string, timeoutMs?: number): Promise<{ code: number; data: T }> {
   if (!inTauri()) return mock.cli<T>(args, stdin);
-  const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null });
+  const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null, timeoutMs: timeoutMs ?? null });
+  if (r.timed_out) throw new Error(t("ui.errors.timed_out", { s: Math.round((timeoutMs ?? 0) / 1000) }));
   if (r.json === null) {
     const msg = (r.stderr || r.stdout || "").trim() || t("ui.errors.stopped", { code: r.code });
     throw new Error(msg);
@@ -124,10 +127,12 @@ export const pickSources = async () => (await cli<PickSources>(["pick", "sources
 // ------------------------------------------------------------------- stats --
 
 /** 0.11 Stats page: a day, week or month (read-only, local, no storyteller call). */
+/** The Stats page never waits longer than this for an answer (0.15.1). */
+export const STATS_TIMEOUT_MS = 20_000;
 export const statsShow = async (period: "day" | "week" | "month", date: string) =>
-  (await cli<import("./stats/types").StatsPage | { ok: false; message: string }>(["stats", "show", "--period", period, "--date", date])).data;
+  (await cli<import("./stats/types").StatsPage | { ok: false; message: string }>(["stats", "show", "--period", period, "--date", date], undefined, STATS_TIMEOUT_MS)).data;
 export const statsApp = async (name: string, date: string) =>
-  (await cli<import("./stats/types").AppHistory | { ok: false; message: string }>(["stats", "app", "--name", name, "--date", date])).data;
+  (await cli<import("./stats/types").AppHistory | { ok: false; message: string }>(["stats", "app", "--name", name, "--date", date], undefined, STATS_TIMEOUT_MS)).data;
 
 // ------------------------------------------------------------------ health --
 

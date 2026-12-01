@@ -22,6 +22,8 @@
   let openApp = $state("");
   let history = $state<AppHistory | null>(null);
   let histLoading = $state(false);
+  let copied = $state(false);
+  let crash: unknown = null; // a drawing error caught by the boundary, for "copy details"
   let seq = 0;
 
   const PERIODS: Period[] = ["day", "week", "month"];
@@ -47,6 +49,19 @@
       if (my === seq) error = String(e instanceof Error ? e.message : e);
     } finally {
       if (my === seq) loading = false;
+    }
+  }
+
+  /** What the owner can paste into a bug report: the error, the page asked for, the app. */
+  async function copyDetails(message: string) {
+    const stack = crash instanceof Error && crash.stack ? crash.stack.split("\n").slice(0, 8).join("\n") : "";
+    const text = [`PipeStory Stats: ${message}`, `period=${period} date=${date} lang=${i18n.lang}`, navigator.userAgent, stack].filter(Boolean).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+      setTimeout(() => (copied = false), 2000);
+    } catch {
+      copied = false;
     }
   }
 
@@ -110,11 +125,12 @@
   const hasPhone = $derived(bars.some((b) => b.phone_sec > 0));
   const appMax = $derived(Math.max(1, ...(s?.apps ?? []).map((a) => a.sec)));
   const siteMax = $derived(Math.max(1, ...(s?.sites ?? []).map((x) => x.sec)));
-  // donut: the biggest six categories, the rest together
+  // donut: the biggest six named categories; "other" (unknown apps) and the rest together
+  // in ONE "other" slice. 0.15.1: a second "other" was a duplicate key and the page never drew.
   const donut = $derived.by(() => {
     const cats = s?.categories ?? [];
-    const top = cats.slice(0, 6);
-    const rest = cats.slice(6).reduce((a, c) => a + c.sec, 0);
+    const top = cats.filter((c) => c.key !== "other").slice(0, 6);
+    const rest = Math.max(0, (s?.screen_sec ?? 0) - top.reduce((a, c) => a + c.sec, 0));
     const restPct = pctOf(rest, s?.screen_sec ?? 0);
     const all = (restPct >= 1 ? [...top, { key: "other", sec: rest, pct: restPct }] : top).filter((c) => c.pct >= 1);
     const total = all.reduce((a, c) => a + c.sec, 0) || 1;
@@ -168,10 +184,28 @@
     </div>
   </div>
 
+  {#snippet problem(message: string, retry: () => void)}
+    <div class="notice err st-problem" role="alert" data-testid="stats-error">
+      <p>{t("ui.stats.failed", { error: message })}</p>
+      <p class="st-actions">
+        <button type="button" class="chip" data-action="stats-retry" onclick={retry}>{t("ui.stats.retry")}</button>
+        <button type="button" class="chip quiet" data-action="stats-copy" onclick={() => copyDetails(message)}>{copied ? t("ui.stats.copied") : t("ui.stats.copy_details")}</button>
+      </p>
+    </div>
+  {/snippet}
+
+  <svelte:boundary onerror={(e) => (crash = e)}>
   {#if error}
-    <p class="notice err" role="alert">{t("ui.stats.failed", { error })}</p>
+    {@render problem(error, load)}
   {:else if !page}
-    <p class="hint" aria-live="polite">{t("ui.stats.loading")}</p>
+    <!-- 0.15.1: a skeleton shaped like the page (story, number cards, chart, apps) -->
+    <div class="st-skel" data-testid="stats-skeleton" aria-busy="true">
+      <p class="sr-only" aria-live="polite">{t("ui.stats.loading")}</p>
+      <div class="sk-words" aria-hidden="true"><i class="sk" style="width: 96%"></i><i class="sk" style="width: 88%"></i><i class="sk" style="width: 92%"></i><i class="sk" style="width: 54%"></i></div>
+      <div class="sk-tiles" aria-hidden="true"><i class="sk big"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
+      <div class="sk-chart" aria-hidden="true">{#each [28, 44, 62, 38, 80, 70, 52, 90, 66, 40, 58, 34] as h, i (i)}<i class="sk" style="height: {h}%"></i>{/each}</div>
+      <div class="sk-apps" aria-hidden="true">{#each [86, 64, 48, 32, 20] as w, i (i)}<div><i class="sk dot"></i><i class="sk" style="width: {w}%"></i></div>{/each}</div>
+    </div>
   {:else}
     <div class="st-body" class:dim={loading} aria-busy={loading}>
       {#if page.busy}<p class="hint note">{t("ui.stats.busy")}</p>{/if}
@@ -348,6 +382,10 @@
       <p class="st-foot hint">{t("ui.stats.privacy")}</p>
     </div>
   {/if}
+    {#snippet failed(e, reset)}
+      {@render problem(String(e instanceof Error ? e.message : e), () => { page = null; crash = null; reset(); load(); })}
+    {/snippet}
+  </svelte:boundary>
 </section>
 
 <style>
@@ -361,6 +399,24 @@
   .flip { display: inline-flex; transform: scaleX(-1); }
   .st-when { font-weight: 600; font-size: 14.5px; min-width: 0; }
   .picker input { font: inherit; font-size: 13px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-2); border-radius: 8px; padding: 4px 8px; color-scheme: light dark; }
+  .st-skel { display: grid; gap: 22px; }
+  .sk { display: block; background: linear-gradient(90deg, var(--bg-3) 0%, var(--bg-2) 50%, var(--bg-3) 100%); background-size: 200% 100%; border-radius: 6px; animation: sk-shimmer 1.4s ease-in-out infinite; }
+  .sk-words { display: grid; gap: 10px; border-left: 3px solid var(--rule-2); padding: 4px 0 4px 18px; max-width: 720px; }
+  .sk-words .sk { height: 16px; }
+  .sk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+  .sk-tiles .sk { height: 78px; border-radius: 10px; }
+  .sk-tiles .sk.big { grid-column: span 2; }
+  .sk-chart { display: flex; align-items: flex-end; gap: 6px; height: 140px; border-bottom: 1px solid var(--rule); }
+  .sk-chart .sk { flex: 1; border-radius: 4px 4px 0 0; }
+  .sk-apps { display: grid; gap: 12px; }
+  .sk-apps div { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .sk-apps .sk { height: 14px; }
+  .sk-apps .sk.dot { width: 32px; height: 32px; border-radius: 8px; }
+  @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--bg-3); } }
+  @media (max-width: 520px) { .sk-tiles .sk.big { grid-column: auto; } }
+  .st-problem p { margin: 0 0 8px; }
+  .st-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .st-body.dim { opacity: .55; transition: opacity .15s; }
   .words { font-family: var(--serif); font-size: clamp(17px, 2.1vw, 19.5px); line-height: 1.62; border-left: 3px solid var(--rail); padding: 4px 0 4px 18px; margin: 0 0 26px; max-width: 720px; }
   .words p { margin: 0 0 8px; }

@@ -595,7 +595,8 @@
   "errors": {
    "needs_app": "This needs the PipeStory app (it runs the pipeline).",
    "no_episode": "no episode for {date}",
-   "stopped": "the pipeline stopped with code {code}"
+   "stopped": "the pipeline stopped with code {code}",
+   "timed_out": "the pipeline did not answer within {s} s and was stopped"
   },
   "voices": {
    "roast": "Roast",
@@ -1641,6 +1642,9 @@
    "back_today": "Back to today",
    "range": "{from} – {to}",
    "failed": "Could not count the stats: {error}",
+   "retry": "Try again",
+   "copy_details": "Copy details",
+   "copied": "Copied",
    "loading": "Counting…",
    "busy": "A morning build is running; finished days come back in a moment.",
    "in_words": "In words",
