@@ -21,11 +21,20 @@
 
   const voices = $derived([...BUILTIN_VOICES.map((v) => ({ id: v as string, name: t(`ui.voices.${v}`) })), ...souls.filter((s) => !s.builtin).map((s) => ({ id: s.slug, name: s.name }))]);
 
+  // Only the latest load applies, and it never overwrites what the owner typed meanwhile
+  // (opening the panel and switching the language both load; typing right away used to
+  // be wiped by a load that finished later, and saving then deleted the sample).
+  let seq = 0;
+  let dirty = false;
+
   async function load(l?: string) {
+    const my = ++seq;
     try {
-      info = await styleShow(l);
-      lang = info.lang;
-      text = info.text;
+      const r = await styleShow(l);
+      if (my !== seq) return;
+      info = r;
+      lang = r.lang;
+      if (!dirty) text = r.text;
       err = "";
     } catch (e) {
       err = String(e);
@@ -37,6 +46,7 @@
     try {
       await styleSave(lang, text);
       note = text.trim() ? msg("ui.style.saved") : msg("ui.style.deleted");
+      dirty = false;
       await load(lang);
     } catch (e) {
       err = String(e);
@@ -77,12 +87,12 @@
   <p class="hint">{t("ui.style.hint")}</p>
   <div class="row">
     <label for="style-lang">{t("ui.style.language")}</label>
-    <select id="style-lang" bind:value={lang} onchange={() => load(lang)}>
+    <select id="style-lang" bind:value={lang} onchange={() => { dirty = false; load(lang); }}>
       {#each LANGS as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
     </select>
   </div>
   <label for="style-text">{t("ui.style.label")}</label>
-  <textarea id="style-text" rows="6" bind:value={text} maxlength="8000" placeholder={t("ui.common.eg", { x: t("ui.style.placeholder") })}></textarea>
+  <textarea id="style-text" rows="6" bind:value={text} oninput={() => (dirty = true)} maxlength="8000" placeholder={t("ui.common.eg", { x: t("ui.style.placeholder") })}></textarea>
   <div class="row">
     <button type="button" class="btn" data-action="style-transcripts" onclick={pickTranscripts}>{t("ui.style.transcripts")}</button>
     <button type="button" class="btn primary" data-action="style-save" disabled={busy !== ""} onclick={save}>{t("ui.style.save")}</button>
@@ -91,7 +101,7 @@
     {#if transcripts.length}
       <ul class="transcripts">
         {#each transcripts as tr, i (i)}
-          <li><button type="button" class="linkish" onclick={() => { text = (text ? text + "\n\n" : "") + tr.text; transcripts = null; }}>{tr.date} {tr.time}</button> {tr.text.slice(0, 90)}…</li>
+          <li><button type="button" class="linkish" onclick={() => { text = (text ? text + "\n\n" : "") + tr.text; dirty = true; transcripts = null; }}>{tr.date} {tr.time}</button> {tr.text.slice(0, 90)}…</li>
         {/each}
       </ul>
     {:else}
