@@ -3,6 +3,7 @@
   // above every page while a newer version is known; installing waits for a running
   // episode build and stops the recorder first (src-tauri/src/updates.rs).
   import Icon from "./Icon.svelte";
+  import NoteLine from "./NoteLine.svelte";
   import { t, tm } from "./i18n.svelte";
   import { bannerVisible, installNow, later, upd } from "./update-state.svelte";
   import { mb, noteLines, notesFor, percent } from "./updates";
@@ -43,7 +44,7 @@
     {#if upd.notesOpen && v && !upd.progress}
       <div class="notes" data-testid="update-notes">
         <h3>{t("ui.updates.notes_title", { version: v.version })}</h3>
-        <ul>{#each noteLines(notesFor(v)) as l, i (i)}<li>{l}</li>{/each}</ul>
+        <ul>{#each noteLines(notesFor(v)) as l, i (i)}<li><NoteLine line={l} /></li>{/each}</ul>
         <p class="hint">{t("ui.updates.keeps")}</p>
         {#if v.url}<p class="hint"><a href={v.url} target="_blank" rel="noreferrer">{t("ui.updates.release_page")}</a></p>{/if}
       </div>

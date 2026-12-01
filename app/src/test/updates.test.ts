@@ -4,7 +4,8 @@ import UpdateBanner from "../lib/UpdateBanner.svelte";
 import Updates from "../lib/settings/Updates.svelte";
 import { setLang } from "../lib/i18n.svelte";
 import { upd } from "../lib/update-state.svelte";
-import { isNewer, noteLines, notesFor, percent, type UpdateStatus } from "../lib/updates";
+import { inline, isNewer, noteLines, notesFor, percent, plain, type UpdateStatus } from "../lib/updates";
+import NoteLine from "../lib/NoteLine.svelte";
 
 const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   auto: true,
@@ -19,7 +20,7 @@ const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
   installing: false,
   ...over,
 });
-const info = { version: "0.10.1", current: "0.10.0", notes: { en: "- Faster mornings\n- **Fix**: tray", id: "- Pagi lebih cepat" } };
+const info = { version: "0.10.1", current: "0.10.0", notes: { en: "- Faster mornings\n- **Fix**: tray, *Later* works", id: "- Pagi lebih cepat" } };
 
 describe("version compare", () => {
   it("offers only newer versions", () => {
@@ -43,7 +44,21 @@ describe("notes", () => {
     expect(notesFor(null)).toBe("");
   });
   it("turns a Markdown list into lines", () => {
-    expect(noteLines("## 0.10.1\n- Faster mornings\n* **Fix**: tray\n\n")).toEqual(["Faster mornings", "Fix: tray"]);
+    expect(noteLines("## 0.10.1\n- Faster mornings\n* **Fix**: tray\n\n")).toEqual(["Faster mornings", "**Fix**: tray"]);
+  });
+  it("renders a safe Markdown subset: bold, italic, https links, never HTML", () => {
+    expect(inline("**Updates** arrive: *What's new*, _Later_ and [notes](https://github.com/x)")).toEqual([
+      { text: "Updates", bold: true }, { text: " arrive: " }, { text: "What's new", italic: true }, { text: ", " },
+      { text: "Later", italic: true }, { text: " and " }, { text: "notes", href: "https://github.com/x" },
+    ]);
+    expect(plain("*Install & restart* or *Later*")).toBe("Install & restart or Later");
+    expect(plain("snake_case_name stays, 2 * 3 * 4 stays")).toBe("snake_case_name stays, 2 * 3 * 4 stays");
+    expect(inline("[x](javascript:alert(1))").some((s) => s.href)).toBe(false);
+    render(NoteLine, { line: "<img src=x onerror=alert(1)> **bold** [a](https://e.x)" });
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.body.textContent).toContain("<img src=x onerror=alert(1)> bold a");
+    expect(document.querySelector("b")?.textContent).toBe("bold");
+    expect(document.querySelector("a")?.getAttribute("href")).toBe("https://e.x");
   });
   it("download percent", () => {
     expect(percent({ stage: "download", received: 50, total: 200 })).toBe(25);
@@ -63,7 +78,8 @@ describe("banner", () => {
     expect(screen.getByText("Install & restart")).toBeTruthy();
     await fireEvent.click(screen.getByText("What's new"));
     expect(screen.getByText("Faster mornings")).toBeTruthy();
-    await fireEvent.click(screen.getByText("Later"));
+    expect(screen.getByTestId("update-notes").textContent).not.toContain("*");
+    await fireEvent.click(document.querySelector('[data-action="update-later"]')!);
     expect(screen.queryByTestId("update-banner")).toBeNull();
   });
   it("shows download progress", () => {

@@ -36,8 +36,8 @@ const INFO: PhoneUpdateInfo = {
   version_code: 901,
   date: "2026-12-02T09:00:00Z",
   notes: {
-    en: "- Updates arrive in the app.\n- Faster sync after the PC wakes up.",
-    id: "- Pembaruan datang lewat aplikasi.\n- Sinkron lebih cepat setelah PC bangun.",
+    en: "- **Updates arrive in the app**: tap *Download & install*.\n- Faster sync after the PC wakes up.",
+    id: "- **Pembaruan datang lewat aplikasi**: ketuk *Unduh & pasang*.\n- Sinkron lebih cepat setelah PC bangun.",
   },
 };
 const stageOf: Record<string, PhoneUpdateState["stage"]> = {

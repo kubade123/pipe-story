@@ -5,6 +5,7 @@
   import { busy, pct } from "./updates";
   import { checkPhoneNow, downloadPhoneUpdate, installPhoneUpdate, laterPhone, openUnknownSources, phoneNotes, pu, setPhoneUpdates } from "./update-state.svelte";
   import { t } from "$shared/i18n.svelte";
+  import NoteLine from "$shared/NoteLine.svelte";
 
   let { kind }: { kind: "banner" | "settings" } = $props();
   const s = $derived(pu.s);
@@ -50,7 +51,7 @@
         </div>
       {/if}
       {#if pu.notes}
-        <ul class="unotes" data-testid="update-notes">{#each phoneNotes(s) as l, i (i)}<li>{l}</li>{/each}</ul>
+        <ul class="unotes" data-testid="update-notes">{#each phoneNotes(s) as l, i (i)}<li><NoteLine line={l} /></li>{/each}</ul>
         <p class="hint">{t("phone.updates.keeps")}</p>
       {/if}
       {@render progress()}
@@ -70,7 +71,7 @@
     <p class="hint">{t("phone.updates.version", { version: s.current })} · {s.last_check_utc ? t("phone.updates.last_check", { when: ago(s.last_check_utc) }) : t("phone.updates.never_checked")}</p>
     {#if v}
       <p data-testid="update-available"><b>{t("phone.updates.available", { version: v.version })}</b></p>
-      <ul class="unotes">{#each phoneNotes(s) as l, i (i)}<li>{l}</li>{/each}</ul>
+      <ul class="unotes">{#each phoneNotes(s) as l, i (i)}<li><NoteLine line={l} /></li>{/each}</ul>
       {#if !busy(s) && s.stage !== "needs_permission"}<button type="button" class="btn primary block" data-action="update-download-settings" onclick={() => downloadPhoneUpdate()}>{t("phone.updates.download")}</button>{/if}
       {@render progress()}
     {:else if s.last_error}

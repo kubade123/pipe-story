@@ -189,9 +189,12 @@ class Run:
                              self.ok("Install & restart" in banner.text and "Later" in banner.text, "Install & restart · Later")])
         ui.click(ui.one('[data-action="update-notes"]'))
         notes = ui.one('[data-testid="update-notes"]')
-        self.step("banner-whats-new", [self.ok("Updates arrive in the app" in notes.text, "What's new shows the release notes")])
+        self.step("banner-whats-new", [self.ok("Updates arrive in the app" in notes.text, "What's new shows the release notes"),
+                                       self.ok("*" not in notes.text and "*" not in banner.text, "no Markdown asterisks shown"),
+                                       self.ok(ui.css('[data-testid="update-notes"] li b'), "bold rendered as bold")])
         ui.d.execute_script("document.querySelector('[data-testid=updates]').scrollIntoView({block: 'start'})")
-        self.step("settings-updates-available", [self.ok(f"PipeStory {new_version} is ready" in ui.text('[data-testid="update-result"]'), "Settings › App › Updates shows it")])
+        self.step("settings-updates-available", [self.ok(f"PipeStory {new_version} is ready" in ui.text('[data-testid="update-result"]'), "Settings › App › Updates shows it"),
+                                                 self.ok("*" not in ui.text('[data-testid="update-result"]'), "no Markdown asterisks in Settings")])
 
         # 3. bad signature: refused, nothing changes
         ui.d.execute_script("window.scrollTo(0, 0)")

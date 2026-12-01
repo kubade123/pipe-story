@@ -47,8 +47,8 @@ const DEMO: UpdateInfo = {
   current: "0.10.0",
   date: "2026-12-02T09:00:00Z",
   notes: {
-    en: "- Updates arrive in the app: a quiet note when a new version is ready, installed when you say so.\n- Faster morning episodes.\n- Fix: the tray icon after sleep.",
-    id: "- Pembaruan datang lewat aplikasi: kabar pelan saat versi baru siap, dipasang saat kamu mau.\n- Episode pagi lebih cepat.\n- Perbaikan: ikon tray setelah sleep.",
+    en: "- **Updates arrive in the app**: a quiet note when a new version is ready, installed when you choose *Install & restart*.\n- Faster morning episodes.\n- Fix: the tray icon after sleep ([details](https://github.com/kubade123/pipe-story/releases)).",
+    id: "- **Pembaruan datang lewat aplikasi**: kabar pelan saat versi baru siap, dipasang saat kamu memilih *Pasang & mulai ulang*.\n- Episode pagi lebih cepat.\n- Perbaikan: ikon tray setelah sleep ([detail](https://github.com/kubade123/pipe-story/releases)).",
   },
   url: "https://github.com/kubade123/pipe-story/releases",
 };
@@ -143,12 +143,45 @@ export function notesFor(info: UpdateInfo | null, lang = i18n.lang): string {
   return info.notes[lang] ?? info.notes.en ?? Object.values(info.notes)[0] ?? "";
 }
 
-/** Notes are short Markdown lists: lines without the "- " bullets. */
+/** Notes are short Markdown lists: one entry per list item (bullets and headings dropped;
+ *  the inline Markdown is kept for `inline()`). */
 export function noteLines(text: string): string[] {
   return text
     .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*[-*•]\s+/, "").replace(/\*\*(.+?)\*\*/g, "$1").trim())
+    .map((l) => l.replace(/^\s*[-*•]\s+/, "").trim())
     .filter((l) => l && !l.startsWith("#"));
+}
+
+/** One piece of a note line: text, optionally bold / italic / a link. */
+export interface Seg {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  href?: string;
+}
+
+// **bold**, __bold__, *italic*, _italic_, [text](https://...) — nothing else (no HTML:
+// the pieces are rendered as text nodes, links only to https)
+const INLINE = /\*\*(.+?)\*\*|__(.+?)__|\*(\S(?:.*?\S)?)\*|(?<![\w])_(\S(?:.*?\S)?)_(?![\w])|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g;
+
+/** A safe subset of inline Markdown -> segments (Markdown markers never shown). */
+export function inline(line: string): Seg[] {
+  const out: Seg[] = [];
+  let last = 0;
+  for (const m of line.matchAll(INLINE)) {
+    if (m.index! > last) out.push({ text: line.slice(last, m.index) });
+    if (m[1] !== undefined || m[2] !== undefined) out.push({ text: plain(m[1] ?? m[2]), bold: true });
+    else if (m[3] !== undefined || m[4] !== undefined) out.push({ text: plain(m[3] ?? m[4]), italic: true });
+    else out.push({ text: plain(m[5]), href: m[6] });
+    last = m.index! + m[0].length;
+  }
+  if (last < line.length) out.push({ text: line.slice(last) });
+  return out.filter((x) => x.text);
+}
+
+/** The line as plain text (markers removed). */
+export function plain(line: string): string {
+  return inline(line).map((x) => x.text).join("");
 }
 
 export function percent(p: UpdateProgress | null): number | null {

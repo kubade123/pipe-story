@@ -264,7 +264,9 @@ async function desktopScreens(ctx, base, L, size) {
   await upd("available", async (u) => {
     await shot(u, `${n++}-update-banner`, L, size, [t("ui.updates.ready", { version: "0.10.1" }), t("ui.updates.whats_new"), t("ui.updates.install"), t("ui.updates.later")]);
     await u.click('[data-action="update-notes"]');
-    await shot(u, `${n++}-update-whats-new`, L, size, [t("ui.updates.notes_title", { version: "0.10.1" }), t("ui.updates.keeps"), [await visible(u, '[data-testid="update-notes"] li') === 3, "3 notes"]]);
+    await shot(u, `${n++}-update-whats-new`, L, size, [t("ui.updates.notes_title", { version: "0.10.1" }), t("ui.updates.keeps"), [await visible(u, '[data-testid="update-notes"] li') === 3, "3 notes"],
+      [!(await u.textContent('[data-testid="update-notes"]')).includes("*"), "no Markdown asterisks in the notes"],
+      [await visible(u, '[data-testid="update-notes"] li b') === 1 && await visible(u, '[data-testid="update-notes"] li i') === 1, "bold and italic rendered"]]);
     await toUpdates(u);
     await shot(u, `${n++}-settings-updates-available`, L, size, [t("ui.updates.title"), t("ui.updates.privacy"), t("ui.updates.auto"), t("ui.updates.channel"), t("ui.updates.check_now"),
       t("ui.updates.version", { version: "0.10.0" }), [await u.isChecked("#u-auto"), "automatic checks on by default"], [await u.inputValue("#u-channel") === "preview", "Preview channel by default"]]);
@@ -341,7 +343,9 @@ async function phoneScreens(ctx, base, L, size) {
   };
   await pu("available", "p11-update-banner", async (q) => {
     await q.click('[data-action="update-notes"]');
-    return [t("phone.updates.available", { version: "0.9.1" }), t("phone.updates.download"), t("phone.updates.later"), t("phone.updates.keeps")];
+    const notes = await q.textContent('[data-testid="update-notes"]');
+    return [t("phone.updates.available", { version: "0.9.1" }), t("phone.updates.download"), t("phone.updates.later"), t("phone.updates.keeps"),
+      [!notes.includes("*"), "no Markdown asterisks in the notes"], [await visible(q, '[data-testid="update-notes"] li b') === 1, "bold rendered"]];
   });
   await pu("downloading", "p12-update-downloading", async () => [t("phone.updates.downloading", { percent: 40 })]);
   await pu("verifying", "p13-update-verifying", async () => [t("phone.updates.verifying")]);

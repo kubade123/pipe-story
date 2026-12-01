@@ -109,7 +109,10 @@ class Run:
         self.shot("update-available", [self.ok(f"Update available: PipeStory {good['version']}" in p.text(), "banner: Update available"),
                                        self.ok("Download & install" in p.text(), "Download & install")])
         p.tap("[data-action=update-notes]")
-        self.shot("update-whats-new", [self.ok("Updates without the Play Store" in p.text(), "What's new (release notes)")])
+        notes = p.eval("document.querySelector('[data-testid=update-notes]').innerText") or ""
+        self.shot("update-whats-new", [self.ok("Updates without the Play Store" in notes, "What's new (release notes)"),
+                                       self.ok("*" not in notes and "*" not in p.text(), "no Markdown asterisks shown"),
+                                       self.ok(p.eval("!!document.querySelector('[data-testid=update-notes] li b')"), "bold rendered as bold")])
         p.tap("[data-action=update-download]")
         st = self.wait_stage({"error", "verified", "needs_permission"})
         p.wait("!!document.querySelector('[data-testid=update-error]')", "the refusal")
@@ -122,7 +125,8 @@ class Run:
         p.tap("[data-action=update-download]")
         st = self.wait_stage({"error", "verified", "needs_permission"})
         p.wait("document.body.innerText.includes(\"PipeStory's key\")", "the refusal")
-        self.shot("refused-wrong-signer", [self.ok(st["stage"] == "error" and "err.signer" in (st["error"] or ""), f"refused: signer ({st['error']})"),
+        self.shot("refused-wrong-signer", [self.ok("*" not in p.text(), "no Markdown asterisks shown"),
+                                           self.ok(st["stage"] == "error" and "err.signer" in (st["error"] or ""), f"refused: signer ({st['error']})"),
                                            self.ok(self.installed_code() == old_code, "nothing installed")])
 
         # 3. the real one: verified, then the one-time Install unknown apps step

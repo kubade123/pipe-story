@@ -5,6 +5,7 @@
   import { checkNow, installNow, setUpdates, upd } from "../update-state.svelte";
   import { notesFor, noteLines } from "../updates";
   import Row from "./Row.svelte";
+  import NoteLine from "../NoteLine.svelte";
 
   let { page = "settings:app" }: { page?: string } = $props();
   const s = $derived(upd.status);
@@ -31,7 +32,7 @@
       {#if avail}
         <div class="notice">
           <p><b>{t("ui.updates.ready", { version: avail.version })}</b></p>
-          <ul class="notes">{#each noteLines(notesFor(avail)) as l, i (i)}<li>{l}</li>{/each}</ul>
+          <ul class="notes">{#each noteLines(notesFor(avail)) as l, i (i)}<li><NoteLine line={l} /></li>{/each}</ul>
           <button type="button" class="btn small primary" data-action="update-install-settings" disabled={!!upd.progress} onclick={() => installNow(page)}>{t("ui.updates.install")}</button>
         </div>
       {:else if s.last_error && s.last_check_utc}
