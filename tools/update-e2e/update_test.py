@@ -158,7 +158,6 @@ class Run:
         (DATA / "app_state.json").write_text('{"collector": "on"}', encoding="utf-8")
         (DATA / "updates.json").write_text('{"auto": false}', encoding="utf-8")
         (DATA / "keep-me.txt").write_text("journal", encoding="utf-8")
-        toml_before = (DATA / "pipestory.toml").read_bytes()
 
         os.environ["PIPESTORY_UPDATE_FEED"] = f"http://127.0.0.1:{a.port}/latest.json"
         os.environ["PIPESTORY_NO_TOAST"] = "1"
@@ -214,6 +213,9 @@ class Run:
 
         # 4. Install & restart from Settings › App (the page it must come back to)
         feed.mode = "good"
+        # the settings as they are when the update starts (the language switch above rewrote them)
+        time.sleep(2)
+        toml_before = (DATA / "pipestory.toml").read_bytes()
         old_pids = set(app_processes())
         ui.d.execute_script("document.querySelector('[data-testid=updates]').scrollIntoView({block: 'start'})")
         ui.click(ui.one('[data-action="update-install-settings"]'))
