@@ -28,4 +28,4 @@ pipestory episode --date 2026-11-27 --voice noir --json  # episode only
 cd app && npm ci && npm run check && npm test && npm run dev   # viewer with demo data in a browser
 ```
 
-The Tauri shell (`app/src-tauri`) builds on Windows (CI); `npx tauri build` expects `dist/pipestory.exe` copied to `app/src-tauri/binaries/pipestory-x86_64-pc-windows-msvc.exe`.
+The Tauri shell (`app/src-tauri`) builds on Windows (CI); the pipeline is a PyInstaller one-folder build (`pwsh tools/ci/pyinstaller.ps1` -> `dist/pipestory/pipestory.exe` + `dist/pipestory/pipeline/`), staged for `npx tauri build` with `pwsh tools/ci/stage_sidecars.ps1 -Pipeline dist\pipestory -Collector <pipestory-collector.exe>` (the exe as the sidecar, its `pipeline` folder as a bundled resource next to it). One folder, not one file: a one-file exe unpacks itself on every start (~2 s per Stats answer on Windows).

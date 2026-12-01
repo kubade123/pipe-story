@@ -69,7 +69,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "./pipeline[build,anthropic]" cryptography
-          pyinstaller --noconfirm --onefile --name pipestory --collect-all duckdb --collect-data pipestory --collect-all jsonschema --collect-all jsonschema_specifications --hidden-import anthropic --collect-submodules anthropic --collect-all fpdf --distpath dist --workpath build/pyi --specpath build/pyi pipeline/pyinstaller_entry.py
+          ./tools/ci/pyinstaller.ps1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -79,9 +79,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           npm ci
-          New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
-          Copy-Item ..\dist\pipestory.exe src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
-          Copy-Item ..\collector\target\release\pipestory-collector.exe src-tauri\binaries\pipestory-collector-x86_64-pc-windows-msvc.exe
+          ../tools/ci/stage_sidecars.ps1 -Pipeline ..\dist\pipestory -Collector ..\collector\target\release\pipestory-collector.exe
           npx tauri build --bundles nsis
       - name: Versions inside the build, updater signature (checked against tauri.conf.json's public key)
         shell: pwsh
@@ -98,7 +96,7 @@ jobs:
           $exe = Get-Item app\src-tauri\target\release\pipestory-app.exe
           Write-Host "pipestory-app.exe ProductVersion $($exe.VersionInfo.ProductVersion)"
           if (-not $exe.VersionInfo.ProductVersion.StartsWith($env:VERSION)) { throw 'the app does not report the tag version' }
-          $cli = (& dist\pipestory.exe --version) -join ' '
+          $cli = (& dist\pipestory\pipestory.exe --version) -join ' '
           Write-Host $cli
           if ($cli -notmatch [regex]::Escape($env:VERSION)) { throw 'pipestory.exe does not report the tag version' }
           Copy-Item $inst.FullName "$out\PipeStory-setup.exe"
@@ -117,7 +115,8 @@ jobs:
           New-Item -ItemType Directory -Force $dev | Out-Null
           Copy-Item out\PipeStory-setup.exe $pkg
           Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md, docs\TESTING-0.9.md, docs\RELEASING.md $pkg
-          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory\pipestory.exe, scripts\m2-check.ps1 $dev
+          Copy-Item dist\pipestory\pipeline $dev -Recurse
           Compress-Archive -Path "$pkg\*" -DestinationPath "out\pipestory-$($env:VERSION)-windows.zip" -Force
       - uses: actions/upload-artifact@v4
         with:

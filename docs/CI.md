@@ -43,8 +43,8 @@ The repository has 10 GB of Actions cache. Big caches are saved only by `main` (
 requests restore them): Rust (`Swatinem/rust-cache`, `save-if` main), the emulator system
 images pull requests use (API 26 google_apis, API 34 default, API 36 google_apis_ps16k;
 `.github/actions/android-emulator-deps`). Small ones are saved anywhere: npm and pip
-downloads, the Playwright browser, `pipestory.exe` (PyInstaller, keyed on the pipeline and
-ci.yml), whisper.cpp + the tiny model (keyed on `pipeline/pipestory/whisper.py`).
+downloads, the Playwright browser, `pipestory.exe` + its `pipeline` folder (PyInstaller one-folder build,
+keyed on the pipeline, `tools/ci/pyinstaller.ps1` and ci.yml), whisper.cpp + the tiny model (keyed on `pipeline/pipestory/whisper.py`).
 
 Downloads that used to fail a run are retried with backoff: the emulator, platform and
 system images (`sdkmanager`, before `android-emulator-runner` starts), the NDK, the

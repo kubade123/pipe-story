@@ -518,7 +518,9 @@ class UiTest:
         assert "localhost:11434" not in str(llm.get("anthropic", {})), llm
         print(f"  pipestory.toml [llm]: provider = anthropic, [llm.anthropic] = {llm.get('anthropic')}, [llm.ollama] = {llm.get('ollama')}")
         self.restart_app()
-        self.wait(lambda: self.css("h1"), 60, "the app after the restart")
+        # any page with its heading (the empty home has one too since 0.11.2; it used to pass
+        # only while the slow one-file pipeline kept the home page loading)
+        self.wait(lambda: self.css("h1") or self.css('[data-testid="no-episodes"]'), 60, "the app after the restart")
         self.settings_tab("ai")
         self.one("#llm-claude", 30)
         self.wait(lambda: self.one('input[name="provider"][value="anthropic"]').is_selected(), 10, "Claude still chosen after the restart")
