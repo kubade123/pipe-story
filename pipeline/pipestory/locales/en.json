@@ -363,6 +363,91 @@
     "reflect": "{screen} on screen with {breaks} break(s); {focus_pct}% of the active time was focused.",
     "reflect_soft": "A heavy day. {screen} on screen with {breaks} break(s); be gentle with yourself tonight."
    }
+  },
+  "stats_page": {
+   "empty": {
+    "day": "Nothing was recorded on this day: no PC sessions and no phone sessions synced.",
+    "week": "Nothing was recorded this week yet.",
+    "month": "Nothing was recorded this month yet."
+   },
+   "voice": {
+    "roast": {
+     "open_day": "Right, let's read the receipts.",
+     "open_week": "A whole week of receipts. Let's go.",
+     "open_month": "A month of receipts, all in one place. Brace yourself.",
+     "close": "The numbers don't judge. I do, a little, but lovingly."
+    },
+    "coach": {
+     "open_day": "Here's how your day looked from the screen's side.",
+     "open_week": "Here's how your week looked from the screen's side.",
+     "open_month": "Here's your month, seen from the screen's side.",
+     "close": "Nothing to fix tonight; just something to notice."
+    },
+    "noir": {
+     "open_day": "The screens kept their own diary today.",
+     "open_week": "Seven days. The screens remember every one.",
+     "open_month": "A month went by. The screens kept the books.",
+     "close": "The lights went off. The numbers stayed."
+    }
+   },
+   "day": {
+    "total_both": "{total} on screens: {pc} on the PC and {phone} on the phone.",
+    "total_pc": "{total} on the PC; the phone stayed quiet (or did not sync).",
+    "total_phone": "{total} on the phone; the PC stayed quiet.",
+    "peak": "The day peaked around {hour}, mostly {app}.",
+    "span": "First screen at {first}, last at {last}."
+   },
+   "week": {
+    "total": "{total} on screens over {days} days with data, {avg} a day on average."
+   },
+   "month": {
+    "total": "{total} on screens over {days} days with data, {avg} a day on average."
+   },
+   "usual": {
+    "none": "Your usual takes shape after {n} days with data; for now, just today's numbers.",
+    "more_day": "That's {pct}% more than your usual day ({usual}).",
+    "less_day": "That's {pct}% less than your usual day ({usual}).",
+    "more_avg": "A day here ran {pct}% above your usual ({usual}).",
+    "less_avg": "A day here ran {pct}% below your usual ({usual}).",
+    "same": "Right around your usual ({usual})."
+   },
+   "top": {
+    "single": "{app} took the most time: {time} ({pct}%).",
+    "pair": "{app} took the most time, {time} ({pct}%), then {app2} with {time2}."
+   },
+   "unusual": "{app} stood out: {time} against a usual {usual}.",
+   "unusual_new": "{app} is new in your routine: {time}, where it usually barely shows up.",
+   "range": {
+    "busiest": "{day} was the heaviest day ({time}), {quiet} the lightest ({qtime})."
+   },
+   "share": {
+    "focus_more": "{focus}% was focused work ({ftime}) and {scroll}% scrolling ({stime}).",
+    "scroll_more": "Scrolling ({stime}, {scroll}%) outweighed focused work ({ftime}, {focus}%).",
+    "focus_only": "{focus}% was focused work ({ftime}), with no scrolling to speak of.",
+    "scroll_only": "{scroll}% went to scrolling ({stime}); no long focus block this time."
+   },
+   "streak": {
+    "one": "That's {n} day in a row with a focus block of 45 minutes or more.",
+    "other": "That's {n} days in a row with a focus block of 45 minutes or more."
+   },
+   "callout": {
+    "peak_hour": "Peak at {hour}, mostly {app}",
+    "busiest_day": "Busiest: {day}, mostly {app}"
+   },
+   "chapter": {
+    "line": "{time} on screens, mostly {app}.",
+    "phone_most": "Most of it on the phone ({phone}).",
+    "phone_some": "{phone} of it on the phone.",
+    "empty": "Away from the screens."
+   },
+   "part": {
+    "morning": "in the morning",
+    "afternoon": "in the afternoon",
+    "night": "at night"
+   },
+   "app": {
+    "usual": "{app}: about {avg} on a day you use it, usually around {hour}, {part}."
+   }
   }
  },
  "toast": {
@@ -1480,6 +1565,107 @@
    "busy": "A build is running, so apps you used are missing for a moment. Open this again in a minute.",
    "hint_apps": "From the apps you used in the last 90 days, the programs on this PC and your phone. The list never leaves this PC.",
    "hint_sites": "From the websites in your Chrome history (site names only). The list never leaves this PC."
+  },
+  "stats": {
+   "kicker": "Your screen time",
+   "title": "Stats",
+   "dek": "PC and phone together, read against your own usual. Worked out on this PC from what PipeStory already records.",
+   "range_label": "Which days",
+   "period_label": "Period",
+   "period": {
+    "day": "Today",
+    "week": "Week",
+    "month": "Month"
+   },
+   "prev": "Earlier",
+   "next": "Later",
+   "pick_date": "Pick a date",
+   "back_today": "Back to today",
+   "range": "{from} – {to}",
+   "failed": "Could not count the stats: {error}",
+   "loading": "Counting…",
+   "busy": "A morning build is running; finished days come back in a moment.",
+   "in_words": "In words",
+   "read_episode": "Read Episode {n}: {title}",
+   "read_episode_plain": "Read this day's episode",
+   "live": "Today is still being written: these numbers come straight from today's recording.",
+   "empty": {
+    "day": "Nothing was recorded on this day.",
+    "week": "Nothing was recorded this week.",
+    "month": "Nothing was recorded this month."
+   },
+   "empty_hint": "Tracking paused, the PC off, or the phone not synced yet? Health shows what PipeStory received.",
+   "screen_time": "Screen time",
+   "screen_time_total": "Screen time, total",
+   "per_day": "{time} a day",
+   "up": "▲ {pct}% above usual",
+   "down": "▼ {pct}% below usual",
+   "same": "about usual",
+   "usual_is": "usual {time}",
+   "no_usual": {
+    "one": "your usual appears after {count} day of data",
+    "other": "your usual appears after {count} days of data"
+   },
+   "pc": "PC",
+   "phone": "Phone",
+   "sessions": "Sessions",
+   "sessions_per_day": "a day",
+   "devices": "Devices",
+   "devices_pc": "{count} PC",
+   "devices_phone": {
+    "one": "{count} phone",
+    "other": "{count} phones"
+   },
+   "first_last": "First / last",
+   "first_last_usual": "Usual first / last",
+   "focus_scroll": "Focus / scrolling",
+   "focus_scroll_hint": "{focus} focused, {scroll} scrolling",
+   "streak": "Focus streak",
+   "streak_hint": "days in a row with 45 min+ focus",
+   "hourly": "Hour by hour",
+   "daily": "Day by day",
+   "chart_label": "Screen time {total}, PC and phone stacked. {peak}",
+   "chapters": "The day in three parts",
+   "chapter": {
+    "morning": "Morning",
+    "afternoon": "Afternoon",
+    "night": "Night"
+   },
+   "apps": "Top apps",
+   "dev": {
+    "pc": "PC",
+    "phone": "Phone",
+    "both": "PC + phone"
+   },
+   "sessions_n": {
+    "one": "{count} session",
+    "other": "{count} sessions"
+   },
+   "weeks": {
+    "one": "The last {count} week",
+    "other": "The last {count} weeks"
+   },
+   "weeks_label": "{name} per week: {total} in total",
+   "hours_of_day": "When you use it (last 4 weeks)",
+   "categories": "Where the time went",
+   "sites": "Top websites",
+   "no_sites": "No websites recorded (Chrome history only).",
+   "cat": {
+    "code": "Code",
+    "work": "Work sites",
+    "office": "Docs & mail",
+    "chat": "Chat & calls",
+    "social": "Social",
+    "video": "Video",
+    "music": "Music",
+    "reading": "Reading",
+    "browser": "Browser",
+    "browsing": "Other sites",
+    "games": "Games",
+    "files": "Files",
+    "other": "Other"
+   },
+   "privacy": "Everything here is computed on this PC from what PipeStory already records: desktop apps, Chrome sites (domains only) and your synced phone. Ignored apps and sites are left out, and nothing is sent anywhere."
   }
  },
  "souls": {

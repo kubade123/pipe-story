@@ -2,6 +2,7 @@
 // The real app always uses the bundled pipestory.exe.
 import type { CollectorState, ConfigShow, JobResult, SettingsValues } from "./settings-types";
 import { modesMock } from "./modes/mock";
+import { statsMock } from "./stats/mock";
 
 const defaults: SettingsValues = {
   timezone: "system",
@@ -106,6 +107,7 @@ export const mock = {
   async cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
     const [cmd, sub] = args;
     if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
+    if (cmd === "stats") return statsMock<T>(args);  // 0.11
     let data: unknown = {};
     if (cmd === "config" && sub === "show") data = show();
     else if (cmd === "config" && sub === "save") {

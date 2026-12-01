@@ -76,7 +76,11 @@
    "ui.voices.coach",
    "ui.voices.noir",
    "ui.voices.roast",
-   "ui.nav.menu"
+   "ui.nav.menu",
+   "ui.stats.range",
+   "ui.stats.devices_pc",
+   "ui.stats.dev.pc",
+   "ui.stats.cat.video"
   ]
  },
  "narrator": {
@@ -390,6 +394,90 @@
     "good": "Hari yang seimbang: ada jeda, fokus, dan malam yang bebas. Pertahankan iramanya.",
     "reflect": "{screen} di layar dengan {breaks} jeda; {focus_pct}% waktu aktif terfokus.",
     "reflect_soft": "Hari yang berat. {screen} di layar dengan {breaks} jeda; pelan-pelan saja malam ini."
+   }
+  },
+  "stats_page": {
+   "empty": {
+    "day": "Tidak ada yang tercatat hari ini: tidak ada sesi PC dan tidak ada sesi ponsel yang tersinkron.",
+    "week": "Minggu ini belum ada yang tercatat.",
+    "month": "Bulan ini belum ada yang tercatat."
+   },
+   "voice": {
+    "roast": {
+     "open_day": "Oke, kita buka struknya satu-satu.",
+     "open_week": "Struk seminggu penuh. Gas.",
+     "open_month": "Struk sebulan, dikumpulin jadi satu. Siap-siap ya.",
+     "close": "Angka nggak pernah ngejudge. Aku sih dikit, tapi sayang kok."
+    },
+    "coach": {
+     "open_day": "Begini harimu kalau dilihat dari sisi layar.",
+     "open_week": "Begini minggumu kalau dilihat dari sisi layar.",
+     "open_month": "Ini bulanmu, dilihat dari sisi layar.",
+     "close": "Nggak ada yang perlu dibenerin malam ini; cukup diperhatiin aja."
+    },
+    "noir": {
+     "open_day": "Hari ini layar-layar menulis buku hariannya sendiri.",
+     "open_week": "Tujuh hari. Layar ingat semuanya.",
+     "open_month": "Sebulan lewat. Layar yang pegang catatannya.",
+     "close": "Lampu padam. Angkanya tetap tinggal."
+    }
+   },
+   "day": {
+    "total_both": "{total} di depan layar: {pc} di PC dan {phone} di ponsel.",
+    "total_pc": "{total} di PC; ponselnya diam (atau belum sinkron).",
+    "total_phone": "{total} di ponsel; PC-nya diam.",
+    "peak": "Puncaknya sekitar pukul {hour}, kebanyakan {app}.",
+    "span": "Layar pertama pukul {first}, terakhir pukul {last}."
+   },
+   "week": {
+    "total": "{total} di depan layar selama {days} hari yang ada datanya, rata-rata {avg} sehari."
+   },
+   "month": {
+    "total": "{total} di depan layar selama {days} hari yang ada datanya, rata-rata {avg} sehari."
+   },
+   "usual": {
+    "none": "Patokanmu terbentuk setelah {n} hari ada data; untuk sekarang, angka hari ini aja dulu.",
+    "more_day": "Itu {pct}% lebih banyak dari hari biasamu ({usual}).",
+    "less_day": "Itu {pct}% lebih sedikit dari hari biasamu ({usual}).",
+    "more_avg": "Sehari di sini {pct}% di atas biasanya ({usual}).",
+    "less_avg": "Sehari di sini {pct}% di bawah biasanya ({usual}).",
+    "same": "Kurang lebih sama kayak biasanya ({usual})."
+   },
+   "top": {
+    "single": "Paling banyak waktunya ke {app}: {time} ({pct}%).",
+    "pair": "Paling banyak waktunya ke {app}, {time} ({pct}%), disusul {app2} dengan {time2}."
+   },
+   "unusual": "{app} paling mencolok: {time}, padahal biasanya {usual}.",
+   "unusual_new": "{app} jarang banget muncul biasanya, kali ini {time}.",
+   "range": {
+    "busiest": "Hari {day} paling padat ({time}), hari {quiet} paling longgar ({qtime})."
+   },
+   "share": {
+    "focus_more": "{focus}% kerja fokus ({ftime}) dan {scroll}% scrolling ({stime}).",
+    "scroll_more": "Scrolling ({stime}, {scroll}%) lebih banyak dari kerja fokus ({ftime}, {focus}%).",
+    "focus_only": "{focus}% kerja fokus ({ftime}), hampir nggak ada scrolling.",
+    "scroll_only": "{scroll}% habis buat scrolling ({stime}); kali ini nggak ada blok fokus yang panjang."
+   },
+   "streak": {
+    "other": "Udah {n} hari berturut-turut ada blok fokus 45 menit atau lebih."
+   },
+   "callout": {
+    "peak_hour": "Puncak pukul {hour}, kebanyakan {app}",
+    "busiest_day": "Terpadat: {day}, kebanyakan {app}"
+   },
+   "chapter": {
+    "line": "{time} di depan layar, kebanyakan {app}.",
+    "phone_most": "Sebagian besar di ponsel ({phone}).",
+    "phone_some": "{phone} di antaranya di ponsel.",
+    "empty": "Jauh dari layar."
+   },
+   "part": {
+    "morning": "pagi hari",
+    "afternoon": "siang hari",
+    "night": "malam hari"
+   },
+   "app": {
+    "usual": "{app}: sekitar {avg} di hari kamu memakainya, biasanya sekitar pukul {hour}, {part}."
    }
   }
  },
@@ -1483,6 +1571,103 @@
    "busy": "Sedang ada proses build, jadi aplikasi yang kamu pakai belum muncul. Buka lagi sebentar lagi.",
    "hint_apps": "Dari aplikasi yang kamu pakai 90 hari terakhir, program di PC ini dan ponselmu. Daftar ini tidak pernah keluar dari PC ini.",
    "hint_sites": "Dari situs web di riwayat Chrome kamu (nama situs saja). Daftar ini tidak pernah keluar dari PC ini."
+  },
+  "stats": {
+   "kicker": "Waktu layarmu",
+   "title": "Statistik",
+   "dek": "PC dan ponsel jadi satu, dibandingkan dengan kebiasaanmu sendiri. Dihitung di PC ini dari yang sudah dicatat PipeStory.",
+   "range_label": "Hari yang mana",
+   "period_label": "Periode",
+   "period": {
+    "day": "Hari ini",
+    "week": "Minggu",
+    "month": "Bulan"
+   },
+   "prev": "Sebelumnya",
+   "next": "Berikutnya",
+   "pick_date": "Pilih tanggal",
+   "back_today": "Kembali ke hari ini",
+   "range": "{from} – {to}",
+   "failed": "Statistik tidak bisa dihitung: {error}",
+   "loading": "Menghitung…",
+   "busy": "Build pagi sedang jalan; hari yang sudah selesai muncul lagi sebentar lagi.",
+   "in_words": "Dalam kata-kata",
+   "read_episode": "Baca Episode {n}: {title}",
+   "read_episode_plain": "Baca episode hari ini",
+   "live": "Hari ini masih ditulis: angka ini langsung dari rekaman hari ini.",
+   "empty": {
+    "day": "Tidak ada yang tercatat di hari ini.",
+    "week": "Tidak ada yang tercatat minggu ini.",
+    "month": "Tidak ada yang tercatat bulan ini."
+   },
+   "empty_hint": "Pelacakan dijeda, PC mati, atau ponsel belum sinkron? Halaman Kesehatan menunjukkan apa yang diterima PipeStory.",
+   "screen_time": "Waktu layar",
+   "screen_time_total": "Total waktu layar",
+   "per_day": "{time} sehari",
+   "up": "▲ {pct}% di atas biasanya",
+   "down": "▼ {pct}% di bawah biasanya",
+   "same": "sekitar biasanya",
+   "usual_is": "biasanya {time}",
+   "no_usual": {
+    "other": "kebiasaanmu terlihat setelah {count} hari ada data"
+   },
+   "pc": "PC",
+   "phone": "Ponsel",
+   "sessions": "Sesi",
+   "sessions_per_day": "sehari",
+   "devices": "Perangkat",
+   "devices_pc": "{count} PC",
+   "devices_phone": {
+    "other": "{count} ponsel"
+   },
+   "first_last": "Pertama / terakhir",
+   "first_last_usual": "Biasanya pertama / terakhir",
+   "focus_scroll": "Fokus / scrolling",
+   "focus_scroll_hint": "{focus} fokus, {scroll} scrolling",
+   "streak": "Rentetan fokus",
+   "streak_hint": "hari berturut-turut dengan fokus 45 menit+",
+   "hourly": "Jam demi jam",
+   "daily": "Hari demi hari",
+   "chart_label": "Waktu layar {total}, PC dan ponsel ditumpuk. {peak}",
+   "chapters": "Hari dalam tiga bagian",
+   "chapter": {
+    "morning": "Pagi",
+    "afternoon": "Siang",
+    "night": "Malam"
+   },
+   "apps": "Aplikasi teratas",
+   "dev": {
+    "pc": "PC",
+    "phone": "Ponsel",
+    "both": "PC + ponsel"
+   },
+   "sessions_n": {
+    "other": "{count} sesi"
+   },
+   "weeks": {
+    "other": "{count} minggu terakhir"
+   },
+   "weeks_label": "{name} per minggu: total {total}",
+   "hours_of_day": "Kapan kamu memakainya (4 minggu terakhir)",
+   "categories": "Ke mana waktunya pergi",
+   "sites": "Situs teratas",
+   "no_sites": "Tidak ada situs yang tercatat (hanya riwayat Chrome).",
+   "cat": {
+    "code": "Kode",
+    "work": "Situs kerja",
+    "office": "Dokumen & email",
+    "chat": "Obrolan & panggilan",
+    "social": "Media sosial",
+    "video": "Video",
+    "music": "Musik",
+    "reading": "Bacaan",
+    "browser": "Peramban",
+    "browsing": "Situs lain",
+    "games": "Gim",
+    "files": "File",
+    "other": "Lainnya"
+   },
+   "privacy": "Semua di sini dihitung di PC ini dari yang sudah dicatat PipeStory: aplikasi desktop, situs Chrome (domain saja) dan ponselmu yang tersinkron. Aplikasi dan situs yang diabaikan tidak ikut, dan tidak ada yang dikirim ke mana pun."
   }
  },
  "souls": {
