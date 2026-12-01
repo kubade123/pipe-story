@@ -7,6 +7,10 @@ OLD=$1; NEW=$2; OUT=$3
 PORT=8766
 FEED=${RUNNER_TEMP:-/tmp}/update-feed
 rm -rf "$FEED"; mkdir -p "$FEED/good" "$FEED/badhash" "$FEED/badsigner" "$OUT"
+# everything below also goes to the artifact (a failure in the feed setup leaves its trace)
+exec > >(tee "$OUT/run-update-test.log") 2>&1
+set -x
+KEYTOOL=$(command -v keytool || echo "$JAVA_HOME/bin/keytool")
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 VERSION=$(python3 -c "import json; print(json.load(open('mobile/src-tauri/tauri.conf.json'))['version'])")
 NOTES=docs/releases/v$VERSION-android-preview
@@ -24,8 +28,8 @@ d["sha256"] = "0" * 64
 json.dump(d, open(f"{f}/badhash/android-latest.json", "w"), indent=1)
 PY
 # the APK re-signed with a key that is not PipeStory's (feed: that file's own hash and certificate)
-keytool -genkeypair -keystore "$FEED/other.jks" -storepass otherpass -keypass otherpass -alias other -keyalg RSA -keysize 2048 \
-  -validity 365 -dname "CN=Not PipeStory" > /dev/null 2>&1
+"$KEYTOOL" -genkeypair -keystore "$FEED/other.jks" -storepass otherpass -keypass otherpass -alias other -keyalg RSA -keysize 2048 \
+  -validity 365 -dname "CN=Not PipeStory"
 cp "$NEW" "$FEED/PipeStory-other.apk"
 "$BT/apksigner" sign --ks "$FEED/other.jks" --ks-pass pass:otherpass --ks-key-alias other "$FEED/PipeStory-other.apk"
 "$BT/apksigner" verify --print-certs "$FEED/PipeStory-other.apk" > "$FEED/certs-other.txt"

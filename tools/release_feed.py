@@ -104,10 +104,12 @@ def sha256(path: Path) -> str:
 
 
 def signer_from_apksigner(text: str) -> str:
-    """`apksigner verify --print-certs` output -> the first signer's certificate SHA-256."""
-    m = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", text)
+    """`apksigner verify --print-certs` output -> the first signer's certificate SHA-256.
+    Older apksigner: `Signer #1 certificate SHA-256 digest: ...`; newer (build-tools 37):
+    `V2 Signer: certificate SHA-256 digest: ...` (also V3, V31)."""
+    m = re.search(r"^(?:Signer #1|V\d+ Signer):? certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", text, re.M)
     if not m:
-        raise ValueError("no 'Signer #1 certificate SHA-256 digest' in the apksigner output")
+        raise ValueError("no signer certificate SHA-256 digest in the apksigner output")
     return norm_hex(m.group(1))
 
 

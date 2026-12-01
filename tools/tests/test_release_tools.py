@@ -80,6 +80,15 @@ def test_android_feed(tmp_path):
     assert f["signer_sha256"] == "ab" * 32 and f["size"] == 9
 
 
+def test_signer_from_both_apksigner_formats():
+    old = "Signer #1 certificate DN: CN=PipeStory\nSigner #1 certificate SHA-256 digest: " + "ab" * 32
+    new = "V2 Signer: certificate DN: CN=PipeStory, O=PipeStory\nV2 Signer: certificate SHA-256 digest: " + "cd" * 32 + "\nV2 Signer: certificate SHA-1 digest: " + "ef" * 20
+    assert rf.signer_from_apksigner(old) == "ab" * 32
+    assert rf.signer_from_apksigner(new) == "cd" * 32
+    with pytest.raises(ValueError):
+        rf.signer_from_apksigner("WARNING: nothing here")
+
+
 def test_newer_and_notes(tmp_path):
     assert rf.newer("0.10.0", None)
     assert rf.newer("0.10.0", {"version": "0.9.9"})
