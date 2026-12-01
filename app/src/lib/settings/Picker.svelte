@@ -10,6 +10,7 @@
   // validation.ts work as they did with the text box. Everything stays on this PC.
   import { onMount, untrack } from "svelte";
   import Icon from "../Icon.svelte";
+  import { appIcon, siteIcon } from "../icons.svelte";
   import { fmtMinutes, msg, t, tm, type Msg } from "../i18n.svelte";
   import { check, covers, isPattern, same, search, toggle, type PickItem, type PickKind } from "./pick";
   import { itemsFor, loadPicks, picks } from "./pick-sources.svelte";
@@ -139,7 +140,10 @@
     return it.installed ? t("ui.picker.installed") : "";
   }
 
-  // a letter in a colored circle when there is no icon (sites; apps without one)
+  // 0.14: the real icon found on this PC (the exe's, the phone's, Chrome's favicon), in the background
+  const realIcon = (key: string) => (isPattern(key) ? null : kind === "apps" ? appIcon(key) : siteIcon(key));
+
+  // a letter in a colored circle when there is no icon (yet, or none on this PC)
   const hue = (s: string) => ([...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 8) + 1;
   const letter = (s: string) => (s.replace(/^[^\p{L}\p{N}]+/u, "")[0] ?? "?").toUpperCase();
 
@@ -153,8 +157,9 @@
     <ul class="chips" aria-label={t("ui.picker.chosen", { count: value.length })}>
       {#each value as v (v)}
         {@const c = chip(v)}
+        {@const ic = c.icon ?? realIcon(v)}
         <li class="pchip" data-chip={v} title={v}>
-          {#if c.icon}<img class="av" src={c.icon} alt="" />{:else}<span class="av letter" style="--h: var(--a-{hue(v.toLowerCase())})" aria-hidden="true">{letter(c.name)}</span>{/if}
+          {#if ic}<img class="av" src={ic} alt="" data-icon />{:else}<span class="av letter" style="--h: var(--a-{hue(v.toLowerCase())})" aria-hidden="true">{letter(c.name)}</span>{/if}
           <span class="cn">{c.name}</span>
           {#if !same(c.name, v)}<span class="ck">{v}</span>{/if}
           {#if c.phone}<span class="badge grey ph"><Icon name="phone" size="xs" />{t("ui.picker.phone")}</span>{/if}
@@ -180,11 +185,12 @@
     {#each shown as it, i (it.key)}
       {@const sel = chosen(it.key)}
       {@const u = usage(it)}
+      {@const ic = it.icon ?? realIcon(it.key)}
       <!-- svelte-ignore a11y_click_events_have_key_events (the search box handles the keys: aria-activedescendant) -->
       <li role="option" id="{listId}-{i}" data-i={i} data-key={it.key} aria-selected={sel} class:active={i === active} class:sel
         onclick={() => { active = i; pick(it); }} onmousemove={() => (active = i)}>
         <span class="cb" aria-hidden="true">{#if sel}<Icon name="check" size="xs" />{/if}</span>
-        {#if it.icon}<img class="av" src={it.icon} alt="" />{:else}<span class="av letter" style="--h: var(--a-{hue(it.key.toLowerCase())})" aria-hidden="true">{letter(it.name)}</span>{/if}
+        {#if ic}<img class="av" src={ic} alt="" data-icon />{:else}<span class="av letter" style="--h: var(--a-{hue(it.key.toLowerCase())})" aria-hidden="true">{letter(it.name)}</span>{/if}
         <span class="nm"><b>{it.name}</b><small>{#if !same(it.name, it.key)}<span class="mono">{it.key}</span>{/if}{#if !same(it.name, it.key) && u}{" · "}{/if}{#if u}<span class="use">{u}</span>{/if}</small></span>
         {#if it.phone}<span class="badge grey ph"><Icon name="phone" size="xs" />{t("ui.picker.phone")}</span>{/if}
       </li>

@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from android_test import PKG, Fail, Page, adb  # noqa: E402
+from android_test import PKG, ROOT, Fail, Page, adb  # noqa: E402
 
 
 class Run:
@@ -106,11 +106,16 @@ class Run:
         self.ok(st["available"] and st["available"]["version_code"] == good["versionCode"],
                 f"the feed's version is offered (last_error {st.get('last_error')}, current {st.get('current_code')})")
         p.wait("!!document.querySelector('[data-testid=update-banner]')", "the update banner")
+        # the banner is there before its text (the version) is: wait for the text, not just the element
+        p.wait(f"document.body.innerText.includes('Update available: PipeStory {good['version']}')", "the banner's text", 30)
         self.shot("update-available", [self.ok(f"Update available: PipeStory {good['version']}" in p.text(), "banner: Update available"),
                                        self.ok("Download & install" in p.text(), "Download & install")])
         p.tap("[data-action=update-notes]")
         notes = p.eval("document.querySelector('[data-testid=update-notes]').innerText") or ""
-        self.shot("update-whats-new", [self.ok("Updates without the Play Store" in notes, "What's new (release notes)"),
+        # the first bold headline of this version's notes (docs/releases/v<ver>-android-preview.en.md)
+        md = (ROOT / "docs" / "releases" / f"v{good['version']}-android-preview.en.md").read_text(encoding="utf-8")
+        headline = re.search(r"\*\*(.+?)\*\*", md).group(1).rstrip(".")
+        self.shot("update-whats-new", [self.ok(headline in notes, f"What's new (release notes: {headline!r})"),
                                        self.ok("*" not in notes and "*" not in p.text(), "no Markdown asterisks shown"),
                                        self.ok(p.eval("!!document.querySelector('[data-testid=update-notes] li b')"), "bold rendered as bold")])
         p.tap("[data-action=update-download]")

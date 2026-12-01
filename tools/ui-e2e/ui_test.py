@@ -15,6 +15,7 @@ real LLM is ever called."""
 
 from __future__ import annotations
 
+import base64
 import argparse
 import json
 import os
@@ -846,7 +847,9 @@ class UiTest:
         (speech fixture), the speech model download with progress, the transcript,
         playback, and the next build remembering the promise."""
         self.settings_tab("capture")
-        sel = self.one("#v-model", 30)
+        # Settings reloads after the window came back from the tray, right after a morning
+        # build: 15 s on a quiet runner, once over 30 s
+        sel = self.one("#v-model", 90)
         self.d.execute_script("arguments[0].value = 'tiny'; arguments[0].dispatchEvent(new Event('change', {bubbles: true}));", sel)
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", sel)
         self.shot("settings-voice")
@@ -1154,16 +1157,75 @@ class UiTest:
         print(f"  learner: answered {q!r} today")
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.one('[data-testid="episode"]')
+        # 0.14: today's Chrome time is simulated (no exe path); record Chrome's real path in
+        # apps.json as the collector does when it sees Chrome, so Stats extracts its real icon
+        self.record_real_exe("chrome.exe", [Path(os.environ.get(v, "")) / "Google" / "Chrome" / "Application" / "chrome.exe" for v in ("ProgramFiles", "ProgramFiles(x86)")])
         # 0.11: Stats in the sidebar opens its own page (pipestory stats, read-only, no storyteller)
         self.nav("stats")
         self.wait(lambda: self.css('[data-testid="stats-story"]'), 120, "Stats -> the Stats page")
         assert self.text('[data-testid="stats-story"]').strip(), "the Stats page has its paragraph"
         self.shot("stats-today")
+        self.real_icons()
         when = self.text('[data-testid="stats-when"]')
         self.click(self.one('[data-period="week"]'))
         self.wait(lambda: self.text('[data-testid="stats-when"]') != when, 120, "Stats -> Week")
         self.shot("stats-week")
         self.nav("home")
+
+    def record_real_exe(self, key: str, candidates: list[Path]) -> None:
+        exe = next((c for c in candidates if c.is_file()), None)
+        assert exe, f"no {key} on this runner ({[str(c) for c in candidates]})"
+        f = DATA / "apps.json"
+        try:
+            paths = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            paths = {}
+        paths[key] = str(exe)
+        f.write_text(json.dumps(paths, indent=2), encoding="utf-8")
+        print(f"  apps.json: {key} -> {exe}")
+
+    def real_icons(self) -> None:
+        """0.14: apps the collector recorded on this PC (apps.json: key -> exe path) show
+        their exe's own icon on Stats, extracted by the app (src-tauri/src/icons.rs) and
+        cached in icons/pc/. Each must be a real picture: 48 px, drawn, more than one colour."""
+        try:
+            paths = json.loads((DATA / "apps.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            paths = {}
+        print(f"  apps.json: {sorted(paths)}")
+        self.wait(lambda: self.css('[data-testid="stats-apps"] img[data-icon]'), 90, "a real app icon on Stats")
+        time.sleep(2)  # the rest of the batch
+        rows = self.d.execute_script("""
+          return [...document.querySelectorAll('[data-testid="stats-apps"] [data-app]')].map((b) => {
+            const i = b.querySelector('img[data-icon]');
+            if (!i) return { app: b.dataset.app };
+            const c = document.createElement('canvas');
+            c.width = i.naturalWidth; c.height = i.naturalHeight;
+            const x = c.getContext('2d');
+            x.drawImage(i, 0, 0);
+            const d = x.getImageData(0, 0, c.width, c.height).data;
+            const s = new Set(); let n = 0;
+            for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 32) { n++; s.add(((d[k] >> 3) << 15) | ((d[k + 1] >> 3) << 10) | ((d[k + 2] >> 3) << 5) | (d[k + 3] >> 5)); }
+            return { app: b.dataset.app, w: i.naturalWidth, h: i.naturalHeight, drawn: n, colors: s.size, src: i.src };
+          });""")
+        good = []
+        for r in rows:
+            if "src" not in r:
+                print(f"  stats: {r['app']}: letter tile")
+                continue
+            print(f"  stats: {r['app']}: icon {r['w']}x{r['h']}, {r['drawn']} pixels drawn, {r['colors']} colours")
+            if r["src"].startswith("data:image/png;base64,"):
+                (self.out / f"real-icon-{re.sub(r'[^A-Za-z0-9._-]', '_', r['app'])}.png").write_bytes(base64.b64decode(r["src"].split(",", 1)[1]))
+            if r["w"] == 48 and r["h"] == 48 and r["drawn"] * 20 >= 48 * 48 and r["colors"] >= 4:
+                good.append(r["app"])
+        assert good, f"no real (48 px, drawn, more than one colour) icon on Stats: {[(r['app'], r.get('colors')) for r in rows]}"
+        assert "Chrome" in good, f"Chrome shows its own icon ({good})"
+        cached = list((DATA / "icons" / "pc").glob("*.png"))
+        assert cached, "the extracted icons are cached in icons/pc/"
+        print(f"  real icons on Stats: {good}; {len(cached)} cached in icons/pc/")
+        self.d.execute_script("document.querySelector('[data-testid=\"stats-apps\"]').scrollIntoView({block: 'center'})")
+        time.sleep(0.5)
+        self.shot("stats-real-icons")
 
     def data_folder_button(self) -> None:
         self.settings_tab("advanced")

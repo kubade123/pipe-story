@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import { isoWeek, sameWeek } from "./feed";
   import { t } from "./i18n.svelte";
+  import { castIcon } from "./icons.svelte";
   import { roleLabel, shortDate } from "./text";
   import type { Episode, IndexEntry } from "./types";
 
@@ -39,7 +40,8 @@
       <ul>
         {#each cast as c (c.cast_id)}
           {@const det = episode.cast_details?.[c.cast_id]}
-          <li><button type="button" onclick={() => oncast?.(c.cast_id)}><b>{c.name}</b><span>{roleLabel(c.role)}{det?.appearances ? ` · ${t("ui.reader.appearances", { count: det.appearances })}` : ""}</span></button></li>
+          {@const ic = castIcon(c.cast_id)}
+          <li><button type="button" onclick={() => oncast?.(c.cast_id)}><b>{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{c.name}</b><span>{roleLabel(c.role)}{det?.appearances ? ` · ${t("ui.reader.appearances", { count: det.appearances })}` : ""}</span></button></li>
         {/each}
       </ul>
     {/if}

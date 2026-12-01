@@ -9,6 +9,7 @@
   import { statsApp, statsShow } from "../api";
   import { fmtDate, fmtMinutes, i18n, t } from "../i18n.svelte";
   import { monogram } from "../text";
+  import { appIcon, siteIcon } from "../icons.svelte";
   import type { AppHistory, Period, StatsApp, StatsPage } from "./types";
 
   let { onepisode, initial = "today" }: { onepisode?: (date: string) => void; initial?: string } = $props();
@@ -276,9 +277,10 @@
             <h2 id="stats-apps-h" class="sh">{t("ui.stats.apps")}</h2>
             <ul class="apps" data-testid="stats-apps">
               {#each s.apps.slice(0, 12) as a (a.name)}
+                {@const ic = appIcon(a.keys)}
                 <li class:open={openApp === a.name}>
                   <button type="button" class="arow" aria-expanded={openApp === a.name} data-app={a.name} onclick={() => toggleApp(a)}>
-                    <span class="mono" style="background: {catColor(a.category)}" aria-hidden="true">{monogram(a.name)}</span>
+                    {#if ic}<img class="mono ico" src={ic} alt="" data-icon />{:else}<span class="mono" style="background: {catColor(a.category)}" aria-hidden="true">{monogram(a.name)}</span>{/if}
                     <span class="st-nm">{a.name} <span class="dev {a.device}">{t(`ui.stats.dev.${a.device}`)}</span></span>
                     <span class="tm">{m(a.sec)} <small>{a.pct}%</small></span>
                     <span class="track" aria-hidden="true"><i style="width: {(a.sec / appMax) * 100}%; background: {catColor(a.category)}"></i></span>
@@ -288,7 +290,7 @@
                     <div class="hist" data-testid="stats-app-history">
                       {#if histLoading}<p class="hint">{t("ui.stats.loading")}</p>
                       {:else if history}
-                        {#if history.line}<p class="hline">{history.line}</p>{/if}
+                        {#if history.line}<p class="hline">{#if ic}<img class="hico" src={ic} alt="" data-icon />{/if}{history.line}</p>{/if}
                         <p class="hint">{t("ui.stats.weeks", { count: history.weeks.length })}</p>
                         <div class="wk" role="img" aria-label={t("ui.stats.weeks_label", { name: history.name, total: m(history.total_sec) })}>
                           {#each history.weeks as w (w.from)}<span title="{fmtDate(w.from, { day: 'numeric', month: 'short' })}: {m(w.sec)}"><i style="height: {(w.sec / histMax) * 100}%"></i></span>{/each}
@@ -329,7 +331,8 @@
               {#if s.sites.length}
                 <ul class="sites" data-testid="stats-sites">
                   {#each s.sites.slice(0, 8) as x (x.domain)}
-                    <li><span class="mono st-sm" style="background: {catColor(x.category)}" aria-hidden="true">{monogram(x.domain)}</span>
+                    {@const ic = siteIcon(x.domain)}
+                    <li>{#if ic}<img class="mono st-sm ico" src={ic} alt="" data-icon />{:else}<span class="mono st-sm" style="background: {catColor(x.category)}" aria-hidden="true">{monogram(x.domain)}</span>{/if}
                       <span class="st-nm">{x.domain}</span><span class="tm">{m(x.sec)}</span>
                       <span class="track" aria-hidden="true"><i style="width: {(x.sec / siteMax) * 100}%; background: {catColor(x.category)}"></i></span></li>
                   {/each}
@@ -410,6 +413,8 @@
   .arow:hover, .open .arow { background: var(--bg-2); }
   .mono { grid-area: m; width: 32px; height: 32px; border-radius: 8px; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
   .mono.st-sm { width: 24px; height: 24px; font-size: 10px; border-radius: 6px; }
+  .hico { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; object-fit: contain; }
+  .mono.ico { object-fit: contain; background: none; border-radius: 6px; }
   .st-nm { grid-area: n; font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .tm { grid-area: t; font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
   .tm small { color: var(--ink-2); margin-left: 4px; }

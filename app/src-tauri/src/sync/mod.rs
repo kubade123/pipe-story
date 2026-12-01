@@ -15,6 +15,7 @@
 pub mod api;
 pub mod diag;
 pub mod http;
+pub mod icons;
 pub mod net;
 pub mod store;
 
@@ -87,6 +88,8 @@ pub struct Shared {
     pub pc_name: String,
     pub pc_id: String,
     pub fingerprint: String,
+    /// `Options::no_icons`: answer /v1/icons like a PC before 0.14 (404).
+    pub no_icons: bool,
     pending: Mutex<Option<Pending>>,
     limiter: Mutex<net::RateLimiter>,
     pair_window: Mutex<net::Window>,
@@ -122,6 +125,9 @@ pub struct Options {
     /// Host the phone should dial (QR `h`); default: this PC's private addresses, best
     /// first (`net::rank_addresses`). CI uses 10.0.2.2, the emulator's name for the host.
     pub advertise: Option<String>,
+    /// Behave like a PC before 0.14 (no /v1/icons): CI checks that a new phone still
+    /// syncs with an old PC (`pipestory-sync serve --no-icons`). The app never sets it.
+    pub no_icons: bool,
 }
 
 pub struct Service {
@@ -216,6 +222,7 @@ impl Service {
             pc_name: pc_name(),
             pc_id: state["pc_id"].as_str().unwrap_or("pc").to_string(),
             fingerprint: fp,
+            no_icons: opts.no_icons,
             pending: Mutex::new(None),
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),

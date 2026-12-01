@@ -279,8 +279,11 @@ jobs:
         working-directory: app/src-tauri
         shell: pwsh
         run: |
+          # 0.14: icons::tests::real_exes_and_a_store_app_have_real_icons keeps what it extracted
+          $env:PIPESTORY_ICON_TEST_OUT = Join-Path $env:GITHUB_WORKSPACE 'real-icons'
           cargo test --release --features tauri/custom-protocol
           if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+          cargo test --release --features tauri/custom-protocol real_exes -- --nocapture
           # clippy cannot run on Linux any more (the phone companion's TLS needs a Windows C toolchain)
           cargo clippy --release --features tauri/custom-protocol --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'clippy failed' }
@@ -297,6 +300,12 @@ jobs:
           Copy-Item dist\pipestory\pipeline $dev -Recurse
           Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m7-windows.zip -Force
           Get-ChildItem $pkg, $dev | Format-Table FullName, Length
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-icons-extracted
+          path: real-icons
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: pipestory-m7-windows

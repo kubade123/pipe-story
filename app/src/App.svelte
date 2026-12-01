@@ -24,6 +24,7 @@
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
   import { companionStatus, type CompanionStatus } from "./lib/companion";
   import { castOf } from "./lib/feed";
+  import { castIcon } from "./lib/icons.svelte";
   import { msg, resolve, setLang, t, tm, type Msg } from "./lib/i18n.svelte";
   import { refreshLibrary } from "./lib/library.svelte";
   import { roleLabel, shortDate } from "./lib/text";
@@ -335,8 +336,9 @@
       <h4>{t("ui.nav.cast")}</h4>
       <div class="castnav" data-testid="cast-nav">
         {#each cast as c (c.cast_id)}
+          {@const ic = castIcon(c.cast_id)}
           <button type="button" aria-current={view === "cast" && castId === c.cast_id} onclick={() => openCast(c.cast_id)} title={t("ui.feed.in_episodes", { count: c.episodes })}>
-            <span class="tile" style="background:var(--a-{(c.name.length % 8) + 1})">{c.name.replace(/\.(exe|com)$/i, "").slice(0, 2).toUpperCase()}</span>
+            {#if ic}<img class="tile ico" src={ic} alt="" data-icon />{:else}<span class="tile" style="background:var(--a-{(c.name.length % 8) + 1})">{c.name.replace(/\.(exe|com)$/i, "").slice(0, 2).toUpperCase()}</span>{/if}
             <span class="nm">{c.name}</span>{#if c.fresh}<span class="new" aria-label={t("ui.nav.in_latest")} role="img"></span>{/if}<span class="crole">{roleLabel(c.role)}</span>
           </button>
         {/each}

@@ -6,6 +6,7 @@
   // whole (never cropped).
   import { t } from "./i18n.svelte";
   import { appColor, monogram } from "./text";
+  import { nameIcon, siteIcon } from "./icons.svelte";
   import type { Photo } from "./types";
 
   let { photo, src = null, failed = false, big = false }: { photo: Photo; src?: string | null; failed?: boolean; big?: boolean } = $props();
@@ -13,9 +14,10 @@
   const alt = $derived(`${photo.caption || photo.time}${photo.lines.length ? ": " + photo.lines.map((l) => l.label).join(", ") : ""}`);
 </script>
 
-{#snippet badge(label: string, icon: string | null, app?: string | null)}
-  {#if icon}
-    <img class="ico" src={icon} alt="" width="16" height="16" />
+{#snippet badge(label: string, icon: string | null, app?: string | null, site = false)}
+  {@const real = icon ?? (site ? siteIcon(label) : photo.kind === "file" ? null : nameIcon(app ?? label))}
+  {#if real}
+    <img class="ico" src={real} alt="" width="16" height="16" />
   {:else}
     <span class="ico mono" style="background:{appColor(app ?? label)}">{monogram(label)}</span>
   {/if}
@@ -26,7 +28,7 @@
       {#if src}<img class="shot" {src} alt="" draggable="false" />{:else if failed}<span class="missing">{t("ui.polaroid.missing")}</span>{/if}
     {:else if photo.kind === "tabs"}
       {#each photo.lines as l (l.label)}
-        <div class="tab">{@render badge(l.label, l.icon)}<span>{l.label}</span></div>
+        <div class="tab">{@render badge(l.label, l.icon, null, true)}<span>{l.label}</span></div>
       {/each}
       <div class="big">{photo.big}</div>
     {:else if photo.kind === "switch"}

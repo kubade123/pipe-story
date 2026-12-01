@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../i18n.svelte";
+  import { nameIcon } from "../icons.svelte";
   import type { DataPage, Metric } from "./types";
 
   let { page }: { page: DataPage } = $props();
@@ -100,8 +101,9 @@
       <h2 id="apps-h" class="mode-h">{t("ui.modes.data.apps")}</h2>
       <ul class="hbars" data-testid="chart-apps">
         {#each apps as a (a.device + a.name)}
+          {@const ic = nameIcon(a.name)}
           <li>
-            <span class="hb-label">{a.name}{#if a.device === "phone"} <span class="dev">{t("ui.modes.data.phone")}</span>{/if}</span>
+            <span class="hb-label">{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{a.name}{#if a.device === "phone"} <span class="dev">{t("ui.modes.data.phone")}</span>{/if}</span>
             <span class="hb-track" aria-hidden="true"><i style="width: {(a.minutes / aMax) * 100}%; background: {a.device === 'phone' ? 'var(--a-6)' : 'var(--a-1)'}"></i></span>
             <span class="hb-val">{fmt(a.minutes)}</span>
           </li>

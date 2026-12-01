@@ -47,6 +47,7 @@ object Sync {
     if (!UsageReader.hasAccess(context)) return 0
     val (sessions, next) = UsageReader.read(context, store.usageReadMs, now)
     sessions.chunked(MAX_BATCH).forEach { enqueueSessions(store, it) }
+    AppIcons.remember(store, sessions.map { it.pkg }.toSet())
     store.usageReadMs = next
     return sessions.size
   }
@@ -96,10 +97,15 @@ object Sync {
         audio?.delete()
         notes++
       }
+      // 0.10: app icons for the PC's lists; an icon that fails never fails the sync
+      val icons = try { AppIcons.sync(context, store, client) } catch (e: SyncException) {
+        if (e.code == 401) throw e
+        0
+      } catch (e: Exception) { 0 }
       val fresh = refreshEpisodes(store, client)
       store.lastSyncMs = System.currentTimeMillis()
       store.lastError = null
-      out.put("sent_sessions", sent).put("sent_notes", notes).put("episodes", fresh)
+      out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("episodes", fresh)
     } catch (e: SyncException) {
       if (e.code == 401) {
         store.forgetPairing()
@@ -210,6 +216,7 @@ object Sync {
       Session(app.first, app.second, s, s + min * 60_000L)
     }
     enqueueSessions(store, sessions)
+    AppIcons.remember(store, sessions.map { it.pkg }.toSet())
     return sessions.size
   }
 }
