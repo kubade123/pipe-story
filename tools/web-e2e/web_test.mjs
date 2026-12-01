@@ -221,7 +221,7 @@ async function desktopScreens(ctx, base, L, size) {
   await nav("stats");
   await p.waitForSelector('[data-testid="stats-tiles"]');
   const sd = SD("day");
-  // 0.12 real icons (the browser demo's simulated ones, app/src/lib/icons-sim.ts); Windows Terminal has none: its letter tile stays
+  // 0.14 real icons (the browser demo's simulated ones, app/src/lib/icons-sim.ts); Windows Terminal has none: its letter tile stays
   await p.waitForSelector('[data-testid="stats-apps"] img[data-icon]');
   await shot(p, "11b-stats-today", L, size, [t("ui.stats.title"), t("ui.stats.period.day"), sd.story.paragraph[1], sd.story.callouts[0].text, t("ui.stats.chapter.night"),
     t("ui.stats.apps"), t("ui.stats.categories"), [await visible(p, '[data-testid="stats-chart"] > *') === 24, "24 hourly bars"],

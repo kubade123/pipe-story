@@ -1157,7 +1157,7 @@ class UiTest:
         print(f"  learner: answered {q!r} today")
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.one('[data-testid="episode"]')
-        # 0.12: today's Chrome time is simulated (no exe path); record Chrome's real path in
+        # 0.14: today's Chrome time is simulated (no exe path); record Chrome's real path in
         # apps.json as the collector does when it sees Chrome, so Stats extracts its real icon
         self.record_real_exe("chrome.exe", [Path(os.environ.get(v, "")) / "Google" / "Chrome" / "Application" / "chrome.exe" for v in ("ProgramFiles", "ProgramFiles(x86)")])
         # 0.11: Stats in the sidebar opens its own page (pipestory stats, read-only, no storyteller)
@@ -1185,7 +1185,7 @@ class UiTest:
         print(f"  apps.json: {key} -> {exe}")
 
     def real_icons(self) -> None:
-        """0.12: apps the collector recorded on this PC (apps.json: key -> exe path) show
+        """0.14: apps the collector recorded on this PC (apps.json: key -> exe path) show
         their exe's own icon on Stats, extracted by the app (src-tauri/src/icons.rs) and
         cached in icons/pc/. Each must be a real picture: 48 px, drawn, more than one colour."""
         try:

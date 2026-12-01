@@ -1,4 +1,4 @@
-//! Phone app icons (0.12, docs/ANDROID_COMPANION.md §3.6): the companion renders each
+//! Phone app icons (0.14, docs/ANDROID_COMPANION.md §3.6): the companion renders each
 //! used app's launcher icon as a small PNG and sends it once per package over the
 //! paired TLS connection; it sends it again only when the icon changed (another
 //! SHA-256). Stored on this PC only, in `icons/phone/<package>.png` with an index

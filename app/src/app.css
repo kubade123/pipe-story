@@ -107,7 +107,7 @@ svg.i.xs { width: 15px; height: 15px; }
 .castnav .crole { margin-left: auto; font-size: 11px; color: var(--ink-3); flex: none; }
 .castnav .new { width: 7px; height: 7px; border-radius: 50%; background: var(--rail); flex: none; }
 .tile { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; font: 700 10px var(--sans); color: #fff; flex: none; }
-/* 0.12: a real icon (the app's own, the phone's, a site's favicon) where this PC has one */
+/* 0.14: a real icon (the app's own, the phone's, a site's favicon) where this PC has one */
 img.tile.ico, img.ico.inl { object-fit: contain; background: none; }
 img.ico.inl { width: 16px; height: 16px; border-radius: 3px; vertical-align: -3px; margin-right: 6px; flex: none; }
 .side .foot { margin-top: auto; padding-top: 12px; }

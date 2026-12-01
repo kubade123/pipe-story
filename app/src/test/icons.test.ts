@@ -31,7 +31,7 @@ function fake() {
 
 afterEach(() => setIconSource(null));
 
-describe("real icons (0.12)", () => {
+describe("real icons (0.14)", () => {
   it("asks in the background, once per key, batched; unknown keys keep their tile", async () => {
     const calls = fake();
     // first render: nothing yet (the list never waits)

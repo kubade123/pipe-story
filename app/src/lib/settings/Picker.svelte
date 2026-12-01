@@ -140,7 +140,7 @@
     return it.installed ? t("ui.picker.installed") : "";
   }
 
-  // 0.12: the real icon found on this PC (the exe's, the phone's, Chrome's favicon), in the background
+  // 0.14: the real icon found on this PC (the exe's, the phone's, Chrome's favicon), in the background
   const realIcon = (key: string) => (isPattern(key) ? null : kind === "apps" ? appIcon(key) : siteIcon(key));
 
   // a letter in a colored circle when there is no icon (yet, or none on this PC)

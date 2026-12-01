@@ -461,7 +461,7 @@ async fn regenerate_episode(date: String, voice: String) -> Result<Value, String
 
 // ------------------------------------------------------------------ updates --
 
-/// 0.12 real icons for app and site lists (src/icons.rs), off the UI thread; an
+/// 0.14 real icons for app and site lists (src/icons.rs), off the UI thread; an
 /// empty answer is never an error (the lists keep their letter tiles).
 #[tauri::command]
 async fn app_icons(apps: Vec<String>, names: Option<Vec<String>>, sites: Vec<String>) -> Value {

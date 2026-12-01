@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
 /**
- * 0.10 (desktop 0.12): the launcher icon of each phone app PipeStory saw, so the PC's
+ * 0.10 (desktop 0.14): the launcher icon of each phone app PipeStory saw, so the PC's
  * Stats page and lists show the real icon instead of a letter. Rendered here as a small
  * PNG and sent to the paired PC only (POST /v1/icons over the pinned TLS connection),
  * once per package; sent again only when the icon changed (another SHA-256). Nothing
@@ -73,7 +73,7 @@ object AppIcons {
     return out
   }
 
-  /** Send new or changed icons. A PC older than desktop 0.12 has no /v1/icons: then nothing happens. */
+  /** Send new or changed icons. A PC older than desktop 0.14 has no /v1/icons: then nothing happens. */
   fun sync(context: Context, store: Store, client: PinnedClient): Int {
     if (store.iconPackages.isEmpty()) return 0
     try {

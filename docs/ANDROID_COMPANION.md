@@ -76,7 +76,7 @@ pipeline stays the single writer):
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
 media/<story_date>/note-<recorded>-<hex>.json       the note (docs/NOTES_FORMAT.md v1), written last via .tmp
 media/<story_date>/note-<recorded>-<hex>.m4a        voice audio (if any), written first
-icons/phone/<package>.png  icons/phone/index.json    phone app icons (0.12), shown next to phone apps in the app's lists
+icons/phone/<package>.png  icons/phone/index.json    phone app icons (0.14), shown next to phone apps in the app's lists
 sync/devices.json  sync/cert.der  sync/key.der  sync/state.json  logs/sync.log
 ```
 
@@ -130,7 +130,7 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
   title denylists in `pipestory.toml` apply to packages too, and only gold-level facts
   reach the narrator. The full-prompt privacy test covers phone data.
 - Episodes sent to the phone are the same scrubbed JSON the desktop shows.
-- App icons (desktop 0.12 / companion 0.10) are pictures only: the launcher icon the phone
+- App icons (desktop 0.14 / companion 0.10) are pictures only: the launcher icon the phone
   already shows. They go to the paired PC over the same pinned TLS connection, are stored in
   `icons/phone/`, and are shown in the PC app's lists (Stats, pickers, the cast). They never
   go to an LLM, back to the phone or anywhere else.

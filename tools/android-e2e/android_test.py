@@ -232,9 +232,9 @@ class Run:
 
     # ------------------------------------------------------------- app icons --
     def phone_icons(self, packages: set[str]) -> None:
-        """0.10 phone / 0.12 PC: the launcher icon of a real installed app the phone used
+        """0.10 phone / 0.14 PC: the launcher icon of a real installed app the phone used
         (Settings) arrives on the PC once, is a real picture, and is not sent again; then
-        the phone still syncs with a PC that has no /v1/icons (a PC before 0.12)."""
+        the phone still syncs with a PC that has no /v1/icons (a PC before 0.14)."""
         p = self.page
         idx_f = self.home / "icons" / "phone" / "index.json"
         png_f = self.home / "icons" / "phone" / "com.android.settings.png"
@@ -292,12 +292,12 @@ class Run:
         time.sleep(2)
         r = p.phone("syncNow", {}).get("result", {})
         print(f"  sync with an old PC ({pick} used): {r}", flush=True)
-        self.expect(not r.get("error"), "a new phone syncs with a PC before 0.12 without an error")
+        self.expect(not r.get("error"), "a new phone syncs with a PC before 0.14 without an error")
         rows = [json.loads(x) for f in (self.home / "inbox" / "android").glob("android-*/usage-*.jsonl") for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
         self.expect(pick in {r["package"] for r in rows}, f"the old PC still got the phone's usage ({pick})")
         self.expect(not (self.home / "icons" / "phone" / f"{pick}.png").exists(), "the old PC got no icon")
         log = (self.home / "logs" / "sync.log").read_text(encoding="utf-8", errors="replace")
-        self.expect("answered as a PC before 0.12" in log, "the phone asked for /v1/icons and got the old PC's answer")
+        self.expect("answered as a PC before 0.14" in log, "the phone asked for /v1/icons and got the old PC's answer")
         # back to this version's PC: the icon the old PC could not take arrives now
         self.restart_sync()
         r = p.phone("syncNow", {}).get("result", {})

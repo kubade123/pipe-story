@@ -104,7 +104,7 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("GET" | "POST", "/v1/icons") if sh.no_icons => {
                     log(
                         &sh.home,
-                        &format!("{m} /v1/icons from {dev}: answered as a PC before 0.12 (404)"),
+                        &format!("{m} /v1/icons from {dev}: answered as a PC before 0.14 (404)"),
                     );
                     err(404, "no such call")
                 }

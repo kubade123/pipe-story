@@ -344,7 +344,7 @@ fn pair_sync_read_unpair() {
         .unwrap()
         .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 
-    // 0.12 phone app icons: stored once per package, listed by hash, never twice
+    // 0.14 phone app icons: stored once per package, listed by hash, never twice
     let png: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x60\x00\x00\x00\x60\x08\x06\x00\x00\x00\x00\x00\x00\x00";
     let sha = sync::sha256_hex(png);
     let icon = json!({ "icons": [{ "package": "com.instagram.android", "label": "Instagram", "sha256": sha,

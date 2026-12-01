@@ -1,4 +1,4 @@
-//! Real icons for the app and site lists (0.12): Stats, the app drill-down, the
+//! Real icons for the app and site lists (0.14): Stats, the app drill-down, the
 //! Settings pickers, the cast and the Data page. Letter tiles stay the fallback.
 //!
 //! * PC apps: the icon of the app's own `.exe` (the collector records each app's path

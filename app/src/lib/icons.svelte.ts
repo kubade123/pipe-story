@@ -1,4 +1,4 @@
-// 0.12 real icons in every app and site list (Stats, the app drill-down, the Settings
+// 0.14 real icons in every app and site list (Stats, the app drill-down, the Settings
 // pickers, the cast, the Data page). The Rust side finds them on this PC (src-tauri/src/
 // icons.rs: the exe's own icon, a Store app's logo, the phone's launcher icon sent over
 // the paired sync, Chrome's local favicons) and caches them; nothing is fetched from the
