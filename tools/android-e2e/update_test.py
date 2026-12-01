@@ -103,7 +103,8 @@ class Run:
 
         # 1. a wrong checksum
         st = self.use_feed("badhash")
-        self.ok(st["available"] and st["available"]["version_code"] == good["versionCode"], "the feed's version is offered")
+        self.ok(st["available"] and st["available"]["version_code"] == good["versionCode"],
+                f"the feed's version is offered (last_error {st.get('last_error')}, current {st.get('current_code')})")
         p.wait("!!document.querySelector('[data-testid=update-banner]')", "the update banner")
         self.shot("update-available", [self.ok(f"Update available: PipeStory {good['version']}" in p.text(), "banner: Update available"),
                                        self.ok("Download & install" in p.text(), "Download & install")])

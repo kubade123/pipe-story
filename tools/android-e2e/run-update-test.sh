@@ -7,6 +7,7 @@ OLD=$1; NEW=$2; OUT=$3
 PORT=8766
 FEED=${RUNNER_TEMP:-/tmp}/update-feed
 rm -rf "$FEED"; mkdir -p "$FEED/good" "$FEED/badhash" "$FEED/badsigner" "$OUT"
+OUT=$(cd "$OUT" && pwd)  # absolute: the feed server below runs in another directory
 # everything below also goes to the artifact (a failure in the feed setup leaves its trace)
 exec > >(tee "$OUT/run-update-test.log") 2>&1
 set -x
@@ -38,8 +39,10 @@ python3 tools/release_feed.py android --version "$VERSION" --apk "$FEED/PipeStor
   --apksigner-certs "$FEED/certs-other.txt" --notes "$NOTES" --out "$FEED/badsigner/android-latest.json"
 for d in good badhash badsigner; do cp "$FEED/$d/android-latest.json" "$OUT/feed-$d.json"; done
 
-(cd "$FEED" && python3 -m http.server "$PORT" --bind 127.0.0.1 > "$OUT/feed-server.log" 2>&1) &
+(cd "$FEED" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > "$OUT/feed-server.log" 2>&1) &
 SRV=$!
+for _ in $(seq 1 30); do curl -fsS "http://127.0.0.1:$PORT/good/android-latest.json" > /dev/null && break; sleep 0.5; done
+curl -fsS "http://127.0.0.1:$PORT/good/android-latest.json" > /dev/null || { echo "the feed server did not start"; exit 1; }
 trap 'kill $SRV 2>/dev/null || true' EXIT
 adb wait-for-device
 adb shell setprop debug.pipestory.test 1
