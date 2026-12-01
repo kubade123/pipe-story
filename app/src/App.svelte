@@ -395,6 +395,7 @@
     {:else}
       {#if !loading && !episodes.length}
         <div class="empty col gutter" data-testid="no-episodes">
+          <h1 class="sr-only">{t("ui.nav.home")}</h1>
           <p>{t("ui.app.no_episodes")}</p>
           <p>{t("ui.app.open_before")}<button type="button" class="linkish" onclick={() => go("health")}>{t("ui.app.health")}</button>{t("ui.app.open_after")}</p>
           {#if error}<p class="notice err">{tm(error)}</p>{/if}
