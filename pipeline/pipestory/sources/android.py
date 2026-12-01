@@ -24,6 +24,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from .. import pause
 from ..config import Config
 from ..db import insert_rows
 from ..ingest import StepResult, id_base, now_utc
@@ -194,7 +195,19 @@ def clean_label(label, scrubber: Scrubber) -> str | None:
 
 
 def ingest_android(con, cfg: Config, home: Path, scrubber: Scrubber, d: date) -> StepResult:
+    """Phone sessions for story day d. Time inside a phone pause (0.16, pause_log.jsonl)
+    is cut out: an older phone that does not know the pause still sends it."""
     events, bad, files = read_events(home, cfg, d)
+    paused_wins = pause.windows(home, "phone")
+    cut = 0
+    if paused_wins:
+        kept = []
+        for ev in events:
+            parts = pause.clip(ev["start"], ev["end"], paused_wins)
+            if parts != [(ev["start"], ev["end"])]:
+                cut += 1
+            kept += [{**ev, "start": s, "end": e} for s, e in parts]
+        events = kept
     out = []
     labels: dict[str, tuple[str, str]] = {}
     dropped = short = 0
@@ -230,7 +243,7 @@ def ingest_android(con, cfg: Config, home: Path, scrubber: Scrubber, d: date) ->
     return StepResult(
         len(events) + bad,
         len(out),
-        f"devices={devices} files={len(files)} malformed={bad} denylisted={dropped} under_5s={short}",
+        f"devices={devices} files={len(files)} malformed={bad} denylisted={dropped} under_5s={short} paused_cut={cut}",
         extra={"devices": devices},
     )
 

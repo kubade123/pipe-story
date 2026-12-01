@@ -21,6 +21,9 @@ pub const CALLS: &[&str] = &[
     "modes",
     "openUsageAccess",
     "setPaused",
+    // 0.16 pause for PC + phone
+    "setPause",
+    "pauseRefresh",
     "setDeviceName",
     // 0.13 music
     "setMusic",

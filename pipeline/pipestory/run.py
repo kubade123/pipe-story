@@ -134,7 +134,7 @@ def run(
 
         r = rec.step("ingest_spool", lambda: ingest.ingest_spool(con, cfg, paths.spool, d))
         sources["spool_segments"] = r.rows_out if r else 0
-        r = rec.step("ingest_chrome", lambda: ingest.ingest_chrome(con, cfg, chrome_dir or chrome_user_data_dir(), dev, d))
+        r = rec.step("ingest_chrome", lambda: ingest.ingest_chrome(con, cfg, chrome_dir or chrome_user_data_dir(), dev, d, home))
         sources["chrome_visits"] = r.rows_out if r else 0
         sources["chrome_profiles"] = r.extra.get("profiles", 0) if r else 0
         r = rec.step("ingest_android", lambda: android.ingest_android(con, cfg, home, scrubber, d))

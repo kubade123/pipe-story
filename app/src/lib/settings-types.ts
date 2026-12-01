@@ -120,6 +120,10 @@ export interface CollectorState {
   paused?: boolean;
   paused_until?: string | null;
   pause_label?: string | null;
+  /** 0.16: the phone's pause as the PC set or heard it (older apps: absent) */
+  phone_paused?: boolean;
+  phone_paused_until?: string | null;
+  phone_paired?: boolean;
 }
 
 export interface MorningAnswer {

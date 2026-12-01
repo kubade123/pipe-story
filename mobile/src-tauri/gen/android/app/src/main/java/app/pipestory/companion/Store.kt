@@ -57,7 +57,9 @@ class Store(context: Context) {
       .putLong("usage_read_ms", prefs.getLong("usage_read_ms", System.currentTimeMillis()))
       .remove("last_error")
       // another PC (or this one again): ask it which app icons it has before sending any
-      .remove("icons_sent").remove("icons_checked").remove("icons_listed").apply()
+      .remove("icons_sent").remove("icons_checked").remove("icons_listed")
+      // 0.16: what the PC says about pause is asked again
+      .remove("pc_pause").remove("pc_pause_ok").remove("pause_seen_ms").apply()
   }
 
   fun forgetPairing() {
@@ -65,9 +67,49 @@ class Store(context: Context) {
       .remove("last_error").apply()
   }
 
-  var paused: Boolean
-    get() = prefs.getBoolean("paused", false)
-    set(v) = prefs.edit().putBoolean("paused", v).apply()
+  /**
+   * 0.16: the phone's pause, until when (0 = recording, PauseRules.FOREVER = until resumed).
+   * Before 0.16 it was a switch (`paused`): on = until resumed.
+   */
+  var pauseUntilMs: Long
+    get() = if (prefs.contains("pause_until_ms")) prefs.getLong("pause_until_ms", 0L)
+      else if (prefs.getBoolean("paused", false)) PauseRules.FOREVER else 0L
+    set(v) = prefs.edit().putLong("pause_until_ms", v).remove("paused").apply()
+
+  val paused: Boolean get() = PauseRules.paused(pauseUntilMs, System.currentTimeMillis())
+
+  /** The phone's paused windows (usage and songs inside them are never sent). */
+  var pauseWindows: List<PauseWindow>
+    get() = PauseRules.fromJson(prefs.getString("pause_windows", null))
+    set(v) = prefs.edit().putString("pause_windows", PauseRules.toJson(v)).apply()
+
+  /** Pause the phone from `from` until `until` (FOREVER = until resumed). */
+  fun pausePhone(from: Long, until: Long) = synchronized(Store::class.java) {
+    val now = System.currentTimeMillis()
+    pauseWindows = PauseRules.pause(pauseWindows, from, until, now)
+    pauseUntilMs = until
+  }
+
+  fun resumePhone() = synchronized(Store::class.java) {
+    val now = System.currentTimeMillis()
+    pauseWindows = PauseRules.resume(pauseWindows, now)
+    pauseUntilMs = 0L
+  }
+
+  /** The PC's phone-side `updated_ms` last applied here. */
+  var pauseSeenMs: Long
+    get() = prefs.getLong("pause_seen_ms", 0L)
+    set(v) = prefs.edit().putLong("pause_seen_ms", v).apply()
+
+  /** The PC's own pause as it last said (`{paused, forever, until_ms}`), null = not known. */
+  var pcPause: JSONObject?
+    get() = prefs.getString("pc_pause", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    set(v) = prefs.edit().apply { if (v == null) remove("pc_pause") else putString("pc_pause", v.toString()) }.apply()
+
+  /** false = the PC is older than 0.16 (no /v1/pause); null = not asked yet. */
+  var pcPauseSupported: Boolean?
+    get() = if (prefs.contains("pc_pause_ok")) prefs.getBoolean("pc_pause_ok", false) else null
+    set(v) = prefs.edit().apply { if (v == null) remove("pc_pause_ok") else putBoolean("pc_pause_ok", v) }.apply()
 
   /** 0.15 music: share what plays (off by default; needs notification access). */
   var music: Boolean

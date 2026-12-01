@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from . import pause
 from .config import Config
 from .db import insert_rows
 from .patterns import app_matches, domain_matches, title_matches
@@ -191,9 +192,30 @@ def read_history_copy(history: Path, start_utc: datetime, end_utc: datetime) -> 
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def ingest_chrome(con, cfg: Config, user_data: Path, device_id: str, d: date) -> StepResult:
+def pc_paused_windows(con, home: Path | None, d: date) -> list[pause.Window]:
+    """When the PC was paused around story day d: the collector's `paused` segments (run
+    ingest_spool first), the pause log and a pause that is on right now."""
+    rows = con.execute(
+        "SELECT start_utc, end_utc FROM bronze_window_segments WHERE story_date = ? AND state = 'paused' AND source <> 'android'", [d]
+    ).fetchall()
+    extra = [(r[0], r[1]) for r in rows]
+    if home is not None:
+        last = con.execute(
+            "SELECT max(end_utc) FROM bronze_window_segments WHERE story_date = ? AND state <> 'paused' AND source <> 'android'", [d]
+        ).fetchone()[0]
+        w = pause.pause_file_window(home, last, now_utc())
+        if w:
+            extra.append(w)
+    return pause.windows(home, "pc", extra)
+
+
+def ingest_chrome(con, cfg: Config, user_data: Path, device_id: str, d: date, home: Path | None = None) -> StepResult:
+    """Chrome History for story day d. Visits while the PC was paused (0.16) are dropped
+    here, so they never reach bronze, Stats or an episode."""
     clock = cfg.clock
     start, end = clock.bounds(d)
+    paused_wins = pc_paused_windows(con, home, d)
+    paused = 0
     profiles = find_profiles(user_data)
     out = []
     errors = []
@@ -223,6 +245,9 @@ def ingest_chrome(con, cfg: Config, user_data: Path, device_id: str, d: date) ->
                 denied += 1
                 continue
             vutc = webkit_to_utc(vtime)
+            if paused_wins and pause.inside(vutc, paused_wins):
+                paused += 1
+                continue
             out.append([device_id, "chrome", pname, int(vid), vutc, curl, domain, title or None, (vdur or 0) / 1e6, int(trans or 0) & 0xFF])
     out.sort(key=lambda r: (r[4], r[2], r[3]))
     rows = [(id_base(d) + i + 1, *r, d, "History", ts) for i, r in enumerate(out)]
@@ -233,7 +258,7 @@ def ingest_chrome(con, cfg: Config, user_data: Path, device_id: str, d: date) ->
     con.execute("COMMIT")
     if not profiles:
         return StepResult(0, 0, f"no Chrome profiles found under {user_data}", "skipped")
-    msg = f"profiles={len(profiles)} denylisted={denied} skipped_non_page={skipped}"
+    msg = f"profiles={len(profiles)} denylisted={denied} skipped_non_page={skipped} paused={paused}"
     if errors:
         msg += " errors=" + ";".join(errors)
     return StepResult(rows_in, len(rows), msg, "warn" if errors else "ok", {"profiles": len(profiles)})

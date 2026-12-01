@@ -30,6 +30,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import pause
 from .config import Config
 from .db import insert_rows
 from .ingest import StepResult, id_base, now_utc
@@ -272,6 +273,9 @@ def ingest(con, cfg: Config, home: Path, d: date) -> StepResult:
     rows, bad, files = read_pc(home, d) if ms["pc"] else ([], 0, [])
     if ms["phone"]:
         pr, pb, pf = read_phone(home, cfg, d)
+        # 0.16: songs that played while the phone was paused are dropped (an older phone sends them)
+        wins = pause.windows(home, "phone")
+        pr = [r for r in pr if pause.clip(r["start"], r["end"], wins) == [(r["start"], r["end"])]]
         rows, bad, files = rows + pr, bad + pb, files + pf
     out, dropped = [], 0
     ts = now_utc()

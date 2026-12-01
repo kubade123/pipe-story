@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
+  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, requestNotifications, setDeviceName, unpair, getState, type PhoneState } from "./phone";
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
   import PhoneUpdate from "./PhoneUpdate.svelte";
+  import PausePanel from "./PausePanel.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let name = $state("");
@@ -33,10 +34,7 @@
     <p class="hint">{t("phone.settings.language_hint")}</p>
   </div>
 
-  <div class="card">
-    <label class="toggle"><span><b>{t("phone.settings.pause")}</b><br /><span class="hint">{t("phone.settings.pause_hint")}</span></span>
-      <input type="checkbox" checked={st.paused} onchange={async (e) => onstate(await setPaused(e.currentTarget.checked))} /></label>
-  </div>
+  <PausePanel state={st} {onstate} />
 
   <div class="card">
     <b>{t("phone.settings.usage")}</b> <span data-testid="usage-access" data-on={st.usage_access} class={st.usage_access ? "ok" : "err"}>{st.usage_access ? t("ui.common.on") : t("ui.common.off")}</span>

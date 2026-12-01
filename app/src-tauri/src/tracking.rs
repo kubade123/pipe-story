@@ -6,6 +6,7 @@
 //!   (`"collector": "on" | "off"`), so Stop in Health stays stopped across restarts.
 //! * Pause writes the collector's own pause file (`pause_until`: `forever` or an
 //!   RFC 3339 UTC instant); the collector records paused time as `paused`.
+//!   0.16: PC + phone / PC only / phone only, through `sync/pause.rs`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -15,6 +16,8 @@ use std::time::Duration;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 
+use crate::sync::pause as syncpause;
+pub use crate::sync::pause::Scope;
 use crate::{collector_exe, data_home, hidden};
 
 /// Restarts done by the supervisor since the app started (shown in Health).
@@ -168,21 +171,35 @@ pub fn pause_state(home: &Path) -> Option<Option<DateTime<Utc>>> {
     paused_at(s.as_deref(), Utc::now())
 }
 
-/// `minutes`: None = until resumed.
-pub fn pause(home: &Path, minutes: Option<i64>) -> Result<(), String> {
-    let v = match minutes {
-        Some(m) if m > 0 => (Utc::now() + chrono::Duration::minutes(m)).to_rfc3339(),
-        _ => "forever".to_string(),
-    };
-    std::fs::create_dir_all(home).map_err(|e| e.to_string())?;
-    std::fs::write(pause_path(home), v).map_err(|e| format!("cannot pause: {e}"))?;
-    app_log(home, &format!("tracking paused ({minutes:?} min)"));
+/// `minutes`: None = until resumed. `scope`: the PC, the phone or both (0.16): the
+/// phone takes its part over on its next sync (sync/pause.rs).
+pub fn pause(home: &Path, minutes: Option<i64>, scope: Scope) -> Result<(), String> {
+    let now = crate::sync::store::now_ms();
+    syncpause::apply(
+        home,
+        scope,
+        Some(syncpause::until_for(minutes, now)),
+        "pc",
+        now,
+        now,
+    )?;
+    app_log(
+        home,
+        &format!("tracking paused ({scope:?}, {minutes:?} min)"),
+    );
     Ok(())
 }
 
-pub fn resume(home: &Path) {
-    let _ = std::fs::remove_file(pause_path(home));
-    app_log(home, "tracking resumed");
+pub fn resume(home: &Path, scope: Scope) {
+    let now = crate::sync::store::now_ms();
+    let _ = syncpause::apply(home, scope, None, "pc", now, now);
+    app_log(home, &format!("tracking resumed ({scope:?})"));
+}
+
+/// The phone's pause as the PC last set or heard it (same shape as `pause_state`).
+pub fn phone_pause_state(home: &Path) -> Option<Option<DateTime<Utc>>> {
+    let (u, _) = syncpause::phone(home, crate::sync::store::now_ms());
+    u.map(|o| o.and_then(|ms| DateTime::<Utc>::from_timestamp_millis(ms as i64)))
 }
 
 /// What the tray and Health show, e.g. "Paused until 14:30" / "Paused until you resume".
@@ -199,6 +216,7 @@ pub fn pause_label(state: Option<Option<DateTime<Utc>>>) -> Option<String> {
 pub fn status_json(exe: &Path) -> Value {
     let home = data_home();
     let p = pause_state(&home);
+    let ph = phone_pause_state(&home);
     json!({
         "running": collector_running(exe),
         "exe": exe.display().to_string(),
@@ -208,6 +226,10 @@ pub fn status_json(exe: &Path) -> Value {
         "paused": p.is_some(),
         "paused_until": p.flatten().map(|t| t.to_rfc3339()),
         "pause_label": pause_label(p),
+        // 0.16: the phone's side, and whether a phone is paired at all
+        "phone_paused": ph.is_some(),
+        "phone_paused_until": ph.flatten().map(|t| t.to_rfc3339()),
+        "phone_paired": !crate::sync::devices(&home).is_empty(),
     })
 }
 
@@ -238,10 +260,14 @@ mod tests {
         set_wanted(&home, false);
         assert_eq!(wanted(&home), Some(false));
         assert_eq!(read_state(&home)["other"], json!(1));
-        pause(&home, Some(15)).unwrap();
+        pause(&home, Some(15), Scope::Both).unwrap();
         assert!(pause_state(&home).unwrap().is_some());
-        resume(&home);
+        assert!(phone_pause_state(&home).unwrap().is_some());
+        resume(&home, Scope::Pc);
         assert!(pause_state(&home).is_none());
+        assert!(phone_pause_state(&home).is_some(), "PC only resumes the PC");
+        resume(&home, Scope::Both);
+        assert!(phone_pause_state(&home).is_none());
         std::fs::remove_dir_all(&home).unwrap();
     }
 }

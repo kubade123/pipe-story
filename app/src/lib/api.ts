@@ -2,6 +2,7 @@
 // the pipeline writes (never the DuckDB file) and runs the pipeline CLI (a
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
+import type { PauseScope } from "./pause";
 import type { Episode, IndexEntry, MyPhoto, MyPhotos, Note, NotesProcessResult, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
 import type {
@@ -143,14 +144,15 @@ export async function collector(action: "status" | "start" | "stop"): Promise<Co
   return invoke<CollectorState>("collector", { action });
 }
 
-export async function pauseTracking(minutes: number | null): Promise<CollectorState> {
-  if (!inTauri()) return mock.pause(minutes);
-  return invoke<CollectorState>("pause_tracking", { minutes });
+/** `scope` (0.16): PC + phone (default), PC only or phone only. */
+export async function pauseTracking(minutes: number | null, scope: PauseScope = "both"): Promise<CollectorState> {
+  if (!inTauri()) return mock.pause(minutes, scope);
+  return invoke<CollectorState>("pause_tracking", { minutes, scope });
 }
 
-export async function resumeTracking(): Promise<CollectorState> {
-  if (!inTauri()) return mock.pause(-1);
-  return invoke<CollectorState>("resume_tracking");
+export async function resumeTracking(scope: PauseScope = "both"): Promise<CollectorState> {
+  if (!inTauri()) return mock.pause(-1, scope);
+  return invoke<CollectorState>("resume_tracking", { scope });
 }
 
 /** Autostart, backup task and toast registration from [app] (after saving settings). */

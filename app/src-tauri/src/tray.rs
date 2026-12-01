@@ -1,7 +1,8 @@
 //! Tray icon and menu (M3, PRD §3.5):
-//! Open today's episode · Record a note · Pause tracking (15 min / 1 h /
-//! until resumed) · Resume tracking · Run episode now · Settings · Quit.
-//! A paused-state icon and tooltip while tracking is paused.
+//! Open today's episode · Record a note · Pause tracking (PC + phone / PC only /
+//! phone only, each 15 min / 1 h / until resumed; 0.16) · Resume tracking · Run
+//! episode now · Settings · Quit. A paused-state icon and a tooltip that says what is
+//! paused ("PC paused until 15:30 · phone recording") while anything is paused.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -21,6 +22,8 @@ pub struct TrayState {
     pub shots: MenuItem<Wry>,
     pub tray: TrayIcon<Wry>,
     pub pause: Submenu<Wry>,
+    /// PC + phone / PC only / phone only, under Pause
+    pub scopes: Vec<(Submenu<Wry>, &'static str)>,
     pub resume: MenuItem<Wry>,
     pub run: MenuItem<Wry>,
     /// the items whose text never changes except with the language
@@ -32,18 +35,37 @@ fn t(key: &str) -> String {
     tr(key, &[])
 }
 
-/// "Paused until 14:30" / "Paused until you resume" in the app language.
-pub fn pause_text(state: Option<Option<chrono::DateTime<chrono::Utc>>>) -> Option<String> {
-    match state? {
-        None => Some(t("tray.paused_forever")),
-        Some(at) => Some(tr(
-            "tray.paused_until",
+/// "PC paused until 15:30 · phone recording" (0.16): both sides, in the app language.
+pub fn both_text(
+    pc: Option<Option<chrono::DateTime<chrono::Utc>>>,
+    phone: Option<Option<chrono::DateTime<chrono::Utc>>>,
+) -> Option<String> {
+    if pc.is_none() && phone.is_none() {
+        return None;
+    }
+    let side = |p: Option<Option<chrono::DateTime<chrono::Utc>>>, who: &str| match p {
+        None => t(&format!("tray.{who}_recording")),
+        Some(None) => t(&format!("tray.{who}_paused_forever")),
+        Some(Some(at)) => tr(
+            &format!("tray.{who}_paused_until"),
             &[(
                 "time",
                 at.with_timezone(&chrono::Local).format("%H:%M").to_string(),
             )],
-        )),
+        ),
+    };
+    Some(format!("{} · {}", side(pc, "pc"), side(phone, "phone")))
+}
+
+/// Tray item id -> (scope, minutes): `pause:both:15`, `pause:pc:0` (0 = until resumed).
+pub fn parse_pause_id(id: &str) -> Option<(tracking::Scope, Option<i64>)> {
+    let mut it = id.split(':');
+    if it.next()? != "pause" {
+        return None;
     }
+    let scope = tracking::Scope::parse(Some(it.next()?))?;
+    let m: i64 = it.next()?.parse().ok()?;
+    Some((scope, (m > 0).then_some(m)))
 }
 
 const ICON: &[u8] = include_bytes!("../icons/tray.png");
@@ -89,16 +111,37 @@ pub fn navigate(app: &AppHandle, view: &str) {
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", t("tray.open"), true, None::<&str>)?;
     let note = MenuItem::with_id(app, "note", t("tray.note"), true, None::<&str>)?;
-    let p15 = MenuItem::with_id(app, "pause15", t("tray.pause15"), true, None::<&str>)?;
-    let p60 = MenuItem::with_id(app, "pause60", t("tray.pause60"), true, None::<&str>)?;
-    let pinf = MenuItem::with_id(app, "pause", t("tray.pause_forever"), true, None::<&str>)?;
-    let pause = Submenu::with_id_and_items(
-        app,
-        "pausemenu",
-        t("tray.pause"),
-        true,
-        &[&p15, &p60, &pinf],
-    )?;
+    let mut fixed_items: Vec<(MenuItem<Wry>, &'static str)> = Vec::new();
+    let mut scopes = Vec::new();
+    for (scope, key) in [
+        ("both", "tray.scope_both"),
+        ("pc", "tray.scope_pc"),
+        ("phone", "tray.scope_phone"),
+    ] {
+        let mut items = Vec::new();
+        for (m, k) in [
+            (15, "tray.pause15"),
+            (60, "tray.pause60"),
+            (0, "tray.pause_forever"),
+        ] {
+            let it =
+                MenuItem::with_id(app, format!("pause:{scope}:{m}"), t(k), true, None::<&str>)?;
+            fixed_items.push((it.clone(), k));
+            items.push(it);
+        }
+        let refs: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = items
+            .iter()
+            .map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>)
+            .collect();
+        let sub =
+            Submenu::with_id_and_items(app, format!("pausemenu:{scope}"), t(key), true, &refs)?;
+        scopes.push((sub, key));
+    }
+    let scope_refs: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = scopes
+        .iter()
+        .map(|(s, _)| s as &dyn tauri::menu::IsMenuItem<Wry>)
+        .collect();
+    let pause = Submenu::with_id_and_items(app, "pausemenu", t("tray.pause"), true, &scope_refs)?;
     let resume = MenuItem::with_id(app, "resume", t("tray.resume"), false, None::<&str>)?;
     let shots = MenuItem::with_id(app, "shots", t("tray.shots_off"), true, None::<&str>)?;
     let run = MenuItem::with_id(app, "run", t("tray.run"), true, None::<&str>)?;
@@ -133,17 +176,19 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         shots,
         tray,
         pause,
+        scopes,
         resume,
         run,
-        fixed: vec![
-            (open, "tray.open"),
-            (note, "tray.note"),
-            (p15, "tray.pause15"),
-            (p60, "tray.pause60"),
-            (pinf, "tray.pause_forever"),
-            (settings, "tray.settings"),
-            (quit, "tray.quit"),
-        ],
+        fixed: {
+            let mut f = vec![
+                (open, "tray.open"),
+                (note, "tray.note"),
+                (settings, "tray.settings"),
+                (quit, "tray.quit"),
+            ];
+            f.extend(fixed_items);
+            f
+        },
         last: Mutex::new(None),
     });
     refresh(app);
@@ -162,6 +207,9 @@ pub fn relabel(app: &AppHandle) {
             let _ = item.set_text(t(key));
         }
         let _ = st.pause.set_text(t("tray.pause"));
+        for (sub, key) in &st.scopes {
+            let _ = sub.set_text(t(key));
+        }
         let _ = st.run.set_text(t("tray.run"));
     }
     force_refresh(app);
@@ -172,7 +220,11 @@ pub fn refresh(app: &AppHandle) {
     let Some(st) = app.try_state::<TrayState>() else {
         return;
     };
-    let pause = pause_text(tracking::pause_state(&data_home()));
+    let (pc, phone) = (
+        tracking::pause_state(&data_home()),
+        tracking::phone_pause_state(&data_home()),
+    );
+    let pause = both_text(pc, phone);
     let shots_on = screenshots_on(&data_home());
     let label = pause
         .clone()
@@ -204,10 +256,10 @@ pub fn refresh(app: &AppHandle) {
         None => t("tray.tip_tracking"),
     };
     let _ = st.tray.set_tooltip(Some(&tip));
-    let _ = st.pause.set_enabled(!paused);
+    let _ = st.pause.set_enabled(pc.is_none() || phone.is_none());
     let _ = st.resume.set_enabled(paused);
     let _ = st.resume.set_text(match &pause {
-        Some(l) => tr("tray.resume_label", &[("label", l.to_lowercase())]),
+        Some(l) => tr("tray.resume_label", &[("label", l.clone())]),
         None => t("tray.resume"),
     });
     *last = Some(label);
@@ -220,19 +272,16 @@ fn on_menu(app: &AppHandle, id: &str) {
         "open" => navigate(app, "episode:latest"),
         "settings" => navigate(app, "settings"),
         "note" => navigate(app, "note:today"),
-        "pause15" | "pause60" | "pause" => {
-            let m = match id {
-                "pause15" => Some(15),
-                "pause60" => Some(60),
-                _ => None,
-            };
-            if let Err(e) = tracking::pause(&home, m) {
-                app_log(&home, &e);
+        p if p.starts_with("pause:") => {
+            if let Some((scope, m)) = parse_pause_id(p) {
+                if let Err(e) = tracking::pause(&home, m, scope) {
+                    app_log(&home, &e);
+                }
             }
             force_refresh(app);
         }
         "resume" => {
-            tracking::resume(&home);
+            tracking::resume(&home, tracking::Scope::Both);
             force_refresh(app);
         }
         "run" => run_now(app),
@@ -315,4 +364,28 @@ pub fn quit(app: &AppHandle) {
     tracking::stop_collector(&collector_exe());
     app_log(&data_home(), "quit from the tray; collector stopped");
     app.exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pause_menu_ids() {
+        assert_eq!(
+            parse_pause_id("pause:both:15"),
+            Some((tracking::Scope::Both, Some(15)))
+        );
+        assert_eq!(
+            parse_pause_id("pause:phone:0"),
+            Some((tracking::Scope::Phone, None))
+        );
+        assert_eq!(
+            parse_pause_id("pause:pc:60"),
+            Some((tracking::Scope::Pc, Some(60)))
+        );
+        assert_eq!(parse_pause_id("pause:tv:15"), None);
+        assert_eq!(parse_pause_id("resume"), None);
+        assert_eq!(both_text(None, None), None);
+    }
 }

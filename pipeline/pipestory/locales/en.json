@@ -1751,6 +1751,22 @@
    "always": "Always count as music",
    "never": "Never count as music",
    "leaves": "The song titles and artists the storyteller sees are scrubbed first, like window titles; nothing else about music leaves this PC."
+  },
+  "pause": {
+   "banner_label": "Pause status",
+   "resume": "Resume",
+   "scope_label": "Pause what",
+   "scope_both": "PC + phone",
+   "scope_pc": "PC only",
+   "scope_phone": "Phone only",
+   "pc_on": "PC recording",
+   "pc_until": "PC paused until {time}",
+   "pc_forever": "PC paused until you resume",
+   "phone_on": "phone recording",
+   "phone_until": "phone paused until {time}",
+   "phone_forever": "phone paused until you resume",
+   "phone_later": "The phone stops on its next sync (when the app opens or within 30 minutes). Anything it recorded in between is dropped here.",
+   "no_phone": "No phone is paired yet, so only this PC is paused."
   }
  },
  "souls": {
@@ -1979,6 +1995,9 @@
     "one": "{count} song waiting to sync",
     "other": "{count} songs waiting to sync"
    }
+  },
+  "pause": {
+   "old_pc": "This PC runs an older PipeStory, so only the phone pauses from here. Update PipeStory on the PC to pause it from the phone too."
   }
  },
  "tray": {
@@ -2000,6 +2019,15 @@
   "tip_shots": "PipeStory: tracking, screenshots on",
   "tip_paused": "PipeStory: {label}",
   "paused_until": "Paused until {time}",
-  "paused_forever": "Paused until you resume"
+  "paused_forever": "Paused until you resume",
+  "scope_both": "PC + phone",
+  "scope_pc": "PC only",
+  "scope_phone": "Phone only",
+  "pc_recording": "PC recording",
+  "pc_paused_until": "PC paused until {time}",
+  "pc_paused_forever": "PC paused until you resume",
+  "phone_recording": "phone recording",
+  "phone_paused_until": "phone paused until {time}",
+  "phone_paused_forever": "phone paused until you resume"
  }
 }
