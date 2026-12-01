@@ -876,7 +876,8 @@
     "tray": "Baki, autostart, jadwal pagi",
     "i18n": "Bahasa",
     "selftest": "Uji mandiri",
-    "lookback": "Kilas balik dan ekspor"
+    "lookback": "Kilas balik dan ekspor",
+    "updates": "Pembaruan: jalur, tanda tangan, privasi"
    },
    "row": {
     "goal_hint": "“Episode berikutnya” dan rekap mingguan mengikutinya.",
@@ -1396,6 +1397,48 @@
   "notespage": {
    "lede": "Semua catatan suara dan teks 60 hari terakhir, beserta episodenya.",
    "empty": "Belum ada catatan. Rekam satu: itu jadi bagian episode berikutnya."
+  },
+  "updates": {
+   "title": "Pembaruan",
+   "privacy": "PipeStory mengecek versi baru dengan membaca satu berkas kecil (latest.json) dari rilis GitHub PipeStory. Tidak ada data tentang kamu atau jurnalmu yang dikirim; GitHub hanya melihat unduhan biasa. Kalau cek otomatis dimatikan, PipeStory tidak meminta pembaruan apa pun kecuali kamu menekan Cek sekarang.",
+   "auto": "Cek pembaruan otomatis",
+   "auto_hint": "Sekali sehari, diam-diam. Kamu yang memutuskan kapan memasang.",
+   "channel": "Jalur",
+   "channel_hint": "Pratinjau dapat versi baru lebih dulu; Stabil hanya dapat rilis yang ditandai stabil.",
+   "channel_preview": "Pratinjau (versi awal)",
+   "channel_stable": "Stabil",
+   "version": "Ini PipeStory {version}",
+   "last_check": "Terakhir dicek {when}",
+   "never_checked": "Belum pernah dicek",
+   "check_now": "Cek sekarang",
+   "checking": "Mengecek…",
+   "uptodate": "PipeStory {version} adalah versi terbaru.",
+   "off_note": "Cek otomatis mati: PipeStory tidak meminta pembaruan dengan sendirinya.",
+   "ready": "PipeStory {version} sudah siap",
+   "whats_new": "Yang baru",
+   "install": "Pasang & mulai ulang",
+   "later": "Nanti",
+   "notes_title": "Yang baru di {version}",
+   "keeps": "Jurnal, pengaturan, autostart, tugas pagi, dan pasangan HP-mu tetap seperti semula. PipeStory menunggu episode yang sedang ditulis, menghentikan pencatatan sebentar, memasang, lalu terbuka lagi di halaman ini.",
+   "release_page": "Halaman rilis di GitHub",
+   "bell_hint": "Buka Pengaturan › Aplikasi untuk memasang",
+   "preparing": "Menyiapkan pembaruan…",
+   "downloading": "Mengunduh PipeStory {version}",
+   "waiting_build": "Menunggu episode yang sedang ditulis selesai…",
+   "stopping": "Menghentikan pencatatan sebentar…",
+   "installing": "Memasang PipeStory {version}. PipeStory akan terbuka lagi dengan sendirinya.",
+   "toast_title": "PipeStory {version} sudah siap",
+   "toast_body": "Pasang kapan saja kamu mau: buka PipeStory lalu pilih Pasang & mulai ulang.",
+   "err": {
+    "signature": "Unduhan ini tidak ditandatangani dengan kunci PipeStory, jadi tidak dipasang. Tidak ada yang berubah. Coba lagi nanti atau unduh PipeStory dari halaman GitHub-nya.",
+    "network": "Tidak bisa menghubungi GitHub untuk mengecek pembaruan. Periksa koneksi internetmu lalu coba lagi.",
+    "feed": "Informasi pembaruan di GitHub tidak bisa dibaca. Tidak ada yang berubah; PipeStory akan mencoba lagi nanti.",
+    "none": "Tidak ada versi yang lebih baru untuk dipasang.",
+    "busy": "Pembaruan sedang dipasang.",
+    "collector": "Pencatat tidak berhenti, jadi pembaruan tidak dipasang. Coba lagi sebentar lagi.",
+    "other": "Pembaruan tidak bisa dipasang. Tidak ada yang berubah. Coba lagi nanti.",
+    "browser": "Pembaruan dipasang oleh aplikasi PipeStory di Windows."
+   }
   }
  },
  "souls": {
@@ -1567,6 +1610,45 @@
   "library_hint": "Episode yang kamu beri bintang di PC (episodenya atau salah satu babaknya).",
   "drawer": {
    "last_sync": "Sinkron terakhir {when}"
+  },
+  "updates": {
+   "title": "Pembaruan",
+   "auto": "Cek pembaruan otomatis",
+   "auto_hint": "Kira-kira sekali sehari, hanya di koneksi tanpa kuota terbatas dan saat baterai tidak lemah.",
+   "channel": "Jalur",
+   "channel_preview": "Pratinjau (versi awal)",
+   "channel_stable": "Stabil",
+   "privacy": "Pengecekan membaca satu berkas kecil dari rilis GitHub PipeStory. Tidak ada data tentang kamu yang dikirim. Kalau dimatikan, tidak ada permintaan pembaruan kecuali kamu menekan Cek sekarang.",
+   "version": "Ini PipeStory {version}",
+   "last_check": "Terakhir dicek {when}",
+   "never_checked": "Belum pernah dicek",
+   "check_now": "Cek sekarang",
+   "checking": "Mengecek…",
+   "uptodate": "PipeStory {version} adalah versi terbaru.",
+   "available": "Ada pembaruan: PipeStory {version}",
+   "whats_new": "Yang baru",
+   "download": "Unduh & pasang",
+   "later": "Nanti",
+   "downloading": "Mengunduh… {percent}%",
+   "verifying": "Memeriksa unduhan…",
+   "verified": "Sudah diperiksa: unduhan utuh dan ditandatangani PipeStory.",
+   "install_prompt": "Android meminta konfirmasi. Ketuk Perbarui (atau Instal).",
+   "unknown_title": "Langkah sekali saja: izinkan PipeStory memasang pembaruan",
+   "unknown_text": "PipeStory tidak berasal dari Play Store, jadi Android bertanya sekali. Ketuk Buka pengaturan, nyalakan “Izinkan dari sumber ini” untuk PipeStory, lalu kembali dan ketuk Unduh & pasang lagi.",
+   "unknown_open": "Buka pengaturan",
+   "keeps": "Pasangan PC, catatan yang menunggu, dan pengaturanmu tetap ada. Pembaruan diperiksa dulu sebelum Android memasangnya.",
+   "notify_title": "PipeStory {version} tersedia",
+   "notify_body": "Buka PipeStory untuk melihat yang baru dan memasangnya.",
+   "err": {
+    "hash": "Unduhan tidak cocok dengan checksum-nya, jadi tidak dipasang. Coba lagi nanti.",
+    "signer": "Unduhan tidak ditandatangani dengan kunci PipeStory, jadi tidak dipasang.",
+    "package": "Unduhan ini bukan aplikasi PipeStory, jadi tidak dipasang.",
+    "older": "Unduhan ini tidak lebih baru dari versi ini, jadi tidak dipasang.",
+    "network": "Tidak bisa menghubungi GitHub. Periksa koneksimu lalu coba lagi.",
+    "feed": "Informasi pembaruan tidak bisa dibaca. PipeStory akan mencoba lagi nanti.",
+    "install": "Android tidak memasang pembaruan ({detail}).",
+    "busy": "Pembaruan sedang diunduh."
+   }
   }
  },
  "tray": {

@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, Local, Utc};
@@ -19,6 +19,9 @@ use crate::{collector_exe, data_home, hidden};
 
 /// Restarts done by the supervisor since the app started (shown in Health).
 pub static RESTARTS: AtomicU32 = AtomicU32::new(0);
+
+/// Set while an update installs: the supervisor must not start the collector again.
+pub static HOLD: AtomicBool = AtomicBool::new(false);
 
 pub fn state_path(home: &Path) -> PathBuf {
     home.join("app_state.json")
@@ -122,7 +125,10 @@ pub fn supervise() {
     std::thread::spawn(|| loop {
         std::thread::sleep(Duration::from_secs(10));
         let home = data_home();
-        if wanted(&home) != Some(true) || !home.join("pipestory.toml").exists() {
+        if HOLD.load(Ordering::SeqCst)
+            || wanted(&home) != Some(true)
+            || !home.join("pipestory.toml").exists()
+        {
             continue;
         }
         let exe = collector_exe();

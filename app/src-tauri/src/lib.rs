@@ -16,6 +16,9 @@
 //! * Phone companion (off by default): the LAN sync service in `sync/`, controlled
 //!   from Settings through `companion.rs` (docs/ANDROID_COMPANION.md).
 //!
+//! 0.10: auto-update (`updates.rs`): signed packages from the GitHub release feed,
+//! installed only between builds and with the collector stopped.
+//!
 //! M3: tray (`tray.rs`), collector supervision and pause (`tracking.rs`),
 //! morning trigger, backup task, autostart and toast registration
 //! (`morning.rs`), single instance (a second launch focuses this window and
@@ -36,6 +39,7 @@ pub mod notes;
 pub mod sync;
 pub mod tracking;
 pub mod tray;
+pub mod updates;
 
 /// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
@@ -344,9 +348,10 @@ async fn morning_check(app: tauri::AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn app_info() -> Value {
+fn app_info(app: tauri::AppHandle) -> Value {
     json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        // tauri.conf.json's version (tools/bump_version.py keeps Cargo.toml equal)
+        "version": app.package_info().version.to_string(),
         "background": std::env::args().any(|a| a == "--background"),
         "task": morning::TASK_NAME,
     })
@@ -451,6 +456,43 @@ async fn regenerate_episode(date: String, voice: String) -> Result<Value, String
     .map_err(|e| e.to_string())?
 }
 
+// ------------------------------------------------------------------ updates --
+
+#[tauri::command]
+fn update_status(app: tauri::AppHandle) -> Value {
+    updates::status(&app)
+}
+
+#[tauri::command]
+fn update_set(
+    app: tauri::AppHandle,
+    auto: Option<bool>,
+    channel: Option<String>,
+) -> Result<Value, String> {
+    updates::set(&app, auto, channel)
+}
+
+#[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<Value, String> {
+    updates::check(&app, true).await
+}
+
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle, page: Option<String>) -> Result<Value, String> {
+    updates::install(app, page).await
+}
+
+#[tauri::command]
+fn update_later(app: tauri::AppHandle, version: String) -> Value {
+    updates::later(&app, version)
+}
+
+/// The page to reopen after an update restarted the app (once).
+#[tauri::command]
+fn update_resume() -> Option<String> {
+    updates::take_resume()
+}
+
 struct StartupDate(Option<String>);
 
 #[tauri::command]
@@ -480,6 +522,8 @@ pub enum Launch {
     Episode(String),
     /// `pipestory://health` (the toast after a failed morning build)
     Health,
+    /// `pipestory://update` (the "update ready" toast)
+    Update,
     /// `--morning` (the backup task)
     Morning,
     /// `--background` (autostart at logon): no window
@@ -498,6 +542,11 @@ pub fn launch_kind<S: AsRef<str>>(args: &[S]) -> Launch {
     {
         return Launch::Health;
     }
+    if a.iter()
+        .any(|x| x.trim_end_matches('/') == "pipestory://update")
+    {
+        return Launch::Update;
+    }
     if a.contains(&"--morning") {
         return Launch::Morning;
     }
@@ -512,6 +561,7 @@ fn on_second_launch(app: &tauri::AppHandle, argv: Vec<String>) {
     match launch_kind(&argv) {
         Launch::Episode(d) => tray::navigate(app, &format!("episode:{d}")),
         Launch::Health => tray::navigate(app, "health"),
+        Launch::Update => tray::navigate(app, "update"),
         Launch::Morning => morning::request_check(),
         Launch::Background => {}
         Launch::Show => tray::show_main(app),
@@ -525,6 +575,7 @@ pub fn run() {
     let startup = match &kind {
         Launch::Episode(d) => Some(d.clone()),
         Launch::Health => Some("health".to_string()),
+        Launch::Update => Some("update".to_string()),
         _ => None,
     };
     let headless = kind == Launch::Morning;
@@ -537,6 +588,7 @@ pub fn run() {
             on_second_launch(app, argv)
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(StartupDate(startup))
         .manage(companion::Companion::default())
         .setup(move |app| {
@@ -598,6 +650,7 @@ pub fn run() {
                 morning::apply_settings(&h);
             });
             morning::schedule(app.handle().clone());
+            updates::schedule(app.handle().clone());
             tracking::app_log(
                 &home,
                 &format!("app {} started ({kind:?})", env!("CARGO_PKG_VERSION")),
@@ -640,7 +693,13 @@ pub fn run() {
             companion::companion_unpair,
             companion::companion_check,
             companion::companion_fix_firewall,
-            companion::companion_open_network_settings
+            companion::companion_open_network_settings,
+            update_status,
+            update_set,
+            update_check,
+            update_install,
+            update_later,
+            update_resume
         ])
         .run(tauri::generate_context!())
         .expect("error while running PipeStory");
@@ -705,6 +764,7 @@ mod tests {
             Launch::Episode("2026-11-27".into())
         );
         assert_eq!(launch_kind(&["app", "pipestory://health/"]), Launch::Health);
+        assert_eq!(launch_kind(&["app", "pipestory://update"]), Launch::Update);
         // the program path itself is never read as a request
         assert_eq!(launch_kind(&["--morning"]), Launch::Show);
         assert!(builds(&["run".to_string()]) && !builds(&["health".to_string()]));
