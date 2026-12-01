@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from .config import Config
+from .db import insert_rows
 from .ingest import StepResult, now_utc
 from .patterns import app_matches, domain_matches
 from .scrub import Scrubber
@@ -31,7 +32,9 @@ def _replace(con, table: str, d: date, cols: int, rows: list[tuple]) -> None:
     con.execute("BEGIN")
     con.execute(f"DELETE FROM {table} WHERE story_date = ?", [d])
     if rows:
-        con.executemany(f"INSERT INTO {table} VALUES ({','.join('?' * cols)})", rows)
+        if len(rows[0]) != cols:
+            raise ValueError(f"{table}: expected {cols} values per row")
+        insert_rows(con, table, rows)
     con.execute("COMMIT")
 
 
@@ -76,11 +79,11 @@ def build_dims(con, cfg: Config, device_id: str) -> StepResult:
     con.execute("BEGIN")
     for t in ("dim_device", "dim_app", "dim_domain"):
         con.execute(f"DELETE FROM {t}")
-    con.executemany("INSERT INTO dim_device VALUES (?,?,?)", dev_rows)
+    insert_rows(con, "dim_device", dev_rows)
     if app_rows:
-        con.executemany("INSERT INTO dim_app VALUES (?,?,?,?)", app_rows)
+        insert_rows(con, "dim_app", app_rows)
     if dom_rows:
-        con.executemany("INSERT INTO dim_domain VALUES (?,?,?)", dom_rows)
+        insert_rows(con, "dim_domain", dom_rows)
     con.execute("COMMIT")
     return StepResult(0, len(dev_rows) + len(app_rows) + len(dom_rows), f"devices={len(dev_rows)} apps={len(app_rows)} domains={len(dom_rows)}")
 

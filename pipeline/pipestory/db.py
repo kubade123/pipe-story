@@ -136,6 +136,26 @@ def _migrate_episode_key(con) -> None:
     con.execute("COMMIT")
 
 
+_TYPES: dict[str, list[str]] = {}
+
+
+def insert_rows(con, table: str, rows: list) -> None:
+    """INSERT rows (tuples in column order) in one statement: one list parameter per
+    column, unnested. DuckDB's executemany prepares and runs one statement per row
+    (seconds for a few thousand rows); this is the same insert, about 100x faster."""
+    if not rows:
+        return
+    types = _TYPES.get(table)
+    if types is None:
+        types = [r[1] for r in con.execute(f"DESCRIBE {table}").fetchall()]
+        _TYPES[table] = types
+    cols = list(zip(*rows))
+    if len(cols) != len(types):
+        raise ValueError(f"{table}: {len(types)} columns, rows have {len(cols)}")
+    sel = ", ".join(f"unnest(?::{t}[])" for t in types)
+    con.execute(f"INSERT INTO {table} SELECT {sel}", [list(c) for c in cols])
+
+
 def connect(path: Path, read_only: bool = False) -> duckdb.DuckDBPyConnection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path), read_only=read_only)

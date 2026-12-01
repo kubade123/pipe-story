@@ -227,3 +227,103 @@ def test_narrative_indonesian_register(register, voice):
 def test_narrative_empty():
     out = stats.narrative(_facts(summary={**_facts()["summary"], "screen_sec": 0}), "id", "roast", "gue-lo", None)
     assert out == {"paragraph": [stats.T("empty.day", "id")], "callouts": [], "chapters": {}}
+
+
+# ------------------------------------------------------------- speed (0.11.1) --
+
+
+def _both(home, fn):
+    """The frozen 0.11.0 answer and today's, each from a clean phone-label state."""
+    import stats_v0110
+
+    from pipestory.sources import android
+
+    android._labels.clear()
+    old = fn(stats_v0110)
+    android._labels.clear()
+    new = fn(stats)
+    return json.loads(json.dumps(old, default=str)), json.loads(json.dumps(new, default=str))
+
+
+ASKS = [("day", LIVE), ("day", BUILT_LAST), ("day", date(2026, 11, 24)), ("day", D0), ("week", LIVE), ("week", D0),
+        ("month", LIVE), ("month", date(2026, 10, 3)), ("week", date(2026, 11, 30))]
+
+
+def test_same_answers_as_0110(home):
+    """Set-based queries, one connection, the cached live day: the JSON is unchanged."""
+    for kind, d in ASKS:
+        for lang in ("en", "id"):
+            old, new = _both(home, lambda m, kind=kind, d=d, lang=lang: m.show(home, kind, d, today=LIVE, lang=lang))
+            assert new == old, (kind, d, lang)
+    for name in ("VS Code", "Chrome", "Instagram", "YouTube", "Slack", "Nope"):
+        for d in (LIVE, BUILT_LAST):
+            old, new = _both(home, lambda m, name=name, d=d: m.app_history(home, name, d, today=LIVE))
+            assert new == old, (name, d)
+    # again with the live day from the cache, and after an app is ignored
+    old, new = _both(home, lambda m: m.show(home, "week", LIVE, today=LIVE, lang="en"))
+    assert new == old
+    cfg = home / "pipestory.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace('denylist_apps = ["KeePass*.exe"', 'denylist_apps = ["Code.exe", "KeePass*.exe"'), encoding="utf-8")
+    for kind in ("day", "week"):
+        old, new = _both(home, lambda m, kind=kind: m.show(home, kind, LIVE, today=LIVE, lang="en"))
+        assert new == old and "VS Code" not in [a["name"] for a in new["summary"]["apps"]]
+
+
+def test_one_live_build_and_one_connection_per_open(home, monkeypatch):
+    builds, opens = [], []
+    real_live, real_open = stats.live_con, stats._open
+    monkeypatch.setattr(stats, "live_con", lambda h, c, days: builds.append(list(days)) or real_live(h, c, days))
+    monkeypatch.setattr(stats, "_open", lambda h: opens.append(1) or real_open(h))
+    first = stats.show(home, "day", LIVE, today=LIVE, lang="en")
+    assert builds == [[LIVE]] and len(opens) == 1  # the journal is opened once per answer, not per query
+    stats.show(home, "week", LIVE, today=LIVE, lang="en")
+    stats.show(home, "month", LIVE, today=LIVE, lang="en")
+    stats.app_history(home, "VS Code", LIVE, today=LIVE)
+    assert builds == [[LIVE]] and len(opens) == 4  # today was built once for the whole visit
+    assert stats.show(home, "day", LIVE, today=LIVE, lang="en") == first
+    # new activity in the spool: rebuilt once, and the new minutes count
+    spool = Paths(home).spool / f"{LIVE.isoformat()}.jsonl"
+    last = json.loads(spool.read_text(encoding="utf-8").splitlines()[-1])
+    from datetime import datetime
+
+    end = datetime.fromisoformat(last["end_utc"].replace("Z", ""))
+    extra = last | {"app_key": "Code.exe", "window_title": "x.py - Visual Studio Code", "state": "active",
+                    "start_utc": (end + timedelta(minutes=1)).isoformat() + "Z", "end_utc": (end + timedelta(minutes=31)).isoformat() + "Z"}
+    with spool.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(extra) + "\n")
+    more = stats.show(home, "day", LIVE, today=LIVE, lang="en")
+    assert builds == [[LIVE], [LIVE]] and more["headline"]["pc_sec"] == first["headline"]["pc_sec"] + 30 * 60
+    stats.show(home, "week", LIVE, today=LIVE, lang="en")
+    assert len(builds) == 2
+    # a setting changed (an ignored app): rebuilt with it
+    cfg = home / "pipestory.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace('denylist_apps = ["KeePass*.exe"', 'denylist_apps = ["Code.exe", "KeePass*.exe"'), encoding="utf-8")
+    g = stats.show(home, "day", LIVE, today=LIVE, lang="en")
+    assert len(builds) == 3 and "VS Code" not in [a["name"] for a in g["summary"]["apps"]]
+    # a broken cache file is rebuilt, never trusted
+    for f in (home / "cache" / "stats-live").glob("*.json"):
+        f.write_text("{not json", encoding="utf-8")
+    assert stats.show(home, "day", LIVE, today=LIVE, lang="en") == g and len(builds) == 4
+
+
+def test_insert_rows_matches_executemany():
+    import duckdb
+
+    from pipestory import db
+
+    con = duckdb.connect(":memory:")
+    for s in db.SCHEMA:
+        con.execute(s)
+    from datetime import datetime
+
+    rows = [("c1", date(2026, 11, 26), datetime(2026, 11, 26, 3, 4, 5, 123456), datetime(2026, 11, 26, 4), 3, 2, 0.5, True, None, '["a.com"]'),
+            ("c2", date(2026, 11, 27), None, None, 1, 1, 1, False, datetime(2026, 11, 27, 1), "kopi ☕ 'quoted'"),
+            (None, None, None, None, None, None, None, None, None, None)]
+    db.insert_rows(con, "silver_browse_chains", rows)
+    a = con.execute("SELECT * FROM silver_browse_chains ORDER BY chain_id NULLS LAST").fetchall()
+    con.execute("DELETE FROM silver_browse_chains")
+    con.executemany("INSERT INTO silver_browse_chains VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    assert con.execute("SELECT * FROM silver_browse_chains ORDER BY chain_id NULLS LAST").fetchall() == a and len(a) == 3
+    db.insert_rows(con, "dim_app", [])  # nothing to insert is fine
+    with pytest.raises(ValueError):
+        db.insert_rows(con, "dim_app", [(1, 2)])
