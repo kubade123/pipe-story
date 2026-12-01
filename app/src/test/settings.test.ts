@@ -58,6 +58,7 @@ const api = vi.hoisted(() => ({
   collector: vi.fn(),
   listEpisodes: vi.fn(),
   runJob: vi.fn(),
+  pickSources: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -73,6 +74,7 @@ beforeEach(() => {
   api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
   api.listEpisodes.mockResolvedValue([{ story_date: "2026-11-27" }]);
   api.onAppEvent.mockResolvedValue(() => {});
+  api.pickSources.mockResolvedValue({ apps: { recorded: [{ key: "chrome.exe", name: "Chrome", week_sec: 7800, total_sec: 9000 }], installed: [], phone: [] }, sites: [], busy: false, days: 90 });
 });
 
 describe("Settings", () => {

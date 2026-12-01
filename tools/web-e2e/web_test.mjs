@@ -213,6 +213,38 @@ async function desktopScreens(ctx, base, L, size) {
   await p.click('details[data-sub="pv-doms"] > summary');
   await shot(p, `${n++}-settings-subpage`, L, size, [t("ui.settings.privacy.domains"), t("ui.settings.done"), [await visible(p, "#pv-doms") === 1, "the list is shown"], [await panelFontOk(p), "the side panel uses the interface font"]]);
   await p.click('details[data-sub="pv-doms"] [data-action="sub-done"]');
+  // 0.10.1 pickers: search "chr", pick Chrome (Enter), add a custom pattern; a phone app badge;
+  // the row counts the choices; a website picker with a custom wildcard
+  await p.click('details[data-sub="pv-apps"] > summary');
+  await p.waitForSelector('#pv-apps-list [data-key="Code.exe"]');
+  const week = t("ui.picker.week", { time: t("meta.duration.short.hm", { h: 2, m: 10 }) });
+  await shot(p, `${n++}-settings-picker`, L, size, [t("ui.settings.privacy.apps"), t("ui.picker.none"), t("ui.picker.hint_apps"), "Google Chrome", week, t("ui.picker.phone"),
+    [await visible(p, "#pv-apps") === 1, "the search box is shown"], [await panelFontOk(p), "the side panel uses the interface font"]]);
+  await p.fill("#pv-apps", "chr");
+  await p.waitForFunction(() => document.querySelectorAll("#pv-apps-list [data-key]").length === 1);
+  await shot(p, `${n++}-settings-picker-search`, L, size, ["Google Chrome", week, t("ui.picker.add_custom", { value: "chr.exe" }),
+    [await p.getAttribute("#pv-apps", "aria-activedescendant") === "pv-apps-list-0", "the first result is active"]]);
+  await p.keyboard.press("Enter");
+  await p.waitForSelector('[data-chip="chrome.exe"]');
+  await p.keyboard.press("Escape"); // clears the search, the panel stays open
+  await p.fill("#pv-apps", "KeePass*.exe");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector('[data-chip="KeePass*.exe"]');
+  await shot(p, `${n++}-settings-picker-chosen`, L, size, [t("ui.picker.pattern", { count: 1 }), [await visible(p, 'details[data-sub="pv-apps"] .sheet') === 1, "Esc cleared the search, the panel is open"],
+    [await p.getAttribute('#pv-apps-list [data-key="chrome.exe"]', "aria-selected") === "true", "Chrome is checked"], [await p.inputValue("#pv-apps") === "", "the search is cleared"]]);
+  await p.click('details[data-sub="pv-apps"] [data-action="sub-done"]');
+  await p.waitForFunction((x) => document.querySelector('details[data-sub="pv-apps"] .vt')?.textContent === x, t("ui.settings.items", { count: 2 }));
+  await p.click('details[data-sub="pv-doms"] > summary');
+  await p.fill("#pv-doms", "*.bank.example");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector('[data-chip="*.bank.example"]');
+  await p.fill("#pv-doms", "git");
+  await shot(p, `${n++}-settings-picker-sites`, L, size, ["github.com", t("ui.picker.visits_week", { count: 61 }), t("ui.picker.pattern", { count: 0 }), t("ui.picker.hint_sites"), [!(await visible(p, "#pv-doms-list [data-custom]")), "no custom entry for half-typed text"]]);
+  await p.focus("#pv-doms"); // a full-page screenshot takes the focus away
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => document.getElementById("pv-doms").value === "" && document.querySelector('details[data-sub="pv-doms"]').open);
+  await p.click('details[data-sub="pv-doms"] [data-action="sub-done"]');
+  await p.waitForSelector('[data-testid="savebar"]');
   // 0.9 + #13: Write like me, a side panel in Storytellers
   await p.click('[data-stab="storytellers"]');
   await p.click('details[data-sub="my-style"] > summary');

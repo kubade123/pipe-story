@@ -706,6 +706,11 @@ def _main(argv: list[str] | None, home) -> int:
     so.add_argument("--path", help="import/export: the .md file")
     so.add_argument("--date", help="preview: the day to rewrite (default: the newest day with an episode)")
     sub.add_parser("languages", help="the languages PipeStory speaks (JSON)")
+    pk = sub.add_parser("pick", help="Settings pickers: apps and websites to choose from (recorded, installed, phone; JSON, local only)")
+    pk.add_argument("action", choices=["sources"])
+    pk.add_argument("--today", default=None, help="the story day the last 90 days end on (tests)")
+    pk.add_argument("--no-installed", action="store_true", help="leave out the programs installed on this PC")
+    pk.add_argument("--no-icons", action="store_true", help="no icons for installed programs")
     sy = sub.add_parser("style", help="Write like me: show, save (text on stdin), delete, transcripts (recent notes), preview (an episode in your style)")
     sy.add_argument("action", choices=["show", "save", "delete", "transcripts", "preview", "toggle"])
     sy.add_argument("--off", action="store_true", help="toggle: this storyteller does not borrow your style")
@@ -734,6 +739,11 @@ def _main(argv: list[str] | None, home) -> int:
         from . import i18n
 
         _out({"languages": i18n.languages(), "system": i18n.system_language(), "app": i18n.ui_lang()})
+        return 0
+    if a.cmd == "pick":
+        from . import pick
+
+        _out(pick.sources(home, date.fromisoformat(a.today) if a.today else None, installed=not a.no_installed, icons=not a.no_icons))
         return 0
     if a.cmd == "notes":
         return cmd_notes(home, a)

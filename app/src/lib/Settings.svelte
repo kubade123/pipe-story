@@ -14,6 +14,7 @@
   import ModesFields from "./settings/ModesFields.svelte";
   import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
+  import Picker from "./settings/Picker.svelte";
   import Required from "./settings/Required.svelte";
   import Row from "./settings/Row.svelte";
   import Souls from "./settings/Souls.svelte";
@@ -154,6 +155,17 @@
     await load();
   }
 
+  /** A row's text for the settings search, without a picker's choices (searching
+   *  "zoom" should not find every list Zoom could be added to). */
+  function searchText(el: HTMLElement): string {
+    let s = "";
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.parentElement?.closest(".picker .results")) s += n.textContent ?? "";
+    }
+    return s.toLowerCase();
+  }
+
   // search: every tab is shown, rows that do not match are hidden
   $effect(() => {
     const q = query.trim().toLowerCase();
@@ -164,7 +176,7 @@
         let any = false;
         const title = (g.querySelector(":scope > h2")?.textContent ?? "").toLowerCase();
         for (const item of g.querySelectorAll<HTMLElement>(":scope > .srow, :scope > details.subpage, :scope > .sblock")) {
-          const hit = !q || title.includes(q) || (item.textContent ?? "").toLowerCase().includes(q);
+          const hit = !q || title.includes(q) || searchText(item).includes(q);
           item.hidden = !hit;
           any ||= hit;
         }
@@ -295,19 +307,19 @@
             <h2>{t("ui.settings.row.never_recorded")}</h2>
             <p class="gd">{t("ui.settings.privacy.hint")}</p>
             <SubPage id="pv-apps" crumb={crumb("privacy")} label={t("ui.settings.privacy.apps")} hint={t("ui.settings.row.apps_hint")} value={count(values.denylist_apps.length)} bad={!!errors.denylist_apps} onclose={schedule}>
-              <ListArea id="pv-apps" bind:value={values.denylist_apps} placeholder="KeePassXC.exe" rows={6} /><FieldError {errors} name="denylist_apps" />
+              <Picker id="pv-apps" kind="apps" bind:value={values.denylist_apps} label={t("ui.settings.privacy.apps")} /><FieldError {errors} name="denylist_apps" />
             </SubPage>
             <SubPage id="pv-titles" crumb={crumb("privacy")} label={t("ui.settings.privacy.titles")} hint={t("ui.settings.row.titles_hint")} value={count(values.denylist_title_patterns.length)} onclose={schedule}>
               <ListArea id="pv-titles" bind:value={values.denylist_title_patterns} placeholder={t("ui.settings.row.titles_ph")} rows={6} />
             </SubPage>
             <SubPage id="pv-doms" crumb={crumb("privacy")} label={t("ui.settings.privacy.domains")} hint={t("ui.settings.row.domains_hint")} value={count(values.denylist_domains.length)} bad={!!errors.denylist_domains} onclose={schedule}>
-              <ListArea id="pv-doms" bind:value={values.denylist_domains} placeholder="mybank.example" rows={6} /><FieldError {errors} name="denylist_domains" />
+              <Picker id="pv-doms" kind="sites" bind:value={values.denylist_domains} label={t("ui.settings.privacy.domains")} /><FieldError {errors} name="denylist_domains" />
             </SubPage>
           </div>
           <div class="sgroup">
             <h2>{t("ui.settings.row.understood")}</h2>
             <SubPage id="pv-work" crumb={crumb("privacy")} label={t("ui.settings.privacy.work")} hint={t("ui.settings.privacy.work_hint")} value={count(values.work_allowlist_domains.length)} bad={!!errors.work_allowlist_domains} onclose={schedule}>
-              <ListArea id="pv-work" bind:value={values.work_allowlist_domains} placeholder="github.com" rows={6} /><FieldError {errors} name="work_allowlist_domains" />
+              <Picker id="pv-work" kind="sites" bind:value={values.work_allowlist_domains} label={t("ui.settings.privacy.work")} /><FieldError {errors} name="work_allowlist_domains" />
             </SubPage>
             <SubPage id="pv-int" crumb={crumb("privacy")} label={t("ui.settings.privacy.internal")} hint={t("ui.settings.row.internal_hint")} value={count(values.internal_hostnames.length)} bad={!!errors.internal_hostnames} onclose={schedule}>
               <ListArea id="pv-int" bind:value={values.internal_hostnames} placeholder="corp.example.local" rows={6} /><FieldError {errors} name="internal_hostnames" />
@@ -341,7 +353,7 @@
             <SubPage id="shots-never" crumb={crumb("capture")} label={t("ui.settings.row.never_shot")} hint={t("ui.settings.row.never_shot_hint")}
               value={t("ui.settings.row.apps_titles", { apps: values.screenshots!.exclude_apps.length, titles: values.screenshots!.exclude_title_patterns.length })} onclose={schedule}>
               <label for="s-apps">{t("ui.settings.shots.apps")}</label>
-              <ListArea id="s-apps" bind:value={values.screenshots!.exclude_apps} placeholder="Excel.exe" rows={5} />
+              <Picker id="s-apps" kind="apps" phone={false} bind:value={values.screenshots!.exclude_apps} />
               <label for="s-titles">{t("ui.settings.shots.titles")}</label>
               <ListArea id="s-titles" bind:value={values.screenshots!.exclude_title_patterns} placeholder={t("ui.common.eg", { x: t("ui.settings.profile.avoid_ph") })} rows={5} />
             </SubPage>
@@ -374,7 +386,7 @@
             <SubPage id="passive" crumb={crumb("capture")} label={t("ui.settings.row.passive")} hint={t("ui.settings.row.passive_hint")}
               value={count((values.passive_apps?.length ?? 0) + (values.passive_title_patterns?.length ?? 0))} onclose={schedule}>
               <label for="m-apps">{t("ui.settings.row.passive_apps")}</label>
-              <ListArea id="m-apps" bind:value={values.passive_apps} placeholder="Zoom.exe" rows={4} />
+              <Picker id="m-apps" kind="apps" bind:value={values.passive_apps} />
               <label for="m-titles">{t("ui.settings.row.passive_titles")}</label>
               <ListArea id="m-titles" bind:value={values.passive_title_patterns} placeholder="YouTube" rows={4} />
             </SubPage>

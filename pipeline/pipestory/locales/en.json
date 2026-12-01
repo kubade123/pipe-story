@@ -771,7 +771,7 @@
    },
    "privacy": {
     "legend": "Privacy",
-    "hint": "Hidden things are never recorded or stored. One per line; * matches anything.",
+    "hint": "Hidden things are never recorded or stored. Pick apps and websites from the lists; type window titles one per line. * matches anything.",
     "apps": "Apps to ignore completely",
     "titles": "Window titles to hide (words or patterns)",
     "domains": "Websites to ignore",
@@ -893,7 +893,7 @@
     "meetings": "Meetings and videos",
     "passive": "Watching, not idle",
     "passive_hint": "Time in these apps or windows counts as a meeting or a video, even without typing.",
-    "passive_apps": "Apps (one per line)",
+    "passive_apps": "Apps",
     "passive_titles": "Window titles that contain (one per line)",
     "writes": "Who writes the words",
     "writes_hint": "The storyteller only sees scrubbed facts, and every number it writes is checked. Now:",
@@ -1270,7 +1270,7 @@
     "legend": "Ways to read a day",
     "hint": "Every day opens as a Story. Data, Portfolio, Learner and Balance are built the first time you open their tab.",
     "balance": "Show the Balance tab (breaks, late nights, gentle ideas)",
-    "sites": "Extra sites that count as learning (one per line)",
+    "sites": "Extra sites that count as learning",
     "sites_hint": "Documentation, Q&A and tutorial sites are known already; add your company wiki or course site here."
    },
    "balance": {
@@ -1431,6 +1431,52 @@
     "other": "The update could not be installed. Nothing changed. Try again later.",
     "browser": "Updates are installed by the PipeStory app on Windows."
    }
+  },
+  "picker": {
+   "search_apps": "Search apps, e.g. chrome or Zoom",
+   "search_sites": "Search websites, e.g. github",
+   "list_apps": "Apps to choose from",
+   "list_sites": "Websites to choose from",
+   "chosen": {
+    "one": "{count} chosen",
+    "other": "{count} chosen"
+   },
+   "none": "Nothing chosen yet.",
+   "remove": "Remove {name}",
+   "phone": "Phone",
+   "pattern": {
+    "one": "pattern · matches {count}",
+    "other": "pattern · matches {count}"
+   },
+   "not_seen": "not seen yet",
+   "week": "{time} this week",
+   "days": "{time} in {days} days",
+   "seen": "seen recently",
+   "installed": "installed",
+   "visits_week": {
+    "one": "{count} visit this week",
+    "other": "{count} visits this week"
+   },
+   "visits_days": {
+    "one": "{count} visit in {days} days",
+    "other": "{count} visits in {days} days"
+   },
+   "add_custom": "Add custom: {value}",
+   "custom_apps": "an app not seen yet, or a pattern with *",
+   "custom_sites": "a site not visited yet, or a pattern like *.bank.example",
+   "bad_app": "Use the program's file name (KeePassXC.exe), a phone app (com.example.app) or a pattern with * (KeePass*.exe).",
+   "bad_site": "Use a site name like mybank.example or a pattern like *.bank.example (no spaces).",
+   "loading": "Looking for your apps and websites…",
+   "no_match": "Nothing matches. Press Enter to add it as typed.",
+   "empty_apps": "No apps found yet. Type a program name to add it.",
+   "empty_sites": "No websites found yet. Type a site to add it.",
+   "more": {
+    "one": "{count} more: type to narrow the list.",
+    "other": "{count} more: type to narrow the list."
+   },
+   "busy": "A build is running, so apps you used are missing for a moment. Open this again in a minute.",
+   "hint_apps": "From the apps you used in the last 90 days, the programs on this PC and your phone. The list never leaves this PC.",
+   "hint_sites": "From the websites in your Chrome history (site names only). The list never leaves this PC."
   }
  },
  "souls": {

@@ -352,14 +352,16 @@ class UiTest:
         self.settings_tab("advanced")
         self.expect({"#f-data": 1, "#f-stories": 1}, 10, "Advanced tab")
         self.type_into("#f-stories", "relative\\folder")
+        # 0.10.1: apps and sites are pickers that refuse a bad entry themselves; the
+        # pipeline's own check still guards the typed list of internal host names
         self.settings_tab("privacy")
-        self.click(self.one('details[data-sub="pv-doms"] > summary'))
-        self.type_into("#pv-doms", "not a domain!!")
-        self.click(self.one('details[data-sub="pv-doms"] [data-action="sub-done"]'))
+        self.click(self.one('details[data-sub="pv-int"] > summary'))
+        self.type_into("#pv-int", "not a domain!!")
+        self.click(self.one('details[data-sub="pv-int"] [data-action="sub-done"]'))
         self.settings_tab("profile")
         self.type_into("#p-name", "x" * 205)
         self.save_settings(expect_saved=False)
-        want = ["err-timezone", "err-stories_dir", "err-denylist_domains", "err-profile.name"]
+        want = ["err-timezone", "err-stories_dir", "err-internal_hostnames", "err-profile.name"]
         self.wait(lambda: all(self.d.find_elements(By.ID, i) for i in want), 30, "inline errors for 4 fields")
         # autosaves of the earlier changes may still be queued: wait for the last answer
         try:
@@ -367,7 +369,7 @@ class UiTest:
         except AssertionError:
             raise AssertionError(f"unexpected save status {self.text('.savebar [role=status]')!r}; summary {self.text('[data-testid=save-errors]')!r}") from None
         summary = self.text('[data-testid="save-errors"]')
-        assert all(x in summary for x in ("Capture › Time zone", "Profile › Name", "Privacy › Websites to ignore", "Advanced › Markdown episodes folder")), summary
+        assert all(x in summary for x in ("Capture › Time zone", "Profile › Name", "Privacy › Internal host names to mask", "Advanced › Markdown episodes folder")), summary
         # Save now jumped to the first problem; the tabs count theirs
         assert self.one("#p-name").get_attribute("aria-invalid") == "true", "the name field is not marked invalid"
         self.shot("settings-invalid-values")
@@ -375,13 +377,13 @@ class UiTest:
         self.wait(lambda: self.one('[data-stab="capture"]').get_attribute("aria-selected") == "true" and self.d.execute_script("return document.activeElement.id") == "d-tz", 10, "the jump to Capture > Time zone")
         assert self.one("#d-tz").get_attribute("aria-invalid") == "true", "the time zone field is not marked invalid"
         self.shot("settings-jump-to-field")
-        self.click(self.button("Websites to ignore", "//div[@data-testid='save-errors']"))
-        self.wait(lambda: self.d.execute_script("return document.getElementById('pv-doms').closest('details').open && document.activeElement.id === 'pv-doms'"), 10, "the side panel opened on the field")
+        self.click(self.button("Internal host names to mask (company servers)", "//div[@data-testid='save-errors']"))
+        self.wait(lambda: self.d.execute_script("return document.getElementById('pv-int').closest('details').open && document.activeElement.id === 'pv-int'"), 10, "the side panel opened on the field")
         self.shot("settings-jump-into-subpage")
         before = (DATA / "pipestory.toml").read_bytes()
         assert b"Mars/Olympus" not in before, "invalid values were written"
-        self.type_into("#pv-doms", "mybank.example")
-        self.click(self.one('details[data-sub="pv-doms"] [data-action="sub-done"]'))
+        self.type_into("#pv-int", "corp.example.local")
+        self.click(self.one('details[data-sub="pv-int"] [data-action="sub-done"]'))
         for tab, sel, v in (("capture", "#d-tz", "+07:00"), ("advanced", "#f-stories", ""), ("profile", "#p-name", "CI Tester")):
             self.settings_tab(tab)
             self.type_into(sel, v)
@@ -394,7 +396,7 @@ class UiTest:
         assert not raw.startswith((b"\xff\xfe", b"\xfe\xff")), "pipestory.toml is UTF-16"
         text = raw.decode("utf-8")  # strict: must be valid UTF-8
         assert re.search(r'^timezone = "\+07:00"', text, re.M), "timezone not saved"
-        assert "mybank.example" in text and 'name = "CI Tester"' in text, "values not saved"
+        assert "corp.example.local" in text and 'name = "CI Tester"' in text, "values not saved"
         print("  pipestory.toml: UTF-8 without BOM, values saved")
         # autosave: a toggle saves by itself
         self.settings_tab("app")
@@ -405,6 +407,74 @@ class UiTest:
         self.click(self.one("#a-toast"))
         self.wait(lambda: ("toast = true" if was else "toast = false") in (DATA / "pipestory.toml").read_text(encoding="utf-8"), 30, "the toggle saved back")
         print("  autosave: a toggle is written without pressing anything")
+
+    def toml_list(self, key: str, table: str = "") -> list[str]:
+        import tomllib
+
+        d = tomllib.loads((DATA / "pipestory.toml").read_text(encoding="utf-8"))
+        return list((d.get(table) or {}).get(key, []) if table else d.get(key, []))
+
+    def pick(self, sub: str, box: str, query: str, key: str, timeout: int = 120):
+        """Open a picker's side panel, search, click the result whose exe/domain is `key`
+        (any case); returns the option's key as the app shows it."""
+        if not self.d.execute_script(f"return document.querySelector('details[data-sub=\"{sub}\"]').open"):
+            self.click(self.one(f'details[data-sub="{sub}"] > summary'))
+        self.type_into(f"#{box}", query)
+        opt = self.one(f'#{box}-list [data-key="{key}" i]', timeout)  # the sources come from pipestory.exe
+        got = opt.get_attribute("data-key")
+        self.click(opt)
+        self.wait(lambda: self.css(f'#{box}-list [data-key="{key}" i][aria-selected="true"]') and self.css(f'[data-testid="picker-{box}"] [data-chip="{got}"]'), 10, f"the {got} chip")
+        return got
+
+    def custom(self, box: str, text: str) -> None:
+        el = self.one(f"#{box}")
+        self.type_into(f"#{box}", text)
+        self.wait(lambda: self.css(f"#{box}-list [data-custom]"), 10, f"Add custom: {text}")
+        el.send_keys(Keys.ENTER)
+        self.wait(lambda: self.css(f'[data-testid="picker-{box}"] [data-chip="{text}"]'), 10, f"the {text} chip")
+
+    def pickers(self) -> None:
+        """0.10.1: apps and websites are chosen from searchable lists (pipestory pick
+        sources: programs installed on this PC, apps used, Chrome sites), not typed.
+        Search "chr", pick Chrome, the chip appears, saved to pipestory.toml; a custom
+        wildcard app and site; Chrome removed again (later steps record Chrome)."""
+        self.settings_tab("privacy")
+        self.click(self.one('details[data-sub="pv-apps"] > summary'))
+        self.wait(lambda: self.css("#pv-apps-list [data-key]"), 120, "the app list (installed programs)")
+        n = len(self.css("#pv-apps-list [data-key]"))
+        print(f"  picker: {n} apps to choose from, {len(self.css('#pv-apps-list img.av'))} with an icon")
+        self.type_into("#pv-apps", "chr")
+        self.one('#pv-apps-list [data-key="chrome.exe" i]', 30)
+        names = self.text('#pv-apps-list [data-key="chrome.exe" i] .nm b')
+        assert "chrome" in names.lower(), names
+        self.shot("settings-picker-search-chr")
+        chrome = self.pick("pv-apps", "pv-apps", "chr", "chrome.exe")
+        self.custom("pv-apps", "KeePass*.exe")
+        assert "pattern" in self.text('[data-testid="picker-pv-apps"] [data-chip="KeePass*.exe"]').lower()
+        self.d.find_element(By.ID, "pv-apps").send_keys(Keys.ESCAPE)  # clears the search, the panel stays
+        assert self.d.execute_script("return document.querySelector('details[data-sub=\"pv-apps\"]').open"), "Esc closed the panel"
+        self.shot("settings-picker-chosen")
+        self.click(self.one('details[data-sub="pv-apps"] [data-action="sub-done"]'))
+        self.wait(lambda: {chrome.lower(), "keepass*.exe"} <= {x.lower() for x in self.toml_list("denylist_apps")}, 30, "denylist_apps written to pipestory.toml")
+        print(f"  pipestory.toml: denylist_apps = {self.toml_list('denylist_apps')}")
+        # a website: a custom wildcard (the pipeline's domain rule)
+        self.click(self.one('details[data-sub="pv-doms"] > summary'))
+        self.custom("pv-doms", "*.bank.example")
+        self.shot("settings-picker-sites")
+        self.click(self.one('details[data-sub="pv-doms"] [data-action="sub-done"]'))
+        self.wait(lambda: "*.bank.example" in self.toml_list("denylist_domains"), 30, "denylist_domains written")
+        # Chrome off the list again: the rest of the test records Chrome
+        self.click(self.one('details[data-sub="pv-apps"] > summary'))
+        self.click(self.one(f'[data-testid="picker-pv-apps"] [data-chip="{chrome}"] button'))
+        self.click(self.one('details[data-sub="pv-apps"] [data-action="sub-done"]'))
+        self.wait(lambda: chrome.lower() not in {x.lower() for x in self.toml_list("denylist_apps")}, 30, "Chrome removed from denylist_apps")
+        # never-screenshot apps: the same picker, PC apps only
+        self.settings_tab("capture")
+        self.click(self.one('details[data-sub="shots-never"] > summary'))
+        self.custom("s-apps", "Fiddle*.exe")
+        assert not self.css('#s-apps-list [data-key^="com." i]'), "phone apps in the screenshot list"
+        self.click(self.one('details[data-sub="shots-never"] [data-action="sub-done"]'))
+        self.wait(lambda: "Fiddle*.exe" in self.toml_list("exclude_apps", "screenshots"), 30, "screenshots.exclude_apps written")
 
     def hidden_field_error(self) -> None:
         """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
@@ -1173,6 +1243,16 @@ class UiTest:
         self.settings_tab("storytellers")
         assert "Pencerita baru" in self.text('[data-testid="souls"]') and "Siapa yang menceritakan harimu" in self.text("main")
         self.shot("id-settings-storytellers")
+        # 0.10.1 pickers in Indonesian
+        self.settings_tab("privacy")
+        self.click(self.one('details[data-sub="pv-apps"] > summary'))
+        self.type_into("#pv-apps", "chr")
+        self.one('#pv-apps-list [data-key="chrome.exe" i]', 120)
+        panel = self.text('details[data-sub="pv-apps"] .sheet')
+        assert "Aplikasi yang diabaikan sepenuhnya" in panel and "tidak pernah keluar dari PC ini" in panel, panel[:300]
+        self.shot("id-settings-picker")
+        self.d.find_element(By.ID, "pv-apps").send_keys(Keys.ESCAPE)
+        self.click(self.one('details[data-sub="pv-apps"] [data-action="sub-done"]'))
         # Phone companion and reachability in Indonesian
         self.settings_tab("phone")
         box = self.d.find_element(By.XPATH, "//fieldset[@aria-label='Pendamping HP']//input[@type='checkbox']")
@@ -1314,6 +1394,7 @@ def main() -> int:
     try:
         t.wizard()
         t.settings()
+        t.pickers()
         t.use_fake_llm()
         t.health_and_collector()
         t.add_simulated_morning(a.cli)

@@ -17,6 +17,7 @@ import type {
   SettingsValues,
 } from "./settings-types";
 import { mock } from "./mock";
+import type { PickSources } from "./settings/pick";
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -117,6 +118,8 @@ export const cloudApprove = async () => (await cli<{ ok: boolean }>(["cloud-appr
 export const secretSet = async (provider: string, key: string) =>
   (await cli<{ ok: boolean; message?: string }>(["secret", "set", "--provider", provider], key)).data;
 export const secretDelete = async (provider: string) => (await cli<{ ok: boolean }>(["secret", "delete", "--provider", provider])).data;
+/** 0.10.1 Settings pickers: apps and sites to choose from (local only, settings/pick.ts). */
+export const pickSources = async () => (await cli<PickSources>(["pick", "sources"])).data;
 
 // ------------------------------------------------------------------ health --
 
