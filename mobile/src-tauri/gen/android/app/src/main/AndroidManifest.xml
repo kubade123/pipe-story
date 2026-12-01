@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- only while recording a note -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 0.9 updates without the Play Store: hand a verified update to Android's installer
+         (the user confirms; Android asks once to allow "Install unknown apps") -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- optional: "a new episode is ready" -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- camera only for the pairing QR code (requested by the scanner itself) -->
@@ -38,6 +41,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
         android:fullBackupContent="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
@@ -57,6 +61,9 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation" />
+
+        <!-- PackageInstaller's answer for an update (not exported: only the system sends it) -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <provider
           android:name="androidx.core.content.FileProvider"

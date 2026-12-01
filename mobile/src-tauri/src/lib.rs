@@ -29,6 +29,15 @@ pub const CALLS: &[&str] = &[
     "requestNotifications",
     "setStrings",
     "simulateDay",
+    // 0.9 updates (Updater.kt)
+    "updateState",
+    "updateCheck",
+    "updateSet",
+    "updateDownload",
+    "updateInstall",
+    "updateOpenUnknownSources",
+    "updateLater",
+    "updateSetFeed",
 ];
 
 pub fn allowed(call: &str) -> bool {
@@ -83,6 +92,7 @@ mod tests {
     #[test]
     fn only_known_calls() {
         assert!(super::allowed("syncNow") && super::allowed("pair"));
+        assert!(super::allowed("updateDownload") && super::allowed("updateState"));
         assert!(!super::allowed("exec") && !super::allowed(""));
     }
 }

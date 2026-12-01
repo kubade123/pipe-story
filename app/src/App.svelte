@@ -17,6 +17,9 @@
   import Commentary from "./lib/Commentary.svelte";
   import LookBack from "./lib/LookBack.svelte";
   import Wizard from "./lib/Wizard.svelte";
+  import UpdateBanner from "./lib/UpdateBanner.svelte";
+  import { upd, watchUpdates } from "./lib/update-state.svelte";
+  import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
   import { companionStatus, type CompanionStatus } from "./lib/companion";
   import { castOf } from "./lib/feed";
@@ -144,10 +147,29 @@
   const prevEp = $derived(pos >= 0 ? (episodes[pos + 1] ?? null) : null);
   const nextEp = $derived(pos > 0 ? (episodes[pos - 1] ?? null) : null);
 
-  /** From the tray, a toast click (second launch) or the morning build. */
+  /** What is open, as a page an update restart can reopen (updates.rs valid_page). */
+  function currentPage(): string {
+    if (view === "reader" && selected) return `episode:${selected}`;
+    if (view === "settings") return `settings:${settingsTab || "profile"}`;
+    return ["home", "library", "lookback", "notes", "health"].includes(view) ? view : "home";
+  }
+
+  /** From the tray, a toast click (second launch), the morning build or an update restart. */
   async function navigate(target: string) {
     if (target === "settings" || target === "health") {
       go(target);
+      return;
+    }
+    if (target === "update") {
+      openSettings("app");
+      return;
+    }
+    if (target.startsWith("settings:")) {
+      openSettings(target.slice(9));
+      return;
+    }
+    if (["home", "library", "lookback", "notes"].includes(target)) {
+      go(target as View);
       return;
     }
     if (target.startsWith("note:")) {
@@ -201,11 +223,16 @@
       loadSouls();
       await refresh();
       const want = await initialDate().catch(() => null);
-      if (want === "health" && view !== "setup") view = "health";
+      // after an update restart: back to the page that was open
+      const resume = await updateResume();
+      if (resume && view !== "setup") await navigate(resume);
+      else if (want === "update" && view !== "setup") openSettings("app");
+      else if (want === "health" && view !== "setup") view = "health";
       else if (want && view !== "setup" && episodes.some((e) => e.story_date === want)) await open(want);
       loading = false;
       companionStatus().then((s) => (phone = s)).catch(() => null);
     })();
+    const stopUpdates = watchUpdates();
     const unlisten = [
       onAppEvent<{ view: string }>("navigate", (p) => navigate(p.view)),
       onAppEvent("souls-changed", () => loadSouls()),
@@ -228,6 +255,7 @@
       removeEventListener("keydown", onKey);
       removeEventListener("click", onDoc);
       unlisten.forEach((u) => u.then((f) => f()));
+      stopUpdates();
     };
   });
 
@@ -259,12 +287,18 @@
   <button type="button" class="iconbtn only-narrow" data-action="search-open" aria-label={t("ui.nav.search")} onclick={() => { drawer = false; go("search"); }}><Icon name="search" /></button>
   <button type="button" class="write" data-action="record" onclick={openNote}><Icon name="mic" size="sm" /><span class="lbl">{t("ui.app.record")}</span></button>
   <button type="button" class="iconbtn" data-pop aria-label={t("ui.nav.notifications")} aria-haspopup="true" aria-expanded={pop === "bell"}
-    onclick={() => { pop = pop === "bell" ? "" : "bell"; markSeen(); }}><Icon name="bell" />{#if unread}<span class="dot"></span>{/if}</button>
+    onclick={() => { pop = pop === "bell" ? "" : "bell"; markSeen(); }}><Icon name="bell" />{#if unread || upd.status?.available}<span class="dot"></span>{/if}</button>
   <button type="button" class="me" data-pop data-action="me" aria-label={t("ui.nav.your_menu")} aria-haspopup="true" aria-expanded={pop === "me"}
     onclick={() => (pop = pop === "me" ? "" : "me")}><Icon name="user" size="sm" /></button>
   {#if pop === "bell"}
     <div class="pop" role="dialog" aria-label={t("ui.nav.notifications")} data-testid="notifications">
       <h3>{t("ui.nav.notifications")}</h3>
+      {#if upd.status?.available}
+        <button type="button" class="n" data-testid="update-alert" onclick={() => { pop = ""; upd.hidden = false; openSettings("app"); }}>
+          <Icon name="sync" size="sm" />
+          <span><p>{t("ui.updates.ready", { version: upd.status.available.version })}</p><small>{t("ui.updates.bell_hint")}</small></span>
+        </button>
+      {/if}
       {#each alerts as e (e.story_date)}
         <button type="button" class="n" onclick={() => open(e.story_date)}>
           <Icon name={e.validation_status === "template" ? "alert" : "check"} size="sm" />
@@ -330,6 +364,7 @@
   </nav>
 
   <main>
+    <UpdateBanner page={currentPage} />
     {#if view === "lookback"}
       <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
         onopen={async (d) => { await refresh(); await open(d); }} />
@@ -344,7 +379,7 @@
     {:else if view === "health"}
       <div class="gutter"><Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) await open(date); }} /></div>
     {:else if view === "settings"}
-      <Settings onsaved={settingsSaved} tab={settingsTab} onhealth={() => go("health")} />
+      <Settings onsaved={settingsSaved} tab={settingsTab} onhealth={() => go("health")} ontab={(x) => (settingsTab = x)} />
     {:else if view === "reader" && current}
       {@const ep = current}
       <Reader episode={ep} index={episodes} onopen={open} oncast={openCast}>

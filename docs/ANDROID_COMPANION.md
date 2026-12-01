@@ -143,9 +143,17 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 | Camera | when you press Scan | "Only to read the pairing QR code." |
 | Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
 | Local network (Android 17+, `ACCESS_LOCAL_NETWORK`) | when you pair | "To reach your PC on your home network." |
-| Internet / network state | install time (normal) | local network sync only |
+| Internet / network state | install time (normal) | local network sync; the update check (one public file from GitHub) |
+| Install unknown apps (`REQUEST_INSTALL_PACKAGES`, special access) | the first time you install an update, opens the system page | "PipeStory is not from the Play Store, so Android asks once before it installs an update. You still confirm every update." |
 
 No location, contacts, SMS, call log, photos or storage permissions.
+
+Updates (0.9, docs/RELEASING.md): the app reads `android-latest.json` of its channel from
+PipeStory's GitHub releases when it opens (at most every 6 h) and once a day in WorkManager
+(network connected, battery not low; off with the Settings toggle). A downloaded APK goes to
+Android's installer only after its SHA-256 equals the feed's and its signing certificate
+equals the installed app's. Plain HTTP is refused except to 127.0.0.1 (the emulator test's
+local feed, `res/xml/network_security_config.xml`).
 
 ## 8. Pipeline
 

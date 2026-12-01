@@ -861,7 +861,8 @@
     "tray": "Tray, autostart, morning run",
     "i18n": "Languages",
     "selftest": "Self-test",
-    "lookback": "Looking back and export"
+    "lookback": "Looking back and export",
+    "updates": "Updates: channels, signing, privacy"
    },
    "row": {
     "goal_hint": "“Next time” and the weekly recap follow it.",
@@ -1388,6 +1389,48 @@
   "notespage": {
    "lede": "Every voice and text note of the last 60 days, with its episode.",
    "empty": "No notes yet. Record one: it becomes part of the next episode."
+  },
+  "updates": {
+   "title": "Updates",
+   "privacy": "PipeStory checks for a new version by reading one small file (latest.json) from PipeStory's GitHub releases. Nothing about you or your journal is sent; GitHub only sees an ordinary download. With automatic checks off, PipeStory makes no update requests unless you press Check now.",
+   "auto": "Check for updates automatically",
+   "auto_hint": "Once a day, quietly. You decide when to install.",
+   "channel": "Channel",
+   "channel_hint": "Preview gets new versions first; Stable gets only releases marked stable.",
+   "channel_preview": "Preview (early versions)",
+   "channel_stable": "Stable",
+   "version": "This is PipeStory {version}",
+   "last_check": "Last checked {when}",
+   "never_checked": "Not checked yet",
+   "check_now": "Check now",
+   "checking": "Checking…",
+   "uptodate": "PipeStory {version} is the newest version.",
+   "off_note": "Automatic checks are off: PipeStory makes no update requests by itself.",
+   "ready": "PipeStory {version} is ready",
+   "whats_new": "What's new",
+   "install": "Install & restart",
+   "later": "Later",
+   "notes_title": "What's new in {version}",
+   "keeps": "Your journal, settings, autostart, morning task and phone pairing stay as they are. PipeStory waits for an episode that is being written, stops recording for a moment, installs and opens again on this page.",
+   "release_page": "Release page on GitHub",
+   "bell_hint": "Open Settings › App to install",
+   "preparing": "Getting the update ready…",
+   "downloading": "Downloading PipeStory {version}",
+   "waiting_build": "Waiting for the episode that is being written to finish…",
+   "stopping": "Stopping the recorder for a moment…",
+   "installing": "Installing PipeStory {version}. PipeStory will open again by itself.",
+   "toast_title": "PipeStory {version} is ready",
+   "toast_body": "Install it when it suits you: open PipeStory and choose Install & restart.",
+   "err": {
+    "signature": "The download is not signed with PipeStory's key, so it was not installed. Nothing changed. Try again later or download PipeStory from its GitHub page.",
+    "network": "Could not reach GitHub to check for updates. Check your internet connection and try again.",
+    "feed": "The update information on GitHub could not be read. Nothing changed; PipeStory will try again later.",
+    "none": "There is no newer version to install.",
+    "busy": "An update is already being installed.",
+    "collector": "The recorder did not stop, so the update was not installed. Try again in a minute.",
+    "other": "The update could not be installed. Nothing changed. Try again later.",
+    "browser": "Updates are installed by the PipeStory app on Windows."
+   }
   }
  },
  "souls": {
@@ -1564,6 +1607,45 @@
   "library_hint": "Episodes you starred on your PC (the episode or one of its acts).",
   "drawer": {
    "last_sync": "Last sync {when}"
+  },
+  "updates": {
+   "title": "Updates",
+   "auto": "Check for updates automatically",
+   "auto_hint": "About once a day, when you are online and the battery is not low.",
+   "channel": "Channel",
+   "channel_preview": "Preview (early versions)",
+   "channel_stable": "Stable",
+   "privacy": "The check reads one small file from PipeStory's GitHub releases. Nothing about you is sent. Off means no update requests unless you press Check now.",
+   "version": "This is PipeStory {version}",
+   "last_check": "Last checked {when}",
+   "never_checked": "Not checked yet",
+   "check_now": "Check now",
+   "checking": "Checking…",
+   "uptodate": "PipeStory {version} is the newest version.",
+   "available": "Update available: PipeStory {version}",
+   "whats_new": "What's new",
+   "download": "Download & install",
+   "later": "Later",
+   "downloading": "Downloading… {percent}%",
+   "verifying": "Checking the download…",
+   "verified": "Checked: the download is intact and signed by PipeStory.",
+   "install_prompt": "Android asks you to confirm. Tap Update (or Install).",
+   "unknown_title": "One-time step: allow PipeStory to install updates",
+   "unknown_text": "PipeStory is not from the Play Store, so Android asks once. Tap Open settings, turn on “Allow from this source” for PipeStory, then come back and tap Download & install again.",
+   "unknown_open": "Open settings",
+   "keeps": "Your pairing, queued notes and settings stay. The update is checked before Android installs it.",
+   "notify_title": "PipeStory {version} is available",
+   "notify_body": "Open PipeStory to see what's new and install it.",
+   "err": {
+    "hash": "The download does not match its checksum, so it was not installed. Try again later.",
+    "signer": "The download is not signed by PipeStory's key, so it was not installed.",
+    "package": "The download is not the PipeStory app, so it was not installed.",
+    "older": "The download is not newer than this version, so it was not installed.",
+    "network": "Could not reach GitHub. Check your connection and try again.",
+    "feed": "The update information could not be read. PipeStory will try again later.",
+    "install": "Android did not install the update ({detail}).",
+    "busy": "An update is already downloading."
+   }
   }
  },
  "tray": {

@@ -44,6 +44,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   init {
     Sync.storeContext = activity.applicationContext
     if (store.paired) Sync.schedule(activity)
+    // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
+    if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
   }
 
   private fun work(invoke: Invoke, f: () -> JSONObject) {
@@ -51,6 +53,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       try {
         invoke.resolve(JSObject(f().toString()))
       } catch (e: SyncException) {
+        invoke.reject(e.message)
+      } catch (e: UpdateException) {
         invoke.reject(e.message)
       } catch (e: IllegalArgumentException) {
         invoke.reject(e.message)
@@ -290,9 +294,83 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setStrings(invoke: Invoke) = work(invoke) {
     val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
     val e = store.prefs.edit()
-    for (k in listOf("notify_title", "channel", "scan_prompt", "lang")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
     e.apply()
     JSONObject().put("ok", true)
+  }
+
+  // --------------------------------------------------------------- updates --
+  // Updater.kt: the GitHub release feed, SHA-256 + signer checks, PackageInstaller.
+
+  @Command
+  fun updateState(invoke: Invoke) = work(invoke) { Updater.state(activity, store) }
+
+  /** `{manual}`: Check now (also with automatic checks off); else only when due (app open). */
+  @Command
+  fun updateCheck(invoke: Invoke) = work(invoke) {
+    if (invoke.getArgs().optBoolean("manual", true)) Updater.check(activity, true)
+    else Updater.checkIfDue(activity).also { Updater.notifyIfNew(activity) }
+  }
+
+  @Command
+  fun updateSet(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val e = store.prefs.edit()
+    if (a.has("auto")) {
+      val on = a.optBoolean("auto", true)
+      e.putBoolean("upd.auto", on)
+      if (on) Updater.schedule(activity) else Updater.unschedule(activity)
+    }
+    a.optString("channel", "").takeIf { it in Updater.CHANNELS }?.let {
+      if (it != Updater.channel(store)) e.remove("upd.available").remove("upd.last_check_ms")
+      e.putString("upd.channel", it)
+    }
+    e.commit()
+    Updater.state(activity, store)
+  }
+
+  /** Download + verify in the background (the UI polls updateState), then install. */
+  @Command
+  fun updateDownload(invoke: Invoke) = work(invoke) {
+    if (Updater.stage == "downloading" || Updater.stage == "verifying") throw UpdateException("busy")
+    Updater.stage = "downloading"
+    Thread {
+      Updater.download(activity)
+      if (Updater.stage == "verified") runCatching { Updater.install(activity) }.onFailure { Updater.stage = "error"; Updater.error = it.message }
+    }.start()
+    Updater.state(activity, store)
+  }
+
+  /** After "Install unknown apps" was allowed: hand the verified APK to Android. */
+  @Command
+  fun updateInstall(invoke: Invoke) = work(invoke) {
+    Updater.install(activity)
+    Updater.state(activity, store)
+  }
+
+  @Command
+  fun updateOpenUnknownSources(invoke: Invoke) {
+    activity.runOnUiThread {
+      try { Updater.openUnknownSources(activity) } catch (e: Exception) { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+      invoke.resolve(JSObject().put("opened", true))
+    }
+  }
+
+  @Command
+  fun updateLater(invoke: Invoke) = work(invoke) {
+    val code = invoke.getArgs().optLong("version_code", -1)
+    store.prefs.edit().putLong("upd.later_code", code).putLong("upd.later_until", System.currentTimeMillis() + 24 * 3_600_000L).apply()
+    Updater.state(activity, store)
+  }
+
+  /** Test hook only: a local update feed (CI emulator test). */
+  @Command
+  fun updateSetFeed(invoke: Invoke) = work(invoke) {
+    require(TestHooks.enabled) { "Only in test builds." }
+    val url = invoke.getArgs().optString("url", "")
+    store.prefs.edit().apply { if (url.isBlank()) remove("upd.feed_override") else putString("upd.feed_override", url) }.commit()
+    Updater.stage = "idle"; Updater.error = null
+    Updater.state(activity, store)
   }
 
   /** Test hook only (TestHooks): queue a simulated phone day (CI emulator test). */

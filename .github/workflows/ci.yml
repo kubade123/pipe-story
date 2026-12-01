@@ -44,6 +44,7 @@ jobs:
               - 'pipeline/**'
               - 'collector/**'
               - 'tools/ui-e2e/**'
+              - 'tools/update-e2e/**'
               - '.github/workflows/ci.yml'
 
   linux:
@@ -74,6 +75,11 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]" pytest-xdist
       - name: translations (missing keys, placeholders, untranslated or hard-coded text)
         run: python tools/i18n_check.py --stats
+      - name: versions (every file of a product says the same; tools/bump_version.py) + release tools
+        run: |
+          python tools/bump_version.py check
+          python -m pip install cryptography
+          python -m pytest -q tools/tests
       - name: pytest
         working-directory: pipeline
         run: python -m pytest -q -n auto
@@ -455,6 +461,8 @@ jobs:
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port
           # and attaches msedgedriver to it (debuggerAddress); see docs/SELFTEST.md.
           $code = 1
+          # the app's daily update check goes to a closed local port, not GitHub (update e2e: windows-update)
+          $env:PIPESTORY_UPDATE_FEED = 'http://127.0.0.1:9/latest.json'
           try {
             python tools\ui-e2e\ui_test.py --app "$env:ProgramFiles\PipeStory\pipestory-app.exe" --cli "$env:ProgramFiles\PipeStory\pipestory.exe" --out ui-screenshots --attach-port 9223 --edgedriver $env:EDGEDRIVER
             $code = $LASTEXITCODE
@@ -490,4 +498,126 @@ jobs:
         with:
           name: ui-screenshots
           path: ui-screenshots
+          if-no-files-found: warn
+
+  windows-update:
+    # 0.10 auto-update end to end (tools/update-e2e/update_test.py, docs/RELEASING.md): an OLD
+    # PipeStory (lower version, built here with a test updater key made in this job) updates
+    # itself to this commit's installer from a local feed. Also: a package signed with another
+    # key is refused, automatic checks off make no request, and the data folder, autostart,
+    # morning task and firewall rule survive. The real updater key is never used here.
+    name: windows update e2e (old -> new from a local signed feed)
+    needs: [changes, windows]
+    if: github.event_name != 'push' && (needs.changes.outputs.ui == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-m7-windows
+          path: pkg
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+          save-if: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Selenium, Pillow
+        run: python -m pip install --upgrade pip && python -m pip install "selenium==4.27.1" "pillow==11.0.0" cryptography
+      - name: msedgedriver matching the WebView2 runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $ver = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          if (-not $ver) { $ver = (Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe").VersionInfo.ProductVersion }
+          $dir = Join-Path $env:RUNNER_TEMP 'edgedriver'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'edgedriver.zip'
+          $ok = $false
+          foreach ($base in 'https://msedgedriver.microsoft.com', 'https://msedgedriver.azureedge.net') {
+            try { Invoke-WebRequest "$base/$ver/edgedriver_win64.zip" -OutFile $zip -UseBasicParsing; $ok = $true; break } catch { Write-Host "  ${base}: $($_.Exception.Message)" }
+          }
+          if ($ok) { Expand-Archive $zip -DestinationPath $dir -Force; $drv = Join-Path $dir 'msedgedriver.exe' }
+          else { $drv = Join-Path $env:EDGEWEBDRIVER 'msedgedriver.exe' }
+          "EDGEDRIVER=$drv" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Test updater keys (made here, thrown away with the runner)
+        shell: pwsh
+        working-directory: app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci
+          $k = Join-Path $env:RUNNER_TEMP 'keys'
+          New-Item -ItemType Directory -Force $k | Out-Null
+          npx tauri signer generate --ci -p test -w "$k\test.key"
+          npx tauri signer generate --ci -p other -w "$k\other.key"
+          if (-not (Test-Path "$k\test.key.pub")) { throw 'no test key' }
+      - name: The OLD version (0.1.0, test updater key, local http feed allowed), NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive pkg\pipestory-m7-windows.zip -DestinationPath pkg\x -Force
+          New-Item -ItemType Directory -Force app\src-tauri\binaries | Out-Null
+          Copy-Item pkg\x\developer-tools\pipestory.exe app\src-tauri\binaries\pipestory-x86_64-pc-windows-msvc.exe
+          Copy-Item pkg\x\developer-tools\pipestory-collector.exe app\src-tauri\binaries\pipestory-collector-x86_64-pc-windows-msvc.exe
+          python tools\bump_version.py desktop 0.1.0
+          $pub = (Get-Content (Join-Path $env:RUNNER_TEMP 'keys\test.key.pub') -Raw).Trim()
+          python -c "import json,sys; p='app/src-tauri/tauri.conf.json'; c=json.load(open(p,encoding='utf-8')); u=c['plugins']['updater']; u['pubkey']=sys.argv[1]; u['dangerousInsecureTransportProtocol']=True; json.dump(c,open(p,'w',encoding='utf-8'),indent=2)" $pub
+          Push-Location app
+          npx tauri build --bundles nsis
+          Pop-Location
+          $old = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*0.1.0*-setup.exe' | Select-Object -First 1
+          if (-not $old) { throw 'old installer missing' }
+          Copy-Item $old.FullName (Join-Path $env:RUNNER_TEMP 'old-setup.exe')
+          git checkout -- app pipeline
+          python tools\bump_version.py check
+      - name: The NEW version (this commit's installer) in a local feed, signed with the test key and with another key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (python -c "import json; print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])").Trim()
+          $k = Join-Path $env:RUNNER_TEMP 'keys'
+          New-Item -ItemType Directory -Force feed\good, feed\bad | Out-Null
+          Copy-Item pkg\x\PipeStory-setup.exe feed\PipeStory-setup.exe
+          Push-Location app
+          npx tauri signer sign --app-version $v -f "$k\test.key" -p test ..\feed\PipeStory-setup.exe
+          Move-Item ..\feed\PipeStory-setup.exe.sig ..\feed\good.sig
+          npx tauri signer sign --app-version $v -f "$k\other.key" -p other ..\feed\PipeStory-setup.exe
+          Move-Item ..\feed\PipeStory-setup.exe.sig ..\feed\bad.sig
+          Pop-Location
+          foreach ($m in 'good', 'bad') {
+            python tools\release_feed.py desktop --version $v --url http://127.0.0.1:8765/PipeStory-setup.exe --sig "feed\$m.sig" --notes "docs\releases\v$v-preview" --out "feed\$m\latest.json"
+          }
+          # tools/verify_updater_sig.py (what the release job runs) agrees with the app
+          python tools\verify_updater_sig.py feed\PipeStory-setup.exe feed\good.sig --pubkey-file "$k\test.key.pub" --version $v
+          if ($LASTEXITCODE -ne 0) { throw 'good signature not accepted' }
+          python tools\verify_updater_sig.py feed\PipeStory-setup.exe feed\bad.sig --pubkey-file "$k\test.key.pub"
+          if ($LASTEXITCODE -eq 0) { throw 'bad signature accepted' }
+          $global:LASTEXITCODE = 0
+      - name: Update end to end (toggle off, bad signature, install & restart, what survives)
+        shell: pwsh
+        run: |
+          $code = 1
+          try {
+            python tools\update-e2e\update_test.py --old (Join-Path $env:RUNNER_TEMP 'old-setup.exe') --feed-dir feed --edgedriver $env:EDGEDRIVER --out update-screenshots
+            $code = $LASTEXITCODE
+          } finally {
+            Get-Process pipestory-app -ErrorAction SilentlyContinue | Stop-Process -Force
+            & "$env:ProgramFiles\PipeStory\pipestory-collector.exe" stop 2>$null
+          }
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-screenshots
+          path: update-screenshots
           if-no-files-found: warn

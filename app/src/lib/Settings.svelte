@@ -19,11 +19,12 @@
   import Souls from "./settings/Souls.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
   import SubPage from "./settings/SubPage.svelte";
+  import Updates from "./settings/Updates.svelte";
   import { markInvalid, reveal, summarize, type Problem } from "./settings/validation";
   import { applyTheme, theme, type Theme } from "./theme.svelte";
   import { BUILTIN_VOICES, type Soul } from "./types";
 
-  let { onsaved, tab: initialTab = "", onhealth }: { onsaved?: () => void; tab?: string; onhealth?: () => void } = $props();
+  let { onsaved, tab: initialTab = "", onhealth, ontab }: { onsaved?: () => void; tab?: string; onhealth?: () => void; ontab?: (tab: string) => void } = $props();
 
   const TABS = ["profile", "storytellers", "privacy", "capture", "phone", "ai", "app", "advanced"] as const;
   type Tab = (typeof TABS)[number];
@@ -34,7 +35,7 @@
     capture: [["voice", "docs/TESTING-M4.md"], ["photos", "docs/TESTING-M5.md"], ["day", "docs/DATA_MODEL.md"]],
     phone: [["phone", "docs/ANDROID_COMPANION.md"], ["android", "docs/TESTING-ANDROID.md"]],
     ai: [["narrator", "docs/NARRATOR.md"], ["episodes", "docs/TESTING-M2.md"], ["privacy", "docs/PRD.md"]],
-    app: [["tray", "docs/TESTING-M3.md"], ["i18n", "docs/I18N.md"]],
+    app: [["tray", "docs/TESTING-M3.md"], ["updates", "docs/RELEASING.md"], ["i18n", "docs/I18N.md"]],
     advanced: [["selftest", "docs/SELFTEST.md"], ["data", "docs/DATA_MODEL.md"], ["lookback", "docs/TESTING-M6.md"]],
   };
 
@@ -53,6 +54,9 @@
   let body: HTMLElement | undefined = $state();
   let souls: Soul[] = $state([]);
   let confirmReset = $state(false);
+
+  // the open tab is the page an update restart comes back to
+  $effect(() => ontab?.(tab));
 
   // red fields: aria-invalid + aria-describedby on every input with an error (after render)
   $effect(() => {
@@ -424,6 +428,7 @@
               <span class="switch"><input id="a-toast" type="checkbox" bind:checked={values.notify!.toast} /><i></i></span>
             </Row>
           </div>
+          <Updates />
         </div>
 
         <!-- Advanced -->
