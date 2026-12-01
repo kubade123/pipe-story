@@ -314,12 +314,14 @@ erDiagram
 | bronze_chrome_visits | Bronze | One Chrome visit in one profile | profile + Chrome visit id | Copied History DB, filtered to D |
 | bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | `media/<D>/shots/shot-*.json` written by the collector (M5) |
 | bronze_voice_notes | Bronze | One voice or text note (any device) | note_id | `media/<date>/note-*.json`, rebuilt on every run ([NOTES_FORMAT.md](NOTES_FORMAT.md)) |
+| bronze_media_plays | Bronze | One play: a song or video while it was playing (0.15 music) | story_date + play_id | `spool/media/<D>.jsonl` (PC collector, `source = "media"`) and `inbox/android/<dev>/media-*.jsonl` (phone, `source = "android_media"`), denylists applied |
 | silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
 | silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |
 | silver_focus_arcs | Silver | A run of related work with gaps under 10 min | arc_id | silver_activity_timeline |
 | silver_browse_chains | Silver | A visit sequence with no gap over 15 min | chain_id | silver_tab_attribution, dim_domain |
 | silver_voice_insights | Silver | A scrubbed transcript with mood, promises, corrections | note_id | bronze_voice_notes (local Whisper + LLM) |
 | silver_story_beats | Silver | One candidate story beat for D | beat_id | Arcs, chains, timeline (deterministic SQL) |
+| silver_music_tracks | Silver | One listen: plays of a track under 5 min apart merged (PC and phone), ≥ 30 s, scrubbed, classified music or not, tied to a beat | listen_id | bronze_media_plays, silver_story_beats ([PRD §5.6](PRD.md#56-music-the-episodes-soundtrack-015)) |
 | fct_app_usage_daily | Gold | One app on one device on one day | story_date + device_id + app_key | silver_activity_timeline |
 | fct_activity_hourly | Gold | One local hour on one device on one day | story_date + device_id + local_hour | silver_activity_timeline |
 | gold_daily_metrics | Gold | All numbers, beats and memory for D in one JSON document | story_date | Gold facts, beats, last 7 days of insights |
@@ -371,4 +373,5 @@ sequenceDiagram
 6. **The LLM sees gold only.** No bronze rows, screenshots or audio in prompts. Every number in an episode must exist in `metrics_json`.
 7. **Facts are deterministic, words are generated.** Beats, cast roles and photo choices are computed in SQL; the LLM only narrates them.
 8. **Modes (M7).** `gold_episodes` is keyed by `story_date + mode` (older databases are migrated on open), with `silver_work_items`, `silver_learning_topics`, `dim_skill` and `gold_portfolio_entries`. Story is built every morning; other modes on first open ([MODES.md](MODES.md)).
-9. **Categories come from config.** `dim_app`, `dim_domain` and denylists load from `pipestory.toml`.
+9. **Music is a soundtrack, not screen time (0.15).** Plays never enter the timeline or totals; `gold_daily_metrics.music` holds the day's listens (what counts follows `[music] counts`), top tracks and artists. The narrator sees them only with `[music] show = "story"`.
+10. **Categories come from config.** `dim_app`, `dim_domain` and denylists load from `pipestory.toml`.

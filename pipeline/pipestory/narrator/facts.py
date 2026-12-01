@@ -385,6 +385,34 @@ def echo_errors(ep: dict, instructions: str, n: int = 9) -> list[str]:
     return errs
 
 
+# 0.15 music: a song named in the text ('"Title" by Artist', 'lagu "Judul"') is a fact
+R_SONG_BY = re.compile(r"[\"“]([^\"”]{1,100})[\"”]\s*(?:,\s*)?(?:by|dari|oleh|milik|from|—|–)\s+\S", re.I)
+R_SONG_WORD = re.compile(r"(?i)\b(?:song|track|tune|lagu|tembang)\s+[\"“]([^\"”]{1,100})[\"”]")
+
+
+def _song_norm(s: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", s.casefold()).split())
+
+
+def music_errors(ep: dict, inp: dict) -> list[str]:
+    """Songs are facts: a song the text names must be one of `soundtrack.tracks` (with
+    no soundtrack in INPUT, no song may be named)."""
+    known = {_song_norm(t.get("title", "")) for t in (inp.get("soundtrack") or {}).get("tracks", [])}
+    errs = []
+    for path, text in text_fields(ep):
+        found = [m.group(1) for m in R_SONG_BY.finditer(text)] + [m.group(1) for m in R_SONG_WORD.finditer(text)]
+        for title in dict.fromkeys(found):
+            n = _song_norm(title)
+            if not n:
+                continue
+            if not known:
+                if R_SONG_WORD.search(text):
+                    errs.append(f"{path}: names the song \"{title}\", but INPUT has no soundtrack; do not mention music")
+            elif n not in known and not any(n in k or k in n for k in known if len(k) >= 4):
+                errs.append(f"{path}: the song \"{title}\" is not in INPUT.soundtrack; name only songs from it, exactly as written")
+    return errs
+
+
 def check_episode(ep: dict, inp: dict) -> list[str]:
     """Fact and structure checks beyond the JSON schema."""
     a = allowed_facts(inp)
@@ -393,6 +421,7 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
         errs += check_text(path, text, a)
     errs += privacy_errors(ep)
     errs += register_errors(ep, inp)
+    errs += music_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}

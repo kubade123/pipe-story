@@ -22,6 +22,9 @@ pub const CALLS: &[&str] = &[
     "openUsageAccess",
     "setPaused",
     "setDeviceName",
+    // 0.13 music
+    "setMusic",
+    "openNotificationAccess",
     "recordStart",
     "recordStop",
     "recordCancel",

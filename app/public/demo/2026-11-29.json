@@ -30,7 +30,7 @@
    "heading": "A person with a plan",
    "paragraphs": [
     "The day started at 09:40 in VS Code. A window called \"model.py - pipe-story\" kept you company.",
-    "You stayed with it until 11:59: 2h 19m of focus before the world got a word in."
+    "You stayed with it until 11:59: 2h 19m of focus before the world got a word in. The whole warm-up ran to \"Hati-Hati di Jalan\" by Tulus."
    ],
    "highlights": [
     "2h 19m of focus"
@@ -358,5 +358,76 @@
    "caption": "new: dedupe.py"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-29-ep07.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-29-ep07.md",
+ "soundtrack": {
+  "show": "story",
+  "listened": "1h 23m",
+  "tracks": [
+   {
+    "title": "Hati-Hati di Jalan",
+    "artist": "Tulus",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "09:52",
+    "end": "09:58",
+    "minutes": 6,
+    "beat_id": "2026-11-29-setup",
+    "kind": "music"
+   },
+   {
+    "title": "Interaksi",
+    "artist": "Tulus",
+    "app": "Chrome",
+    "app_key": "chrome.exe",
+    "device": "pc",
+    "start": "10:31",
+    "end": "10:35",
+    "minutes": 4,
+    "beat_id": "2026-11-29-setup",
+    "kind": "music"
+   },
+   {
+    "title": "lofi hip hop radio",
+    "artist": "Lofi Girl",
+    "app": "YouTube Music",
+    "app_key": "youtube-music",
+    "device": "pc",
+    "start": "13:05",
+    "end": "14:10",
+    "minutes": 65,
+    "beat_id": "2026-11-29-turn",
+    "kind": "music"
+   },
+   {
+    "title": "Sial",
+    "artist": "Mahalini",
+    "app": "YouTube Music",
+    "app_key": "com.google.android.apps.youtube.music",
+    "device": "phone",
+    "start": "12:20",
+    "end": "12:24",
+    "minutes": 4,
+    "beat_id": "2026-11-29-interlude",
+    "kind": "music"
+   },
+   {
+    "title": "22",
+    "artist": "Taylor Swift",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "16:05",
+    "end": "16:09",
+    "minutes": 4,
+    "beat_id": "2026-11-29-breakthrough",
+    "kind": "music"
+   }
+  ],
+  "top_artists": [
+   "Lofi Girl",
+   "Tulus",
+   "Mahalini"
+  ]
+ }
 }

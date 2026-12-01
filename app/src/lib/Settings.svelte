@@ -8,7 +8,8 @@
   import Icon from "./Icon.svelte";
   import { configReset, configSave, configShow, openDataFolder, soulList } from "./api";
   import { LANGS, msg, normalize, resolve, t, tm, type Msg } from "./i18n.svelte";
-  import type { ConfigShow, SettingsValues } from "./settings-types";
+  import { MUSIC_DEFAULTS, type ConfigShow, type SettingsValues } from "./settings-types";
+  import MusicFields from "./settings/MusicFields.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import ListArea from "./settings/ListArea.svelte";
   import ModesFields from "./settings/ModesFields.svelte";
@@ -28,13 +29,14 @@
 
   let { onsaved, tab: initialTab = "", onhealth, ontab }: { onsaved?: () => void; tab?: string; onhealth?: () => void; ontab?: (tab: string) => void } = $props();
 
-  const TABS = ["profile", "storytellers", "privacy", "capture", "phone", "ai", "app", "advanced"] as const;
+  const TABS = ["profile", "storytellers", "privacy", "capture", "music", "phone", "ai", "app", "advanced"] as const;
   type Tab = (typeof TABS)[number];
   const HELP: Record<Tab, [string, string][]> = {
     profile: [["profile", "docs/NARRATOR.md"], ["episodes", "docs/TESTING-M2.md"]],
     storytellers: [["souls", "docs/SOULS.md"], ["modes", "docs/MODES.md"], ["narrator", "docs/NARRATOR.md"], ["languages", "docs/TESTING-0.7.md"]],
     privacy: [["privacy", "docs/PRD.md"], ["scrubber", "docs/TESTING-M1.md"], ["data", "docs/DATA_MODEL.md"]],
     capture: [["voice", "docs/TESTING-M4.md"], ["photos", "docs/TESTING-M5.md"], ["day", "docs/DATA_MODEL.md"]],
+    music: [["music", "docs/PRD.md"], ["privacy", "docs/PRD.md"], ["phone", "docs/ANDROID_COMPANION.md"]],
     phone: [["phone", "docs/ANDROID_COMPANION.md"], ["android", "docs/TESTING-ANDROID.md"]],
     ai: [["narrator", "docs/NARRATOR.md"], ["episodes", "docs/TESTING-M2.md"], ["privacy", "docs/PRD.md"]],
     app: [["tray", "docs/TESTING-M3.md"], ["updates", "docs/RELEASING.md"], ["i18n", "docs/I18N.md"]],
@@ -77,6 +79,7 @@
       v.notify.toast ??= true;
       v.passive_apps ??= [];
       v.passive_title_patterns ??= [];
+      v.music = { ...MUSIC_DEFAULTS, ...(v.music ?? {}) };
       v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" };
       values = v;
       loadError = "";
@@ -396,6 +399,11 @@
               <ListArea id="m-titles" bind:value={values.passive_title_patterns} placeholder="YouTube" rows={4} />
             </SubPage>
           </div>
+        </div>
+
+        <!-- Music (0.15) -->
+        <div data-tab="music" hidden={!query.trim() && tab !== "music"}>
+          <MusicFields bind:values {errors} crumb={crumb("music")} onclose={schedule} />
         </div>
 
         <!-- Phone -->

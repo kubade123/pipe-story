@@ -7,6 +7,7 @@
   import MyPhotosPanel from "./MyPhotosPanel.svelte";
   import Polaroid from "./Polaroid.svelte";
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
+  import Soundtrack from "./Soundtrack.svelte";
   import { readMinutes, storytellerMark } from "./feed";
   import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
@@ -99,6 +100,17 @@
     return m;
   });
   const TILTS = [-2, 2.5, -1.5, 2];
+  // 0.15 music: the songs that played during each act (longest first, two at most)
+  const songsByBeat = $derived.by(() => {
+    const m = new Map<string, { title: string; artist: string | null }[]>();
+    for (const tr of [...(episode.soundtrack?.tracks ?? [])].sort((a, b) => b.minutes - a.minutes)) {
+      if (!tr.beat_id) continue;
+      const l = m.get(tr.beat_id) ?? [];
+      if (l.length < 2) l.push(tr);
+      m.set(tr.beat_id, l);
+    }
+    return m;
+  });
 
   // 0.13 the owner's own pictures, placed next to their acts
   let mine = $state<MyPhotos | null>(null);
@@ -377,6 +389,9 @@
             {#if act.receipts.length}
               <div class="receipts">{#each act.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>
             {/if}
+            {#if songsByBeat.get(act.beat_id)?.length}
+              <p class="playing" data-testid="act-songs"><Icon name="music" size="xs" /><span>{S("ui.episode.playing")}: {(songsByBeat.get(act.beat_id) ?? []).map((s) => `“${s.title}”${s.artist ? ` · ${s.artist}` : ""}`).join(", ")}</span></p>
+            {/if}
           </div>
         </article>
       {/each}
@@ -397,6 +412,7 @@
   {#if viewer !== null && viewerPhotos.length}
     <Lightbox photos={viewerPhotos} bind:index={viewer} date={episode.story_date} onclose={() => (viewer = null)} />
   {/if}
+  {#if episode.soundtrack?.tracks?.length}<Soundtrack soundtrack={episode.soundtrack} lang={episode.language ?? "en"} />{/if}
 
   <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} />
 

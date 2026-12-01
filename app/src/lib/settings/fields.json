@@ -25,6 +25,8 @@
   "voice.keep_audio_days": {"input": "v-keep", "section": "voice", "label": "ui.settings.voice.keep", "required": true},
   "screenshots.ocr_to_storyteller": {"input": "s-ocr", "section": "screenshots", "label": "ui.settings.shots.ocr"},
   "screenshots.max_per_day": {"input": "s-max", "section": "screenshots", "label": "ui.settings.shots.max", "required": true},
+  "music.counts": {"input": "mu-counts", "section": "music", "label": "ui.music.counts"},
+  "music.show": {"input": "mu-show", "section": "music", "label": "ui.music.show"},
   "stories_dir": {"input": "f-stories", "section": "folders", "label": "ui.settings.stories_dir"},
   "_file": {"input": "", "section": "file", "label": "ui.settings.file_problem"}
  }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyLanguage, languagePref, openUsageAccess, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
+  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, requestNotifications, setDeviceName, setPaused, unpair, getState, type PhoneState } from "./phone";
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
   import PhoneUpdate from "./PhoneUpdate.svelte";
 
@@ -44,6 +44,18 @@
     <button type="button" class="btn" onclick={() => openUsageAccess()}>{t("phone.settings.usage_open")}</button>
   </div>
 
+  <div class="card" data-testid="phone-music">
+    <label class="toggle"><span><b>{t("phone.music.title")}</b><br /><span class="hint">{t("phone.music.hint")}</span></span>
+      <input type="checkbox" checked={!!st.music} data-testid="music-toggle" onchange={async (e) => onstate(await setMusic(e.currentTarget.checked))} /></label>
+    {#if st.music}
+      <p><b>{t("phone.music.access")}</b> <span data-testid="music-access" data-on={!!st.music_access} class={st.music_access ? "ok" : "err"}>{st.music_access ? t("ui.common.on") : t("ui.common.off")}</span></p>
+      <p class="hint">{t("phone.music.access_why")}</p>
+      {#if !st.music_access}<button type="button" class="btn" data-action="music-access" onclick={async () => { await openNotificationAccess(); onstate(await getState()); }}>{t("phone.music.access_open")}</button>{/if}
+      {#if st.pc_music === false}<p class="hint err" data-testid="music-pc-off">{t("phone.music.pc_off")}</p>{/if}
+      {#if st.queued_songs}<p class="hint">{t("phone.music.queued", { count: st.queued_songs })}</p>{/if}
+    {/if}
+  </div>
+
   <div class="card">
     <b>{t("phone.settings.notifications")}</b> <span class={st.notifications ? "ok" : "hint"}>{st.notifications ? t("ui.common.on") : t("ui.common.off")}</span>
     <p class="hint">{t("phone.settings.notifications_hint")}</p>
@@ -61,7 +73,7 @@
 
   <h2>{t("phone.settings.collected_title")}</h2>
   <ul class="collected hint" data-testid="collected">
-    <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")}</li>
+    <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")} {t("phone.settings.music_collected")}</li>
     <li><b>{t("phone.settings.never")}</b> {t("phone.settings.never_text")}</li>
     <li>{t("phone.settings.mic_camera")}</li>
     <li>{t("phone.settings.only_pc")}</li>

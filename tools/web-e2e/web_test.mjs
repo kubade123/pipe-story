@@ -199,11 +199,17 @@ async function desktopScreens(ctx, base, L, size) {
   await p.waitForSelector('[data-testid="viewer"]', { state: "detached" });
   await p.evaluate(() => document.querySelector('[data-testid="commentary"]').scrollIntoView());
   await shot(p, "07-reader-commentary", L, size, ["The loss curve finally bent", t("ui.notes.voice_note")]);
+  // 0.15 music: today's soundtrack (simulated songs in the demo day) and the songs of an act
+  await p.evaluate(() => document.querySelector('[data-testid="soundtrack"]').scrollIntoView());
+  await shot(p, "07b-reader-soundtrack", L, size, [T("en", "story.md.soundtrack"), "Hati-Hati di Jalan", "Lofi Girl", T("en", "ui.episode.on_phone_short"),
+    [await visible(p, '[data-testid="track"]') === 5, "5 songs"], [await visible(p, '[data-testid="act-songs"]') >= 2, "songs under the acts"]]);
   // the episode told by the owner's own storyteller, written in Indonesian
   await nav("home");
   await p.click('[data-testid="feed-card"][data-date="2026-11-26"] .cbody');
   await p.waitForSelector('[data-testid="episode"] h1');
   await shot(p, "08-reader-own-storyteller", L, size, ["Lagu untuk kamu yang masih melek jam satu", T("id", "ui.episode.told_by", { name: "Mbak Senja" }), "Sebelumnya di PipeStory"]);
+  await p.evaluate(() => document.querySelector('[data-testid="soundtrack"]').scrollIntoView());
+  await shot(p, "08b-reader-soundtrack-id", L, size, [T("id", "story.md.soundtrack"), "Evaluasi", "Hindia", T("id", "ui.episode.on_phone_short")]);
 
   // cast, library, looking back, notes
   if (narrow) { await p.click('[data-action="menu"]'); await p.waitForTimeout(250); }
@@ -240,7 +246,7 @@ async function desktopScreens(ctx, base, L, size) {
 
   // settings: every tab
   const TABS = { profile: ["ui.settings.profile.name", "ui.settings.row.jokes"], storytellers: ["ui.settings.day.voice", "ui.souls.new", "Mbak Senja"], privacy: ["ui.settings.privacy.apps", "ui.settings.row.leaves"],
-    capture: ["ui.settings.shots.legend", "ui.settings.voice.legend", "ui.settings.row.meetings"], phone: [`[fieldset]${T(L, "ui.phone.legend")}`], ai: ["ui.storyteller.provider.ollama", "ui.storyteller.test"],
+    capture: ["ui.settings.shots.legend", "ui.settings.voice.legend", "ui.settings.row.meetings"], music: ["ui.music.legend", "ui.music.pc", "ui.music.phone", "ui.music.counts_music", "ui.music.show_story"], phone: [`[fieldset]${T(L, "ui.phone.legend")}`], ai: ["ui.storyteller.provider.ollama", "ui.storyteller.test"],
     app: ["ui.language.app", "ui.settings.row.theme", "ui.settings.app.autostart"], advanced: ["ui.settings.folders", "ui.settings.row.toml_only", "ui.health.title"] };
   await nav("settings");
   await p.waitForSelector('[data-stab="profile"]');

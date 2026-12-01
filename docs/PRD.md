@@ -64,6 +64,7 @@ Structure of every episode:
 | Cast | Recurring characters: You, the villain (blocking tool/problem), the temptation (distraction), the sidekick (most-helpful app). Appearance counts carry over across episodes. |
 | Day strip | 04:00→04:00 band colored by app, plus 3–4 headline numbers. |
 | Acts on a timeline | Setup → Spiral/Conflict → Interlude → Turn → Breakthrough → Post-credits. Only beats the data supports appear. Each act has a time on a left rail, narrative prose, highlighted phrases, optional polaroid photos and receipt chips. |
+| Today's soundtrack (0.15) | What played that day ([§5.6](#56-music-the-episodes-soundtrack-015)): song, artist, time and app, a "Playing" line under each act, and the most-played artists. Shown unless Settings › Music › How it shows is Off. |
 | Director's commentary | The user's voice note for this day: playback, transcript, mood. |
 | Next time | A cliffhanger tied to the user's goal and recurring cast, plus a playful prediction. |
 | What I've learned about you | 2–3 personal patterns from recent history. |
@@ -173,9 +174,27 @@ Every event carries `device_id` and `source`. Each source is a plug-in writing t
 | Android | App usage (UsageStatsManager), photos, location, steps | Companion app: v0.5 preview syncs app usage and notes over the LAN and reads episodes ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)); photos, location, steps not collected |
 | iPhone | Photos, location, health, calendar, voice notes | Screen Time data is not available to third-party apps |
 | Calendar | Meetings, events | Read-only |
-| Music | What you listened to | Soundtrack of the episode |
+| Music | What you listened to | Built in 0.15: soundtrack of the episode ([§5.6](#56-music-the-episodes-soundtrack-015)) |
 
 Devices sync peer-to-peer (LAN or Syncthing-style), never through a PipeStory cloud.
+
+### 5.6 Music: the episode's soundtrack (0.15)
+Every option is the user's choice in **Settings › Music** (`[music]` in `pipestory.toml`).
+
+| Setting | Choices (default first) |
+|---|---|
+| Music on this PC (`pc`) | **on** / off |
+| Music on your phone (`phone`) | **off** / on (then the phone app's Settings › Music, which asks for notification access) |
+| What counts (`counts`) | **Music only (best guess)** / Everything that plays (videos, podcasts) |
+| Channels you decide (`always_channels`, `never_channels`) | channel or artist names that always / never count as music |
+| How it shows (`show`) | **Soundtrack list + the storyteller mentions it** / list only / off |
+
+- **PC source** (collector, `collector/src/media.rs` + `nowplaying.rs`): Windows' "now playing" (`GlobalSystemMediaTransportControlsSessionManager`, the sessions of the volume flyout): title, artist, album, the player's AppUserModelID turned into a friendly name (Chrome, Edge, Spotify, Apple Music, VLC…), playback status and start/stop times. Event-driven (sessions, media-properties and playback-info changed); a 30 s heartbeat only checks the pause switch, the settings file, the day boundary and sleep. Only playing time is a play; denylisted apps (`denylist_apps`, matched on the player's exe name) and titles (`denylist_title_patterns`, on title, artist and album) are never recorded; Pause ends a play. One line per play in `spool/media/<story_date>.jsonl` (bronze contract, `source = "media"`, `device_id`).
+- **Phone source** (companion 0.11, off by default): Android's media sessions through a notification listener the user allows from an in-app explainer; notifications themselves are never read. Same fields; sent over the paired TLS sync (`POST /v1/media`, [ANDROID_COMPANION.md](ANDROID_COMPANION.md) §3). A PC with phone music off stores nothing; an older PC answers 404 and the phone drops the songs; an older phone never calls it.
+- **Music only (best guess)**: music apps (Spotify, YouTube Music, Apple Music, SoundCloud, Deezer, TIDAL, Amazon Music, JOOX, Resso, Media Player, foobar2000…) always count; media players (VLC) count audio; for YouTube and other browser media the title and channel decide: "Artist - Song", "… - Topic", VEVO, "Official Audio/Video/MV", "lyrics"/"lirik", "lo-fi", "OST", known music channels; podcast/tutorial/review/news/episode words count against. The user's lists win.
+- **Pipeline** (`pipeline/pipestory/music.py`): `bronze_media_plays` → `silver_music_tracks` (titles tidied, scrubbed, classified; repeats within 5 min merged, also across PC and phone; listens under 30 s dropped; each listen tied to the story beat it played in) → the `music` block of `gold_daily_metrics` (tracks, top tracks, top artists, listening time).
+- **Storyteller**: only with "list + storyteller" does INPUT get a `soundtrack` (title, artist, app, times, beat) and the system prompt the music rules (`narrator/prompts/music.md`); with "list only" or "off" the storyteller hears nothing about music. Songs are facts: the validator rejects a song that is not in the soundtrack ("Title" by Artist, *the song "X"*), and a song's numbers and times are allowed like any other INPUT value.
+- **Stats** may add one line naming the artist played most (10 min or more) in the period, unless the soundtrack is off.
 
 ## 6. Architecture
 
@@ -201,8 +220,9 @@ Full data flow, ER model, table grains and timing diagrams: [DATA_MODEL.md](DATA
 - Scrubber: drop URL query strings and fragments; mask ID-like path segments; redact JWTs, bearer tokens, `AKIA…`/`AWS_*` values, `KEY=value` pairs, emails, phone numbers, IPs and configured internal hostnames.
 - The LLM only ever sees gold-level, scrubbed data. With cloud enabled, the first run shows the exact payload for approval.
 - Screenshots and audio never leave the device.
+- Music (0.15, §5.6): only song title, artist, album, the player app and play times are kept (never audio). Titles and artists are scrubbed like window titles and reach a storyteller only with "list + storyteller"; nothing else about music leaves the PC. The phone source is off by default and reads media sessions only, never notification content.
 - Pause switch and per-photo / per-note delete.
-- Retention: bronze 30 days; unchosen screenshots deleted after build; audio 30 days; silver, gold, episodes, transcripts kept.
+- Retention: bronze 30 days (including `bronze_media_plays`); unchosen screenshots deleted after build; audio 30 days; silver, gold, episodes, transcripts kept.
 
 ## 8. Functional requirements
 
@@ -225,6 +245,7 @@ Full data flow, ER model, table grains and timing diagrams: [DATA_MODEL.md](DATA
 | FR-15 | Looking back | On this day, week/month summaries, proud-moments shelf | P2 |
 | FR-16 | Seasons and export | Yearly season finale; PDF book and archive export | P2 |
 | FR-17 | Device-ready model | All events carry `device_id`, `source`; source plug-in contract documented | P0 (model) / P2 (new sources) |
+| FR-19 | Music soundtrack (0.15) | PC now-playing on by default, phone off by default; music-only classifier with overrides; silver merge (pauses, repeats, ≥30 s); soundtrack block; storyteller mentions only with the setting; songs validated as facts (§5.6) | P2 |
 | FR-18 | Episode modes | Data, Portfolio, Learner (and optional Balance) per §3.4; generated on demand and cached; portfolio entries need user confirmation | P2 |
 
 ## 9. Non-functional requirements
@@ -275,6 +296,14 @@ enabled = false
 max_per_day = 200
 polaroid_filter = true
 local_vision_model = ""
+
+[music]                   # 0.15, §5.6
+pc = true
+phone = false
+counts = "music"          # music | everything
+show = "story"            # story (list + storyteller) | list | off
+always_channels = []
+never_channels = []
 
 [voice]
 enabled = true

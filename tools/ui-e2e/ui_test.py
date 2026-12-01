@@ -342,7 +342,7 @@ class UiTest:
         self.nav("settings")
         self.wait(lambda: self.h1() == "Settings", what="Settings page")
         tabs = [b.get_attribute("data-stab") for b in self.css("[data-stab]")]
-        assert tabs == ["profile", "storytellers", "privacy", "capture", "phone", "ai", "app", "advanced"], tabs
+        assert tabs == ["profile", "storytellers", "privacy", "capture", "music", "phone", "ai", "app", "advanced"], tabs
         self.expect({"#p-name": 1, '[data-testid="required-note"]': 1}, 30, "Profile tab")
         self.shot("settings-loaded")
         self.settings_tab("ai")

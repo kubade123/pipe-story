@@ -24,6 +24,12 @@ export interface PhoneState {
   recording: boolean;
   debug: boolean;
   version: string;
+  /** 0.15 music (older apps: absent) */
+  music?: boolean;
+  music_access?: boolean;
+  /** the PC's answer: false = "Music on your phone" is off on the PC; null = not known yet */
+  pc_music?: boolean | null;
+  queued_songs?: number;
 }
 
 export interface SyncResult {
@@ -59,6 +65,8 @@ export const episode = (date: string) => call<Episode>("episode", { date });
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 export const openUsageAccess = () => call<{ opened: boolean }>("openUsageAccess");
 export const setPaused = (paused: boolean) => call<PhoneState>("setPaused", { paused });
+export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
+export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
 export const recordStart = () => call<{ recording: boolean }>("recordStart");
 export const recordStop = () => call<{ seconds: number }>("recordStop");
@@ -137,6 +145,10 @@ const mock: PhoneState & { notes: unknown[] } = {
   recording: false,
   debug: true,
   version: "0.5.0",
+  music: false,
+  music_access: false,
+  pc_music: null,
+  queued_songs: 0,
   notes: [],
 };
 
@@ -190,6 +202,13 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "setDeviceName":
       mock.device_name = String(args.name || mock.device_name);
       return st() as T;
+    case "setMusic":
+      mock.music = Boolean(args.on);
+      if (!mock.music) mock.queued_songs = 0;
+      return st() as T;
+    case "openNotificationAccess":
+      mock.music_access = true;
+      return { opened: true } as T;
     case "openUsageAccess":
       mock.usage_access = true;
       return { opened: true } as T;

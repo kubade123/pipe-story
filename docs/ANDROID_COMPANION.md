@@ -25,7 +25,7 @@ local network, TLS-pinned.
 | Reader | One episode in the same journal style as the desktop (shared `Episode.svelte`, phone layout). The voice switch is hidden: voices are rewritten on the PC. |
 | Note | Record a voice note (mic asked for here only; max 10 min) or type a text note, for a chosen day (default: yesterday's episode day). |
 | Sync | PC name and address, last sync, queued items, "Sync now", the last error in plain words. |
-| Settings | Language (0.6: Automatic = Android, English, Bahasa Indonesia), pause phone tracking, Usage Access status, notifications (optional), "What is collected", Unpair. |
+| Settings | Language (0.6: Automatic = Android, English, Bahasa Indonesia), pause phone tracking, Usage Access status, **Music** (0.11, off by default: an explainer, then notification access), notifications (optional), "What is collected", Unpair. |
 
 Languages (0.6, [I18N.md](I18N.md)): the screens follow the phone's language or the one chosen in
 Settings; the episodes are shown in the language the PC wrote them in, and a custom storyteller's
@@ -41,6 +41,7 @@ UI (`setStrings`).
 | Text notes | typed by you | `{note_id, kind:"text", story_date, recorded_utc, text}` | — |
 | App icons (0.10) | `PackageManager.getApplicationIcon` of each app seen in usage, drawn as a 96 px PNG | `{package, label, sha256, png_b64}` once per package; again only when the icon changed (another SHA-256, compared at most once a day) | anything but the paired PC; the PC never sends them on |
 | Voice notes | `MediaRecorder` (AAC/m4a mono 32 kbps), only while you hold "Record" | metadata + audio bytes | background audio, wake word |
+| Songs (0.11, only with Settings › Music on) | Android's media sessions (`MediaSessionManager` through a `NotificationListenerService` the user allows) | `{id, package, label, title, artist, album, start_ms, end_ms}` per play while it was playing, ≥ 30 s | notification content, messages, audio |
 | Device | generated once | `device_id = "android-" + 16 hex`, a name you can change ("Pixel 8") | IMEI, phone number, accounts |
 
 Sessions shorter than 5 s, the launcher, System UI and PipeStory itself are dropped on the
@@ -55,8 +56,9 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | Call | Body → answer |
 |---|---|
 | `POST /v1/pair` | `{secret, device_id, device_name, app_version}` → `{token, pc_id, pc_name}`. The secret is one-time, expires after 10 minutes, and dies after 5 wrong tries. |
-| `GET /v1/status` | → `{pc_name, server_time_utc, device_name, last_upload_utc}` |
+| `GET /v1/status` | → `{pc_name, server_time_utc, device_name, last_upload_utc, music}` (`music`, 0.15: the PC's `[music] phone`) |
 | `POST /v1/usage` | `{batch_id, events:[{id, package, label, start_ms, end_ms}]}` (≤ 5000 events) → `{accepted, duplicates}` |
+| `POST /v1/media` (0.11 phone / 0.15 PC) | `{batch_id, tracks:[{id, package, label, title, artist?, album?, start_ms, end_ms}]}` (≤ 2000) → `{accepted, rejected, duplicates, music}`. Stored in `inbox/android/<device_id>/media-YYYY-MM-DD.jsonl` only when `[music] phone = true` on the PC; otherwise `{accepted: 0, music: false}` and the phone drops its songs. A PC before 0.15 answers 404: the phone drops the songs and syncs the rest as before; a phone before 0.11 never calls it. |
 | `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}` |
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
@@ -74,6 +76,7 @@ pipeline stays the single writer):
 
 ```
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
+inbox/android/<device_id>/media-YYYY-MM-DD.jsonl   0.15: one song per line, only with [music] phone = true
 media/<story_date>/note-<recorded>-<hex>.json       the note (docs/NOTES_FORMAT.md v1), written last via .tmp
 media/<story_date>/note-<recorded>-<hex>.m4a        voice audio (if any), written first
 icons/phone/<package>.png  icons/phone/index.json    phone app icons (0.14), shown next to phone apps in the app's lists
@@ -150,6 +153,7 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 | Microphone | when you press Record | "Only while you are recording a note." |
 | Camera | when you press Scan | "Only to read the pairing QR code." |
 | Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
+| Notification access (special access, 0.11, only with Music on) | Settings › Music, opens the system page | "Android only lets an app see what is playing if it has notification access. PipeStory uses it for the playing song only: it never reads, keeps or sends your notifications or messages." |
 | Local network (Android 17+, `ACCESS_LOCAL_NETWORK`) | when you pair | "To reach your PC on your home network." |
 | Internet / network state | install time (normal) | local network sync; the update check (one public file from GitHub) |
 | Install unknown apps (`REQUEST_INSTALL_PACKAGES`, special access) | the first time you install an update, opens the system page | "PipeStory is not from the Play Store, so Android asks once before it installs an update. You still confirm every update." |
@@ -178,6 +182,10 @@ local feed, `res/xml/network_security_config.xml`).
   sidekick), post-credits counts phone use after 23:00, the interlude says what the phone
   did while the PC was away, and an evening phone binge (≥ 30 min) can be the spiral when
   the PC has none. The narrator input gets `day.phone_*`.
+
+- Music (0.15, `pipestory/music.py`): `inbox/android/*/media-*.jsonl` is read only with
+  `[music] phone = true`; the phone's songs join the PC's in `bronze_media_plays` with
+  `source = "android_media"` and are shown with "phone" in the soundtrack.
 
 ## 9. Failure cases
 

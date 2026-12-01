@@ -43,6 +43,8 @@ windows = { version = "0.58", features = [
   "Globalization",
   "Graphics_Imaging",
   "Media_Ocr",
+  # 0.13 music: Windows "now playing" (GlobalSystemMediaTransportControlsSessionManager)
+  "Media_Control",
   "Security_Cryptography",
   "Storage_Streams",
 ] }

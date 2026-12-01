@@ -281,6 +281,8 @@ mark { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 85% / 1
 .armed .chapter:not(.seen) mark { background-size: 0% 70%; }
 .receipts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
 .receipts .chip { border-radius: 6px; background: none; border: 1px solid var(--rule-2); }
+.playing { display: flex; gap: 6px; align-items: center; margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.playing span { min-width: 0; overflow-wrap: anywhere; }
 
 /* polaroids (generated snapshot cards; M5 screenshots; 0.13 the owner's pictures).
    0.13: they sit straight in the reading column, in a grid of equal columns (one

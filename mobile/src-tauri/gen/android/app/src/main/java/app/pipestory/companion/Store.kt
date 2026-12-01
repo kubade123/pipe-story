@@ -69,6 +69,16 @@ class Store(context: Context) {
     get() = prefs.getBoolean("paused", false)
     set(v) = prefs.edit().putBoolean("paused", v).apply()
 
+  /** 0.15 music: share what plays (off by default; needs notification access). */
+  var music: Boolean
+    get() = prefs.getBoolean("music", false)
+    set(v) = prefs.edit().putBoolean("music", v).apply()
+
+  /** The PC's answer about phone music: true, false (off on the PC), null (not asked yet / older PC). */
+  var pcMusic: Boolean?
+    get() = if (prefs.contains("pc_music")) prefs.getBoolean("pc_music", false) else null
+    set(v) = prefs.edit().apply { if (v == null) remove("pc_music") else putBoolean("pc_music", v) }.apply()
+
   var usageReadMs: Long
     get() = prefs.getLong("usage_read_ms", System.currentTimeMillis())
     set(v) = prefs.edit().putLong("usage_read_ms", v).apply()

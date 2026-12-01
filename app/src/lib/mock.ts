@@ -24,6 +24,7 @@ const defaults: SettingsValues = {
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
   modes: { show_balance: true, learning_domains: [] },
+  music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
 const notes: Record<string, unknown>[] = [];
 const DEMO_TITLES: Record<string, string> = { "2026-11-28": "The Tab That Ate the Morning", "2026-11-25": "Hello, main.rs", "2026-11-29": "The Model That Finally Trained" };

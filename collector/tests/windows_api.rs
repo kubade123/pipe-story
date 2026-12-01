@@ -38,3 +38,33 @@ fn windows_layer_end_to_end() {
     assert!(!win::is_running());
     assert!(win::signal_stop().is_err(), "stop with nothing running is an error");
 }
+
+/// 0.13 music: the media thread starts (Windows media sessions), stays quiet with
+/// nothing playing on the runner, and stops at once when asked.
+#[test]
+fn now_playing_thread_starts_and_stops() {
+    use pipestory_collector::config::Config;
+    use pipestory_collector::nowplaying;
+    let home = std::env::temp_dir().join(format!("pipestory-media-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let settings = Config::default().settings().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let h = {
+        let (home, tx) = (home.clone(), tx.clone());
+        std::thread::spawn(move || {
+            let lines = std::sync::Mutex::new(Vec::<String>::new());
+            nowplaying::run(&home, &settings, "win-test", tx, rx, &|m: &str| {
+                lines.lock().unwrap().push(m.to_string())
+            });
+            lines.into_inner().unwrap()
+        })
+    };
+    std::thread::sleep(Duration::from_millis(1500));
+    let t = Instant::now();
+    tx.send(nowplaying::Wake::Stop).unwrap();
+    let log = h.join().expect("media thread must not panic");
+    println!("media thread log: {log:?}");
+    assert!(t.elapsed() < Duration::from_secs(3), "stops promptly");
+    let _ = std::fs::remove_dir_all(&home);
+}

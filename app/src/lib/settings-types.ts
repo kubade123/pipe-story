@@ -27,6 +27,17 @@ export interface LlmValues {
   [k: string]: unknown;
 }
 
+export interface MusicValues {
+  pc: boolean;
+  phone: boolean;
+  counts: "music" | "everything";
+  show: "story" | "list" | "off";
+  always_channels: string[];
+  never_channels: string[];
+}
+
+export const MUSIC_DEFAULTS: MusicValues = { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] };
+
 export interface SettingsValues {
   timezone: string;
   day_start: string;
@@ -55,6 +66,8 @@ export interface SettingsValues {
   /** app: "auto" (Windows' language) or a code; stories: "same" (as the app) or a code. */
   language?: { app: string; stories: string };
   modes?: { show_balance?: boolean; learning_domains?: string[] };  // M7
+  /** 0.15 music: the episode's soundtrack */
+  music?: MusicValues;
   [k: string]: unknown;
 }
 

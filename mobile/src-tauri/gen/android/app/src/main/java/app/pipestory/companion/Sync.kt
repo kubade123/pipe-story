@@ -86,6 +86,7 @@ object Sync {
         sent += r.optInt("accepted", 0)
         f.delete()
       }
+      val songs = sendMedia(store, client)
       var notes = 0
       for (f in store.queued("note")) {
         val n = JSONObject(f.readText())
@@ -105,7 +106,7 @@ object Sync {
       val fresh = refreshEpisodes(store, client)
       store.lastSyncMs = System.currentTimeMillis()
       store.lastError = null
-      out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("episodes", fresh)
+      out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("sent_songs", songs).put("episodes", fresh)
     } catch (e: SyncException) {
       if (e.code == 401) {
         store.forgetPairing()
@@ -117,6 +118,34 @@ object Sync {
       out.put("error", store.lastError)
     }
     out
+  }
+
+  /**
+   * 0.15 music: the queued songs (`media-*.json`). A PC from before 0.15 answers 404 and
+   * a PC with "Music on your phone" off says `music: false`: then the songs are dropped
+   * (the PC would not use them) and everything else syncs as before.
+   */
+  private fun sendMedia(store: Store, client: PinnedClient): Int {
+    var sent = 0
+    val files = store.queued("media")
+    if (!store.music) {
+      files.forEach { it.delete() } // turned off: nothing collected earlier leaves the phone
+      return 0
+    }
+    for (f in files) {
+      val (code, body) = try {
+        200 to client.call("POST", "/v1/media", store.token, JSONObject(f.readText()))
+      } catch (e: SyncException) {
+        if (e.code == 404 || e.code == 401) e.code to null else throw e
+      }
+      when (MediaSync.outcome(code, body?.let { if (it.has("music")) it.optBoolean("music") else null })) {
+        MediaOutcome.SENT -> { sent += body?.optInt("accepted", 0) ?: 0; store.pcMusic = true; f.delete() }
+        MediaOutcome.PC_OFF -> { store.pcMusic = false; store.queued("media").forEach { it.delete() }; return sent }
+        MediaOutcome.OLD_PC -> { store.pcMusic = null; store.queued("media").forEach { it.delete() }; return sent }
+        MediaOutcome.RETRY -> throw SyncException(I18n.msg("pc_answered", "code" to code), code)
+      }
+    }
+    return sent
   }
 
   private fun refreshEpisodes(store: Store, client: PinnedClient): Int {

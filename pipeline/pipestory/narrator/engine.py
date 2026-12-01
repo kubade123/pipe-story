@@ -89,7 +89,9 @@ def owner_style(home: Path | None, cfg: Config, voice: str, lang: str) -> dict |
     return stylemod.for_prompt(home, lang, Scrubber(cfg.internal_hostnames), [name] if name else [])
 
 
-def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None) -> tuple[str, str]:
+def system_prompt(
+    voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None, music: bool = False
+) -> tuple[str, str]:
     """base rules + the voice (a built-in voice file, or the owner's soul in a
     delimited block) + the story language's rules (from its translation file) + that
     language's guidance and tone examples for the built-in voice."""
@@ -113,6 +115,12 @@ def system_prompt(voice: str, lang: str = "en", soul: "soulmod.Soul | None" = No
 
         parts.append(stylemod.prompt_section(style, voice if soul is None else "soul"))
         lv += "+style"
+    if music:
+        # 0.15: only when INPUT has a soundtrack ([music] show = "story"); otherwise the
+        # storyteller hears nothing about music
+        mtext, mv = _prompt_file("music")
+        parts.append(mtext)
+        lv += f"+{mv}"
     return "\n\n".join(parts), f"{bv}+{vv}+{lv}"
 
 
@@ -278,6 +286,11 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
     if soften:
         extra["soften"] = True
     profile = _scrub_profile(cfg.profile or {}, scrubber)
+    from .. import music  # noqa: PLC0415
+
+    soundtrack = music.for_input(m, cfg)  # None unless [music] show = "story"
+    if soundtrack:
+        extra["soundtrack"] = soundtrack
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
@@ -454,7 +467,9 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     voice = inp["voice"]
     scrubber = Scrubber(cfg.internal_hostnames)
     st = owner_style(paths.home, cfg, voice, inp.get("language") or "en") if inp.get("style") else None
-    system, prompt_version = system_prompt(voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st)
+    system, prompt_version = system_prompt(
+        voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st, music=bool(inp.get("soundtrack"))
+    )
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)
     schema = load_schema()
@@ -775,6 +790,13 @@ def build_episode(
         no = episode_number(con, d)
         inp = build_input(con, cfg, d, voice, no, home, lang, soul)
         ihash = input_hash(inp, soul)
+        metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
+        from .. import music  # noqa: PLC0415
+
+        soundtrack = music.for_document(metrics, cfg, lang)  # the episode's block, also with show = "list"
+        if soundtrack and not inp.get("soundtrack"):
+            # the list changes the page, not the story: a new list is a new document
+            ihash = hashlib.sha256(f"{ihash}|{json.dumps(soundtrack, sort_keys=True)}".encode()).hexdigest()[:16]
         cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
         if not force and cur and cur[0] == voice and cur[1] == ihash:
             doc = json.loads(cur[2])
@@ -797,10 +819,11 @@ def build_episode(
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
                 return EpisodeResult(doc, "restored", Path(doc["markdown_path"]))
         log(f"writing episode {no} for {d} in the {voice} voice ...")
-        metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
         outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log, soul)
         ep = tidy(outcome.episode, inp)
         doc = build_document(ep, outcome, inp, metrics, s, pv, ihash, soul)
+        if soundtrack:
+            doc["soundtrack"] = soundtrack
         doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
         doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang)
         _shots(home, cfg, d, doc, load_beats(con, d), log)
