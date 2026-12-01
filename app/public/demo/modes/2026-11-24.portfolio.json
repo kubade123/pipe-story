@@ -1,0 +1,47 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-24",
+ "mode": "portfolio",
+ "episode_no": 2,
+ "title": "The Tab That Ate the Morning",
+ "date_label": "Selasa, 24 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+portfolio-1+tones-1+id-1",
+ "input_hash": "d030076c9467570d",
+ "generated_at": "2026-11-30T19:56:01Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "entries": [
+  {
+   "candidate_id": "pf-34084d0c30e9",
+   "kind": "project",
+   "project": "lakehouse-etl",
+   "files": [
+    "partition.py"
+   ],
+   "time": "3 j 26 m",
+   "from": "09:15",
+   "to": "14:45",
+   "skills": [
+    "Python"
+   ],
+   "signals": [],
+   "source": "screen",
+   "title": "Mengerjakan lakehouse-etl",
+   "summary": "3 j 26 m di lakehouse-etl, di partition.py."
+  }
+ ],
+ "context": {},
+ "periods": {
+  "week": "2026-W48",
+  "month": "2026-11"
+ }
+}

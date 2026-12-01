@@ -1,0 +1,362 @@
+{
+ "episode_no": 7,
+ "dek": "Six hours in model.py, two coffees, and a loss curve that finally bent the right way.",
+ "hook": "At 16:01 something new appeared on screen. This is the story of how the day got there, and what happened next.",
+ "previously_on": "Last time, in \"The Tab That Ate the Morning\": 4h 22m on screen, and a story hiding in it.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "file:model.py",
+   "name": "model.py",
+   "role": "villain",
+   "line": "kept pulling you back"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "there for you all day"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-29-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "The day started at 09:40 in VS Code. A window called \"model.py - pipe-story\" kept you company.",
+    "You stayed with it until 11:59: 2h 19m of focus before the world got a word in."
+   ],
+   "highlights": [
+    "2h 19m of focus"
+   ],
+   "receipts": [
+    "VS Code 2h 19m",
+    "3 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-29-interlude",
+   "kicker": "Interlude · The disappearance",
+   "heading": "Gone, not forgotten",
+   "paragraphs": [
+    "At 11:59 the screen went quiet. The last thing on it was VS Code.",
+    "You came back at 12:59, 1h later, and went straight to Outlook. PipeStory does not know where you went. That part is yours."
+   ],
+   "highlights": [
+    "1h later"
+   ],
+   "receipts": [
+    "away 1h"
+   ]
+  },
+  {
+   "beat_id": "2026-11-29-turn",
+   "kicker": "Act III · The turn",
+   "heading": "The comeback",
+   "paragraphs": [
+    "At 12:59 something changed. You opened VS Code and did not let go until 15:49.",
+    "2h 50m of focus in one arc, the longest of the day."
+   ],
+   "highlights": [
+    "2h 50m of focus"
+   ],
+   "receipts": [
+    "VS Code 2h 50m",
+    "1 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-29-breakthrough",
+   "kicker": "Act IV · The breakthrough",
+   "heading": "Something new on screen",
+   "paragraphs": [
+    "At 16:01 a new name appeared on screen: \"dedupe.py\" in VS Code.",
+    "You spent 45m with it. New files are how progress leaves fingerprints."
+   ],
+   "highlights": [
+    "\"dedupe.py\""
+   ],
+   "receipts": [
+    "dedupe.py 45m"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "Will model.py strike again?",
+  "body": "Your goal this week: ship the partition fix. The cast is assembled and the story continues tomorrow.",
+  "prediction": "My prediction: at least one tab you did not need, and one win you did."
+ },
+ "learned": [
+  "Your longest focus today was 2h 50m."
+ ],
+ "title": "The Model That Finally Trained",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-29",
+ "weekday": "Sunday",
+ "date_label": "Sunday, 29 November",
+ "mode": "story",
+ "voice": "roast",
+ "language": "en",
+ "soul": null,
+ "quiet_day": false,
+ "validation_status": "passed",
+ "validation_notes": [],
+ "fallback_reason": "none: no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+ "provider": "ollama",
+ "model": "llama3.1:8b",
+ "prompt_version": "base-9+roast-4+en-1",
+ "input_hash": "9db96793fd2aca08",
+ "generated_at": "2026-11-30T18:42:11Z",
+ "stats": [
+  {
+   "id": "screen",
+   "label": "on screen",
+   "value": "6h",
+   "min": 360
+  },
+  {
+   "id": "focus",
+   "label": "longest focus",
+   "value": "2h 50m",
+   "min": 170
+  },
+  {
+   "id": "pages",
+   "label": "pages visited",
+   "value": "3"
+  },
+  {
+   "id": "switches",
+   "label": "app switches",
+   "value": "6"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "5h 17m"
+  },
+  {
+   "name": "Outlook",
+   "time": "15m"
+  },
+  {
+   "name": "Chrome",
+   "time": "12m"
+  },
+  {
+   "name": "Slack",
+   "time": "10m"
+  },
+  {
+   "name": "Windows Terminal",
+   "time": "6m"
+  }
+ ],
+ "phone_top_apps": [],
+ "phone_strip": [],
+ "beats": [
+  {
+   "beat_id": "2026-11-29-setup",
+   "type": "setup",
+   "start": "09:40",
+   "end": "11:59"
+  },
+  {
+   "beat_id": "2026-11-29-interlude",
+   "type": "interlude",
+   "start": "11:59",
+   "end": "12:59"
+  },
+  {
+   "beat_id": "2026-11-29-turn",
+   "type": "turn",
+   "start": "12:59",
+   "end": "15:49"
+  },
+  {
+   "beat_id": "2026-11-29-breakthrough",
+   "type": "breakthrough",
+   "start": "16:01",
+   "end": "16:46"
+  }
+ ],
+ "cast_details": {
+  "file:model.py": {
+   "kind": "file",
+   "appearances": 1,
+   "first_seen": "2026-11-29",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "4h 32m",
+    "returns": 3
+   }
+  },
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 7,
+   "first_seen": "2026-11-23",
+   "episodes_in_this_role": 6,
+   "today": {
+    "time": "5h 17m"
+   }
+  }
+ },
+ "strip": [
+  [
+   340.0,
+   414.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   414.0,
+   424.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   424.0,
+   436.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   436.0,
+   479.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   479.0,
+   539.0,
+   null,
+   "locked"
+  ],
+  [
+   539.0,
+   554.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   554.0,
+   709.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   709.0,
+   721.0,
+   null,
+   "locked"
+  ],
+  [
+   721.0,
+   766.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   766.0,
+   772.0,
+   "WindowsTerminal.exe",
+   "active"
+  ]
+ ],
+ "key_facts": [
+  "screen time 6h",
+  "longest focus 2h 50m in VS Code from 12:59",
+  "strongest beat: breakthrough at 16:01"
+ ],
+ "coverage_pct": 100.0,
+ "commentary": [],
+ "secrets_sent": 0,
+ "photos": [
+  {
+   "beat_id": "2026-11-29-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "09:40",
+   "big": "2h 19m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Chrome",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Slack",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "2h 19m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-29-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "11:59",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: VS Code",
+     "icon": null,
+     "value": null,
+     "app": "VS Code"
+    }
+   ],
+   "caption": "1h away"
+  },
+  {
+   "beat_id": "2026-11-29-turn",
+   "kind": "focus",
+   "source": "card",
+   "time": "12:59",
+   "big": "2h 50m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Outlook",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "2h 50m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-29-breakthrough",
+   "kind": "file",
+   "source": "card",
+   "time": "16:01",
+   "big": "dedupe.py",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": "45m"
+    }
+   ],
+   "caption": "new: dedupe.py"
+  }
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-29-ep07.md"
+}

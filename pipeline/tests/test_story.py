@@ -149,3 +149,15 @@ def test_untracked_browsing_after_midnight_day(home, tmp_path, monkeypatch):
     assert "domain:github.com" not in roles and "domain:reddit.com" not in roles  # visits outside tracked time
     assert roles.get("domain:accounts.google.com") != "temptation"
     assert roles["domain:steamdb.info"] == "temptation"
+
+
+def test_index_feed_fields(home):
+    """0.9 feed rows: screen time, a thumbnail (no icon data), the cast without the hero."""
+    write_day(home, D29)
+    run(home, D29, **quiet)
+    e = json.loads((home / "episodes" / "index.json").read_text())["episodes"][0]
+    assert {"quiet_day", "screen", "screen_min", "photo", "cast", "acts"} <= e.keys()
+    assert e["screen"] and isinstance(e["screen_min"], int)
+    assert all(c["role"] != "hero" for c in e["cast"]) and e["cast"]
+    if e["photo"]:
+        assert "icon" not in json.dumps(e["photo"]) and e["photo"]["caption"]

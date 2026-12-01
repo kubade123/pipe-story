@@ -29,6 +29,47 @@ def test_translation_files_are_complete_and_consistent():
     assert i18n_check.check_catalogs(cats) == []
     assert i18n_check.check_code(cats["en"]) == []
     assert i18n_check.check_svelte() == []
+    assert i18n_check.check_script_text() == []
+
+
+def test_checker_catches_text_set_from_script(tmp_path, monkeypatch):
+    """0.9 owner's report: "Saved." stayed English in the Indonesian app. The checker must
+    reject English typed into a status/toast variable and a translated string stored in
+    state (frozen in the language of that moment), and accept msg()/tm() and $derived."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        import i18n_check  # noqa: PLC0415
+    finally:
+        sys.path.pop(0)
+    lib = tmp_path / "app" / "src" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "Bad.svelte").write_text(
+        "<script>\n"
+        '  let status = $state("");\n'
+        '  function a() { status = "Saved."; }\n'
+        '  function b() { status = t("ui.settings.saved"); }\n'
+        '  function c(ok) { if (ok) note = t("ui.reach.repaired"); }\n'
+        '  function d() { toast("Copied to the clipboard"); }\n'
+        '  function e(k) { errors[k] = t("ui.settings.saved"); }\n'
+        "</script>\n<p>{status}</p>\n",
+        encoding="utf-8",
+    )
+    (lib / "Good.svelte").write_text(
+        "<script>\n"
+        '  let status = $state("");\n'
+        '  function a() { status = msg("ui.settings.saved"); }\n'
+        '  const label = $derived(t("ui.settings.saved"));\n'
+        "  let mode = $state(\"pending\");\n"
+        '  function b() { mode = "pending"; }\n'
+        "</script>\n<p>{tm(status)}</p>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(i18n_check, "ROOT", tmp_path)
+    errs = i18n_check.check_script_text()
+    assert all("Bad.svelte" in e for e in errs), errs
+    assert any("status = 'Saved.'" in e for e in errs), errs
+    assert sum("keeps the language" in e for e in errs) == 3, errs
+    assert any("toast(" in e for e in errs), errs
 
 
 def test_messages_plurals_and_fallback(monkeypatch):

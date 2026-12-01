@@ -393,6 +393,16 @@ def cmd_notes(home, a) -> int:
     d = resolve_date(a.date, home) if a.date else None
     if a.action == "list":
         d = d or cfg.clock.today()
+        if getattr(a, "days", None):
+            # 0.9 Notes page: every note of the last N story days, newest day first
+            from datetime import timedelta  # noqa: PLC0415
+
+            days = max(1, min(int(a.days), 366))
+            out = []
+            for i in range(days):
+                out.extend(notes.listing(home, cfg, d - timedelta(days=i)))
+            _out({"date": d.isoformat(), "days": days, "notes": out})
+            return 0
         _out({"date": d.isoformat(), "notes": notes.listing(home, cfg, d)})
         return 0
     if a.action == "add":
@@ -638,6 +648,7 @@ def _main(argv: list[str] | None, home) -> int:
     nt.add_argument("--duration", type=int, help="voice: seconds")
     nt.add_argument("--id", help="delete: note_id")
     nt.add_argument("--json", action="store_true")
+    nt.add_argument("--days", type=int, help="list: every note of the last N story days (the Notes page)")
     vo = sub.add_parser("voice", help="the local speech model: status, or setup (download whisper.cpp + model, progress lines)")
     vo.add_argument("action", choices=["status", "setup"])
     vo.add_argument("--model", help="tiny, base or small (default: [voice] whisper_model)")

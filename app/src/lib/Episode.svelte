@@ -2,7 +2,9 @@
   import { onMount } from "svelte";
   import Commentary from "./Commentary.svelte";
   import DayStrip from "./DayStrip.svelte";
+  import Icon from "./Icon.svelte";
   import Polaroid from "./Polaroid.svelte";
+  import { readMinutes, storytellerMark } from "./feed";
   import { t, tl } from "./i18n.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
   import { BUILTIN_VOICES, type Episode, type IndexEntry, type Photo, type Soul, type Voice } from "./types";
@@ -18,6 +20,8 @@
     onnav,
     onphotoremoved,
     souls = [],
+    oncast,
+    onrecord,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -30,6 +34,10 @@
     onphotoremoved?: () => void;
     /** the owner's storytellers (custom souls are offered next to the built-ins) */
     souls?: Soul[];
+    /** 0.9: a cast tag opens that cast member's episodes */
+    oncast?: (castId: string) => void;
+    /** 0.9: the action bar's "Record a note" (scrolls to the commentary) */
+    onrecord?: boolean;
   } = $props();
 
   // Text that belongs to the story follows the episode's language; buttons follow the app.
@@ -69,6 +77,12 @@
     return list;
   });
   const narrator = $derived(episode.soul?.name ?? ((BUILTIN_VOICES as readonly string[]).includes(episode.voice) ? S(`ui.voices.${episode.voice}`) : episode.voice));
+  const mark = $derived(storytellerMark(episode.voice, episode.soul?.name));
+  const castTags = $derived(episode.cast.filter((c) => c.role !== "hero").slice(0, 4));
+  const minutes = $derived(readMinutes([episode.hook, episode.previously_on, ...episode.acts.flatMap((a) => a.paragraphs), episode.next_time.body]));
+  function toNotes() {
+    document.querySelector('[data-testid="commentary"]')?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
   const busyLabel = $derived(VOICES.find((v) => v.id === busyVoice)?.label ?? busyVoice ?? "");
   const beatTime = $derived(new Map(episode.beats.map((b) => [b.beat_id, b.start])));
   const hookParas = $derived(episode.hook.split(/\n+/).filter(Boolean));
@@ -120,10 +134,10 @@
 
 <article class="col" class:armed data-testid="episode" lang={episode.language ?? "en"}>
   <header class="hero">
-    <div class="eyebrow"><b>{S("story.md.episode", { n: episode.episode_no })}</b> · {episode.date_label}{episode.quiet_day ? ` · ${S("ui.episode.quiet_day")}` : ""}
-      <button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
-        aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>
-    </div>
+    {#if castTags.length}
+      <div class="tags">{#each castTags as c (c.cast_id)}<button type="button" class="chip" onclick={() => oncast?.(c.cast_id)}>{c.name}</button>{/each}{#if episode.quiet_day}<span class="chip quiet">{S("ui.episode.quiet_day")}</span>{/if}</div>
+    {/if}
+    <div class="eyebrow"><b>{S("story.md.episode", { n: episode.episode_no })}</b> · {episode.date_label}{episode.quiet_day ? ` · ${S("ui.episode.quiet_day")}` : ""}</div>
     {#if earlier.length}
       <p class="onthisday" data-testid="onthisday">{t("ui.episode.on_this_day")}
         {#each earlier as e, i (e.date)}{i ? ", " : ""}<button type="button" class="linkish" onclick={() => onnav?.(e.date)}>{t("ui.episode.years_ago", { count: e.years_ago ?? 1 })}, “{e.title}”</button>{/each}
@@ -132,10 +146,12 @@
     <h1>{episode.title}</h1>
     <p class="dek">{episode.dek}</p>
     <div class="byline">
-      <div class="avatar" aria-hidden="true">{episode.soul ? episode.soul.name.slice(0, 1).toUpperCase() : "P"}</div>
-      <div data-testid="byline">{episode.soul ? S("ui.episode.told_by", { name: episode.soul.name }) : S("ui.episode.narrated", { voice: narrator })}<br />{episode.validation_status === "template" || !episode.model || episode.model === "template" ? S("ui.episode.by_template") : S("ui.episode.by_model", { model: episode.model })}</div>
-      {#if voices}
+      <div class="avatar {mark.cls}" aria-hidden="true">{mark.letters}</div>
+      <div data-testid="byline"><b>{episode.soul ? S("ui.episode.told_by", { name: episode.soul.name }) : S("ui.episode.narrated", { voice: narrator })}</b><br />{t("ui.episode.read_time", { count: minutes })} · {episode.validation_status === "template" || !episode.model || episode.model === "template" ? S("ui.episode.by_template") : S("ui.episode.by_model", { model: episode.model })}</div>
+    </div>
+    {#if voices}
       <div class="persona" role="group" aria-label={t("ui.episode.voice_group")}>
+        <span class="lbl" aria-hidden="true">{t("ui.episode.voice_group")}</span>
         {#each VOICES as v (v.id)}
           <button
             type="button"
@@ -147,7 +163,13 @@
             onclick={() => episode.voice !== v.id && onvoice?.(v.id)}>{v.label}</button>
         {/each}
       </div>
-      {/if}
+    {/if}
+    <div class="actionbar">
+      <button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
+        aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>
+      <button type="button" class="a" data-action="to-notes" onclick={toNotes}><Icon name="comment" size="sm" />{t("ui.episode.notes_link")}</button>
+      <span class="gap"></span>
+      {#if onrecord}<button type="button" class="a" data-action="record-note" onclick={toNotes}><Icon name="mic" size="sm" />{t("ui.app.record")}</button>{/if}
     </div>
     {#if busyVoice}
       <p class="notice" role="status">{t("ui.episode.rewriting", { voice: busyLabel })}</p>

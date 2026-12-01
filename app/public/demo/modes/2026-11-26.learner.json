@@ -1,0 +1,66 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-26",
+ "mode": "learner",
+ "episode_no": 4,
+ "title": "Ada yang Baru di Layar",
+ "date_label": "Kamis, 26 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "nothing for the storyteller to write",
+ "provider": null,
+ "model": "template",
+ "prompt_version": "modes-base-1+learner-1+tones-1+id-1",
+ "input_hash": "6d97c3bce7c84d6b",
+ "generated_at": "2026-11-30T19:56:05Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "learning": {
+  "learning_sec": 0,
+  "doing_sec": 24060,
+  "learning_pct": 0,
+  "learning": "0 m",
+  "doing": "6 j 41 m"
+ },
+ "streak": {
+  "days": 0,
+  "longest": 2,
+  "learning_days_30": 2
+ },
+ "skills": [
+  {
+   "skill": "Python",
+   "learning_min": 0,
+   "doing_min": 538,
+   "days": 2,
+   "today": true
+  },
+  {
+   "skill": "Rust",
+   "learning_min": 0,
+   "doing_min": 327,
+   "days": 2,
+   "today": false
+  },
+  {
+   "skill": "SQL",
+   "learning_min": 0,
+   "doing_min": 300,
+   "days": 1,
+   "today": false
+  },
+  {
+   "skill": "Query tuning",
+   "learning_min": 4,
+   "doing_min": 0,
+   "days": 1,
+   "today": false
+  }
+ ],
+ "sources": [],
+ "topics": []
+}

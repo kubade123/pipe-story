@@ -1,0 +1,82 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-25",
+ "mode": "learner",
+ "episode_no": 3,
+ "title": "Something New on Screen",
+ "date_label": "Rabu, 25 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+learner-1+tones-1+id-1",
+ "input_hash": "92a9510e12c32ea4",
+ "generated_at": "2026-11-30T19:56:03Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "learning": {
+  "learning_sec": 0,
+  "doing_sec": 18360,
+  "learning_pct": 0,
+  "learning": "0 m",
+  "doing": "5 j 6 m"
+ },
+ "streak": {
+  "days": 2,
+  "longest": 2,
+  "learning_days_30": 2
+ },
+ "skills": [
+  {
+   "skill": "Rust",
+   "learning_min": 0,
+   "doing_min": 327,
+   "days": 2,
+   "today": true
+  },
+  {
+   "skill": "SQL",
+   "learning_min": 0,
+   "doing_min": 300,
+   "days": 1,
+   "today": true
+  },
+  {
+   "skill": "Python",
+   "learning_min": 0,
+   "doing_min": 206,
+   "days": 1,
+   "today": false
+  },
+  {
+   "skill": "Query tuning",
+   "learning_min": 4,
+   "doing_min": 0,
+   "days": 1,
+   "today": false
+  }
+ ],
+ "sources": [],
+ "topics": [
+  {
+   "topic_id": "ext:sql",
+   "topic": ".sql (SQL)",
+   "kind": "file_type",
+   "source": "metrics_v2.sql",
+   "active_sec": 0,
+   "visits": 1,
+   "first": "15:45",
+   "skills": [
+    "SQL"
+   ],
+   "til": "File .sql pertamamu: metrics_v2.sql.",
+   "question": "Untuk apa file .sql di metrics_v2.sql?",
+   "answer": ".sql (SQL)"
+  }
+ ]
+}

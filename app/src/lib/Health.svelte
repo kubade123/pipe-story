@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { collector, health, listEpisodes, morningCheck, onAppEvent, pauseTracking, resumeTracking, runJob, soulList } from "./api";
-  import { fmtWhen, t } from "./i18n.svelte";
+  import { fmtWhen, msg, t, tm, type Msg } from "./i18n.svelte";
   import type { CollectorState, HealthCheck, MorningAnswer } from "./settings-types";
   import { BUILTIN_VOICES, type Soul, type Voice } from "./types";
 
@@ -10,8 +10,8 @@
   let checks: HealthCheck[] = $state([]);
   let col: CollectorState | null = $state(null);
   let loading = $state(false);
-  let loadError = $state("");
-  let job: { title: string; lines: string[]; done: boolean; code: number | null; error: string } | null = $state(null);
+  let loadError: Msg | string = $state("");
+  let job: { title: string; lines: string[]; done: boolean; code: number | null; error: Msg | string } | null = $state(null);
   let newest: string | null = $state(null);
   let voice: Voice = $state("coach");
   let morning: MorningAnswer | null = $state(null);
@@ -63,7 +63,7 @@
   async function setCollector(action: "start" | "stop") {
     try {
       col = await collector(action);
-      if (action === "start" && !col.running) loadError = t("ui.health.collector_not_started", { log: col.log });
+      if (action === "start" && !col.running) loadError = msg("ui.health.collector_not_started", { log: col.log });
     } catch (e) {
       loadError = String(e);
     }
@@ -74,7 +74,7 @@
     try {
       const r = await runJob(args, (l) => job && (job.lines = [...job.lines, l]));
       job.code = r.code;
-      job.error = r.code === 0 ? "" : (r.stderr || "").trim() || t("ui.errors.stopped", { code: r.code });
+      job.error = r.code === 0 ? "" : (r.stderr || "").trim() || msg("ui.errors.stopped", { code: r.code });
     } catch (e) {
       job.code = 1;
       job.error = String(e);
@@ -96,7 +96,7 @@
 <section class="col page" aria-label={t("ui.health.title")}>
   <h1 class="page-title">{t("ui.health.title")}</h1>
   <div class="row"><button type="button" class="btn" onclick={refresh} disabled={loading}>{loading ? t("ui.common.checking") : t("ui.common.check_again")}</button></div>
-  {#if loadError}<p class="notice err" role="alert">{loadError}</p>{/if}
+  {#if loadError}<p class="notice err" role="alert">{tm(loadError)}</p>{/if}
 
   <ul class="checks">
     <li class="check {col ? (col.running ? 'ok' : 'fail') : 'warn'}">
@@ -173,7 +173,7 @@
       <div class="job" aria-live="polite">
         <p><b>{job.title}</b> — {job.done ? (job.code === 0 ? t("ui.health.job_done") : t("ui.health.job_failed")) : t("ui.health.job_working")}</p>
         <pre class="log">{job.lines.join("\n")}</pre>
-        {#if job.error}<p class="notice err" role="alert">{job.error}</p>{/if}
+        {#if job.error}<p class="notice err" role="alert">{tm(job.error)}</p>{/if}
       </div>
     {/if}
   </fieldset>

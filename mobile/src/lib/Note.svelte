@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { defaultNoteDay, errText, recordCancel, recordStart, recordStop, saveNote, type PhoneState } from "./phone";
-  import { t } from "$shared/i18n.svelte";
+  import { type Msg, msg, t, tm } from "$shared/i18n.svelte";
 
   let { state: st, onstate, forDay = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null } = $props();
   // from an episode: that episode's day; else the current story day (docs/NOTES_FORMAT.md §3)
@@ -10,12 +10,12 @@
   let recording = $state(false);
   let seconds = $state(0);
   let recorded: number | null = $state(null);
-  let msg = $state("");
-  let ok = $state("");
+  let note = $state("");
+  let ok: Msg | string = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function start() {
-    msg = ok = "";
+    note = ok = "";
     try {
       await recordStart();
       recording = true;
@@ -23,7 +23,7 @@
       seconds = 0;
       timer = setInterval(() => { seconds++; if (seconds >= 600) stop(); }, 1000);
     } catch (e) {
-      msg = errText(e);
+      note = errText(e);
     }
   }
 
@@ -33,7 +33,7 @@
     try {
       recorded = (await recordStop()).seconds;
     } catch (e) {
-      msg = errText(e);
+      note = errText(e);
     }
   }
 
@@ -45,15 +45,15 @@
   }
 
   async function save(kind: "text" | "voice") {
-    msg = ok = "";
+    note = ok = "";
     try {
       const r = await saveNote(kind, day, text);
       onstate?.(r.state);
-      ok = st.paired ? t("phone.note.saved_sync") : t("phone.note.saved_local");
+      ok = st.paired ? msg("phone.note.saved_sync") : msg("phone.note.saved_local");
       text = "";
       recorded = null;
     } catch (e) {
-      msg = errText(e);
+      note = errText(e);
     }
   }
 
@@ -91,6 +91,6 @@
   <label class="field" for="notetext">{t("phone.note.text_label")}</label>
   <textarea id="notetext" bind:value={text} placeholder={t("phone.note.text_ph")}></textarea>
   <button type="button" class="btn primary block" data-action="save-text" disabled={!text.trim()} onclick={() => save("text")}>{t("phone.note.save_text")}</button>
-  {#if ok}<p class="ok" role="status">{ok}</p>{/if}
-  {#if msg}<p class="err" role="alert">{msg}</p>{/if}
+  {#if ok}<p class="ok" role="status">{tm(ok)}</p>{/if}
+  {#if note}<p class="err" role="alert">{note}</p>{/if}
 </section>

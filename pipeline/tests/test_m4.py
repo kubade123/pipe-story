@@ -337,3 +337,16 @@ def test_notes_exactly_as_the_phone_sync_service_writes_them(sim_home):
         assert con.execute("SELECT count(*) FROM bronze_voice_notes WHERE source = 'android' AND device_id = ?", [dev]).fetchone()[0] == 2
     finally:
         con.close()
+
+
+def test_notes_list_days(sim_home, capsys, monkeypatch):
+    """0.9 Notes page: `notes list --days N` returns the notes of the last N story days."""
+    from pipestory.cli import main  # noqa: PLC0415
+
+    simulate(sim_home, "quiet-day", D, 1)
+    notes.add(sim_home, D, "text", text="A note for the Notes page.")
+    monkeypatch.setenv("PIPESTORY_HOME", str(sim_home))
+    capsys.readouterr()
+    assert main(["notes", "list", "--date", D.isoformat(), "--days", "3", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["days"] == 3 and [n["kind"] for n in out["notes"]] == ["text"]  # text appears once processed

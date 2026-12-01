@@ -1,0 +1,64 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-29",
+ "mode": "portfolio",
+ "episode_no": 7,
+ "title": "Something New on Screen",
+ "date_label": "Minggu, 29 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+portfolio-1+tones-1+id-1",
+ "input_hash": "7a1adf19ce93680e",
+ "generated_at": "2026-11-30T19:56:09Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "entries": [
+  {
+   "candidate_id": "pf-b65671992f6d",
+   "kind": "project",
+   "project": "pipe-story",
+   "files": [
+    "model.py",
+    "dedupe.py"
+   ],
+   "time": "5 j 17 m",
+   "from": "09:40",
+   "to": "16:46",
+   "skills": [
+    "Python"
+   ],
+   "signals": [
+    "push"
+   ],
+   "source": "screen",
+   "title": "Mengerjakan pipe-story",
+   "summary": "5 j 17 m di pipe-story, di model.py, dedupe.py."
+  },
+  {
+   "candidate_id": "pf-da500a0f0b28",
+   "kind": "new_file",
+   "file": "dedupe.py",
+   "project": "pipe-story",
+   "time": "45 m",
+   "from": "16:01",
+   "skills": [
+    "Python"
+   ],
+   "source": "screen",
+   "title": "Memulai dedupe.py",
+   "summary": "File baru di pipe-story: 45 m di dedupe.py."
+  }
+ ],
+ "context": {},
+ "periods": {
+  "week": "2026-W48",
+  "month": "2026-11"
+ }
+}

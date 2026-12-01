@@ -8,7 +8,7 @@
     notesAddText, notesAddVoice, notesDelete, notesList, notesProcess, readNoteAudio, voiceSetup, voiceStatus, writeNoteAudio,
   } from "./api";
   import { extFor, fromBase64, MAX_SECONDS, mmss, newStem, startRecording, toBase64, toWav16k, type Recorder } from "./audio";
-  import { t, tl } from "./i18n.svelte";
+  import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import type { Note, VoiceStatus } from "./types";
 
   // `storyLang`: the commentary heading and its prompts follow the episode's language
@@ -21,8 +21,8 @@
   let rec: Recorder | null = null;
   let elapsed = $state(0);
   let tick: ReturnType<typeof setInterval> | undefined;
-  let status = $state("");
-  let error = $state("");
+  let status: Msg | string = $state("");
+  let error: Msg | string = $state("");
   let needModel: VoiceStatus | null = $state(null);
   let download: { what: string; pct: number; done: number; total: number } | null = $state(null);
   let players: Record<string, string> = $state({});
@@ -46,7 +46,7 @@
           const wav = await toWav16k(fromBase64(a.data).buffer as ArrayBuffer);
           await writeNoteAudio(date, n.audio!.split(".")[0], "16k.wav", toBase64(wav));
         } catch (e) {
-          error = t("ui.notes.prepare_failed", { error: String(e) });
+          error = msg("ui.notes.prepare_failed", { error: String(e) });
         }
       }
       await process();
@@ -54,15 +54,15 @@
   }
 
   async function process() {
-    status = t("ui.notes.listening");
+    status = msg("ui.notes.listening");
     try {
-      const r = await notesProcess(date, (e) => { if (e.what === "transcribing") status = t("ui.notes.transcribing"); });
+      const r = await notesProcess(date, (e) => { if (e.what === "transcribing") status = msg("ui.notes.transcribing"); });
       if (r.needs_model) {
         needModel = await voiceStatus();
         status = "";
       } else {
         needModel = null;
-        status = r.errors.length ? "" : r.transcribed ? t("ui.notes.transcribed") : "";
+        status = r.errors.length ? "" : r.transcribed ? msg("ui.notes.transcribed") : "";
         if (r.errors.length) error = r.errors.join(" / ");
       }
     } catch (e) {
@@ -98,7 +98,7 @@
       elapsed = 0;
       tick = setInterval(() => (elapsed = Math.round((Date.now() - (rec?.started ?? Date.now())) / 1000)), 250);
     } catch (e) {
-      error = t("ui.notes.no_mic", { error: e instanceof Error ? e.message : String(e) });
+      error = msg("ui.notes.no_mic", { error: e instanceof Error ? e.message : String(e) });
       mode = "idle";
     }
   }
@@ -107,7 +107,7 @@
     if (!rec || mode !== "recording") return;
     clearInterval(tick);
     mode = "saving";
-    status = t("ui.common.saving");
+    status = msg("ui.common.saving");
     try {
       const r = await rec.stop();
       rec = null;
@@ -121,7 +121,7 @@
       mode = "idle";
       await process();
     } catch (e) {
-      error = t("ui.notes.save_failed", { error: String(e) });
+      error = msg("ui.notes.save_failed", { error: String(e) });
       mode = "idle";
       status = "";
     }
@@ -145,7 +145,7 @@
       mode = "idle";
       await process();
     } catch (e) {
-      error = t("ui.notes.save_failed", { error: String(e) });
+      error = msg("ui.notes.save_failed", { error: String(e) });
       mode = "writing";
     }
   }
@@ -247,8 +247,8 @@
       {/if}
     </div>
   {/if}
-  {#if status}<p class="hint" role="status">{status}</p>{/if}
-  {#if error}<p class="notice err" role="alert">{error}</p>{/if}
+  {#if status}<p class="hint" role="status">{tm(status)}</p>{/if}
+  {#if error}<p class="notice err" role="alert">{tm(error)}</p>{/if}
 </section>
 
 <style>

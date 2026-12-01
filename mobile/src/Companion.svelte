@@ -1,28 +1,40 @@
 <script lang="ts">
+  // 0.8 phone shell (docs/mockups/app-redesign.html, approved): a top bar with the menu,
+  // the wordmark and the PC's name; bottom tabs for what you do every day (Home,
+  // Library, Note, Sync, Settings); a drawer with the same places as the desktop
+  // sidebar (and the recurring cast); the reader with a back arrow.
   import { onMount } from "svelte";
   import EpisodeView from "$shared/Episode.svelte";
   import DayView from "$shared/DayView.svelte";
   import type { ModeId, ModePage, PageMode } from "$shared/modes/types";
-  import type { Episode } from "$shared/types";
+  import Icon from "$shared/Icon.svelte";
+  import { castOf } from "$shared/feed";
+  import type { Episode, IndexEntry } from "$shared/types";
   import EpisodeList from "./lib/EpisodeList.svelte";
   import Note from "./lib/Note.svelte";
   import Pair from "./lib/Pair.svelte";
   import PhoneSettings from "./lib/PhoneSettings.svelte";
   import SyncView from "./lib/SyncView.svelte";
-  import { applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, type PhoneState } from "./lib/phone";
+  import { ago, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
+  import { roleLabel } from "$shared/text";
 
-  type Tab = "episodes" | "note" | "sync" | "settings";
+  type Tab = "episodes" | "library" | "note" | "sync" | "settings";
   let st: PhoneState | null = $state(null);
   let tab: Tab = $state("episodes");
   let reading: Episode | null = $state(null);
   let readError = $state("");
   let loadError = $state("");
   let noteDay: string | null = $state(null);
+  let drawer = $state(false);
+  let list: IndexEntry[] = $state([]);
+  let castId = $state("");
+
+  const cast = $derived(castOf(list, 6));
   // M7: the modes the PC has built for the open day, shown read-only as tabs
   let pages: Partial<Record<PageMode, ModePage>> = $state({});
   let mode: ModeId = $state("story");
-  const tabs = $derived<ModeId[]>(["story", ...(["data", "portfolio", "learner", "balance"] as PageMode[]).filter((m) => pages[m])]);
+  const modeTabs = $derived<ModeId[]>(["story", ...(["data", "portfolio", "learner", "balance"] as PageMode[]).filter((m) => pages[m])]);
 
   async function refresh() {
     try {
@@ -35,6 +47,7 @@
 
   async function open(date: string) {
     readError = "";
+    drawer = false;
     try {
       reading = await loadEpisode(date);
       mode = "story";
@@ -46,10 +59,12 @@
     }
   }
 
-  function go(t: Tab) {
+  function go(x: Tab, cast = "") {
     reading = null;
-    if (t !== "note") noteDay = null;
-    tab = t;
+    drawer = false;
+    castId = cast;
+    if (x !== "note") noteDay = null;
+    tab = x;
     scrollTo({ top: 0 });
   }
 
@@ -58,14 +73,32 @@
     refresh();
     // back from the Usage Access settings page: show the new state
     const onVis = () => { if (document.visibilityState === "visible") refresh(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") drawer = false; };
     document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
+    addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("visibilitychange", onVis); removeEventListener("keydown", onKey); };
   });
+
+  const TABS: { id: Tab; icon: string; key: string }[] = [
+    { id: "episodes", icon: "home", key: "ui.nav.home" },
+    { id: "library", icon: "library", key: "ui.nav.library" },
+    { id: "note", icon: "mic", key: "phone.tab.note" },
+    { id: "sync", icon: "sync", key: "phone.tab.sync" },
+    { id: "settings", icon: "settings", key: "phone.tab.settings" },
+  ];
 </script>
 
 <header class="topbar">
-  <div class="logo">Pipe<span>Story</span></div>
-  {#if st?.paired}<div class="who">{t("phone.synced_with")}<br />{st.pc_name}</div>{/if}
+  {#if reading}
+    <button type="button" class="iconbtn back" data-action="back" aria-label={t("phone.all_episodes")} onclick={() => (reading = null)}><Icon name="left" /></button>
+    <span class="ptitle">{t("ui.lookback.episode", { n: reading.episode_no })}</span>
+    <span class="grow"></span>
+  {:else}
+    {#if st?.paired}<button type="button" class="iconbtn" data-action="menu" aria-label={t("ui.nav.menu")} aria-expanded={drawer} onclick={() => (drawer = true)}><Icon name="menu" /></button>{/if}
+    <span class="logo">Pipe<span>Story</span></span>
+    <span class="grow"></span>
+    {#if st?.paired}<div class="who">{t("phone.synced_with")}<br />{st.pc_name}</div>{/if}
+  {/if}
 </header>
 
 {#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
@@ -76,20 +109,24 @@
   {#if reading}
     {@const ep = reading}
     <div data-screen="reader">
-      <button type="button" class="btn back" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button>
       <main class="gutter">
-        {#if tabs.length > 1}
-          <DayView date={ep.story_date} bind:mode modes={tabs} readonly load={async (_d, m) => pages[m] ?? null}>
+        {#if modeTabs.length > 1}
+          <DayView date={ep.story_date} bind:mode modes={modeTabs} readonly load={async (_d, m) => pages[m] ?? null}>
             {#snippet story()}<EpisodeView episode={ep} voices={false} />{/snippet}
           </DayView>
         {:else}
           <EpisodeView episode={ep} voices={false} />
         {/if}
       </main>
-      <div class="screen"><button type="button" class="btn primary block" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}>{t("phone.add_note")}</button></div>
+      <div class="screen"><button type="button" class="btn back-all" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button></div>
     </div>
-  {:else if tab === "episodes"}
-    <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} />
+    <div class="pbottom">
+      <button type="button" class="btn primary" data-action="add-note" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}><Icon name="mic" size="xs" />{t("phone.add_note")}</button>
+    </div>
+  {:else if tab === "episodes" || tab === "library"}
+    {#key `${tab}/${castId}`}
+      <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} library={tab === "library"} {castId} onlist={(l) => (list = l)} />
+    {/key}
   {:else if tab === "note"}
     {#key noteDay}<Note state={st} forDay={noteDay} onstate={(s) => (st = s)} />{/key}
   {:else if tab === "sync"}
@@ -97,11 +134,44 @@
   {:else}
     <PhoneSettings state={st} onstate={(s) => (st = s)} />
   {/if}
+
+  {#if drawer}
+    <div class="pdrawer">
+      <nav class="pane" aria-label={t("ui.app.sections")}>
+        <div class="dh"><span class="logo">Pipe<span>Story</span></span>
+          <button type="button" class="iconbtn" aria-label={t("ui.common.close")} onclick={() => (drawer = false)}><Icon name="x" /></button></div>
+        <div class="nav">
+          {#each TABS as x (x.id)}
+            <button type="button" aria-current={tab === x.id && !castId} onclick={() => go(x.id)}><Icon name={x.icon} />{t(x.key)}</button>
+          {/each}
+        </div>
+        {#if cast.length}
+          <hr />
+          <h4>{t("ui.nav.cast")}</h4>
+          <div class="castnav">
+            {#each cast as c (c.cast_id)}
+              <button type="button" aria-current={castId === c.cast_id} onclick={() => go("episodes", c.cast_id)}>
+                <span class="tile" style="background:var(--a-{(c.name.length % 8) + 1})">{c.name.replace(/\.(exe|com)$/i, "").slice(0, 2).toUpperCase()}</span>
+                <span class="nm">{c.name}</span>{#if c.fresh}<span class="new"></span>{/if}<span class="crole">{roleLabel(c.role)}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <div class="phone-status">
+          <Icon name="phone" size="sm" />
+          <div><b>{st.pc_name}</b><span class="okdot"></span>{t("phone.drawer.last_sync", { when: ago(st.last_sync_utc) })}
+            <div><button type="button" class="btn small" onclick={() => go("sync")}><Icon name="sync" size="xs" />{t("phone.tab.sync")}</button></div></div>
+        </div>
+      </nav>
+      <button type="button" class="rest" aria-label={t("ui.common.close")} onclick={() => (drawer = false)}></button>
+    </div>
+  {/if}
+
   <nav class="tabbar" aria-label={t("ui.app.sections")}>
-    <button type="button" data-tab="episodes" aria-current={tab === "episodes" && !reading} onclick={() => go("episodes")}>{t("phone.tab.episodes")}</button>
-    <button type="button" data-tab="note" aria-current={tab === "note"} onclick={() => go("note")}>{t("phone.tab.note")}</button>
-    <button type="button" data-tab="sync" aria-current={tab === "sync"} onclick={() => go("sync")}>{t("phone.tab.sync")}</button>
-    <button type="button" data-tab="settings" aria-current={tab === "settings"} onclick={() => go("settings")}>{t("phone.tab.settings")}</button>
+    {#each TABS as x (x.id)}
+      <button type="button" data-tab={x.id} class:rec={x.id === "note"} aria-current={tab === x.id && !reading}
+        onclick={() => go(x.id)}><span class="ic"><Icon name={x.icon} size={x.id === "note" ? "" : "sm"} /></span>{t(x.key)}</button>
+    {/each}
   </nav>
 {:else if !loadError}
   <p class="screen hint" role="status">{t("ui.common.loading")}</p>

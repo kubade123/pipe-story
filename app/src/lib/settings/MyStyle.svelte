@@ -4,7 +4,7 @@
   // the storyteller borrows the register, code-switching and fillers, never the content.
   import { onMount } from "svelte";
   import { stylePreview, styleSave, styleShow, styleToggle, styleTranscripts, type StyleInfo } from "../api";
-  import { LANGS, t } from "../i18n.svelte";
+  import { LANGS, msg, t, tm, type Msg } from "../i18n.svelte";
   import { BUILTIN_VOICES, type Episode, type Soul } from "../types";
 
   let { souls = [] }: { souls?: Soul[] } = $props();
@@ -13,7 +13,7 @@
   let lang = $state("");
   let text = $state("");
   let busy = $state("");
-  let msg = $state("");
+  let note: Msg | string = $state("");
   let err = $state("");
   let transcripts: { date: string; time: string; text: string }[] | null = $state(null);
   let preview: Episode | null = $state(null);
@@ -36,7 +36,7 @@
     busy = "save";
     try {
       await styleSave(lang, text);
-      msg = text.trim() ? t("ui.style.saved") : t("ui.style.deleted");
+      note = text.trim() ? msg("ui.style.saved") : msg("ui.style.deleted");
       await load(lang);
     } catch (e) {
       err = String(e);
@@ -57,7 +57,7 @@
   async function runPreview() {
     busy = "preview";
     preview = null;
-    msg = "";
+    note = "";
     try {
       const r = await stylePreview(voice);
       if (r.ok && r.episode) preview = r.episode;
@@ -131,7 +131,7 @@
       {#if preview.acts[0]}<p>{preview.acts[0].paragraphs.join(" ")}</p>{/if}
     </div>
   {/if}
-  {#if msg}<p class="result" role="status">{msg}</p>{/if}
+  {#if note}<p class="result" role="status">{tm(note)}</p>{/if}
   {#if err}<p class="notice err" role="alert">{err}</p>{/if}
 </div>
 

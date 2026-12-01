@@ -1,0 +1,340 @@
+{
+ "episode_no": 2,
+ "dek": "You opened one article about partitions and surfaced three hours later knowing a lot about bridges.",
+ "hook": "At 09:56 you opened Chrome to look one thing up. This is the story of how the day got there, and what happened next.",
+ "previously_on": "Last time, in \"The Edges of Today\": A quiet day on screen. The rest of the story is yours to tell.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "file:partition.py",
+   "name": "partition.py",
+   "role": "villain",
+   "line": "kept pulling you back"
+  },
+  {
+   "cast_id": "domain:en.wikipedia.org",
+   "name": "en.wikipedia.org",
+   "role": "temptation",
+   "line": "always one click away"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "there for you all day"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-24-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "The day started at 09:15 in VS Code. A window called \"partition.py - lakehouse-etl\" kept you company.",
+    "You stayed with it until 12:05: 2h 50m of focus before the world got a word in."
+   ],
+   "highlights": [
+    "2h 50m of focus"
+   ],
+   "receipts": [
+    "VS Code 2h 50m",
+    "2 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-24-spiral",
+   "kicker": "Act II · The spiral",
+   "heading": "Just one more tab",
+   "paragraphs": [
+    "At 09:56 Chrome opened \"to look one thing up\". By 11:13 you had visited 31 pages on 6 sites, including en.wikipedia.org, reddit.com, youtube.com.",
+    "Research, technically."
+   ],
+   "highlights": [
+    "31 pages on 6 sites"
+   ],
+   "receipts": [
+    "31 pages in 1h 16m",
+    "6 sites"
+   ]
+  },
+  {
+   "beat_id": "2026-11-24-breakthrough",
+   "kicker": "Act IV · The breakthrough",
+   "heading": "Something new on screen",
+   "paragraphs": [
+    "The long arc that started at 09:15 ended at 12:05: 2h 50m in VS Code.",
+    "Whatever you were wrestling with, you wrestled it for real."
+   ],
+   "highlights": [
+    "2h 50m in VS Code"
+   ],
+   "receipts": [
+    "VS Code 2h 50m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-24-interlude",
+   "kicker": "Interlude · The disappearance",
+   "heading": "Gone, not forgotten",
+   "paragraphs": [
+    "At 12:05 the screen went quiet. The last thing on it was VS Code.",
+    "You came back at 12:50, 45m later, and went straight to VS Code. PipeStory does not know where you went. That part is yours."
+   ],
+   "highlights": [
+    "45m later"
+   ],
+   "receipts": [
+    "away 45m"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "Will partition.py strike again?",
+  "body": "Your goal this week: ship the partition fix. The cast is assembled and the story continues tomorrow.",
+  "prediction": "My prediction: at least one tab you did not need, and one win you did."
+ },
+ "learned": [
+  "Your longest focus today was 2h 50m."
+ ],
+ "title": "Wikipedia, Again",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-24",
+ "weekday": "Tuesday",
+ "date_label": "Tuesday, 24 November",
+ "mode": "story",
+ "voice": "roast",
+ "language": "en",
+ "soul": null,
+ "quiet_day": false,
+ "validation_status": "passed",
+ "validation_notes": [],
+ "fallback_reason": "none: no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+ "provider": "ollama",
+ "model": "llama3.1:8b",
+ "prompt_version": "base-9+roast-4+en-1",
+ "input_hash": "3f8ee817a8c6b677",
+ "generated_at": "2026-11-30T18:42:08Z",
+ "stats": [
+  {
+   "id": "screen",
+   "label": "on screen",
+   "value": "4h 45m",
+   "min": 285
+  },
+  {
+   "id": "focus",
+   "label": "longest focus",
+   "value": "2h 50m",
+   "min": 170
+  },
+  {
+   "id": "pages",
+   "label": "pages visited",
+   "value": "31"
+  },
+  {
+   "id": "switches",
+   "label": "app switches",
+   "value": "2"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "3h 26m"
+  },
+  {
+   "name": "Chrome",
+   "time": "1h 19m"
+  }
+ ],
+ "phone_top_apps": [],
+ "phone_strip": [],
+ "beats": [
+  {
+   "beat_id": "2026-11-24-setup",
+   "type": "setup",
+   "start": "09:15",
+   "end": "12:05"
+  },
+  {
+   "beat_id": "2026-11-24-spiral",
+   "type": "spiral",
+   "start": "09:56",
+   "end": "11:13"
+  },
+  {
+   "beat_id": "2026-11-24-breakthrough",
+   "type": "breakthrough",
+   "start": "12:05",
+   "end": "12:05"
+  },
+  {
+   "beat_id": "2026-11-24-interlude",
+   "type": "interlude",
+   "start": "12:05",
+   "end": "12:50"
+  }
+ ],
+ "cast_details": {
+  "file:partition.py": {
+   "kind": "file",
+   "appearances": 1,
+   "first_seen": "2026-11-24",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "3h 26m",
+    "returns": 3
+   }
+  },
+  "domain:en.wikipedia.org": {
+   "kind": "domain",
+   "appearances": 1,
+   "first_seen": "2026-11-24",
+   "episodes_in_this_role": 1,
+   "today": {
+    "visits": 9
+   }
+  },
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 2,
+   "first_seen": "2026-11-23",
+   "episodes_in_this_role": 2,
+   "today": {
+    "time": "3h 26m"
+   }
+  }
+ },
+ "strip": [
+  [
+   315.0,
+   356.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   356.0,
+   435.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   435.0,
+   485.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   485.0,
+   530.0,
+   null,
+   "locked"
+  ],
+  [
+   530.0,
+   645.0,
+   "Code.exe",
+   "active"
+  ]
+ ],
+ "key_facts": [
+  "screen time 4h 45m",
+  "longest focus 2h 50m in VS Code from 09:15",
+  "strongest beat: spiral at 09:56"
+ ],
+ "coverage_pct": 100.0,
+ "commentary": [],
+ "secrets_sent": 0,
+ "photos": [
+  {
+   "beat_id": "2026-11-24-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "09:15",
+   "big": "2h 50m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Chrome",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "2h 50m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-24-spiral",
+   "kind": "tabs",
+   "source": "card",
+   "time": "09:56",
+   "big": "31 pages",
+   "lines": [
+    {
+     "label": "en.wikipedia.org",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mNoNsz5TwlmGDVg1IBRA4aLAQBlIh8fK+uVVgAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "reddit.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mMIsVv+nxLMMGrAqAGjBgwXAwDSkDgf4uuEewAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "youtube.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mOIiUj+TwlmGDVg1IBRA4aLAQD5hRYfERzOqgAAAABJRU5ErkJggg==",
+     "value": null
+    },
+    {
+     "label": "news.ycombinator.com",
+     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mNIq1/ynxLMMGrAqAGjBgwXAwCZHYgfTW6/MgAAAABJRU5ErkJggg==",
+     "value": null
+    }
+   ],
+   "caption": "31 pages, 6 sites"
+  },
+  {
+   "beat_id": "2026-11-24-breakthrough",
+   "kind": "focus",
+   "source": "card",
+   "time": "12:05",
+   "big": "2h 50m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "2h 50m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-24-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "12:05",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: VS Code",
+     "icon": null,
+     "value": null,
+     "app": "VS Code"
+    }
+   ],
+   "caption": "45m away"
+  }
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-24-ep02.md"
+}

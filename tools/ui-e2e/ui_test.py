@@ -195,7 +195,44 @@ class UiTest:
 
     def click(self, el) -> None:
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
-        el.click()
+        try:
+            el.click()
+        except WebDriverException:
+            # 0.9 switches: the checkbox is transparent over its track
+            self.d.execute_script("arguments[0].click()", el)
+
+    # ---------------------------------------------------------- 0.9 shell --
+    def open_drawer(self) -> None:
+        """Narrow windows (the CI runner's) show the sidebar as a drawer behind ☰."""
+        if not self.one('.side [data-nav="home"]').is_displayed():
+            self.click(self.one('[data-action="menu"]'))
+            self.wait(lambda: self.one('.side [data-nav="home"]').is_displayed(), 10, "the drawer")
+
+    def nav(self, key: str) -> None:
+        """Sidebar: home, library, lookback, stats, notes, settings, health."""
+        self.open_drawer()
+        self.click(self.one(f'.side [data-nav="{key}"]'))
+
+    def settings_tab(self, tab: str) -> None:
+        if self.h1() not in ("Settings", "Pengaturan"):
+            self.nav("settings")
+            self.wait(lambda: self.h1() in ("Settings", "Pengaturan"), what="Settings page")
+        self.click(self.one(f'[data-stab="{tab}"]'))
+        self.wait(lambda: self.one(f'[data-stab="{tab}"]').get_attribute("aria-selected") == "true", 10, f"the {tab} tab")
+
+    def save_settings(self, expect_saved: bool = True) -> None:
+        self.click(self.one('[data-action="save-settings"]'))
+        if expect_saved:
+            self.wait(lambda: "Saved." in self.text('.savebar [role="status"]') or "Tersimpan." in self.text('.savebar [role="status"]'), 30, "Saved.")
+
+    def open_episode(self, date: str | None = None) -> None:
+        """Home -> the feed row of `date` (default: the newest) -> the reader."""
+        self.nav("home")
+        sel = f'[data-testid="feed-card"][data-date="{date}"] .cbody' if date else '[data-testid="feed-card"] .cbody'
+        self.click(self.one(sel, 60))
+        # the reader; M7 keeps the tab the last day was read in (it may not be Story)
+        self.one('[data-testid="reader"]', 30)
+        self.wait(lambda: self.css('[data-testid="episode"] h1') or self.css('[data-testid="mode-tabs"]'), 30, "the day in the reader")
 
     def type_into(self, sel: str, text: str) -> None:
         el = self.one(sel)
@@ -242,9 +279,7 @@ class UiTest:
             raise AssertionError(f"{what}: expected at least {checks}, visible {have}") from None
 
     def no_active_nav(self) -> None:
-        tabs = self.css('nav[aria-label="Sections"]')
-        active = [b.text for b in self.css('nav[aria-label="Sections"] button[aria-current="true"]')]
-        assert not tabs or not active, f"the wizard shows section tabs with {active} active"
+        assert not self.shown(".side"), "the wizard shows the sidebar"
 
     # -------------------------------------------------------------- steps --
     def wizard(self) -> None:
@@ -300,37 +335,57 @@ class UiTest:
         print(f"  registered {when}: Run = {run}; task '{TASK}' present; AUMID DisplayName = PipeStory")
 
     def settings(self) -> None:
-        self.click(self.button("Settings", "//nav"))
+        """0.9 Settings: 8 tabs, autosave, a problem list naming each field with its tab
+        and jumping there (also into a side panel), Required labels."""
+        self.nav("settings")
         self.wait(lambda: self.h1() == "Settings", what="Settings page")
-        self.expect({"label.choice": 4, "#p-name": 1, "#d-start": 1, "#d-tz": 1, "#d-voice": 1, "#pv-doms": 1, "#f-data": 1, ".savebar button[type=submit]": 1}, 30, "Settings fields")
+        tabs = [b.get_attribute("data-stab") for b in self.css("[data-stab]")]
+        assert tabs == ["profile", "storytellers", "privacy", "capture", "phone", "ai", "app", "advanced"], tabs
+        self.expect({"#p-name": 1, '[data-testid="required-note"]': 1}, 30, "Profile tab")
         self.shot("settings-loaded")
-        bad = {
-            "#d-tz": "Mars/Olympus",
-            "#f-stories": "relative\\folder",
-            "#pv-doms": "not a domain!!",
-            "#p-name": "x" * 205,
-        }
-        for sel, v in bad.items():
-            self.type_into(sel, v)
-        self.click(self.button("Save settings"))
+        self.settings_tab("ai")
+        self.expect({"label.choice": 4}, 10, "storyteller choices in AI")
+        self.shot("settings-ai")
+        self.settings_tab("capture")
+        self.expect({"#d-start": 1, "#d-tz": 1, '[data-required="day_start"]': 1}, 10, "Capture tab with Required labels")
+        self.type_into("#d-tz", "Mars/Olympus")
+        self.settings_tab("advanced")
+        self.expect({"#f-data": 1, "#f-stories": 1}, 10, "Advanced tab")
+        self.type_into("#f-stories", "relative\\folder")
+        self.settings_tab("privacy")
+        self.click(self.one('details[data-sub="pv-doms"] > summary'))
+        self.type_into("#pv-doms", "not a domain!!")
+        self.click(self.one('details[data-sub="pv-doms"] [data-action="sub-done"]'))
+        self.settings_tab("profile")
+        self.type_into("#p-name", "x" * 205)
+        self.save_settings(expect_saved=False)
         want = ["err-timezone", "err-stories_dir", "err-denylist_domains", "err-profile.name"]
         self.wait(lambda: all(self.d.find_elements(By.ID, i) for i in want), 30, "inline errors for 4 fields")
-        msgs = {i: self.d.find_element(By.ID, i).text for i in want}
-        assert all(msgs.values()), f"empty inline error: {msgs}"
-        status = self.text('.savebar [role="status"]')
-        assert "Fix 4 fields" in status, f"unexpected save status {status!r}"
+        # autosaves of the earlier changes may still be queued: wait for the last answer
+        try:
+            self.wait(lambda: "Fix 4 fields" in self.text('.savebar [role="status"]') and "Capture › Time zone" in self.text('[data-testid="save-errors"]'), 30, "the save status naming 4 fields")
+        except AssertionError:
+            raise AssertionError(f"unexpected save status {self.text('.savebar [role=status]')!r}; summary {self.text('[data-testid=save-errors]')!r}") from None
         summary = self.text('[data-testid="save-errors"]')
-        assert all(x in summary for x in ("Time zone", "Name", "Websites to ignore", "Markdown episodes folder")), summary
-        assert self.one("#d-tz").get_attribute("aria-invalid") == "true", "the time zone field is not marked invalid"
-        self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", self.d.find_element(By.ID, "err-timezone"))
+        assert all(x in summary for x in ("Capture › Time zone", "Profile › Name", "Privacy › Websites to ignore", "Advanced › Markdown episodes folder")), summary
+        # Save now jumped to the first problem; the tabs count theirs
+        assert self.one("#p-name").get_attribute("aria-invalid") == "true", "the name field is not marked invalid"
         self.shot("settings-invalid-values")
+        self.click(self.button("Time zone", "//div[@data-testid='save-errors']"))
+        self.wait(lambda: self.one('[data-stab="capture"]').get_attribute("aria-selected") == "true" and self.d.execute_script("return document.activeElement.id") == "d-tz", 10, "the jump to Capture > Time zone")
+        assert self.one("#d-tz").get_attribute("aria-invalid") == "true", "the time zone field is not marked invalid"
+        self.shot("settings-jump-to-field")
+        self.click(self.button("Websites to ignore", "//div[@data-testid='save-errors']"))
+        self.wait(lambda: self.d.execute_script("return document.getElementById('pv-doms').closest('details').open && document.activeElement.id === 'pv-doms'"), 10, "the side panel opened on the field")
+        self.shot("settings-jump-into-subpage")
         before = (DATA / "pipestory.toml").read_bytes()
         assert b"Mars/Olympus" not in before, "invalid values were written"
-        good = {"#d-tz": "+07:00", "#f-stories": "", "#pv-doms": "mybank.example", "#p-name": "CI Tester"}
-        for sel, v in good.items():
+        self.type_into("#pv-doms", "mybank.example")
+        self.click(self.one('details[data-sub="pv-doms"] [data-action="sub-done"]'))
+        for tab, sel, v in (("capture", "#d-tz", "+07:00"), ("advanced", "#f-stories", ""), ("profile", "#p-name", "CI Tester")):
+            self.settings_tab(tab)
             self.type_into(sel, v)
-        self.click(self.button("Save settings"))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.save_settings()
         assert not self.css(".field-error"), "field errors remain after valid values"
         self.shot("settings-saved")
         self.hidden_field_error()
@@ -341,12 +396,21 @@ class UiTest:
         assert re.search(r'^timezone = "\+07:00"', text, re.M), "timezone not saved"
         assert "mybank.example" in text and 'name = "CI Tester"' in text, "values not saved"
         print("  pipestory.toml: UTF-8 without BOM, values saved")
+        # autosave: a toggle saves by itself
+        self.settings_tab("app")
+        toast = self.one("#a-toast")
+        was = toast.is_selected()
+        self.click(toast)
+        self.wait(lambda: ("toast = false" if was else "toast = true") in (DATA / "pipestory.toml").read_text(encoding="utf-8"), 30, "the toggle saved by itself")
+        self.click(self.one("#a-toast"))
+        self.wait(lambda: ("toast = true" if was else "toast = false") in (DATA / "pipestory.toml").read_text(encoding="utf-8"), 30, "the toggle saved back")
+        print("  autosave: a toggle is written without pressing anything")
 
     def hidden_field_error(self) -> None:
         """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
         collapsed section is named in the summary; its link opens the section and focuses
         the field, which is marked invalid. Then back to "No LLM" and saved."""
-        time.sleep(2)  # Settings reloads its values after "Saved."
+        self.settings_tab("ai")
 
         def choose_router():
             if not self.css('input[name="provider"][value="openai_compatible"]:checked'):
@@ -368,7 +432,7 @@ class UiTest:
                 time.sleep(2)
         self.d.execute_script("const e = document.getElementById('llm-env'); e.closest('details').open = false; e.value = 'NOT VALID!'; e.dispatchEvent(new Event('input', {bubbles: true}));")
         assert not self.d.execute_script("return document.getElementById('llm-env').closest('details').open"), "the section should start closed"
-        self.click(self.one('[data-action="save-settings"]'))
+        self.save_settings(expect_saved=False)
         self.wait(lambda: "Environment variable name" in self.text('[data-testid="save-errors"]'), 30, "the summary naming the hidden field")
         self.click(self.button("Environment variable name", "//div[@data-testid='save-errors']"))
         self.wait(lambda: self.d.execute_script("return document.getElementById('llm-env').closest('details').open && document.activeElement.id === 'llm-env'"), 10, "the field revealed and focused")
@@ -376,8 +440,7 @@ class UiTest:
         assert self.css("#err-llm\\.api_key_env") or self.d.find_elements(By.ID, "err-llm.api_key_env"), "no message next to the field"
         self.shot("settings-hidden-field-error")
         self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
-        self.click(self.one('[data-action="save-settings"]'))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved. after going back to No LLM")
+        self.save_settings()
         assert not self.css('[data-testid="save-errors"]')
 
     def use_fake_llm(self) -> None:
@@ -390,7 +453,7 @@ class UiTest:
         assert 'provider = "fake"' in p.read_text(encoding="utf-8")
 
     def health(self) -> dict:
-        self.click(self.button("Health", "//nav"))
+        self.nav("health")
         self.wait(lambda: self.h1() == "Health check", what="Health page")
         self.wait(lambda: len(self.css("ul.checks li.check")) >= 6 and "checking" not in self.text("ul.checks"), 60, "health checks")
         states = {}
@@ -498,6 +561,7 @@ class UiTest:
         self.d.execute_cdp_cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": value}]})
         self.d.execute_script("location.reload()")
         time.sleep(1)
+        self.open_episode()  # 0.9: the app starts on Home; open the newest episode again
         self.expect({'[data-testid="episode"] h1': 1}, 30, f"episode after reload ({value})")
         # with motion, a polaroid stays invisible until its act is reached: count, not visibility
         self.wait(lambda: self.css('[data-testid="polaroid"]'), 10, "polaroids in the page")
@@ -549,36 +613,39 @@ class UiTest:
         self.shot("episode-end-of-day")
         # dark theme
         self.d.execute_script("window.scrollTo(0, 0)")
-        theme = self.one(".bar-in > .pill:last-child")
-        while "Dark" not in theme.text:
-            self.click(theme)
-            time.sleep(0.3)
+        def theme_to(name):
+            for _ in range(4):
+                if not self.shown('[data-action="theme"]'):
+                    self.click(self.one('[data-action="me"]'))  # open your menu
+                item = self.one('[data-action="theme"]')
+                if name in item.text:
+                    self.click(self.one('[data-action="me"]'))  # close it
+                    return
+                self.click(item)
+                time.sleep(0.3)
+            raise AssertionError(f"theme {name} not reached")
+        theme_to("Dark")
         bg = self.d.execute_script("return getComputedStyle(document.body).backgroundColor")
-        assert bg in ("rgb(19, 20, 24)",), f"dark theme background {bg}"
+        assert bg in ("rgb(25, 25, 25)",), f"dark theme background {bg}"
         self.shot("episode-dark")
-        while "Auto" not in theme.text:
-            self.click(theme)
-            time.sleep(0.3)
+        theme_to("Auto")
 
     def morning_and_single_instance(self, app: str, exe: str) -> None:
         """M3: the backup task's `--morning` and a toast click (`pipestory://episode/D`)
         reach the RUNNING app (single instance); the morning trigger builds D-1."""
         # morning at 04:00: D-1 is always due (never before the day has ended)
-        self.click(self.button("Settings", "//nav"))
-        self.wait(lambda: self.h1() == "Settings", what="Settings page")
+        self.settings_tab("app")
         auto = self.one("#a-autostart", 30)
         assert auto.is_selected(), "autostart should be on by default"
         self.click(auto)
-        self.click(self.button("Save settings"))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.save_settings()
         self.wait(lambda: reg_value(RUN_KEY, "PipeStory") is None, 30, "autostart removed after unticking it")
         print("  autostart off: Run value removed")
         self.click(self.one("#a-autostart"))
         self.d.execute_script("const e = document.querySelector('#a-morning'); e.value = '04:00'; e.dispatchEvent(new Event('input', {bubbles: true}));")
         self.d.execute_script("document.querySelector('#a-morning').scrollIntoView({block: 'center'})")
         self.shot("settings-app")
-        self.click(self.button("Save settings"))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.save_settings()
         self.wait(lambda: reg_value(RUN_KEY, "PipeStory") and "T04:00:00" in (task_xml() or ""), 30, "autostart back on and the task at 04:00")
         assert 'morning_time = "04:00"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
         # yesterday gets a simulated day, then the "backup task" fires while the app runs
@@ -594,8 +661,8 @@ class UiTest:
         assert len(before) == 1, f"expected one app process, got {before}"
         r = subprocess.run([app, "--morning"], timeout=60)
         print(f"  second launch with --morning exited with {r.returncode}")
-        self.click(self.button("Episodes", "//nav"))
-        self.wait(lambda: len(self.css('nav.daynav button')) >= 2, 240, "the morning build of yesterday (episode list)")
+        self.nav("home")
+        self.wait(lambda: len(self.css('[data-testid="feed-card"]')) >= 2, 240, "the morning build of yesterday (the feed)")
         assert app_processes() == before, f"a second app instance stayed: {app_processes()}"
         log = (DATA / "logs" / "app.log").read_text(encoding="utf-8", errors="replace")
         assert '"action":"built"' in log.replace(" ", ""), "app.log has no morning build"
@@ -604,6 +671,8 @@ class UiTest:
         # episodes are told apart by their date label (two days can share a title)
         y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"].lower()
         t_label = json.loads((DATA / "episodes" / f"{h['today']}.json").read_text(encoding="utf-8"))["date_label"].lower()
+        self.shot("home-feed")
+        self.open_episode(h["today"])
         self.wait(lambda: t_label in self.eyebrow(), 20, "today's episode first")
         subprocess.run([app, f"pipestory://episode/{yday}"], timeout=60)
         self.wait(lambda: y_label in self.eyebrow(), 30, "the episode from the link")
@@ -634,14 +703,12 @@ class UiTest:
         yesterday's episode, a voice note on today's through the fake microphone
         (speech fixture), the speech model download with progress, the transcript,
         playback, and the next build remembering the promise."""
-        self.click(self.button("Settings", "//nav"))
-        self.wait(lambda: self.h1() == "Settings", what="Settings page")
+        self.settings_tab("capture")
         sel = self.one("#v-model", 30)
         self.d.execute_script("arguments[0].value = 'tiny'; arguments[0].dispatchEvent(new Event('change', {bubbles: true}));", sel)
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", sel)
         self.shot("settings-voice")
-        self.click(self.button("Save settings"))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.save_settings()
         assert 'whisper_model = "tiny"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
         h = json.loads(subprocess.run([exe, "health", "--json"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1])
         from datetime import date, timedelta
@@ -649,8 +716,7 @@ class UiTest:
         today = h["today"]
         yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
         y_label = json.loads((DATA / "episodes" / f"{yday}.json").read_text(encoding="utf-8"))["date_label"].lower()
-        self.click(self.button("Episodes", "//nav"))
-        self.wait(lambda: self.css('[data-testid="episode"]'), 20, "episode view")
+        self.open_episode(today)
         if y_label not in self.eyebrow():
             self.click(self.one("nav.epnav button.prev"))
             self.wait(lambda: y_label in self.eyebrow(), 20, "yesterday's episode")
@@ -714,15 +780,15 @@ class UiTest:
         """M5: Settings > Screenshots on; the collector captures a Notepad window with
         an email (blurred by Windows OCR) and refuses a protected title; the shot is
         chosen for a beat of today's episode; Remove photo puts the card back."""
-        self.click(self.button("Settings", "//nav"))
-        self.wait(lambda: self.h1() == "Settings", what="Settings page")
-        box = self.one("#s-on", 90)  # Settings loads through the CLI; slow right after the speech-model download
+        self.nav("settings")
+        self.one('[data-stab="capture"]', 90)  # Settings loads through the CLI; slow right after the speech-model download
+        self.settings_tab("capture")
+        box = self.one("#s-on", 30)
         assert not box.is_selected(), "screenshots must be off by default"
         self.click(box)
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
         self.shot("settings-screenshots")
-        self.click(self.button("Save settings"))
-        self.wait(lambda: "Saved." in self.text('.savebar [role="status"]'), 30, "Saved.")
+        self.save_settings()
         assert re.search(r"(?ms)^\[screenshots\].*?^enabled = true", (DATA / "pipestory.toml").read_text(encoding="utf-8")), "screenshots not on"
         col = str(Path(exe).with_name("pipestory-collector.exe"))
         tmp = Path(os.environ.get("RUNNER_TEMP", str(Path.home())))
@@ -797,8 +863,8 @@ class UiTest:
         ago_label = json.loads((DATA / "episodes" / f"{ago}.json").read_text(encoding="utf-8"))["date_label"].lower()
         t_label = json.loads((DATA / "episodes" / f"{today}.json").read_text(encoding="utf-8"))["date_label"].lower()
         # today's episode: On this day, stars
-        self.click(self.button("Episodes", "//nav"))
         self.d.execute_script("location.reload()")
+        self.open_episode(today)
         self.wait(lambda: t_label in self.eyebrow() and not self.eyebrow().startswith("episode 1 "), 30, "today's episode")
         self.wait(lambda: self.css('[data-testid="onthisday"]'), 30, "On this day")
         assert "a year ago" in self.text('[data-testid="onthisday"]'), self.text('[data-testid="onthisday"]')
@@ -814,7 +880,7 @@ class UiTest:
         self.wait(lambda: self.eyebrow().startswith(f"episode 1 · {ago_label}"), 20, "the episode from a year ago")
         print(f"  on this day: {ago} ({ago_label})")
         # Looking back
-        self.click(self.button("Looking back", "//nav"))
+        self.nav("lookback")
         self.wait(lambda: self.h1() == "Looking back", 20, "Looking back page")
         self.wait(lambda: len(self.shown('[data-testid="shelf"] .moment')) >= 2, 30, "two proud moments on the shelf")
         self.shot("looking-back-shelf")
@@ -845,12 +911,9 @@ class UiTest:
             print(f"  export {fmt}: {path.name} ({path.stat().st_size} bytes)")
 
     def open_day(self, day: str) -> None:
-        from datetime import date
-
-        d = date.fromisoformat(day)
-        label = f"{d:%a} {d.day} {d:%b}"  # the day pill: "Ep. 3 · Fri 27 Nov"
-        pill = self.wait(lambda: next((b for b in self.css("nav.daynav button") if b.text.strip().endswith(label)), None), 20, f"the day {day}")
-        self.click(pill)
+        """0.9: the day's row on Home; the tab the last day was read in stays selected."""
+        self.open_episode(day)
+        self.wait(lambda: self.css('[data-testid="mode-tabs"]'), 30, "the day tabs")
 
     def mode_tab(self, mode: str, timeout=240) -> None:
         """Open a day's tab; the first open builds the page through the pipeline CLI."""
@@ -867,9 +930,7 @@ class UiTest:
         from datetime import date, timedelta
 
         yday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
-        self.click(self.button("Episodes", "//nav"))
         self.d.execute_script("location.reload()")
-        self.wait(lambda: self.css('[data-testid="mode-tabs"]'), 30, "the day tabs")
         self.open_day(today)
         tabs = [b.text for b in self.shown('[data-testid="mode-tabs"] [role="tab"]')]
         assert tabs == ["Story", "Data", "Portfolio", "Learner", "Balance"], tabs
@@ -951,9 +1012,16 @@ class UiTest:
         print(f"  learner: answered {q!r} today")
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.one('[data-testid="episode"]')
+        # 0.9: Stats in the sidebar opens the newest day's Data page
+        self.nav("stats")
+        self.wait(lambda: self.css('[data-testid="mode-page-data"]'), 120, "Stats -> the Data page")
+        assert self.one('[data-testid="mode-tab-data"]').get_attribute("aria-selected") == "true"
+        self.shot("stats-data-page")
+        self.click(self.one('[data-testid="mode-tab-story"]'))
+        self.one('[data-testid="episode"]')
 
     def data_folder_button(self) -> None:
-        self.click(self.button("Settings", "//nav"))
+        self.settings_tab("advanced")
         b = self.button("Open data folder", timeout=30)
         assert b.is_displayed() and b.is_enabled()
         path = self.one("#f-data").get_attribute("value")
@@ -970,6 +1038,7 @@ class UiTest:
         import ssl  # noqa: PLC0415
         from urllib.parse import parse_qs  # noqa: PLC0415
 
+        self.settings_tab("phone")
         box = self.d.find_element(By.XPATH, "//fieldset[@aria-label='Phone companion']//input[@type='checkbox']")
         assert not box.is_selected(), "Phone companion must be off by default"
         self.d.execute_script("arguments[0].scrollIntoView({block: 'center'});", box)
@@ -1011,7 +1080,7 @@ class UiTest:
         """Settings -> Storytellers: inline errors, a new soul, its preview (fake storyteller,
         nothing saved), Save writes souls/<slug>.md, Duplicate of a built-in, Export; then the
         episode's voice switcher offers the soul and rewrites today's episode with it."""
-        self.click(self.button("Settings", "//nav"))
+        self.settings_tab("storytellers")
         box = self.one('[data-testid="souls"]', 30)
         self.wait(lambda: len(self.css('[data-testid="souls"] li[data-soul]')) >= 3, 30, "the built-in storytellers")
         self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
@@ -1026,6 +1095,9 @@ class UiTest:
         self.one('[data-testid="soul-editor"]')
         save = self.one('[data-action="save-soul"]')
         assert not save.is_enabled(), "Save must wait for a name"
+        ph = self.one("#soul-name").get_attribute("placeholder")
+        assert ph.startswith("e.g. "), f"the name placeholder reads like a value: {ph!r}"
+        assert self.css('[data-required="soul-name"]'), "the name is not labelled Required"
         self.wait(lambda: self.d.find_elements(By.ID, "err-name"), 10, "the inline name error")
         self.type_into("#soul-desc", "x" * 170)
         self.wait(lambda: self.d.find_elements(By.ID, "err-description"), 10, "the inline length error")
@@ -1058,8 +1130,8 @@ class UiTest:
         self.wait(lambda: "mbak-senja.md" in self.text('[data-testid="soul-exported"]'), 30, "the soul exported")
         self.shot("settings-storytellers-saved")
         # the episode: the soul is offered next to the built-ins and writes the episode
-        self.click(self.button("Episodes", "//nav"))
         self.d.execute_script("location.reload()")
+        self.open_episode()
         self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"]'), 60, "the soul in the voice switcher")
         self.click(self.css('.persona button[data-voice="mbak-senja"]')[0])
         self.wait(lambda: self.css('.persona button[data-voice="mbak-senja"][aria-pressed="true"]'), 180, "the episode told by the soul")
@@ -1077,22 +1149,32 @@ class UiTest:
         """Settings -> Language: the app and its stories in Indonesian; every main screen
         in Indonesian with content checks: settings, health, a new Indonesian episode,
         looking back, phone companion, and the first-run wizard."""
-        self.click(self.button("Settings", "//nav"))
+        self.settings_tab("app")
         self.one("#l-app", 30)
         for sel, val in (("#l-app", "id"), ("#l-stories", "same")):
             self.d.execute_script(f"const s = document.querySelector('{sel}'); s.value = '{val}'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
         self.click(self.one('[data-action="save-settings"]'))
         self.wait(lambda: self.h1() == "Pengaturan", 30, "the app in Indonesian")
+        self.settings_tab("app")
         assert '[language]\napp = "id"' in (DATA / "pipestory.toml").read_text(encoding="utf-8")
-        nav = [b.text for b in self.css('nav.tabs button')]
-        assert nav == ["Episode", "Kilas balik", "Kesehatan", "Pengaturan"], nav
-        assert "Simpan pengaturan" in self.text(".savebar") and "Bahasa aplikasi" in self.text('[data-testid="language"]')
+        self.open_drawer()
+        nav = [b.text.strip().splitlines()[0].strip() for b in self.shown('.side [data-nav]')]
+        self.shot("id-drawer")
+        self.d.execute_script("document.querySelector('.scrim')?.click()")
+        assert nav == ["Beranda", "Pustaka", "Kilas balik", "Statistik", "Catatan", "Pengaturan", "Kesehatan"], nav
+        tabs = [b.text.strip() for b in self.css("[data-stab]")]
+        assert tabs == ["Profil", "Pencerita", "Privasi", "Perekaman", "HP", "Model AI", "Aplikasi", "Lanjutan"], tabs
+        assert "Simpan sekarang" in self.text(".savebar") and "Bahasa aplikasi" in self.text('[data-testid="language"]')
+        # 0.9 review: the status line follows the language switch ("Tersimpan.", never "Saved.")
+        bar = self.text('.savebar [role="status"]')
+        assert "Saved" not in bar and "Changes save" not in bar, f"English left in the Indonesian status line: {bar!r}"
         self.d.execute_script("window.scrollTo(0, 0)")
         self.shot("id-settings")
-        self.d.execute_script("document.querySelector('[data-testid=\"souls\"]').scrollIntoView({block: 'start'})")
-        assert "Pencerita" in self.text('[data-testid="souls"] legend') and "Pencerita baru" in self.text('[data-testid="souls"]')
+        self.settings_tab("storytellers")
+        assert "Pencerita baru" in self.text('[data-testid="souls"]') and "Siapa yang menceritakan harimu" in self.text("main")
         self.shot("id-settings-storytellers")
         # Phone companion and reachability in Indonesian
+        self.settings_tab("phone")
         box = self.d.find_element(By.XPATH, "//fieldset[@aria-label='Pendamping HP']//input[@type='checkbox']")
         self.click(box)
         self.wait(lambda: "pipestory-pair:v1?h=" in self.text("code.paircode"), 30, "a pairing code")
@@ -1105,7 +1187,7 @@ class UiTest:
         self.click(self.d.find_element(By.XPATH, "//fieldset[@aria-label='Pendamping HP']//input[@type='checkbox']"))
         self.wait(lambda: not self.css("code.paircode"), 30, "the pairing code gone")
         # Health in Indonesian (the pipeline's checks too: PIPESTORY_LANG from the app)
-        self.click(self.button("Kesehatan", "//nav"))
+        self.nav("health")
         self.wait(lambda: self.h1() == "Cek kesehatan", 30, "Health in Indonesian")
         self.wait(lambda: len(self.css("ul.checks li.check")) >= 6 and "Mengecek" not in self.text("ul.checks"), 60, "health checks")
         labels = [li.find_element(By.TAG_NAME, "b").text.strip() for li in self.css("ul.checks li.check")]
@@ -1143,7 +1225,7 @@ class UiTest:
         self.click(self.one('[data-testid="mode-tab-story"]'))
         self.my_style()
         # Looking back
-        self.click(self.button("Kilas balik", "//nav"))
+        self.nav("lookback")
         self.wait(lambda: self.h1() == "Kilas balik", 30, "Looking back in Indonesian")
         self.wait(lambda: self.css('[data-testid="periods"]') and self.shown('[data-testid="shelf"] .moment'), 30, "Looking back content")
         lb = self.text("main").lower()
@@ -1171,16 +1253,18 @@ class UiTest:
             toml.with_name("pipestory.toml.e2e").rename(toml)
             assert toml.read_bytes() == keep
         self.d.execute_script("location.reload()")
-        self.wait(lambda: self.css('nav.tabs button'), 30, "the app back from the wizard")
+        self.wait(lambda: self.css('.side [data-nav]'), 30, "the app back from the wizard")
         print(f"  Indonesian: {doc['title']!r} [{doc['validation_status']}], prompt {doc['prompt_version']}")
 
     def my_style(self) -> None:
         """Write like me: a FICTIONAL style sample (never a real one) saved locally, the style
         card shown, a preview of Roast in that style (fake storyteller), the file only in style/."""
         sample = (Path(__file__).resolve().parents[2] / "pipeline" / "tests" / "fixtures" / "style" / "fictional-id.txt").read_text(encoding="utf-8")
-        self.click(self.button("Pengaturan", "//nav"))
+        # 0.9: Settings > Storytellers > Write like me (a side panel)
+        self.settings_tab("storytellers")
+        self.click(self.one('details[data-sub="my-style"] > summary', 30))
         box = self.one('[data-testid="my-style"]', 30)
-        self.d.execute_script("arguments[0].scrollIntoView({block: 'start'});", box)
+        assert box.is_displayed(), "the Write like me panel did not open"
         self.d.execute_script("const s = document.querySelector('#style-lang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true}));")
         self.d.execute_script("const e = document.querySelector('#style-text'); e.value = arguments[0]; e.dispatchEvent(new Event('input', {bubbles: true}));", sample)
         self.click(self.one('[data-action="style-save"]'))
@@ -1194,8 +1278,9 @@ class UiTest:
         self.wait(lambda: self.css('[data-testid="style-preview"] h4'), 180, "the preview with my style")
         for ep in (DATA / "episodes").rglob("*.json"):
             assert "kewalahan" not in ep.read_text(encoding="utf-8"), f"the style sample leaked into {ep}"
-        self.d.execute_script("document.querySelector('[data-testid=\"my-style\"]').scrollIntoView({block: 'start'})")
+        self.d.execute_script("document.querySelector('[data-testid=\"style-preview\"]').scrollIntoView({block: 'center'})")
         self.shot("id-write-like-me")
+        self.click(self.one('details[data-sub="my-style"] [data-action="sub-done"]'))
 
     def close(self) -> None:
         try:

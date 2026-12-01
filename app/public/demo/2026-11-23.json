@@ -1,0 +1,230 @@
+{
+ "episode_no": 1,
+ "dek": "A quiet day on screen. The rest of the story is yours to tell.",
+ "hook": "At 11:05 the screen caught a glimpse of you, and then you were gone. The screen only saw the edges of today.",
+ "previously_on": "This is the pilot. Every story has to start somewhere, and yours starts here.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "there for you all day"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-23-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "The day started at 11:05 in VS Code. A window called \"main.rs - lakehouse-etl\" kept you company.",
+    "You stayed with it until 11:40: 35m of focus before the world got a word in."
+   ],
+   "highlights": [
+    "35m of focus"
+   ],
+   "receipts": [
+    "VS Code 35m",
+    "1 app switches"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "What happened off screen?",
+  "body": "Add a voice or text note and tomorrow's episode will know what the screen missed.",
+  "prediction": "My prediction: the best part of today never touched a keyboard."
+ },
+ "learned": [
+  "Some days belong to the world away from the screen, and that is a good thing."
+ ],
+ "title": "The Edges of Today",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-23",
+ "weekday": "Monday",
+ "date_label": "Monday, 23 November",
+ "mode": "story",
+ "voice": "roast",
+ "language": "en",
+ "soul": null,
+ "quiet_day": true,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "none: no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "base-9+roast-4+en-1",
+ "input_hash": "755cf418f9fd3d7d",
+ "generated_at": "2026-11-30T18:42:08Z",
+ "stats": [
+  {
+   "id": "screen",
+   "label": "on screen",
+   "value": "41m",
+   "min": 41
+  },
+  {
+   "id": "focus",
+   "label": "longest focus",
+   "value": "35m",
+   "min": 35
+  },
+  {
+   "id": "pages",
+   "label": "pages visited",
+   "value": "1"
+  },
+  {
+   "id": "switches",
+   "label": "app switches",
+   "value": "2"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "27m"
+  },
+  {
+   "name": "Slack",
+   "time": "8m"
+  },
+  {
+   "name": "Chrome",
+   "time": "6m"
+  }
+ ],
+ "phone_top_apps": [],
+ "phone_strip": [],
+ "beats": [
+  {
+   "beat_id": "2026-11-23-setup",
+   "type": "setup",
+   "start": "11:05",
+   "end": "11:40"
+  },
+  {
+   "beat_id": "2026-11-23-breakthrough",
+   "type": "breakthrough",
+   "start": "11:40",
+   "end": "11:40"
+  },
+  {
+   "beat_id": "2026-11-23-interlude",
+   "type": "interlude",
+   "start": "11:40",
+   "end": "17:40"
+  }
+ ],
+ "cast_details": {
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 1,
+   "first_seen": "2026-11-23",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "27m"
+   }
+  }
+ },
+ "strip": [
+  [
+   425.0,
+   452.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   452.0,
+   460.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   460.0,
+   475.0,
+   "slack.exe",
+   "idle"
+  ],
+  [
+   820.0,
+   826.0,
+   "chrome.exe",
+   "active"
+  ]
+ ],
+ "key_facts": [
+  "screen time 41m",
+  "longest focus 35m in VS Code from 11:05",
+  "strongest beat: breakthrough at 11:40"
+ ],
+ "coverage_pct": 100.0,
+ "commentary": [],
+ "secrets_sent": 0,
+ "photos": [
+  {
+   "beat_id": "2026-11-23-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "11:05",
+   "big": "35m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Slack",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "35m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-23-breakthrough",
+   "kind": "focus",
+   "source": "card",
+   "time": "11:40",
+   "big": "35m",
+   "lines": [
+    {
+     "label": "Slack",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "35m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-23-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "11:40",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: VS Code",
+     "icon": null,
+     "value": null,
+     "app": "VS Code"
+    }
+   ],
+   "caption": "6h away"
+  }
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-23-ep01.md"
+}

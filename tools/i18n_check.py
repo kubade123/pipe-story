@@ -195,12 +195,60 @@ def check_svelte() -> list[str]:
     return errs
 
 
+# ---------------------------------------------- text set from script (0.9) --
+# Status lines, toasts and live regions are often set from script. Two mistakes are caught:
+# a) English typed into such a variable ("Saved.");
+# b) a translated string stored in a variable (status = t("ui.settings.saved")): it keeps the
+#    language of the moment it was set, so after switching the app to Indonesian the page
+#    still says "Saved." (owner's report, 0.9). Store a message instead: msg(key, params),
+#    and render it with tm() in the markup, which follows the current language.
+LIVE_VARS = r"(?:status|msg|message|toast|announce|notice|error|err|ok|keyMsg|modelsMsg|result|live|alert)"
+R_LIVE_LITERAL = re.compile(rf"""(?<![\w.])({LIVE_VARS})\s*(?:=|\?\?=|\|\|=)\s*(?:[^;]*?[?:]\s*)?(["'`])([^"'`]*[A-Za-z]{{3,}}[^"'`]*)\2""")
+R_LIVE_CALL = re.compile(r"""\b(?:toast|announce|notify|setStatus)\(\s*(["'`])([^"'`]*[A-Za-z]{3,}[^"'`]*)\1""")
+# an assignment anywhere in a line ("if (x) msg = t(...)"), not a declaration or a comparison
+R_FROZEN = re.compile(r"""(?<![\w.$])(?<!const )(?<!let )(?<!var )([A-Za-z_$][\w.$]*(?:\[[^\]]*\])*)\s*(?:\?\?=|\|\|=|(?<![=!<>])=)(?![=>])\s*(?!\$derived|\$state)([^;]*)""")
+R_T_CALL = re.compile(r"""(?<![\w.])(?:t|tl\([^)]*\))\(""")
+
+
+def scripts_of(p: Path) -> str:
+    text = p.read_text(encoding="utf-8")
+    if p.suffix == ".svelte":
+        return "\n".join(re.findall(r"<script[^>]*>([\s\S]*?)</script>", text))
+    return text
+
+
+def check_script_text() -> list[str]:
+    errs = []
+    files = [*ROOT.glob("app/src/**/*.svelte"), *ROOT.glob("app/src/**/*.ts"), *ROOT.glob("mobile/src/**/*.svelte"), *ROOT.glob("mobile/src/**/*.ts")]
+    for p in files:
+        rel = p.relative_to(ROOT)
+        if "/test/" in p.as_posix() or p.name.endswith((".test.ts", "mock.ts")) or p.name == "i18n.svelte.ts":
+            continue
+        for n, line in enumerate(scripts_of(p).splitlines(), 1):
+            if "i18n: derived" in line:  # recomputed on every render (inside $derived): follows the language
+                continue
+            code = line.split("//")[0]
+            for m in R_LIVE_LITERAL.finditer(code):
+                lit = m.group(3)
+                # a sentence or a label (capital, space or end punctuation), not a code such as 'pending'
+                if words(lit) and re.search(r"[A-Z]|\s|[.!?…:]$", lit) and not re.fullmatch(r"(?:ui|phone|story)\.[\w.]+", lit):
+                    errs.append(f"{rel}:{n}: hard-coded text in script: {m.group(1)} = {lit[:50]!r}")
+            for m in R_LIVE_CALL.finditer(code):
+                if words(m.group(2)):
+                    errs.append(f"{rel}:{n}: hard-coded text in script: {m.group(0)[:60]!r}")
+            for m in R_FROZEN.finditer(code):
+                if not R_T_CALL.search(m.group(2)) or re.match(r"\s*(?:const|let|var)\s", code[: m.start()][-6:] + " "):
+                    continue
+                errs.append(f"{rel}:{n}: {m.group(1)} = t(...) keeps the language it was set in; store msg(key, params) and show it with tm()")
+    return errs
+
+
 def main() -> int:
     cats = load()
     if "en" not in cats:
         print("en.json is missing", file=sys.stderr)
         return 1
-    errs = check_catalogs(cats) + check_code(cats["en"]) + check_svelte()
+    errs = check_catalogs(cats) + check_code(cats["en"]) + check_svelte() + check_script_text()
     if "--stats" in sys.argv:
         for code, cat in cats.items():
             print(f"{code}: {len(flatten(cat))} messages ({cat['meta']['name']})")

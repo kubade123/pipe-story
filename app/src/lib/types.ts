@@ -130,6 +130,29 @@ export interface IndexEntry {
   language?: string;
   /** a custom storyteller's name (the phone shows it in the list) */
   soul_name?: string | null;
+  // 0.9 feed (absent in indexes written before 0.9: rows then show title and dek only)
+  quiet_day?: boolean;
+  /** "7h 42m": the day's screen time as the episode shows it */
+  screen?: string | null;
+  screen_min?: number | null;
+  /** the thumbnail: the day's chosen screenshot, else its first snapshot card */
+  photo?: IndexPhoto | null;
+  /** the recurring cast of the day (not "You") */
+  cast?: { cast_id: string; name: string; role: Role }[];
+  acts?: number;
+  /** phone: an episode or one of its acts is starred on the PC */
+  starred?: boolean;
+}
+
+export interface IndexPhoto {
+  kind: Photo["kind"];
+  source: "card" | "shot";
+  big?: string;
+  caption?: string;
+  app?: string | null;
+  image?: string | null;
+  beat_id?: string;
+  lines?: { label: string }[];
 }
 
 /** `pipestory notes list --date D --json` (scrubbed text only). */

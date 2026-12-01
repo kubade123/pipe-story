@@ -86,6 +86,35 @@ jobs:
         working-directory: app
         run: npm ci && npm run check && npm test && npm run build
 
+  web-ui:
+    # 0.9: every screen of the desktop and phone UI in a real browser (Chromium), on the
+    # browser stand-ins with the demo week: screenshots and content checks in English and
+    # Bahasa Indonesia, desktop and phone widths (tools/web-e2e). Fast; runs on every change.
+    name: web UI e2e (every screen, EN + ID, desktop + phone)
+    # Playwright 1.57 supports Ubuntu up to 24.04 (ubuntu-latest is newer)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: build the desktop and phone UI (vite)
+        run: |
+          (cd app && npm ci && npm run build)
+          (cd mobile && npm ci && npx vite build)
+      - name: Playwright + Chromium
+        working-directory: tools/web-e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: every screen, both languages
+        working-directory: tools/web-e2e
+        run: node web_test.mjs --out ../../ui-screenshots-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots-web
+          path: ui-screenshots-web
+          if-no-files-found: warn
+
   windows:
     name: windows (build, test, installer, package, smoke)
     needs: changes
@@ -291,7 +320,7 @@ jobs:
           New-Item -ItemType Directory -Force $dev | Out-Null
           $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter '*-setup.exe' | Select-Object -First 1
           Copy-Item $inst.FullName (Join-Path $pkg 'PipeStory-setup.exe')
-          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md $pkg
+          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md, docs\TESTING-0.9.md $pkg
           Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory.exe, scripts\m2-check.ps1 $dev
           Compress-Archive -Path "$pkg\*" -DestinationPath pkg\pipestory-m7-windows.zip -Force
           Get-ChildItem $pkg -Recurse | Format-Table FullName, Length

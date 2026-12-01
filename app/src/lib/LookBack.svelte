@@ -71,8 +71,9 @@
   });
 </script>
 
-<section class="col page" aria-label={t("ui.app.lookback")}>
+<section class="page lookback gutter" aria-label={t("ui.app.lookback")}>
   <h1 class="page-title">{t("ui.app.lookback")}</h1>
+  <p class="lede">{t("ui.lookback.lede")}</p>
   {#if error}<p class="notice err" role="alert">{error}</p>{/if}
 
   <fieldset class="group" data-testid="shelf">
@@ -80,13 +81,15 @@
     {#if !shelf.length}
       <p class="hint">{t("ui.lookback.proud_empty")}</p>
     {/if}
-    {#each shelf as s (s.date + (s.beat_id ?? ""))}
-      <button type="button" class="moment" onclick={() => onopen?.(s.date)}>
+    <div class="shelf">
+    {#each shelf as s, i (s.date + (s.beat_id ?? ""))}
+      <button type="button" class="moment" style="--r:{[-1.5, 1.2, -0.8, 1.6][i % 4]}deg" onclick={() => onopen?.(s.date)}>
         <span class="eyebrow">★ {shortDate(s.date)}{s.time ? ` · ${s.time}` : ""} · {t("ui.lookback.episode", { n: s.episode_no })}</span>
         <b>{s.heading ?? s.title}</b>
         <span>{s.heading ? s.excerpt : s.dek}</span>
       </button>
     {/each}
+    </div>
   </fieldset>
 
   {#if periods}
@@ -140,13 +143,21 @@
 </section>
 
 <style>
-  .moment { display: grid; gap: 2px; text-align: left; background: none; border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; cursor: pointer; color: var(--ink); font: inherit; margin-top: 8px; }
-  .moment b { font-family: var(--serif-d); font-weight: 400; font-size: 1.05rem; }
-  .moment span:last-child { font-size: .9rem; color: var(--ink-2); }
+  .lookback { max-width: 1040px; margin: 0 auto; }
+  .lookback :global(.group) { border: 1px solid var(--rule); border-radius: 14px; padding: 22px; margin: 0 0 24px; }
+  .lookback :global(.group > legend) { float: none; width: auto; padding: 0 8px; margin-left: -8px; font-size: 18px; font-weight: 700; }
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 20px; margin-top: 8px; }
+  .moment { display: grid; gap: 6px; text-align: left; background: var(--frame); color: var(--frame-ink); border: 0; padding: 14px 14px 18px; cursor: pointer; font: inherit;
+    box-shadow: var(--shadow); transform: rotate(var(--r, -1deg)); transition: transform .3s ease; align-content: start; }
+  .moment:hover, .moment:focus-visible { transform: rotate(0) scale(1.02); }
+  .moment .eyebrow { color: #6b6b6b; font-size: 12px; }
+  .moment b { font-family: var(--hand); font-weight: 600; font-size: 24px; line-height: 1.1; }
+  .moment span:last-child { font-size: 13.5px; color: #555; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .recap { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 12px; }
-  .recap h2 { font-family: var(--serif-d); font-weight: 400; font-size: 1.6rem; margin: 6px 0; }
-  .recap dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: .9rem; }
-  .recap dt { font-family: var(--mono); font-size: .7rem; color: var(--ink-2); padding-top: 3px; }
+  .recap { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .recap h2 { font-weight: 700; font-size: 24px; letter-spacing: -.015em; margin: 6px 0; }
+  .recap p { font-family: var(--serif); font-size: 18px; line-height: 1.6; }
+  .recap dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; }
+  .recap dt { font-size: 12.5px; color: var(--ink-2); padding-top: 2px; }
   .recap dd { margin: 0; }
 </style>

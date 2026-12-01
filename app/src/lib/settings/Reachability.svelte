@@ -1,23 +1,23 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { companionCheck, companionFixFirewall, companionOpenNetworkSettings, type ReachCheck, type Reachability } from "../companion";
-  import { has, t } from "../i18n.svelte";
+  import { has, msg, t, tm, type Msg } from "../i18n.svelte";
 
   // `live`: re-check every 15 s (while a pairing code is on screen), so a phone's first
   // connection shows up here at once.
   let { live = false }: { live?: boolean } = $props();
   let r: Reachability | null = $state(null);
   let busy = $state(false);
-  let msg = $state("");
+  let note: Msg | string = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function check() {
     busy = true;
-    msg = "";
+    note = "";
     try {
       r = await companionCheck();
     } catch (e) {
-      msg = String(e);
+      note = String(e);
     } finally {
       busy = false;
     }
@@ -25,12 +25,12 @@
 
   async function repair() {
     busy = true;
-    msg = "";
+    note = "";
     try {
       r = await companionFixFirewall();
-      msg = t("ui.reach.repaired");
+      note = msg("ui.reach.repaired");
     } catch (e) {
-      msg = String(e);
+      note = String(e);
     } finally {
       busy = false;
     }
@@ -73,7 +73,7 @@
       {/each}
     </ul>
   {/if}
-  {#if msg}<p class="hint" role="status">{msg}</p>{/if}
+  {#if note}<p class="hint" role="status">{tm(note)}</p>{/if}
 </section>
 
 <style>

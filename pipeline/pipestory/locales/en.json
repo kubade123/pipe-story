@@ -528,7 +528,8 @@
    "loading": "Loading episodes…",
    "no_episodes": "No episodes yet.",
    "open_before": "Open ",
-   "open_after": " and press \"Build today's episode\"."
+   "open_after": " and press \"Build today's episode\".",
+   "record": "Record a note"
   },
   "episode": {
    "switch_failed": "Could not switch voice: {error}",
@@ -559,7 +560,12 @@
    "other_episodes": "Other episodes",
    "ep_date": "Episode {n} · {date}",
    "soul_version": "storyteller v{version} ({hash})",
-   "saved_to": "Saved to {path}"
+   "saved_to": "Saved to {path}",
+   "read_time": {
+    "one": "{count} min read",
+    "other": "{count} min read"
+   },
+   "notes_link": "Notes"
   },
   "strip": {
    "aria": "Your day from {from} to {to}, colored by app",
@@ -701,7 +707,8 @@
     "one": ", {count} page",
     "other": ", {count} pages"
    },
-   "reveal": "Show in folder"
+   "reveal": "Show in folder",
+   "lede": "Proud moments, recaps of weeks, months and seasons, and your journal as a book or an archive."
   },
   "wizard": {
    "step_storyteller": "Storyteller",
@@ -810,7 +817,104 @@
    },
    "required": "Required",
    "required_note": "Fields marked Required must be filled in for your current choices; everything else is optional.",
-   "file_problem": "Settings file"
+   "file_problem": "Settings file",
+   "tab": {
+    "profile": "Profile",
+    "storytellers": "Storytellers",
+    "privacy": "Privacy",
+    "capture": "Capture",
+    "phone": "Phone",
+    "ai": "AI",
+    "app": "App",
+    "advanced": "Advanced"
+   },
+   "tabs": "Settings sections",
+   "autosave": "Changes save as you make them. Rows with › open their own page.",
+   "autosave_short": "Changes save by themselves.",
+   "save_now": "Save now",
+   "find": "Find a setting",
+   "find_ph": "Find a setting (e.g. morning)",
+   "help": "Help for this tab",
+   "how_title": "How saving works",
+   "how_text": "Each change is checked and saved by itself. A value that is not valid is not saved: the field says why, and the old value keeps working. Pages behind › save when you press Done.",
+   "done": "Done",
+   "items": {
+    "one": "{count} item",
+    "other": "{count} items"
+   },
+   "helpdoc": {
+    "profile": "How your profile shapes the story",
+    "episodes": "Testing episodes",
+    "souls": "Write your own storyteller",
+    "modes": "Ways to read a day",
+    "narrator": "Voices and the fact checker",
+    "languages": "Languages and storytellers",
+    "privacy": "Privacy and security",
+    "scrubber": "The scrubber and hidden lists",
+    "data": "What is stored where",
+    "voice": "Voice notes",
+    "photos": "Screenshots and polaroids",
+    "day": "The 04:00 day",
+    "phone": "The Android companion",
+    "android": "Testing on Android",
+    "tray": "Tray, autostart, morning run",
+    "i18n": "Languages",
+    "selftest": "Self-test",
+    "lookback": "Looking back and export"
+   },
+   "row": {
+    "goal_hint": "“Next time” and the weekly recap follow it.",
+    "jokes": "Inside jokes",
+    "jokes_hint": "Running gags the storyteller may reuse.",
+    "avoid": "Topics never to mention",
+    "avoid_hint": "Checked by the fact checker: an episode that mentions one is rewritten.",
+    "who_tells": "Who tells your day",
+    "voice_hint": "Tells each morning’s episode. You can switch on any episode.",
+    "never_recorded": "Never recorded",
+    "apps_hint": "Their windows leave no trace at all.",
+    "titles_hint": "Words or patterns, e.g. bank or salary.",
+    "titles_ph": "e.g. bank",
+    "domains_hint": "Visits are dropped when Chrome history is read.",
+    "understood": "Understood correctly",
+    "internal_hint": "Company servers are masked before any storyteller sees them.",
+    "leaves": "What leaves this PC",
+    "cloud": "Cloud storyteller",
+    "cloud_off": "Off: every episode is written on this PC.",
+    "cloud_on": "On: scrubbed summaries go to the service you chose in AI.",
+    "your_day": "Your day",
+    "shots_hint": "Optional. Only the window in front, only at story moments. They never leave this PC and are never sent to any AI.",
+    "shots_enable_hint": "A new file, a rabbit hole, the middle of a long focus, late nights. Private text is blurred before saving.",
+    "never_shot": "Never screenshot",
+    "never_shot_hint": "Password managers, banking, messaging and private windows are always skipped. Add your own apps and titles.",
+    "apps_titles": "{apps} apps · {titles} titles",
+    "max_hint": "3–6 are kept per episode; the rest are deleted.",
+    "meetings": "Meetings and videos",
+    "passive": "Watching, not idle",
+    "passive_hint": "Time in these apps or windows counts as a meeting or a video, even without typing.",
+    "passive_apps": "Apps (one per line)",
+    "passive_titles": "Window titles that contain (one per line)",
+    "writes": "Who writes the words",
+    "writes_hint": "The storyteller only sees scrubbed facts, and every number it writes is checked. Now:",
+    "look": "Language and look",
+    "theme": "Theme",
+    "theme_hint": "Automatic follows Windows.",
+    "mornings": "Every morning",
+    "toast": "Tell me when it’s ready",
+    "toast_hint": "A Windows notification with the episode’s title.",
+    "repair": "Health and repair",
+    "health_hint": "Recorder, pipeline, storyteller, speech model and phone, with a fix for each. Opens its own page.",
+    "open": "Open",
+    "file": "Settings file (readable in Notepad)",
+    "reset_hint": "Your current file is kept as a backup.",
+    "reset": "Reset",
+    "reset_confirm": "Reset everything?",
+    "toml_only": "Only in pipestory.toml",
+    "toml_hint": "Rarely changed. Edit the file in Notepad; Settings reads it again when you open it.",
+    "toml_poll": "How often the recorder looks (seconds)",
+    "toml_idle": "Idle after (seconds without input)",
+    "toml_retention": "Raw events kept for (days)",
+    "toml_max_minutes": "Longest voice note (minutes)"
+   }
   },
   "language": {
    "legend": "Language",
@@ -1208,6 +1312,81 @@
    "use_for": "Use my style for",
    "preview_voice": "Storyteller for the preview",
    "preview": "Preview with my style"
+  },
+  "nav": {
+   "menu": "Menu",
+   "search": "Search episodes and cast",
+   "notifications": "Notifications",
+   "your_menu": "Your menu",
+   "home": "Home",
+   "library": "Library",
+   "stats": "Stats",
+   "notes": "Notes",
+   "cast": "Cast",
+   "cast_more": {
+    "one": "and {count} more in your episodes",
+    "other": "and {count} more in your episodes"
+   },
+   "in_latest": "in the newest episode",
+   "phone": "Phone",
+   "phone_synced": "Last sync {when}",
+   "phone_unpaired": "No phone paired yet",
+   "alert_ready": "Episode {n} is ready: “{title}”",
+   "alert_template": "{date} was written by the template (no storyteller answered). Open it to rewrite.",
+   "no_alerts": "Nothing new."
+  },
+  "feed": {
+   "tabs": "Episodes",
+   "latest": "Latest",
+   "starred": "Starred",
+   "saved": "Saved",
+   "new": "New",
+   "on_screen": "On screen",
+   "notes": {
+    "one": "{count} note",
+    "other": "{count} notes"
+   },
+   "template": "Template, rewrite?",
+   "save": "Save to read again",
+   "unsave": "Remove from saved",
+   "saved_empty": "Save an episode with the bookmark to read it again later.",
+   "library_lede": "Your proud moments and the episodes you saved.",
+   "in_episodes": {
+    "one": "in {count} episode",
+    "other": "in {count} episodes"
+   },
+   "found": {
+    "one": "{count} episode found",
+    "other": "{count} episodes found"
+   },
+   "no_results": "No episode matches.",
+   "rail": "Today",
+   "note_title": "Write today’s note",
+   "note_text": "Your words make the story true. What happened off screen today? It becomes part of the next episode.",
+   "note_button": "Record or type a note",
+   "see_lookback": "See all in Looking back",
+   "this_week": "This week",
+   "week_label": "Screen time this week, Monday to Sunday: {time}",
+   "week_total": {
+    "one": "{time} on screen over {count} day",
+    "other": "{time} on screen over {count} days"
+   },
+   "on_this_day": "On this day",
+   "hours": "{h} h {m} min",
+   "minutes": "{m} min"
+  },
+  "reader": {
+   "season_label": "This season",
+   "week": "Week {week}",
+   "in_this_episode": "In this episode",
+   "appearances": {
+    "one": "{count} episode",
+    "other": "{count} episodes"
+   }
+  },
+  "notespage": {
+   "lede": "Every voice and text note of the last 60 days, with its episode.",
+   "empty": "No notes yet. Record one: it becomes part of the next episode."
   }
  },
  "souls": {
@@ -1380,6 +1559,10 @@
    "record_first": "Record a note first.",
    "empty_note": "The note is empty.",
    "no_camera": "The camera is only available in the Android app."
+  },
+  "library_hint": "Episodes you starred on your PC (the episode or one of its acts).",
+  "drawer": {
+   "last_sync": "Last sync {when}"
   }
  },
  "tray": {

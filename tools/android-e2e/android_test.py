@@ -220,7 +220,7 @@ class Run:
         self.expect(len(devs) == 1 and devs[0]["device_id"].startswith("android-"), "the PC lists one paired phone")
         p.wait("!!document.querySelector('[data-testid=usage-card]')", "the Usage Access card")
         p.wait("document.body.innerText.includes('No episodes yet')", "the first sync to finish", 60)
-        self.shot("episodes-empty-usage-card", self.has("Episodes", "Add your phone time to the story?", "Open Usage Access", "No episodes yet")
+        self.shot("episodes-empty-usage-card", self.has("Home", "Library", "Add your phone time to the story?", "Open Usage Access", "No episodes yet")
                   + [f"PC lists {devs[0]['name']}"])
 
         # 2. the user allows Usage Access (system settings page; granted with appops here)
@@ -236,7 +236,7 @@ class Run:
         self.expect(q["queued"] == 15, "15 simulated phone sessions queued (test hook)")
 
         # 3. a text note
-        p.click("Note")
+        p.tap("[data-tab=note]")
         self.screen("note")
         p.fill("#noteday", day)
         p.fill("#notetext", "The long scroll was after a hard day; the 95 minutes was lunch with the team.")
@@ -245,7 +245,7 @@ class Run:
         self.shot("note", self.has("Your voice completes the story", "Record", "Text note", "Saved. It goes to your PC with the next sync."))
 
         # 4. sync
-        p.click("Sync")
+        p.tap("[data-tab=sync]")
         self.screen("sync")
         p.click("Sync now")
         p.wait("document.body.innerText.includes('Sent ')", "the sync result", 90)
@@ -289,14 +289,14 @@ class Run:
         self.expect(any(x["key"] == "phone" for x in data_page["metrics"]), "phone time is a Data metric")
 
         # 6. the phone reads it
-        p.click("Episodes")
+        p.tap("[data-tab=episodes]")
         self.screen("episodes")
         # the tab syncs once by itself when it opens; Refresh is disabled until that finishes
         p.wait("[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Refresh' && !b.disabled)", "Refresh enabled", 90)
         p.click("Refresh")
         p.wait("document.body.textContent.includes('Episode 1')", "the episode in the list", 90)
         self.shot("episodes", self.has("Episode 1", ep["title"]))
-        p.eval("[...document.querySelectorAll('.eplist button')][0].click()")
+        p.eval("document.querySelector('.eplist [data-testid=feed-card] .cbody').click()")
         self.screen("reader")
         p.wait("!!document.querySelector('[data-testid=episode] h1')", "the episode title")
         self.expect(p.eval("document.querySelector('[data-testid=episode] h1').innerText") == ep["title"], "reader shows the episode title")
@@ -324,7 +324,15 @@ class Run:
         self.screen("episodes")
 
         # 7. settings
-        p.click("Settings")
+        # 0.8: the drawer (same places as the desktop sidebar, the cast, the PC) and the Library
+        p.tap("[data-action=menu]")
+        p.wait("!!document.querySelector('.pdrawer')", "the drawer")
+        self.shot("drawer", self.has("Home", "Library", "Cast", "Sync"))
+        p.eval("document.querySelector('.pdrawer .rest').click()")
+        p.tap("[data-tab=library]")
+        self.screen("library")
+        self.shot("library", self.has("Library", "Episodes you starred on your PC"))
+        p.tap("[data-tab=settings]")
         self.screen("settings")
         self.expect(p.eval("document.querySelector('[data-testid=usage-access]').innerText") == "on", "Usage Access shows on")
         self.shot("settings", self.has("Pause phone tracking", "Usage Access", "What is collected", "Never collected", "Unpair from this PC"))
@@ -350,7 +358,7 @@ class Run:
         p.tap("[data-action=refresh]")
         p.wait(f"document.body.textContent.includes({json.dumps(ep['title'])})", "the Indonesian episode in the list", 90)
         self.shot("id-episodes", self.has("Episode", "Segarkan", ep["title"], "Diceritakan oleh Mbak Senja"))
-        p.eval("[...document.querySelectorAll('.eplist button')][0].click()")
+        p.eval("document.querySelector('.eplist [data-testid=feed-card] .cbody').click()")
         self.screen("reader")
         p.wait(f"document.querySelector('[data-testid=episode] h1')?.innerText === {json.dumps(ep['title'])}", "the Indonesian episode")
         self.shot("id-reader", self.has(ep["title"], "Sebelumnya di PipeStory", "Diceritakan oleh Mbak Senja", "Di HP", "Semua episode"))
