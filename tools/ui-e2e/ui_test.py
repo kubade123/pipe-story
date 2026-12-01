@@ -510,8 +510,10 @@ class UiTest:
         assert self.one("#llm-url").get_attribute("value") == "", "an address is filled in for Claude"
         assert not self.one("#llm-url").is_displayed(), "the custom endpoint should start closed"
         self.save_settings()
-        llm = tomllib.loads((DATA / "pipestory.toml").read_text(encoding="utf-8"))["llm"]
-        assert llm["provider"] == "anthropic", llm
+        # "Saved." may still be the previous save's: wait for the file itself
+        read = lambda: tomllib.loads((DATA / "pipestory.toml").read_text(encoding="utf-8"))["llm"]  # noqa: E731
+        self.wait(lambda: read().get("provider") == "anthropic", 30, "provider = anthropic in pipestory.toml")
+        llm = read()
         assert "base_url" not in llm and "base_url" not in llm.get("anthropic", {}), f"an address saved for Claude: {llm}"
         assert "localhost:11434" not in str(llm.get("anthropic", {})), llm
         print(f"  pipestory.toml [llm]: provider = anthropic, [llm.anthropic] = {llm.get('anthropic')}, [llm.ollama] = {llm.get('ollama')}")
@@ -542,6 +544,7 @@ class UiTest:
         self.settings_tab("ai")
         self.click(self.d.find_element(By.XPATH, "//label[.//input[@name='provider' and @value='none']]"))
         self.save_settings()
+        self.wait(lambda: read().get("provider") == "none", 30, "provider = none in pipestory.toml")
 
     def hidden_field_error(self) -> None:
         """0.7 (owner's bug: "fields marked in red" but none visible): an invalid value in a
