@@ -630,7 +630,7 @@ class UiTest:
         self.shot("collector-restarted")
         # M3: pause and resume (the tray uses the same commands)
         self.click(self.button("Pause 15 min"))
-        self.wait(lambda: "Paused until" in self.text('[data-testid="tracking"]'), 15, "paused state")
+        self.wait(lambda: "paused until" in self.text('[data-testid="tracking"]').lower(), 15, "paused state")
         until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
         assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
         self.expect({'[data-testid="tracking"] button': 1}, 5, "Resume button")
