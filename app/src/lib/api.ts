@@ -3,7 +3,7 @@
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
 import type { PauseScope } from "./pause";
-import type { Episode, IndexEntry, MyPhoto, MyPhotos, Note, NotesProcessResult, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
+import type { Episode, IndexEntry, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
 import type {
   CloudPreview,
@@ -197,6 +197,11 @@ async function progressJob<T>(args: string[], onProgress: (e: Record<string, unk
 
 export const notesProcess = (date: string, onProgress: (e: Record<string, unknown>) => void) =>
   progressJob<NotesProcessResult>(["notes", "process", "--date", date, "--json"], onProgress);
+/** Words + paragraphs of one voice note (local files only). */
+export const notesTranscript = async (id: string) => (await cli<NoteTranscript>(["notes", "transcript", "--id", id])).data;
+/** An older note (no word timing): transcribe its 16 kHz WAV again, keep text and insights. */
+export const notesRetime = (date: string, id: string, onProgress: (e: Record<string, unknown>) => void) =>
+  progressJob<NotesProcessResult>(["notes", "process", "--date", date, "--retime", id, "--json"], onProgress);
 export const voiceSetup = (model: string, onProgress: (e: Record<string, unknown>) => void) =>
   progressJob<VoiceStatus>(["voice", "setup", "--model", model], onProgress);
 
@@ -206,7 +211,10 @@ export async function writeNoteAudio(date: string, stem: string, ext: string, da
 }
 
 export async function readNoteAudio(date: string, file: string): Promise<{ mime: string; data: string }> {
-  if (!inTauri()) throw new Error(t("ui.errors.needs_app"));
+  if (!inTauri()) {
+    if (file === "demo.wav") return mock.demoAudio();  // browser preview of the demo week
+    throw new Error(t("ui.errors.needs_app"));
+  }
   return invoke("read_note_audio", { date, file });
 }
 

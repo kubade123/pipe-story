@@ -766,7 +766,16 @@
    "need_model_3": " (change it in Settings → Voice notes). It is downloaded, checked and kept on this PC.",
    "downloading": "Downloading",
    "of_mb": "{done} of {total} MB",
-   "download": "Download the speech model ({mb} MB)"
+   "download": "Download the speech model ({mb} MB)",
+   "listen": "Listen with transcript",
+   "sync_words": "Sync words with audio",
+   "syncing": "Matching words to the audio… (runs on this PC)",
+   "sync_hint": "This recording was transcribed before words were timed. Match them once to follow along.",
+   "transcript": "Transcript",
+   "pause": "Pause",
+   "seek_to": "Jump to {time}",
+   "speed": "Speed",
+   "synced_failed": "Could not time the words: {error}"
   },
   "health": {
    "title": "Health check",

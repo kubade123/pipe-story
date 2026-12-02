@@ -4,6 +4,7 @@
   // Opus/WebM plus a 16 kHz WAV for local transcription (whisper.cpp), then the
   // pipeline writes the scrubbed transcript, mood, promises and corrections.
   import { onMount } from "svelte";
+  import TranscriptPlayer from "./TranscriptPlayer.svelte";
   import {
     notesAddText, notesAddVoice, notesDelete, notesList, notesProcess, readNoteAudio, voiceSetup, voiceStatus, writeNoteAudio,
   } from "./api";
@@ -25,7 +26,7 @@
   let error: Msg | string = $state("");
   let needModel: VoiceStatus | null = $state(null);
   let download: { what: string; pct: number; done: number; total: number } | null = $state(null);
-  let players: Record<string, string> = $state({});
+  let listening: Record<string, boolean> = $state({});
   let converting = new Set<string>();
 
 
@@ -150,15 +151,6 @@
     }
   }
 
-  async function play(n: Note) {
-    try {
-      const a = await readNoteAudio(date, n.audio!);
-      players[n.note_id] = URL.createObjectURL(new Blob([fromBase64(a.data) as BlobPart], { type: a.mime }));
-    } catch (e) {
-      error = String(e);
-    }
-  }
-
   let confirmDelete: string | null = $state(null);
 
   async function remove(n: Note) {
@@ -168,7 +160,6 @@
     }
     confirmDelete = null;
     await notesDelete(n.note_id);
-    if (players[n.note_id]) URL.revokeObjectURL(players[n.note_id]);
     await refresh();
   }
 
@@ -176,7 +167,6 @@
     refresh();
     return () => {
       cancel();
-      Object.values(players).forEach((u) => URL.revokeObjectURL(u));
     };
   });
 </script>
@@ -195,7 +185,9 @@
         {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{t(`ui.notes.mood.${n.mood}`)}</span>{/if}
         <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? t("ui.notes.delete_confirm") : t("ui.notes.delete")}</button>
       </header>
-      {#if n.text}
+      {#if n.audio && listening[n.note_id]}
+        <!-- the player below shows the transcript -->
+      {:else if n.text}
         <blockquote>{n.text}</blockquote>
       {:else if n.state === "audio_deleted"}
         <p class="hint">{t("ui.notes.audio_deleted")}</p>
@@ -205,11 +197,7 @@
       {#if n.promises.length}<p class="promise"><b>{t("ui.notes.promised")}</b> {n.promises.join(" · ")}</p>{/if}
       {#if n.corrections.length}<p class="promise"><b>{t("ui.notes.for_the_record")}</b> {n.corrections.join(" · ")}</p>{/if}
       {#if n.audio}
-        {#if players[n.note_id]}
-          <audio controls src={players[n.note_id]}></audio>
-        {:else}
-          <button type="button" class="btn" onclick={() => play(n)}>▶ {t("ui.notes.play")}</button>
-        {/if}
+        <TranscriptPlayer {date} note={n} onopened={() => (listening[n.note_id] = true)} onerror={(e) => (error = e)} />
       {/if}
     </article>
   {/each}
@@ -262,7 +250,6 @@
   .mood-negative { color: var(--a-3); }
   .mood-positive { color: var(--a-5); }
   .promise { margin: 0; font-size: .9rem; }
-  audio { width: 100%; }
   .recbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: .8rem; }
   .recbar .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--a-3); animation: pulse 1s infinite alternate; }
   @keyframes pulse { to { opacity: .3; } }

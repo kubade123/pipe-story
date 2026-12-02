@@ -6,7 +6,8 @@ Per note `<stem>` in `media/<story_date>/`:
     <stem>.json             the note (desktop app, or another device)
     <stem>.<audio ext>      voice notes: the recording (kept keep_audio_days)
     <stem>.16k.wav          16 kHz mono WAV for whisper (made by the app; deleted after)
-    <stem>.transcript.json  {"text", "language", "model", "engine"} (raw transcript, kept)
+    <stem>.transcript.json  {"text", "language", "model", "engine", "words"?} (raw transcript, kept;
+                            words = [{"w", "start", "end"}] in seconds, for the synced player; local only)
     <stem>.insights.json    scrubbed text + mood / promises / corrections (kept)
 
 Only the scrubbed text ever reaches a model (local or, when allowed and approved,
@@ -288,20 +289,24 @@ def insights_for(home: Path, cfg: Config, n: dict, log) -> dict:
 # ------------------------------------------------------------ processing --
 
 
-def process(home: Path, cfg: Config, d: date | None = None, log=print, progress=lambda e: None, transcribe: bool = True) -> dict:
+def process(home: Path, cfg: Config, d: date | None = None, log=print, progress=lambda e: None, transcribe: bool = True, retime: str | None = None) -> dict:
     """Transcribe voice notes that have a 16 kHz WAV (or are WAV) and no transcript
-    yet, then write insights for every note without them. No DuckDB access."""
+    yet, then write insights for every note without them. No DuckDB access.
+
+    `retime` = a note_id whose transcript has no word timing yet (made before 0.17):
+    transcribe its audio again and add only the words; the stored text and insights stay."""
     from . import whisper  # noqa: PLC0415
 
     vc = voice_cfg(cfg)
-    res = {"notes": 0, "transcribed": 0, "insights": 0, "needs_conversion": [], "needs_model": False, "errors": []}
+    res = {"notes": 0, "transcribed": 0, "retimed": 0, "insights": 0, "needs_conversion": [], "needs_model": False, "errors": []}
     for n in scan(home, d):
         if n.get("problems"):
             res["errors"].append(f"{n['stem']}: {'; '.join(n['problems'])}")
             continue
         res["notes"] += 1
         dd = Path(n["dir"])
-        if n["kind"] == "voice" and n.get("transcript") is None:
+        redo = bool(retime) and n["note_id"] == retime and n["kind"] == "voice" and n.get("transcript") is not None and not n["transcript"].get("words")
+        if n["kind"] == "voice" and (n.get("transcript") is None or redo):
             wav = dd / f"{n['stem']}.16k.wav"
             if not wav.exists() and str(n.get("audio", "")).lower().endswith(".wav") and n["audio_exists"]:
                 wav = dd / n["audio"]
@@ -321,17 +326,34 @@ def process(home: Path, cfg: Config, d: date | None = None, log=print, progress=
             except whisper.WhisperError as e:
                 res["errors"].append(f"{n['stem']}: {e}")
                 continue
-            _atomic_json(dd / f"{n['stem']}.transcript.json", t.to_json())
+            if redo:
+                if not t.words:
+                    res["errors"].append(f"{n['stem']}: the speech model returned no word timing")
+                    continue
+                out = dict(n["transcript"]) | {"words": t.words, "words_model": t.model}
+            else:
+                out = t.to_json()
+            _atomic_json(dd / f"{n['stem']}.transcript.json", out)
             if wav.name.endswith(".16k.wav"):
                 wav.unlink(missing_ok=True)
             n["transcript"] = t.to_json()
-            res["transcribed"] += 1
+            res["retimed" if redo else "transcribed"] = res.get("retimed" if redo else "transcribed", 0) + (0 if not redo else 1) if redo else res["transcribed"] + 1
             log(f"  transcribed {n['stem']} ({t.language}, {len(t.text)} characters)")
         if n.get("insights") is None and (n["kind"] == "text" or n.get("transcript") is not None):
             ins = insights_for(home, cfg, n, log)
             _atomic_json(dd / f"{n['stem']}.insights.json", ins)
             res["insights"] += 1
     return res
+
+
+def transcript_view(home: Path, note_id: str) -> dict | None:
+    """The synced-transcript data of one note (words + paragraphs). Raw words, shown only on this PC."""
+    from .transcript import view  # noqa: PLC0415
+
+    for n in scan(home):
+        if n.get("note_id") == note_id and not n.get("problems"):
+            return view(n.get("transcript")) | {"note_id": note_id, "duration_sec": n.get("duration_sec")}
+    return None
 
 
 def listing(home: Path, cfg: Config, d: date) -> list[dict]:
@@ -350,6 +372,7 @@ def listing(home: Path, cfg: Config, d: date) -> list[dict]:
             "time": local.strftime("%H:%M"), "duration_sec": n.get("duration_sec"), "audio": n.get("audio") if n["audio_exists"] else None,
             "text": ins.get("text_scrubbed"), "mood": ins.get("mood"), "promises": ins.get("promises", []), "corrections": ins.get("corrections", []),
             "language": ins.get("language"), "state": state,
+            "timed": bool((n.get("transcript") or {}).get("words")),
         })
     return out
 
