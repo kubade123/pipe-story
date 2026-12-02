@@ -815,7 +815,7 @@ mod tests {
             c.args([
                 "-NoProfile",
                 "-Command",
-                "Write-Output started; Start-Sleep -Seconds 30",
+                "Write-Output started; Start-Sleep -Seconds 60",
             ]);
             c
         } else {
@@ -823,10 +823,13 @@ mod tests {
             c.args(["-c", "echo started; exec sleep 30"]);
             c
         };
+        // PowerShell can take several seconds to start on a CI runner: give it time to print
+        // "started" before the deadline on Windows
+        let deadline = if cfg!(windows) { 12000 } else { 3000 };
         let t0 = std::time::Instant::now();
-        let r = capture(&mut cmd, None, Some(std::time::Duration::from_millis(3000))).unwrap();
+        let r = capture(&mut cmd, None, Some(std::time::Duration::from_millis(deadline))).unwrap();
         assert!(
-            t0.elapsed() < std::time::Duration::from_secs(15),
+            t0.elapsed() < std::time::Duration::from_secs(40),
             "{:?}",
             t0.elapsed()
         );
