@@ -921,8 +921,13 @@ class UiTest:
         said = self.text('[data-testid="note"][data-kind="voice"] blockquote')
         print(f"  voice note transcript: {said[:120]!r}")
         assert "country" in said.lower(), f"unexpected transcript {said!r}"
-        self.click(self.button("▶ Play"))
+        self.click(self.one('[data-testid="note"][data-kind="voice"] [data-testid="tp-open"]'))
         self.wait(lambda: self.css('[data-testid="note"][data-kind="voice"] audio'), 20, "the audio player")
+        # the transcript is word-timed (whisper.cpp tokens) and follows the audio
+        self.wait(lambda: self.css('[data-testid="tp-words"] button.w'), 20, "the synced transcript words")
+        spoken = self.text('[data-testid="tp-words"]').lower()
+        assert "country" in spoken and self.css('[data-testid="tp-time"]'), spoken
+        self.click(self.css('[data-testid="tp-words"] button.w')[-1])  # click a word: seek and play
         dur = self.d.execute_script("const a = document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"] audio'); return new Promise(r => { if (a.readyState >= 1) r(a.duration); else a.onloadedmetadata = () => r(a.duration); setTimeout(() => r(-1), 5000); });")
         print(f"  playback: audio element with {dur} s")
         self.d.execute_script("document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"]').scrollIntoView({block: 'center'})")
