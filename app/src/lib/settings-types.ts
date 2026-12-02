@@ -53,7 +53,7 @@ export interface SettingsValues {
   llm: LlmValues;
   narrator: { default_voice: string; id_register?: "auto" | "aku-kamu" | "gue-lo" };
   notify?: { toast?: boolean };
-  app?: { autostart?: boolean; morning_time?: string };
+  app?: { autostart?: boolean; morning_time?: string; nudge?: boolean; nudge_time?: string; autostart_asked?: boolean };
   screenshots?: {
     enabled?: boolean;
     max_per_day?: number;

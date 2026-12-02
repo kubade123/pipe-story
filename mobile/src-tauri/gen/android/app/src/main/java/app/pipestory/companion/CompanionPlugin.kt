@@ -46,6 +46,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     if (store.paired) Sync.schedule(activity)
     // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
     if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
+    Nudge.schedule(activity)
   }
 
   private fun work(invoke: Invoke, f: () -> JSONObject) {
@@ -84,6 +85,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("queued_usage", store.queued("usage").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("events").length() }.getOrDefault(0) })
       .put("queued_notes", store.queuedCount("note"))
       // 0.15 music
+      .put("nudge", store.nudge)
+      .put("nudge_time", store.nudgeTime)
       .put("music", store.music)
       .put("music_access", MediaListener.hasAccess(activity))
       .put("pc_music", store.pcMusic ?: JSONObject.NULL)
@@ -267,6 +270,25 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /** Notification access is a special permission: the system settings page, PipeStory's entry if possible. */
+  /** 0.17 `{on, time}`: the daily reminder. */
+  @Command
+  fun setNudge(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    store.nudge = a.optBoolean("on", true)
+    val t = a.optString("time", "")
+    if (Nudge.parse(t) != null) store.nudgeTime = t.trim().padStart(5, '0')
+    Nudge.schedule(activity)
+    state()
+  }
+
+  /** 0.17 true once after a tap on the daily notification: the UI then opens today's episode. */
+  @Command
+  fun takeOpen(invoke: Invoke) = work(invoke) {
+    val open = Nudge.openRequested
+    Nudge.openRequested = false
+    JSONObject().put("open", open)
+  }
+
   @Command
   fun openNotificationAccess(invoke: Invoke) {
     activity.runOnUiThread {
@@ -367,7 +389,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setStrings(invoke: Invoke) = work(invoke) {
     val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
     val e = store.prefs.edit()
-    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
     e.apply()
     JSONObject().put("ok", true)
   }

@@ -20,6 +20,7 @@
   "denylist_domains": {"input": "pv-doms", "section": "privacy", "label": "ui.settings.privacy.domains"},
   "work_allowlist_domains": {"input": "pv-work", "section": "privacy", "label": "ui.settings.privacy.work"},
   "internal_hostnames": {"input": "pv-int", "section": "privacy", "label": "ui.settings.privacy.internal"},
+  "app.nudge_time": {"input": "a-nudge-time", "section": "app", "label": "ui.settings.app.nudge_at"},
   "app.morning_time": {"input": "a-morning", "section": "app", "label": "ui.settings.app.morning", "required": true},
   "voice.whisper_model": {"input": "v-model", "section": "voice", "label": "ui.settings.voice.model"},
   "voice.keep_audio_days": {"input": "v-keep", "section": "voice", "label": "ui.settings.voice.keep", "required": true},

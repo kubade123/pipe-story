@@ -14,11 +14,14 @@ variable, `--no-toast`, and on non-Windows systems."""
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
+
+from ..config import Paths
 
 POWERSHELL_AUMID = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe"
 APP_AUMID = "app.pipestory.desktop"
@@ -113,6 +116,31 @@ def failure_toast(cfg, d, log=print) -> bool:
         return False
     installed = app_installed()
     return _show(failure_xml(d, "pipestory://health"), sender(installed, aumid_registered()), "pipestory://health", log)
+
+
+def nudge_xml(target: str) -> str:
+    from .. import i18n  # noqa: PLC0415
+
+    return (
+        f"<toast activationType=\"protocol\" launch={quoteattr(target)}>"
+        "<visual><binding template=\"ToastGeneric\">"
+        f"<text>{escape(i18n.t('toast.nudge'))}</text>"
+        "</binding></visual></toast>"
+    )
+
+
+def nudge_toast(cfg, d, log=print, home=None) -> bool:
+    """0.17 daily nudge: "Your story for today is ready"; a tap opens that day's episode."""
+    if not enabled(cfg):
+        return False
+    installed = app_installed()
+    target = f"pipestory://episode/{d}"
+    if not installed and home:
+        try:
+            target = click_target(json.loads((Paths(Path(home)).episodes / f"{d}.json").read_text(encoding="utf-8")), False)
+        except (OSError, ValueError, KeyError, TypeError):
+            target = "pipestory://health"
+    return _show(nudge_xml(target), sender(installed, aumid_registered()), target, log)
 
 
 def episode_toast(cfg, doc: dict, log=print) -> bool:

@@ -346,7 +346,22 @@ describe("Settings: App (M3)", () => {
     await fireEvent.input(time, { target: { value: "07:15" } });
     await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(api.configSave).toHaveBeenCalled());
-    expect(api.configSave.mock.calls[0][0].app).toEqual({ autostart: false, morning_time: "07:15" });
+    expect(api.configSave.mock.calls[0][0].app).toEqual({ autostart: false, morning_time: "07:15", nudge: true, nudge_time: "21:00" });
+  });
+
+  it("daily reminder: on at 21:00 by default, time can change, or switch it off", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings);
+    const on = (await screen.findByLabelText(/Tell me when today's story is ready/)) as HTMLInputElement;
+    expect(on.checked).toBe(true);
+    const at = screen.getByLabelText("Daily reminder at") as HTMLInputElement;
+    expect(at.value).toBe("21:00");
+    await fireEvent.input(at, { target: { value: "20:15" } });
+    await fireEvent.click(on);
+    expect(screen.queryByLabelText("Daily reminder at")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(api.configSave.mock.calls.at(-1)![0].app).toMatchObject({ nudge: false, nudge_time: "20:15" });
   });
 });
 

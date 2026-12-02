@@ -73,6 +73,8 @@
       info = await configShow();
       const v = $state.snapshot(info.values) as SettingsValues;
       v.app ??= { autostart: true, morning_time: "08:30" };
+      v.app.nudge ??= true;
+      v.app.nudge_time ??= "21:00";
       v.voice ??= { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 };
       v.language ??= { app: "auto", stories: "same" };
       v.notify ??= { toast: true };
@@ -449,6 +451,14 @@
             <Row label={t("ui.settings.app.morning")} hint={t("ui.settings.app.morning_hint")} for="a-morning" field="app.morning_time" {values} {errors}>
               <input id="a-morning" class="short" type="time" bind:value={values.app!.morning_time} />
             </Row>
+            <Row label={t("ui.settings.app.nudge")} hint={t("ui.settings.app.nudge_hint")} for="a-nudge">
+              <span class="switch"><input id="a-nudge" type="checkbox" bind:checked={values.app!.nudge} /><i></i></span>
+            </Row>
+            {#if values.app!.nudge}
+              <Row label={t("ui.settings.app.nudge_at")} for="a-nudge-time" field="app.nudge_time" {values} {errors}>
+                <input id="a-nudge-time" class="short" type="time" bind:value={values.app!.nudge_time} />
+              </Row>
+            {/if}
             <Row label={t("ui.settings.row.toast")} hint={t("ui.settings.row.toast_hint")} for="a-toast">
               <span class="switch"><input id="a-toast" type="checkbox" bind:checked={values.notify!.toast} /><i></i></span>
             </Row>

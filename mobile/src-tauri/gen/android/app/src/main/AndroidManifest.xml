@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- optional: "a new episode is ready" -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 0.17 daily reminder: arm it again after a reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- camera only for the pairing QR code (requested by the scanner itself) -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -74,6 +76,14 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- 0.17 daily reminder: the alarm, and re-arming it after a reboot -->
+        <receiver android:name=".NudgeReceiver" android:exported="false" />
+        <receiver android:name=".NudgeBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- PackageInstaller's answer for an update (not exported: only the system sends it) -->
         <receiver android:name=".UpdateReceiver" android:exported="false" />

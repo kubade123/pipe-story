@@ -26,6 +26,9 @@ export interface PhoneState {
   version: string;
   /** 0.15 music (older apps: absent) */
   music?: boolean;
+  /** 0.17 daily reminder "Your story for today is ready" (older apps: absent) */
+  nudge?: boolean;
+  nudge_time?: string;
   music_access?: boolean;
   /** the PC's answer: false = "Music on your phone" is off on the PC; null = not known yet */
   pc_music?: boolean | null;
@@ -93,6 +96,10 @@ export const setPaused = (paused: boolean) => call<PhoneState>("setPaused", { pa
 export const setPause = (scope: PauseScope, pause: boolean, minutes: number | null = null) => call<PhoneState>("setPause", { scope, pause, minutes });
 /** 0.16: what the PC says about pause, right now (app open). */
 export const pauseRefresh = () => call<PhoneState>("pauseRefresh");
+/** 0.17 the daily reminder: on/off and the time (HH:MM). */
+export const setNudge = (on: boolean, time: string) => call<PhoneState>("setNudge", { on, time });
+/** 0.17 true once after a tap on the reminder: open today's episode. */
+export const takeOpen = () => call<{ open: boolean }>("takeOpen");
 export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
@@ -115,7 +122,8 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
   const lang = setLang(resolve(pref));
   // what Android shows itself: the "episode ready" notification and the QR scanner prompt
   await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt"),
-    update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title") }).catch(() => null);
+    update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title"),
+    nudge_title: t("phone.notify.nudge_title"), nudge_channel: t("phone.notify.nudge_channel") }).catch(() => null);
   return lang;
 }
 
@@ -247,6 +255,11 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "setDeviceName":
       mock.device_name = String(args.name || mock.device_name);
       return st() as T;
+    case "setNudge":
+      Object.assign(mock, { nudge: Boolean(args.on), nudge_time: /^\d{2}:\d{2}$/.test(String(args.time)) ? String(args.time) : mock.nudge_time });
+      return st() as T;
+    case "takeOpen":
+      return { open: false } as T;
     case "setMusic":
       mock.music = Boolean(args.on);
       if (!mock.music) mock.queued_songs = 0;

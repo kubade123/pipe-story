@@ -469,6 +469,9 @@ def cmd_lookback(home, a) -> int:
         elif a.action == "onthisday":
             d = resolve_date(a.date or "today", home)
             _out({"date": d.isoformat(), "episodes": lb.on_this_day(home, d), "stars": lb.stars_for(home, d)})
+        elif a.action == "agotoday":
+            d = resolve_date(a.date or "today", home)
+            _out({"date": d.isoformat(), "ago": lb.ago_today(home, d)})
         elif a.action == "periods":
             _out(lb.periods(home))
         elif a.action in ("shelf", "stars"):
@@ -483,6 +486,27 @@ def cmd_lookback(home, a) -> int:
         _out({"ok": False, "message": str(e)})
         return 2
     return 0
+
+
+def cmd_search(home, a) -> int:
+    """0.17 search over every episode (search.py): JSON, local only."""
+    from . import search
+
+    _out(search.search(home, " ".join(a.query), a.limit))
+    return 0
+
+
+def cmd_nudge(home, a) -> int:
+    from .nudge import nudge
+    from .timeutil import parse_utc
+
+    log = (lambda *x: print(*x, file=sys.stderr)) if a.json else print
+    res = nudge(home, parse_utc(a.now) if a.now else None, log=log, toast=not a.no_toast)
+    if a.json:
+        _out(res)
+    else:
+        print(f"nudge: {res['action']}" + (f" ({res['date']})" if res.get("date") else ""))
+    return 1 if res["action"] == "failed" else 0
 
 
 def cmd_stats(home, a) -> int:
@@ -742,7 +766,7 @@ def _main(argv: list[str] | None, home) -> int:
     ph.add_argument("--gamebar", help="add/dismiss: the name of a suggested Xbox Game Bar capture")
     ph.add_argument("--no-suggestions", action="store_true", help="mine: skip the Game Bar folder")
     lb = sub.add_parser("lookback", help="looking back: onthisday, periods, summary (week/month/year), shelf")
-    lb.add_argument("action", choices=["onthisday", "periods", "summary", "shelf", "stars"])
+    lb.add_argument("action", choices=["onthisday", "agotoday", "periods", "summary", "shelf", "stars"])
     lb.add_argument("--date")
     lb.add_argument("--week")
     lb.add_argument("--month")
@@ -787,6 +811,13 @@ def _main(argv: list[str] | None, home) -> int:
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
     mo.add_argument("--no-toast", action="store_true")
+    nu = sub.add_parser("nudge", help="the daily 'your story for today is ready' notification: build today's episode if needed, notify once (JSON with --json)")
+    nu.add_argument("--json", action="store_true")
+    nu.add_argument("--now", help="pretend it is this UTC time (tests)")
+    nu.add_argument("--no-toast", action="store_true")
+    se = sub.add_parser("search", help="search all episodes: title, story, apps, photo captions, notes and transcripts (JSON)")
+    se.add_argument("query", nargs="+")
+    se.add_argument("--limit", type=int, default=30)
     so = sub.add_parser("soul", help="your own storytellers: list, show, save (JSON on stdin), delete, duplicate, import, export, preview (JSON on stdin)")
     so.add_argument("action", choices=["list", "show", "save", "delete", "duplicate", "import", "export", "preview"])
     so.add_argument("--slug", help="the storyteller's file name (show, save over, delete, duplicate, export)")
@@ -824,6 +855,10 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_secret(a)
     if a.cmd == "morning":
         return cmd_morning(home, a)
+    if a.cmd == "nudge":
+        return cmd_nudge(home, a)
+    if a.cmd == "search":
+        return cmd_search(home, a)
     if a.cmd == "soul":
         return cmd_soul(home, a)
     if a.cmd == "style":

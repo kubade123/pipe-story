@@ -30,6 +30,9 @@ pub const CALLS: &[&str] = &[
     "setDeviceName",
     // 0.13 music
     "setMusic",
+    // 0.17 daily reminder
+    "setNudge",
+    "takeOpen",
     "openNotificationAccess",
     "recordStart",
     "recordStop",

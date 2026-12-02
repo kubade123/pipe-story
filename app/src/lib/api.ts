@@ -250,6 +250,14 @@ export type Periods = Record<"weeks" | "months" | "years", { key: string; episod
 
 export const onThisDay = async (date: string) =>
   (await cli<{ date: string; episodes: Brief[]; stars: { episode: boolean; acts: string[] } }>(["lookback", "onthisday", "--date", date])).data;
+/** 0.17 "a month / a year ago today": the episodes of exactly those days, if any. */
+export interface AgoItem extends Brief { kind: "month" | "year"; n: number }
+export const agoToday = async () => (await cli<{ date: string; ago: AgoItem[] }>(["lookback", "agotoday", "--date", "today"])).data.ago;
+
+/** 0.17 search over every episode: title, story, apps, photo captions, notes and transcripts. */
+export type HitKind = "title" | "story" | "app" | "caption" | "note";
+export interface SearchHit { date: string; episode_no: number | null; title: string | null; kind: HitKind; kinds: HitKind[]; snippet: string }
+export const searchAll = async (query: string) => (await cli<{ query: string; results: SearchHit[] }>(["search", query])).data.results;
 export const periodsList = async () => (await cli<Periods>(["lookback", "periods"])).data;
 export const shelfList = async () => (await cli<{ shelf: ShelfItem[] }>(["lookback", "shelf"])).data.shelf;
 export const summaryFor = async (kind: "week" | "month" | "year", key: string) => (await cli<Summary>(["lookback", "summary", `--${kind}`, key])).data;
