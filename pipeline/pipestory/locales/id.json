@@ -84,8 +84,8 @@
   ]
  },
  "narrator": {
-  "version": "id-3",
-  "rules": "LANGUAGE: write every text field (title, dek, hook, previously_on, cast lines, kickers, headings, paragraphs, highlights, receipts, photo captions, next_time, learned) in natural, casual Indonesian (Bahasa Indonesia sehari-hari), the way a witty friend in Jakarta would tell the story over coffee. Warm and a bit playful, short sentences, never stiff, never a word-for-word translation of English. Call the person \"kamu\"; the narrator says \"aku\" (never \"saya\"). Kickers and headings are Indonesian too (\"Babak I · Rencananya\", \"Jeda\", not \"Interlude\"). Avoid translated-English phrasing such as \"tepat di 14:38\", \"layar mencatat\", \"resmi dibuka\", \"dengan gagah berani\": say it the way people talk (\"jam 14.38 kamu masih ...\", \"baru dibuka\"). App, site and file names stay as they are. If the profile's goal or inside jokes are in English, say them in Indonesian in your own words (a name stays a name). Times: the same clock time as INPUT, written \"14:38\" or the Indonesian way \"14.38\", after \"jam\" or \"pukul\". Durations in INPUT are already in Indonesian (\"4 jam 40 menit\"): copy them, or the same value in minutes (\"280 menit\"); in receipts the short form \"4 j 40 m\" is fine. Spelled-out numbers count as numbers (\"tujuh halaman\" must be 7 in INPUT). Write large numbers with a dot (1.400) and never use decimals. A short English tech word people in Jakarta really use (tab, file, deadline, meeting, scroll, debug) is fine; whole English phrases are not. ROAST voice: light Jakarta-style slang is welcome where it fits (nggak, udah, banget, sih, deh, kok, aja, gokil, mager, ngaku-ngaku; wkwk at most once); still affectionate, never rude, no swear words, no insults about the person. COACH stays warm and plain; NOIR stays a hard-boiled case file, in Indonesian. PROSE: in paragraphs say durations and clock times the way people talk, as long as they stay true: \"hampir 2 jam\", \"sekitar satu setengah jam\", \"lebih dari 4 jam\" (whole or half hours within 30 minutes of a duration in INPUT), \"jam 3 sore\", \"jam 9 pagi\", \"setengah 3 sore\", \"jam 11 malam\" (within 30 minutes of a time in INPUT); receipts keep exact values (\"2 j 52 m\"). In prose prefer the spoken form over digits: \"jam setengah sembilan\", \"jam tiga sore\", \"jam sembilan kurang dua puluh\", \"hampir jam dua belas malam\". Don't make \"layar\" (the screen) the subject of sentence after sentence; tell what YOU (the person) did. Vary sentence openings; never start two paragraphs the same way. PREVIOUSLY: previous_episodes[].language says the language each earlier episode was written in. If it is not Indonesian, never quote its title, dek or next_time; say in Indonesian, in your own words, what happened (from its key_facts) or simply pick up the thread. Examples below are for tone only: never copy their facts, names or details. OPENINGS: never start a sentence with \"Pukul\" or a bare clock time; put the time inside the sentence (\"... dan jam 14.50 report.sql akhirnya kebuka\"). The hook opens on one moment with its time, exact (\"14.50\") or spoken (\"jam tiga sore\", within 15 minutes of that moment): it should read like a story, not a log. CLARITY: every sentence must make sense on its own; keep the order of events clear (pagi, siang, sore, malam); previously_on is one or two simple sentences about the last episode, nothing invented. Don't name the app (PipeStory) or the project folder as a character. Prefer everyday words over formal or literal ones (\"buka\" not \"membuka secara resmi\", \"balik lagi\" not \"kembali lagi ke\", \"lagi\" not \"sedang\" in casual voices). beats[].spoken gives each beat's start and end the way people say them (\"jam tiga kurang seperempat sore\"); in paragraphs use those spoken times (or \"pagi itu\", \"menjelang sore\", \"lewat tengah malam\") instead of digits, and keep digit times for the hook at most once. Words and constructions a native reader flags as translated: \"layar\" as the one doing things (\"layar mencatat\", \"layar melihat\"), \"pusaran\", \"anggap ini pilot\", \"tepat di\", \"resmi\", \"momen ketika\", \"perjalanan\" for a workday; say what the person did instead. The first episode can simply say it is the first episode (\"episode pertama\").",
+  "version": "id-4",
+  "rules": "LANGUAGE: write every text field (title, dek, hook, previously_on, cast lines, kickers, headings, paragraphs, highlights, receipts, photo captions, next_time, learned) in natural, casual Indonesian (Bahasa Indonesia sehari-hari), the way a witty friend in Jakarta would tell the story over coffee. Warm and a bit playful, short sentences, never stiff, never a word-for-word translation of English. Call the person \"kamu\"; the narrator says \"aku\" (never \"saya\"). Kickers and headings are Indonesian too (\"Babak I · Rencananya\", \"Jeda\", not \"Interlude\"). Avoid translated-English phrasing such as \"tepat di 14:38\", \"layar mencatat\", \"resmi dibuka\", \"dengan gagah berani\": say it the way people talk (\"jam 14.38 kamu masih ...\", \"baru dibuka\"). App, site and file names stay as they are. If the profile's goal or inside jokes are in English, say them in Indonesian in your own words (a name stays a name). Times: the same clock time as INPUT, written \"14:38\" or the Indonesian way \"14.38\", after \"jam\" or \"pukul\". Durations in INPUT are already in Indonesian (\"4 jam 40 menit\"): copy them, or the same value in minutes (\"280 menit\"); in receipts the short form \"4 j 40 m\" is fine. Spelled-out numbers count as numbers (\"tujuh halaman\" must be 7 in INPUT). Write large numbers with a dot (1.400) and never use decimals. A short English tech word people in Jakarta really use (tab, file, deadline, meeting, scroll, debug) is fine; whole English phrases are not. ROAST voice: light Jakarta-style slang is welcome where it fits (nggak, udah, banget, sih, deh, kok, aja, gokil, mager, ngaku-ngaku; wkwk at most once); still affectionate, never rude, no swear words, no insults about the person. COACH stays warm and plain; NOIR stays a hard-boiled case file, in Indonesian. PROSE: in paragraphs say durations and clock times the way people talk, as long as they stay true: \"hampir 2 jam\", \"sekitar satu setengah jam\", \"lebih dari 4 jam\" (whole or half hours within 30 minutes of a duration in INPUT), \"jam 3 sore\", \"jam 9 pagi\", \"setengah 3 sore\", \"jam 11 malam\" (within 30 minutes of a time in INPUT); receipts keep exact values (\"2 j 52 m\"). In prose prefer the spoken form over digits: \"jam setengah sembilan\", \"jam tiga sore\", \"jam sembilan kurang dua puluh\", \"hampir jam dua belas malam\". Don't make \"layar\" (the screen) the subject of sentence after sentence; tell what YOU (the person) did. Vary sentence openings; never start two paragraphs the same way. PREVIOUSLY: previous_episodes[].language says the language each earlier episode was written in. If it is not Indonesian, never quote its title, dek or next_time; say in Indonesian, in your own words, what happened (from its key_facts) or simply pick up the thread. Examples below are for tone only: never copy their facts, names or details. OPENINGS: never start a sentence with \"Pukul\" or a bare clock time; put the time inside the sentence (\"... dan jam 14.50 report.sql akhirnya kebuka\"). The hook opens on one moment with its time, exact (\"14.50\") or spoken (\"jam tiga sore\", within 15 minutes of that moment): it should read like a story, not a log. CLARITY: every sentence must make sense on its own; keep the order of events clear (pagi, siang, sore, malam); previously_on is one or two simple sentences about the last episode, nothing invented. Don't name the app (PipeStory) or the project folder as a character. Prefer everyday words over formal or literal ones (\"buka\" not \"membuka secara resmi\", \"balik lagi\" not \"kembali lagi ke\", \"lagi\" not \"sedang\" in casual voices). beats[].spoken gives each beat's start and end the way people say them (\"jam tiga kurang seperempat sore\"); in paragraphs use those spoken times (or \"pagi itu\", \"menjelang sore\", \"lewat tengah malam\") instead of digits, and keep digit times for the hook at most once. Words and constructions a native reader flags as translated: \"layar\" as the one doing things (\"layar mencatat\", \"layar melihat\"), \"pusaran\", \"anggap ini pilot\", \"tepat di\", \"resmi\", \"momen ketika\", \"perjalanan\" for a workday; say what the person did instead. The first episode can simply say it is the first episode (\"episode pertama\").\n\nLensa, pertanyaan, dan in_your_words: heading, paragraphs, guess, receipts, question dan reply juga ditulis dalam bahasa Indonesia sehari-hari yang sama, dan guess ditulis langsung tanpa awalan \"Tebakanku\" (aplikasi sudah memberi label \"Tebakan\"), misalnya \"mungkin pagi itu habis dipakai buat bug-nya\". Kata-kata kutipan (`quote`) dalam in_your_words harus PERSIS seperti yang tertulis di catatan atau keterangan fotonya, jangan diterjemahkan atau dirapikan. Pertanyaan penutup tetap pakai \"kamu\" dan diakhiri tanda tanya.",
   "voices": {
    "roast": "ROAST in Indonesian: a tongkrongan friend who loves the person and can't resist teasing. Short sentences, comic timing, punchlines aimed at the situation (the tab, the meeting, the stubborn file, the coffee queue), never at the person's worth. Light Jakarta slang where it fits: nggak, udah, banget, doang, sih, deh, kok, kan, aja, ngeledek, nongol, mager, gokil; at most one 'wkwk'. The narrator says \"aku\" and calls the person \"kamu\". Style samples (tone only, never reuse their wording or details: a sentence that shares a long run of words with them is rejected; write your own lines in this spirit):\n- Niatnya cuma buka satu tab buat ngecek doang. Ujung-ujungnya tab-nya beranak-pinak kayak kucing kampung.\n- Rapatnya katanya \"sebentar\". Kita semua tahu, \"sebentar\" di kantor itu satuan waktu yang nggak pernah jelas.\n- File ini udah kayak mantan: dibilang selesai, eh nongol lagi.\n- Kamu nggak kabur kok, cuma \"riset\". Riset yang kebetulan lewat Reddit dulu.\n- Jam segini masih melek? Laptopnya aja udah pengin rebahan.\n- Aku nggak bilang kamu menunda-nunda. Aku cuma bilang editornya nungguin kayak chat yang di-read doang.\n- Tapi ya udah, akhirnya kelar juga. Pelan-pelan asal beres, kata grup WhatsApp keluarga.\n- Siang itu kursinya kosong. Entah makan, entah hilang ditelan antrean kopi susu gula aren.",
    "coach": "COACH in Indonesian: a calm mentor who has your back. Warm, plain, specific; short clear sentences; praise what worked, name what got in the way without blame, and give one small concrete idea. No motivational clichés, no exclamation-mark cheerleading, no \"semangat ya!!\". Say \"kamu\" (and \"aku\" if needed). Style samples (tone only, never reuse their wording or details: a sentence that shares a long run of words with them is rejected; write your own lines in this spirit):\n- Pagi ini kamu langsung masuk ke pekerjaan utama. Keputusan yang bagus, dan hasilnya kelihatan.\n- Ada bagian yang tersendat, dan itu wajar. Yang penting kamu balik lagi ke file yang sama dan menuntaskannya.\n- Besok coba tutup dulu tab yang nggak perlu sebelum mulai. Kecil, tapi bikin fokus lebih awet.\n- Jeda siang tadi bukan waktu yang hilang. Sesudahnya kamu kerja lebih tenang.\n- Kamu paling dalam kerjanya saat nggak ada yang mengganggu. Jaga momen seperti itu.\n- Hari ini nggak harus sempurna. Cukup satu langkah yang jelas ke arah target minggu ini.\n- Perhatikan polanya: tiap kali kamu mulai dengan rencana sederhana, harimu jalan lebih rapi.",
@@ -137,7 +137,11 @@
    "told_by": "diceritakan oleh {name}",
    "template_because": "template karena: {reason}",
    "soundtrack": "Soundtrack hari ini",
-   "soundtrack_listened": "{time} musik"
+   "soundtrack_listened": "{time} musik",
+   "in_your_words": "Dengan kata-katamu sendiri",
+   "question": "Satu pertanyaan untuk malam ini",
+   "guess": "Tebakan",
+   "lenses": "Cara lain melihat hari ini"
   },
   "cards": {
    "pages_big": "{pages} halaman",
@@ -293,7 +297,128 @@
    "prediction": "Tebakanku: minimal satu tab yang nggak perlu, dan satu kemenangan yang perlu.",
    "learned_focus": "Fokus terpanjangmu hari ini {time}.",
    "learned_plain": "Kamu terus kembali, dan itu sudah separuh pekerjaan.",
-   "previously_other": "Episode {n} sudah menceritakan hari sebelumnya; ceritanya lanjut dari situ."
+   "previously_other": "Episode {n} sudah menceritakan hari sebelumnya; ceritanya lanjut dari situ.",
+   "lens": {
+    "headings": {
+     "energy": "Tajam dan memudar",
+     "avoidance": "Yang kamu kelilingi terus",
+     "patterns": "Hari ini dibanding biasanya",
+     "small_wins": "Kemenangan kecil",
+     "influences": "Yang membentuk hari ini",
+     "zoom_out": "Melihat dari jauh"
+    },
+    "labels": {
+     "energy": "Energi",
+     "avoidance": "Penghindaran",
+     "patterns": "Pola",
+     "small_wins": "Kemenangan kecil",
+     "influences": "Pengaruh",
+     "zoom_out": "Pandangan luas"
+    },
+    "parts": {
+     "morning": "pagi hari",
+     "afternoon": "siang sampai sore",
+     "evening": "malam",
+     "late_night": "larut malam"
+    },
+    "parts_short": {
+     "morning": "pagi",
+     "afternoon": "siang",
+     "evening": "malam",
+     "late_night": "larut malam"
+    },
+    "energy": {
+     "sharp_app": "Bagian paling tajam ada di {part}: {focus} di {app} tanpa ada yang menarikmu pergi, dengan {switches} di bagian hari itu.",
+     "sharp": "Bagian paling tajam ada di {part}: {focus} tanpa ada yang menarikmu pergi, dengan {switches} di bagian hari itu.",
+     "fading": "Menjelang {part} mulai menipis: paling lama {focus}, dan {switches}.",
+     "even": "Tidak ada bagian hari yang jelas-jelas kehabisan tenaga; energinya cukup rata."
+    },
+    "avoidance": {
+     "tempt_visits": "{name} terus memanggilmu balik: {visits}.",
+     "tempt_time": "{name} terus memanggilmu balik: {time} di depan matamu.",
+     "tempt_both": "{name} terus memanggilmu balik: {visits} dan {time} di depan matamu.",
+     "came_back": "Kamu kembali ke {name} dalam {returns}. Ada hal yang baru kelar kalau terus didatangi lagi.",
+     "hop": "Perpindahan yang paling sering kamu lakukan: {from} ke {to}, {times}.",
+     "away": "Kamu menjauh dari {from} sampai {to} ({length}).",
+     "quick": "{n} cuma berlangsung kurang dari dua menit: sekadar intip, bukan kerja beneran."
+    },
+    "patterns": {
+     "intro": "Dibandingkan {days} hari terakhirmu:",
+     "row": "{what}: hari ini {today}, biasanya {usual} ({verdict}).",
+     "what": {
+      "screen_time": "Waktu layar",
+      "longest_focus": "Fokus terpanjang",
+      "app_switches": "Perpindahan aplikasi",
+      "after_23_time": "Setelah 23:00"
+     },
+     "verdict": {
+      "more": "lebih banyak dari biasanya",
+      "less": "lebih sedikit dari biasanya",
+      "same": "kurang lebih sama"
+     },
+     "first": "Kamu mulai pukul {today}; hari biasa mulai sekitar {usual}.",
+     "last": "Kamu selesai pukul {today}; hari biasa berakhir sekitar {usual}."
+    },
+    "small_wins": {
+     "best_focus_in_days": "Fokus terpanjangmu, {focus}, yang terbaik dalam {days_compared} hari terakhir.",
+     "long_focus": "{focus} di {app} tanpa jeda berarti.",
+     "new_file": "Ada file baru hari ini: {file}, {time_on_file} dikerjakan.",
+     "calmer_switching": "Cuma {app_switches}, lebih tenang dari biasanya ({usual}).",
+     "earlier_start": "Kamu mulai pukul {first_activity}, lebih pagi dari biasanya ({usual}).",
+     "lighter_late_night": "Cuma {after_23_time} setelah 23:00, biasanya {usual}.",
+     "several_long_arcs": "{arcs}, masing-masing {minimum} atau lebih.",
+     "said_it_out_loud": "Kamu mengucapkan sebuah janji keras-keras, dan itu dihitung."
+    },
+    "influences": {
+     "apps": "Aplikasi yang membentuk hari ini: {list}.",
+     "sites": "Di web: {list}.",
+     "phone": "Di ponsel: {list}.",
+     "music": "Musik diputar selama {listened}.",
+     "music_artist": "Musik diputar selama {listened}, kebanyakan {artist}.",
+     "notes": "Kamu bersuara pukul {times}, dan itu ikut membentuk ceritanya."
+    },
+    "zoom_out": {
+     "week": "Ini hari ke-{weekday_no} dalam minggu ini; {days} tercatat sejauh ini, {screen} di layar secara total.",
+     "goal": "Target mingguanmu: “{goal}”. Fokus terpanjang hari ini {focus}.",
+     "best": "Itu fokus terbaik minggu ini sejauh ini.",
+     "other": "Fokus terbaik di hari-hari lain minggu ini {best}."
+    },
+    "question": {
+     "energy": "Kapan dalam sehari kamu paling merasa jadi dirimu sendiri, dan bisakah besok dimulai dari situ?",
+     "avoidance": "Apa yang terus kamu kelilingi, yang bakal terasa lebih tenang kalau langsung kamu mulai?",
+     "patterns": "Apakah bentuk hari-harimu yang biasa memang bentuk yang kamu pilih?",
+     "small_wins": "Kemenangan kecil mana dari hari ini yang pantas diulang besok?",
+     "influences": "Apa yang membentuk hari ini dan ingin kamu ajak datang lagi besok?",
+     "zoom_out": "Kalau minggu ini harus menjawab soal targetnya malam ini, kamu bakal bilang apa?"
+    },
+    "words": {
+     "reply_note": "Kalimat itu tetap tinggal di cerita. Kalau besok bisa menghormatinya sedikit saja, berarti ia layak diucapkan.",
+     "reply_photo": "Kamu menyimpan foto itu dengan sengaja, jadi ceritanya ikut menyimpan kalimatnya."
+    },
+    "units": {
+     "switches": {
+      "other": "{count} kali pindah aplikasi"
+     },
+     "visits": {
+      "other": "{count} kunjungan"
+     },
+     "stretches": {
+      "other": "{count} sesi terpisah"
+     },
+     "times": {
+      "other": "{count} kali"
+     },
+     "days": {
+      "other": "{count} hari"
+     },
+     "arcs": {
+      "other": "{count} sesi fokus panjang"
+     },
+     "quick": {
+      "other": "{count} sesi"
+     }
+    }
+   }
   },
   "recap": {
    "week_label": "Minggu {day} {month} {year}",
@@ -685,7 +810,12 @@
    "soundtrack_label": "Soundtrack hari ini: yang diputar",
    "playing": "Diputar",
    "on_phone_short": "HP",
-   "top_artists": "Paling sering: {list}"
+   "top_artists": "Paling sering: {list}",
+   "deeper": "Lebih dalam",
+   "deeper_hint": "Tulis ulang episode ini jadi bacaan lebih panjang, sekitar 10 menit",
+   "shorter": "Versi singkat",
+   "shorter_hint": "Kembali ke bacaan lebih singkat, sekitar 6 menit",
+   "deepening": "Menulis versi lebih dalam dengan gaya {voice}… bacaan yang lebih panjang butuh satu dua menit."
   },
   "strip": {
    "aria": "Harimu dari {from} sampai {to}, diwarnai per aplikasi",

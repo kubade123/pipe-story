@@ -17,6 +17,7 @@
   let {
     episode,
     busyVoice = null,
+    busyDeeper = false,
     error = null,
     onvoice,
     voices = true,
@@ -32,8 +33,10 @@
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
+    /** 0.17: the running rewrite is the longer cut (changes the progress line) */
+    busyDeeper?: boolean;
     error?: string | null;
-    onvoice?: (v: Voice) => void;
+    onvoice?: (v: Voice, depth?: "standard" | "deep") => void;
     voices?: boolean;
     prev?: IndexEntry | null;
     next?: IndexEntry | null;
@@ -90,7 +93,14 @@
   const narrator = $derived(episode.soul?.name ?? ((BUILTIN_VOICES as readonly string[]).includes(episode.voice) ? S(`ui.voices.${episode.voice}`) : episode.voice));
   const mark = $derived(storytellerMark(episode.voice, episode.soul?.name));
   const castTags = $derived(episode.cast.filter((c) => c.role !== "hero").slice(0, 4));
-  const minutes = $derived(readMinutes([episode.hook, episode.previously_on, ...episode.acts.flatMap((a) => a.paragraphs), episode.next_time.body]));
+  const minutes = $derived(
+    readMinutes([
+      episode.hook, episode.previously_on, ...episode.acts.flatMap((a) => a.paragraphs), episode.next_time.body,
+      ...(episode.lenses ?? []).flatMap((l) => [...l.paragraphs, l.guess ?? ""]),
+      ...(episode.in_your_words ?? []).flatMap((w) => [w.quote, w.reply]), episode.question ?? "",
+    ]),
+  );
+  const deep = $derived(episode.depth === "deep");
   function toNotes() {
     document.querySelector('[data-testid="commentary"]')?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
@@ -323,10 +333,14 @@
         aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>
       <button type="button" class="a" data-action="to-notes" onclick={toNotes}><Icon name="comment" size="sm" />{t("ui.episode.notes_link")}</button>
       <span class="gap"></span>
+      {#if onvoice && voices && episode.can_go_deeper !== false && !episode.quiet_day}
+        <button type="button" class="a" data-action="go-deeper" disabled={busyVoice !== null} title={deep ? t("ui.episode.shorter_hint") : t("ui.episode.deeper_hint")}
+          onclick={() => onvoice?.(episode.voice, deep ? "standard" : "deep")}><Icon name={deep ? "minus" : "plus"} size="sm" />{deep ? t("ui.episode.shorter") : t("ui.episode.deeper")}</button>
+      {/if}
       {#if onrecord}<button type="button" class="a" data-action="record-note" onclick={toNotes}><Icon name="mic" size="sm" />{t("ui.app.record")}</button>{/if}
     </div>
     {#if busyVoice}
-      <p class="notice" role="status">{t("ui.episode.rewriting", { voice: busyLabel })}</p>
+      <p class="notice" role="status">{busyDeeper ? t("ui.episode.deepening", { voice: busyLabel }) : t("ui.episode.rewriting", { voice: busyLabel })}</p>
     {:else if error}
       <p class="notice err" role="alert">{error}</p>
     {:else if episode.validation_status === "template" && episode.fallback_reason}
@@ -401,6 +415,40 @@
         </article>
       {/each}
     </section>
+  {/if}
+
+  {#if episode.in_your_words?.length}
+    <section class="words" aria-label={S("story.md.in_your_words")} data-testid="in-your-words">
+      <h3 class="sect">{S("story.md.in_your_words")}</h3>
+      {#each episode.in_your_words as w, i (i)}
+        <figure class="own" data-source={w.source}>
+          <blockquote>“{w.quote}”</blockquote>
+          <figcaption>{w.reply}</figcaption>
+        </figure>
+      {/each}
+    </section>
+  {/if}
+
+  {#if episode.lenses?.length}
+    <section class="lenses" aria-label={S("story.md.lenses")} data-testid="lenses">
+      <h3 class="sect">{S("story.md.lenses")}</h3>
+      {#each episode.lenses as l (l.lens_id)}
+        <article class="lens" data-lens={l.lens_id}>
+          <div class="kicker">{S(`story.template.lens.labels.${l.lens_id}`)}</div>
+          <h2>{l.heading}</h2>
+          {#each l.paragraphs as p, i (i)}<p>{p}</p>{/each}
+          {#if l.guess}<p class="guess" data-testid="lens-guess"><b>{S("story.md.guess")}:</b> {l.guess}</p>{/if}
+          {#if l.receipts?.length}<div class="receipts">{#each l.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>{/if}
+        </article>
+      {/each}
+    </section>
+  {/if}
+
+  {#if episode.question}
+    <aside class="question" aria-label={S("story.md.question")} data-testid="question">
+      <div class="eyebrow">{S("story.md.question")}</div>
+      <p>{episode.question}</p>
+    </aside>
   {/if}
 
   {#if ownPhotos && mine}

@@ -87,6 +87,23 @@ def markdown(doc: dict) -> str:
         if a.get("receipts"):
             out += [f"{T('story.md.receipts')}: " + " ".join(f"`{r}`" for r in a["receipts"]), ""]
     nt = doc["next_time"]
+    if doc.get("in_your_words"):  # 0.17: the person's own words, quoted and answered
+        out += [f"## {T('story.md.in_your_words')}", ""]
+        for w in doc["in_your_words"]:
+            out += ["> " + w["quote"].replace("\n", "\n> "), "", w["reply"], ""]
+    if doc.get("lenses"):
+        labels = i18n.get("story.template.lens.labels", lang)
+        out += [f"## {T('story.md.lenses')}", ""]
+        for x in doc["lenses"]:
+            out += [f"### {labels.get(x['lens_id'], x['lens_id'])} · {x['heading']}", ""]
+            for p in x["paragraphs"]:
+                out += [p, ""]
+            if x.get("guess"):
+                out += [f"*{T('story.md.guess')}: {x['guess']}*", ""]
+            if x.get("receipts"):
+                out += [f"{T('story.md.receipts')}: " + " ".join(f"`{r}`" for r in x["receipts"]), ""]
+    if doc.get("question"):
+        out += [f"## {T('story.md.question')}", "", f"**{doc['question']}**", ""]
     if doc.get("commentary"):
         out += [f"## {T('story.md.commentary')}", ""]
         kinds = i18n.get("story.md.note_kind", lang)

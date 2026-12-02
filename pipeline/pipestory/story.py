@@ -361,6 +361,11 @@ WAKING_START_H, WAKING_END_H = 6, 23
 LATE_HOUR = 23
 BREAKTHROUGH_TURN_TOLERANCE = timedelta(minutes=1)
 BEAT_TYPES = ["setup", "spiral", "interlude", "turn", "breakthrough", "post_credits"]
+# 0.17: a day is not only its six strongest moments. Further focus arcs, away gaps and
+# rabbit holes become extra chapters (beat_id D-turn-2 ...), strongest first, up to MAX_BEATS.
+MAX_BEATS = 10
+EXTRA_ARC_MIN = timedelta(minutes=25)  # active time of a focus arc worth its own chapter
+EXTRA_GAP_MIN = timedelta(minutes=20)  # a second away stretch worth its own chapter
 
 
 @dataclass
@@ -375,6 +380,7 @@ class Beat:
     apps: list = field(default_factory=list)
     titles: list = field(default_factory=list)
     cast_ids: list = field(default_factory=list)
+    extra: bool = False  # a further chapter of a type the day already has (beat_id gets -2, -3, ...)
 
 
 def _ov(s, e, a, b) -> int:
@@ -432,36 +438,33 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
 
     # spiral: rabbit-hole chain, else the longest high-switch low-progress stretch
     wins = browser_windows(con, d)
-    hole = next(
-        (
-            h
-            for h in con.execute(
-                "SELECT chain_id, rabbit_hole_start_utc, end_utc, page_count, distinct_domains, top_domains FROM silver_browse_chains "
-                "WHERE story_date = ? AND is_rabbit_hole ORDER BY page_count DESC, start_utc",
-                [d],
-            ).fetchall()
-            # only a rabbit hole the screen saw: Chrome in front for >= 1 min inside it
-            if sum(_ov(a, b, h[1], max(h[2], h[1] + timedelta(minutes=1))) for a, b in wins) >= MIN_TRACKED_SPIRAL.total_seconds()
-        ),
-        None,
-    )
-    if hole:
-        # clip to the part of the chain the screen saw, and count only those pages
-        cid, s, e, _pages, _ndom, _top = hole
+    scrub = Scrubber(cfg.internal_hostnames)  # scrubbed like every other host that reaches gold or the narrator
+    holes_raw = [
+        h
+        for h in con.execute(
+            "SELECT chain_id, rabbit_hole_start_utc, end_utc, page_count, distinct_domains, top_domains FROM silver_browse_chains "
+            "WHERE story_date = ? AND is_rabbit_hole ORDER BY page_count DESC, start_utc",
+            [d],
+        ).fetchall()
+        # only a rabbit hole the screen saw: Chrome in front for >= 1 min inside it
+        if sum(_ov(a, b, h[1], max(h[2], h[1] + timedelta(minutes=1))) for a, b in wins) >= MIN_TRACKED_SPIRAL.total_seconds()
+    ]
+
+    def clip_hole(h):
+        """Clip to the part of the chain the screen saw and count only those pages."""
+        cid, s, e, _pages, _ndom, _top = h
         e = max(e, s + timedelta(minutes=1))
         seen = [(max(a, s), min(b, e)) for a, b in wins if min(b, e) > max(a, s)]
         s, e = seen[0][0], seen[-1][1]
-        vis = [
-            v for v in con.execute(
-                "SELECT visit_utc, domain FROM bronze_chrome_visits WHERE story_date = ? AND visit_utc BETWEEN ? AND ? ORDER BY visit_utc",
-                [d, s - VISIT_SLACK, e + VISIT_SLACK],
-            ).fetchall()
-        ]
+        vis = con.execute(
+            "SELECT visit_utc, domain FROM bronze_chrome_visits WHERE story_date = ? AND visit_utc BETWEEN ? AND ? ORDER BY visit_utc",
+            [d, s - VISIT_SLACK, e + VISIT_SLACK],
+        ).fetchall()
         pages, ndom = len(vis), len({v[1] for v in vis})
-        # scrubbed like every other host that reaches gold or the narrator: IP and internal hosts never leave
-        scrub = Scrubber(cfg.internal_hostnames)
-        top = [h for h in (scrub.scrub_host(dm) for dm, _ in Counter(v[1] for v in vis).most_common(8)) if h and not h.startswith("[")][:5]
-        hole = (cid, s, e, pages, ndom, top) if pages >= 5 and ndom >= 3 else None
+        top = [x for x in (scrub.scrub_host(dm) for dm, _ in Counter(v[1] for v in vis).most_common(8)) if x and not x.startswith("[")][:5]
+        return (cid, s, e, pages, ndom, top) if pages >= 5 and ndom >= 3 else None
+
+    hole = clip_hole(holes_raw[0]) if holes_raw else None
     if hole:
         cid, s, e, pages, ndom, top = hole
         r = base(s, e) | {"pages": int(pages), "sites": int(ndom), "top_sites": top}
@@ -544,13 +547,16 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
             else:
                 merged.append([x[1], x[2], x[3]])
         best = None
+        gaps = []
         for i in range(1, len(merged)):
             s, e = merged[i - 1][1], merged[i][0]
             h = tz.to_local(s).hour
-            if e - s >= INTERLUDE_MIN and WAKING_START_H <= h < WAKING_END_H and (best is None or e - s > best[1] - best[0]):
-                best = (s, e, merged[i - 1][2], merged[i][2])
-        if best:
-            s, e, before, after = best
+            if e - s >= INTERLUDE_MIN and WAKING_START_H <= h < WAKING_END_H:
+                gaps.append((s, e, merged[i - 1][2], merged[i][2]))
+                if best is None or e - s > best[1] - best[0]:
+                    best = gaps[-1]
+
+        def interlude(s, e, before, after) -> tuple[dict, int]:
             idle = sum(_ov(x[1], x[2], s, e) for x in tl if x[5] == "idle")
             locked = sum(_ov(x[1], x[2], s, e) for x in tl if x[5] == "locked")
             nodata = int((e - s).total_seconds()) - idle - locked
@@ -570,7 +576,11 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
                 r["phone_during"] = fmt_dur(psec)
                 r["phone_during_min"] = minutes(psec)
                 r["phone_apps"] = [app_name(a) for a, v in per_ph.most_common(3) if v]
-            beats.append(Beat("interlude", s, e, r, "gap", 30 + min(minutes((e - s).total_seconds()) // 30, 20), int((e - s).total_seconds())))
+            return r, 30 + min(minutes((e - s).total_seconds()) // 30, 20)
+
+        if best:
+            r, strength = interlude(*best)
+            beats.append(Beat("interlude", best[0], best[1], r, "gap", strength, int((best[1] - best[0]).total_seconds())))
 
     # turn: start of the longest focus arc (if it is not the first arc)
     longest = max(arcs, key=lambda a: (a[5], -a[1].timestamp())) if arcs else None
@@ -636,6 +646,28 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
             r["phone_after_23_min"] = minutes(psec)
         beats.append(Beat("post_credits", s, e, r, "late" if late_pc else "late_phone", 40 + minutes(sec) // 15, sec))
 
+    # 0.17 extra chapters: more of what the day held, never more than MAX_BEATS in all
+    extra: list[Beat] = []
+    taken = {b.evidence for b in beats} | ({arcs[0][0], longest[0]} if arcs else set())
+    for a in arcs:
+        if a[0] not in taken and a[5] >= EXTRA_ARC_MIN.total_seconds():
+            r = base(a[1], a[2]) | {"primary_app": app_name(a[3]), "active": fmt_dur(a[5]), "active_min": minutes(a[5]), "app_switches": int(a[4])}
+            extra.append(Beat("turn", a[1], a[2], r, a[0], 40 + minutes(a[5]) // 30, a[5], extra=True))
+    for g in gaps if present else []:
+        if best and g[0] == best[0]:
+            continue
+        if g[1] - g[0] >= EXTRA_GAP_MIN:
+            r, strength = interlude(*g)
+            extra.append(Beat("interlude", g[0], g[1], r, "gap", min(strength, 39), int((g[1] - g[0]).total_seconds()), extra=True))
+    for h in holes_raw[1:]:
+        c = clip_hole(h)
+        if c and not any(_ov(c[1], c[2], b.start, b.end) for b in beats if b.beat_type == "spiral"):
+            cid, s, e, pages, ndom, top = c
+            r = base(s, e) | {"pages": int(pages), "sites": int(ndom), "top_sites": top}
+            extra.append(Beat("spiral", s, e, r, cid, min(79, 55 + int(pages)), int((e - s).total_seconds()), extra=True))
+    extra.sort(key=lambda b: (-b.strength, b.start))
+    beats += extra[: max(0, MAX_BEATS - len(beats))]
+
     # enrich: apps, titles and cast in each beat window
     cast_rows = con.execute("SELECT cast_id, kind, ref_key FROM silver_cast_appearances WHERE story_date = ?", [d]).fetchall()
     visits = con.execute("SELECT visit_utc, domain FROM bronze_chrome_visits WHERE story_date = ?", [d]).fetchall()
@@ -674,12 +706,17 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
         if b.apps:
             b.receipts.setdefault("apps", b.apps)
 
+    ids: dict[int, str] = {}
+    nth: Counter = Counter()
+    for b in sorted(beats, key=lambda b: (b.extra, b.start)):  # the day's own beats keep the plain id
+        nth[b.beat_type] += 1
+        ids[id(b)] = f"{d.isoformat()}-{b.beat_type}" + (f"-{nth[b.beat_type]}" if nth[b.beat_type] > 1 else "")
     beats.sort(key=lambda b: (b.start, b.end, BEAT_TYPES.index(b.beat_type)))
     rows = []
     for i, b in enumerate(beats, 1):
         rows.append(
             (
-                f"{d.isoformat()}-{b.beat_type}",
+                ids[id(b)],
                 d,
                 b.beat_type,
                 i,

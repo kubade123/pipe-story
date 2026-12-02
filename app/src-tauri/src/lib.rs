@@ -511,10 +511,20 @@ fn run_cli(args: &[&str]) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn regenerate_episode(date: String, voice: String) -> Result<Value, String> {
+async fn regenerate_episode(
+    date: String,
+    voice: String,
+    depth: Option<String>,
+) -> Result<Value, String> {
     if !valid_date(&date) || !valid_voice(&voice) {
         return Err("bad date or voice".into());
     }
+    // 0.17 "Go deeper": the longer cut; anything else is the standard episode
+    let depth = if depth.as_deref() == Some("deep") {
+        "deep"
+    } else {
+        "standard"
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let _g = morning::BUILD_LOCK
             .lock()
@@ -525,6 +535,8 @@ async fn regenerate_episode(date: String, voice: String) -> Result<Value, String
             &date,
             "--voice",
             &voice,
+            "--depth",
+            depth,
             "--json",
             "--no-toast",
         ])

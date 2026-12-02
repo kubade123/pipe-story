@@ -397,3 +397,20 @@ details.subpage[open] > .sheet { display: flex; }
 .modepage *:not(code):not(pre):not(svg *) { font-family: var(--sans) !important; }
 .modepage table { font-variant-numeric: tabular-nums; }
 .sheet .mystyle > h3.sub, .sheet .mystyle > h3.sub + .hint { display: none; }
+
+/* 0.17: the person's own words, lenses (other ways to see the day) and the question for tonight */
+.sect { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 600; margin: 0 0 14px; }
+.words { margin: 40px 0 8px; }
+.own { margin: 0 0 22px; padding-left: 16px; border-left: 3px solid var(--rail); }
+.own blockquote { margin: 0 0 6px; font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.6; color: var(--ink); }
+.own figcaption { font-family: var(--serif); font-size: 18px; line-height: 1.65; color: var(--ink-2); }
+.lenses { margin: 44px 0 8px; }
+.lens { margin: 0 0 30px; padding: 18px 18px 14px; border-radius: 12px; background: var(--tint); }
+.lens .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--rail); font-weight: 600; }
+.lens h2 { font-size: 21px; margin: 4px 0 10px; letter-spacing: -.01em; }
+.lens p { font-family: var(--serif); font-size: 18px; line-height: 1.68; margin: 0 0 14px; }
+.lens .guess { font-style: italic; color: var(--ink-2); border-top: 1px dashed var(--rule-2); padding-top: 10px; }
+.lens .guess b { font-style: normal; font-family: var(--sans); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.question { margin: 30px 0 8px; padding: 22px 0; border-top: 1px solid var(--rule); text-align: center; }
+.question .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 600; }
+.question p { font-family: var(--serif); font-size: 22px; line-height: 1.5; margin: 10px auto 0; max-width: 30em; font-style: italic; }

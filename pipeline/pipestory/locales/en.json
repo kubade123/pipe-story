@@ -103,7 +103,11 @@
    "told_by": "told by {name}",
    "template_because": "template because: {reason}",
    "soundtrack": "Today's soundtrack",
-   "soundtrack_listened": "{time} of music"
+   "soundtrack_listened": "{time} of music",
+   "in_your_words": "In your own words",
+   "question": "A question to sit with tonight",
+   "guess": "A guess",
+   "lenses": "Another way to see today"
   },
   "cards": {
    "pages_big": "{pages} pages",
@@ -259,7 +263,135 @@
    "prediction": "My prediction: at least one tab you did not need, and one win you did.",
    "learned_focus": "Your longest focus today was {time}.",
    "learned_plain": "You keep coming back, which is most of the job.",
-   "previously_other": "Episode {n} told the day before; the story picks up from there."
+   "previously_other": "Episode {n} told the day before; the story picks up from there.",
+   "lens": {
+    "headings": {
+     "energy": "Sharp and fading",
+     "avoidance": "What you kept circling",
+     "patterns": "Today against your usual",
+     "small_wins": "The small wins",
+     "influences": "What shaped the day",
+     "zoom_out": "Zooming out"
+    },
+    "labels": {
+     "energy": "Energy",
+     "avoidance": "Avoidance",
+     "patterns": "Patterns",
+     "small_wins": "Small wins",
+     "influences": "Influences",
+     "zoom_out": "Zoom out"
+    },
+    "parts": {
+     "morning": "the morning",
+     "afternoon": "the afternoon",
+     "evening": "the evening",
+     "late_night": "the late night"
+    },
+    "parts_short": {
+     "morning": "morning",
+     "afternoon": "afternoon",
+     "evening": "evening",
+     "late_night": "late night"
+    },
+    "energy": {
+     "sharp_app": "Your sharpest stretch was {part}: {focus} in {app} before anything pulled you away, with {switches} in that part of the day.",
+     "sharp": "Your sharpest stretch was {part}: {focus} before anything pulled you away, with {switches} in that part of the day.",
+     "fading": "By {part} it had thinned out: {focus} at best, and {switches}.",
+     "even": "No part of the day clearly gave out on you; the energy stayed fairly level."
+    },
+    "avoidance": {
+     "tempt_visits": "{name} kept calling you back: {visits}.",
+     "tempt_time": "{name} kept calling you back: {time} of it in front of you.",
+     "tempt_both": "{name} kept calling you back: {visits} and {time} in front of you.",
+     "came_back": "You came back to {name} in {returns}. Some things only get done by being returned to.",
+     "hop": "The switch you made most often: {from} to {to}, {times}.",
+     "away": "You stepped away from {from} to {to} ({length}).",
+     "quick": "{n} lasted under two minutes: quick peeks, not real work."
+    },
+    "patterns": {
+     "intro": "Set against your last {days} days:",
+     "row": "{what}: {today} today, {usual} on a usual day ({verdict}).",
+     "what": {
+      "screen_time": "Screen time",
+      "longest_focus": "Longest focus",
+      "app_switches": "App switches",
+      "after_23_time": "After 23:00"
+     },
+     "verdict": {
+      "more": "more than usual",
+      "less": "less than usual",
+      "same": "about the same"
+     },
+     "first": "You started at {today}; a usual day starts around {usual}.",
+     "last": "You finished at {today}; a usual day ends around {usual}."
+    },
+    "small_wins": {
+     "best_focus_in_days": "Your longest focus, {focus}, was the best of the last {days_compared} days.",
+     "long_focus": "{focus} in {app} without a real break.",
+     "new_file": "A new file showed up today: {file}, {time_on_file} on it.",
+     "calmer_switching": "Only {app_switches}, calmer than your usual {usual}.",
+     "earlier_start": "You started at {first_activity}, earlier than your usual {usual}.",
+     "lighter_late_night": "Only {after_23_time} after 23:00, against {usual} on a usual day.",
+     "several_long_arcs": "{arcs}, each of {minimum} or more.",
+     "said_it_out_loud": "You said a promise out loud, and that counts."
+    },
+    "influences": {
+     "apps": "The apps that shaped it: {list}.",
+     "sites": "On the web: {list}.",
+     "phone": "On the phone: {list}.",
+     "music": "Music played for {listened}.",
+     "music_artist": "Music played for {listened}, mostly {artist}.",
+     "notes": "You spoke up at {times}, and that shaped the story too."
+    },
+    "zoom_out": {
+     "week": "This is day {weekday_no} of the week; {days} recorded so far, {screen} on screen in all.",
+     "goal": "Your weekly goal: “{goal}”. Today's longest focus was {focus}.",
+     "best": "That was the best focus of the week so far.",
+     "other": "The best focus of the other days this week was {best}."
+    },
+    "question": {
+     "energy": "When in the day do you feel most like yourself, and could tomorrow start there?",
+     "avoidance": "What are you circling around that would be quieter if you simply started it?",
+     "patterns": "Is the usual shape of your days the one you would choose?",
+     "small_wins": "Which small win from today deserves to be repeated tomorrow?",
+     "influences": "What shaped today that you would like to invite back tomorrow?",
+     "zoom_out": "If this week had to answer to its goal tonight, what would you say?"
+    },
+    "words": {
+     "reply_note": "That line stays in the story. If tomorrow can honour it a little, it was worth saying.",
+     "reply_photo": "You kept that picture on purpose, so the story keeps the line too."
+    },
+    "units": {
+     "switches": {
+      "one": "{count} app switch",
+      "other": "{count} app switches"
+     },
+     "visits": {
+      "one": "{count} visit",
+      "other": "{count} visits"
+     },
+     "stretches": {
+      "one": "{count} separate stretch",
+      "other": "{count} separate stretches"
+     },
+     "times": {
+      "one": "{count} time",
+      "other": "{count} times"
+     },
+     "days": {
+      "one": "{count} day",
+      "other": "{count} days"
+     },
+     "arcs": {
+      "one": "{count} long stretch of focus",
+      "other": "{count} long stretches of focus"
+     },
+     "quick": {
+      "one": "{count} stretch",
+      "other": "{count} stretches"
+     }
+    }
+   }
   },
   "recap": {
    "week_label": "Week of {day} {month} {year}",
@@ -661,7 +793,12 @@
    "soundtrack_label": "Today's soundtrack: what played",
    "playing": "Playing",
    "on_phone_short": "phone",
-   "top_artists": "Most played: {list}"
+   "top_artists": "Most played: {list}",
+   "deeper": "Go deeper",
+   "deeper_hint": "Rewrite this episode as a longer read of about 10 minutes",
+   "shorter": "Short version",
+   "shorter_hint": "Back to the shorter read of about 6 minutes",
+   "deepening": "Writing the deeper cut in the {voice} voice… a longer read takes a minute or two."
   },
   "strip": {
    "aria": "Your day from {from} to {to}, colored by app",

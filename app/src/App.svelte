@@ -44,6 +44,7 @@
   let selected: string | null = $state(null);
   let loading = $state(true);
   let busyVoice: Voice | null = $state(null);
+  let busyDeeper = $state(false);
   let error: Msg | string | null = $state(null);
   let noteDate: string | null = $state(null);
   let progress: HTMLElement | undefined = $state();
@@ -180,17 +181,19 @@
     if (date) await open(date);
   }
 
-  async function onvoice(voice: Voice) {
+  async function onvoice(voice: Voice, depth: "standard" | "deep" = "standard") {
     if (!current) return;
     busyVoice = voice;
+    busyDeeper = depth === "deep";
     error = null;
     try {
-      current = await regenerate(current.story_date, voice);
+      current = await regenerate(current.story_date, voice, depth);
       await refresh();
     } catch (e) {
       error = msg("ui.episode.switch_failed", { error: String(e) });
     } finally {
       busyVoice = null;
+      busyDeeper = false;
     }
   }
 
@@ -386,7 +389,7 @@
         <DayView date={ep.story_date} bind:mode modes={MODES} load={modeShow} regenerate={modeRegenerate}>
           {#snippet story()}
             {#key `${ep.story_date}/${ep.voice}/${ep.generated_at}`}
-              <EpisodeView episode={ep} {busyVoice} error={tm(error) || null} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} oncast={openCast} onrecord ownPhotos
+              <EpisodeView episode={ep} {busyVoice} {busyDeeper} error={tm(error) || null} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} oncast={openCast} onrecord ownPhotos
                 onphotoremoved={() => current && open(current.story_date)} />
             {/key}
           {/snippet}

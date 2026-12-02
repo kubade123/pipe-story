@@ -21,6 +21,8 @@ Companion to [PRD.md](PRD.md) §4 and [DATA_MODEL.md](DATA_MODEL.md). Facts are 
 
 Each beat also stores the top 3 apps and scrubbed title snippets in its window, the cast ids seen in it, the evidence (arc or chain id) and a **strength** used to pick the title beat: breakthrough with a new file 90, rabbit hole 80 + pages, switching spiral 70, breakthrough at arc end 60, turn 50 + 1 per 30 min, post-credits 40 + 1 per 15 min, interlude 30 + 1 per 30 min (max +20), setup 20.
 
+**Extra chapters (0.17).** A day is more than its six strongest moments. After the day's own beats, further chapters of the same types are added: every other focus arc with ≥ 25 min active (`turn`), every other away gap ≥ 20 min in waking hours (`interlude`) and every other rabbit hole the screen saw (`spiral`). They get ids `D-turn-2`, `D-interlude-2` … (the day's own beats keep `D-<type>`), strengths below the own beats (turn 40 + 1 per 30 min, interlude ≤ 39, spiral 55 + pages, max 79) so the title beat does not change, and at most `MAX_BEATS` = 10 beats per day (strongest extras first). Before 0.17 one beat per type meant at most six acts and six screenshots; the schema allowed 6 acts. Now: up to 12 acts, and screenshots are chosen per beat (up to 12 a day), so a rich day shows more photos.
+
 ## 3. Cast (`silver_cast_appearances` per day → `dim_cast_member`)
 
 Members: apps (active/passive time), domains (Chrome visits, scrubbed host), files (regex on scrubbed titles for common extensions: code, SQL, notebooks, Office, PDF, …) and projects (the middle part of `file - project - Visual Studio Code`/`Cursor` titles). `cast_id = kind:ref` (lower case).
@@ -41,7 +43,7 @@ Day roles, in order:
 
 ## 5. Narrator input (what the LLM sees)
 
-One JSON document: `story_date, episode_no, voice, quiet_day, profile, day, beats, strongest_beat_id, cast, previous_episodes`. Built only from gold metrics, beats, cast (all scrubbed in silver), the `[profile]` table (also run through the scrubber) and the last 7 episodes (title, dek, next-time heading, deterministic key facts). No bronze rows, raw titles, URLs or screenshots. The exact request body is written to `logs/prompts/<date>/<time>-<voice>-payload.json` **before** any provider is called, for every run including refused cloud runs.
+One JSON document: `story_date, episode_no, voice, language, depth, quiet_day, profile, day, beats, strongest_beat_id, cast, previous_episodes` (+ `lenses`, `notes_today`, `recent_notes`, `soundtrack`, … when present). Built only from gold metrics, beats, cast (all scrubbed in silver), the `[profile]` table (also run through the scrubber) and the last 7 episodes (title, dek, next-time heading, deterministic key facts). No bronze rows, raw titles, URLs or screenshots. The exact request body is written to `logs/prompts/<date>/<time>-<voice>-payload.json` **before** any provider is called, for every run including refused cloud runs.
 
 ## 6. Prompts and voices
 
@@ -137,7 +139,7 @@ with `android-` ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)). They are their o
 - **Capture** (collector, `collector/src/{shots,imageops,capture}.rs`): off by default (`[screenshots] enabled`), reloaded within 30 s when pipestory.toml changes. Event-triggered by a planner: a new file/document title (after 20 s), the start and middle of a browsing rabbit hole (5 browser title changes in 10 min), the middle of a long focus (25 min) and check-ins every 60 min after, the first activity after 23:00; never two within 3 min, at most `max_per_day` (200). Active window only (PrintWindow with full content, BitBlt fallback, cropped to the visible frame).
 - **Never captured**: password managers, messaging and mail apps, banking (apps and titles), incognito/InPrivate/private windows, sign-in pages, the lock screen, UAC and credential prompts, the global denylists and the owner's screenshot exclusions.
 - **Blur** (on the PC): Windows.Media.Ocr reads the window; emails, phone numbers (also split over words), IPs, keys and tokens (AKIA…, JWTs, long random strings, `token=`), card numbers (Luhn) and the word after password/PIN/OTP/secret/kata sandi are pixelated before anything is saved. No OCR available, a blank screen or more than 15 hidden words: the shot is dropped. Then downscale to 960 px, polaroid filter (light blur + grain, on by default), JPEG (~60-150 KB), dHash. Files: `media/<date>/shots/shot-<ts>-<hex>.jpg` + `.json` (OCR text with `[redacted]`).
-- **Best moment** (`pipeline/pipestory/photos.py`): `bronze_screenshots` per story date; per beat (strongest first) the candidates inside its window, duplicates dropped (dHash distance ≤ 8), scored by trigger and distinctiveness; one per beat, at most 6 per day. After a finished day's episode the unchosen candidates are deleted. "Remove photo" deletes it, remembers it in `removed.json` and puts the generated card back in the stored episode without re-narrating. Generated cards stay the fallback for every beat without a safe screenshot.
+- **Best moment** (`pipeline/pipestory/photos.py`): `bronze_screenshots` per story date; per beat (strongest first) the candidates inside its window, duplicates dropped (dHash distance ≤ 8), scored by trigger and distinctiveness; one per beat, at most 12 per day. After a finished day's episode the unchosen candidates are deleted. "Remove photo" deletes it, remembers it in `removed.json` and puts the generated card back in the stored episode without re-narrating. Generated cards stay the fallback for every beat without a safe screenshot.
 - **Captions**: the narrator gets `beats[].photo.ocr` (scrubbed OCR snippet, ≤ 200 characters) and writes `acts[].photo_caption` (fact-checked like all text; prompt base-8). By default only a storyteller on this PC gets OCR text (`ocr_to_storyteller = "local_only"`; `"allowed"` also sends the scrubbed text to an approved cloud storyteller, `"never"`). The image itself never goes to any model. Without a caption: "<app> at HH:MM".
 - **App**: Settings → Screenshots; tray "Screenshots: on/off" with a camera badge on the icon while on; Health line; `pipestory screenshots on|off|status`, `pipestory photos list|remove`, `pipestory-collector shot [--window T]`.
 
@@ -154,3 +156,40 @@ with `android-` ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)). They are their o
 ## 15. M7: modes
 
 Data, Portfolio, Learner and Balance pages for a day, built on first open and cached (`pipestory mode show|build|regenerate|list`, `portfolio decide|list|rollup`, `learner due|answer`). Facts are deterministic; the storyteller writes the words with versioned prompts in `modes/prompts/`, checked by the same fact validator, one retry, then template words. See [MODES.md](MODES.md).
+
+## 16. 0.17: longer, more insightful episodes
+
+Goal: a read of about **6 minutes** by default and about **10 minutes** on "Go deeper", with more of the day's true material and a few new angles on it, without padding. Facts are still deterministic; only the words are generated; the validator, one retry and the template fallback are unchanged (and now cover the new sections).
+
+### Depth
+`depth` is in the narrator input: `standard` (the default) or `deep`. `pipestory episode --date D [--depth deep]`; the app's **Go deeper** button (actionbar of an episode, "Short version" on a deep one) runs it and replaces the day's episode, keeping the voice. The depth is part of the input hash, so a deep episode is a new document (not "up to date") and asking for it twice is free. The user message adds a Length line (standard: about 1,400-1,800 words, every beat 2-3 paragraphs, every lens 1-2; deep: about 2,400-3,000 words, 3-4 paragraphs per beat, 2-3 per lens, a `guess` and receipts). Deep raises `max_tokens` to 40,000 (24,000 standard; was 16,000) and the cloud timeout to at least 420 s (default cloud timeout 300 s, was 180 s). **Quiet days stay short**: with `quiet_day` the depth is forced to `standard`, there are no lenses, no Length line, `can_go_deeper` is false and the button is hidden. Nothing is padded: a lens with too little data is simply absent, and fewer lenses are told than asked for.
+
+### Lenses (`pipeline/pipestory/lenses.py`)
+Each lens is a bundle of facts computed from the day's silver/gold data and the last 7 days with screen time (`gold_daily_metrics`). A lens the data cannot support is absent.
+
+| Lens | Facts (all computed in Python) | Needs |
+|---|---|---|
+| `energy` | per part of the day (morning, afternoon, evening, late night): active time, longest focus arc starting there, its app, app switches; `sharpest_part`; `fading_part` (a later part with ≥ 30 min active whose focus is under half the sharpest one's, or twice its switching rate) | ≥ 2 parts with ≥ 10 min |
+| `avoidance` | the temptation (visits, time in front), the file or project returned to in ≥ 2 stretches, the most repeated app switches (≥ 3 times), the longest away stretches, number of active stretches under 2 min | a temptation, a return or a repeated switch |
+| `patterns` | today against the average of the last days: screen time, longest focus, app switches, time after 23:00 (`more` / `less` / `same` within 15%), first and last activity against their usual time | ≥ 3 earlier days |
+| `small_wins` | best focus in the last days, a long focus, a new file, calmer switching, an earlier start, a lighter late night, several long arcs, a promise spoken in a note | ≥ 1 win |
+| `influences` | top apps (≥ 10 min), top sites, top phone apps, the soundtrack (only with `[music] show = "story"`), the times of voice notes | ≥ 2 groups |
+| `zoom_out` | day of the week, days recorded this week, week screen time, today's longest focus, whether it was the week's best, the profile's weekly goal | a weekly goal or an earlier day this week |
+
+**Selection** (`lenses.select`): each lens has a notability score from its facts (energy up to 78, patterns 32 + 9 per metric that differs, small wins 36 + 8 per win, …). The score is reduced by how recently the lens was told (−70 last episode, −40 two episodes ago, −20, −8), so the six lenses rotate; ties are broken by a hash of the date (stable for a day, different across days). A standard episode tells 3 lenses, a deep one 5; quiet days none. Previous episodes' lens ids reach the narrator (`previous_episodes[].lenses`).
+
+### What the narrator writes
+New optional keys (schema `episode.schema.json`, prompt base-11): `in_your_words` (≤ 4 of `{source: note|photo, quote, reply}`), `lenses` (one per `INPUT.lenses`, in order: `lens_id`, `heading`, 1-4 `paragraphs`, optional `guess`, `receipts`) and `question` ("A question to sit with tonight", required when there are lenses). `acts` may now hold up to 12 entries. **Anything speculative is a `guess`**: the paragraphs hold only what the lens `facts` say; why, how it felt and what it means go in the separate `guess` field, which the app and the Markdown show as "A guess: …". The label is added by the app and the Markdown; a leading "My guess" / "Tebakanku" is stripped in `tidy`. Guesses are fact-checked like all text (no invented numbers).
+
+### Validation of the new sections (`facts.lens_errors`)
+- every `INPUT.lenses` item is told exactly once, no other `lens_id`, each paragraph at least 5 words;
+- `question` exists when lenses do and contains a question mark;
+- every `in_your_words.quote` is **word for word** (case, punctuation and spacing ignored) inside a `notes_today[].text` (source `note`) or a `beats[].owner_photos[].caption` (source `photo`), at most 40 words; with none of those in INPUT there are no entries;
+- all text of the new fields goes through the number/time/duration, web-address, register, avoid-topics, instruction-echo and song checks like the acts.
+A failure is one retry with the violations listed, then the template.
+
+### Template fallback and languages
+`template.py` writes every lens from its facts (`story.template.lens.*` in `locales/en.json` and `id.json`; plurals through `units`), a question per lens, and `in_your_words` from the first sentence of each note and the caption of owner photos, with a neutral reply. The Indonesian text is casual aku/kamu (gue/lo through the same conversion as the rest of the template, `lens_id` and `source` untouched). The Indonesian prompt rules are id-4: lens fields in the same casual register, guess is written without a "Tebakanku" prefix (the app labels it), quotes stay exactly as written (not translated).
+
+### Output
+`gold_episodes.episode_json` gains `depth`, `can_go_deeper`, `lenses`, `question`, `in_your_words`; the Markdown gets "In your own words", "Another way to see today" (a `###` per lens, the guess in italics) and "A question to sit with tonight" before "Director's commentary"; the app shows them after the acts (see [PRD](PRD.md) §3.1). Images never go to any model; screenshot metadata/GPS stripping, `owner_photos` rules and OCR rules are unchanged.

@@ -337,5 +337,38 @@
  ],
  "coverage_pct": 96.46,
  "secrets_sent": 0,
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep01.md",
+ "depth": "standard",
+ "can_go_deeper": true,
+ "in_your_words": [
+  {
+   "source": "note",
+   "quote": "worth it",
+   "reply": "Then the long lunch was part of the work."
+  }
+ ],
+ "lenses": [
+  {
+   "lens_id": "energy",
+   "heading": "The afternoon carried you",
+   "paragraphs": [
+    "The sharpest stretch of the day was the afternoon: 4h 40m in VS Code without a break."
+   ],
+   "guess": "Maybe nobody asked anything of you after lunch.",
+   "receipts": [
+    "afternoon 4h 30m"
+   ]
+  },
+  {
+   "lens_id": "zoom_out",
+   "heading": "Zooming out",
+   "paragraphs": [
+    "This is day 5 of the week, and today's longest focus was 4h 40m."
+   ],
+   "receipts": [
+    "9h 10m"
+   ]
+  }
+ ],
+ "question": "When in the day do you feel most like yourself?"
 }

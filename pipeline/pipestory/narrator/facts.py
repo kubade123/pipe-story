@@ -333,7 +333,7 @@ def text_fields(ep: dict) -> list[tuple[str, str]]:
                 add(f"{path}[{i}]", x)
         elif isinstance(v, dict):
             for k, x in v.items():
-                if k in ("beat_id", "cast_id", "role", "episode_no"):
+                if k in ("beat_id", "cast_id", "role", "episode_no", "lens_id", "source"):
                     continue
                 add(f"{path}.{k}" if path else k, x)
 
@@ -413,6 +413,63 @@ def music_errors(ep: dict, inp: dict) -> list[str]:
     return errs
 
 
+def _plain(s: str) -> str:
+    """Words only, lower case: the form in which a quote is compared with the person's text."""
+    return " ".join(re.sub(r"[^\w]+", " ", (s or "").casefold()).split())
+
+
+def owner_words(inp: dict) -> dict[str, list[str]]:
+    """What the person said or wrote themselves, by source: note texts and the captions
+    of their own pictures. These are the only things a quote may come from."""
+    notes = [n.get("text") or "" for n in inp.get("notes_today") or []]
+    photos = [p.get("caption") or "" for b in inp.get("beats") or [] for p in b.get("owner_photos") or []]
+    return {"note": [x for x in notes if x.strip()], "photo": [x for x in photos if x.strip()]}
+
+
+MAX_QUOTE_WORDS = 40
+
+
+def lens_errors(ep: dict, inp: dict) -> list[str]:
+    """0.17 sections after the story: every lens in INPUT.lenses is told once (and no other),
+    the question to sit with is there and is a question, and every quote is the person's own
+    words, verbatim (a quote the person never said is invented)."""
+    errs: list[str] = []
+    want = [x["lens_id"] for x in inp.get("lenses") or []]
+    seen: set[str] = set()
+    for i, x in enumerate(ep.get("lenses") or []):
+        lid = x.get("lens_id")
+        if lid not in want:
+            errs.append(f"lenses[{i}].lens_id {lid!r} is not one of INPUT.lenses: {want}")
+        elif lid in seen:
+            errs.append(f"lenses[{i}].lens_id {lid!r} is used twice")
+        seen.add(lid)
+        for j, p in enumerate(x.get("paragraphs") or []):
+            if not isinstance(p, str) or len(p.split()) < 5:
+                errs.append(f"lenses[{i}].paragraphs[{j}]: too thin to be a paragraph; say something true about the facts or leave it out")
+    missing = [lid for lid in want if lid not in seen]
+    if missing:
+        errs.append(f"lenses: INPUT.lenses has {missing} but the episode does not tell them (one entry per lens, in order)")
+    q = (ep.get("question") or "").strip()
+    if want and not q:
+        errs.append("question: a question to sit with tonight is required")
+    elif q and not re.search(r"[?？]", q):
+        errs.append("question: must be a question (end with a question mark)")
+    corpus = owner_words(inp)
+    for i, w in enumerate(ep.get("in_your_words") or []):
+        quote = _plain(w.get("quote", ""))
+        src = w.get("source")
+        if not quote:
+            continue
+        if len(quote.split()) > MAX_QUOTE_WORDS:
+            errs.append(f"in_your_words[{i}].quote: longer than {MAX_QUOTE_WORDS} words; quote a short phrase")
+        pool = corpus.get(src or "", [])
+        if not pool:
+            errs.append(f"in_your_words[{i}]: INPUT has no {src} words to quote; leave this entry out")
+        elif not any(quote in _plain(t) for t in pool):
+            errs.append(f"in_your_words[{i}].quote {w.get('quote')!r} is not word for word in the person's own {src} text; copy it exactly or drop it")
+    return errs
+
+
 def check_episode(ep: dict, inp: dict) -> list[str]:
     """Fact and structure checks beyond the JSON schema."""
     a = allowed_facts(inp)
@@ -422,6 +479,7 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     errs += privacy_errors(ep)
     errs += register_errors(ep, inp)
     errs += music_errors(ep, inp)
+    errs += lens_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}

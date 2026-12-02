@@ -71,7 +71,7 @@ def cmd_episode(home, d: date, a) -> int:
 
     log = (lambda *x: print(*x, file=sys.stderr)) if a.json else print
     try:
-        res = build_episode(home, d, voice=a.voice, force=a.force, approve_cloud=a.approve_cloud, log=log, toast=not a.no_toast)
+        res = build_episode(home, d, voice=a.voice, force=a.force, approve_cloud=a.approve_cloud, log=log, toast=not a.no_toast, depth=getattr(a, "depth", None) or "standard")
     except EpisodeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -678,6 +678,7 @@ def _main(argv: list[str] | None, home) -> int:
     e.add_argument("--date", required=True)
     e.add_argument("--force", action="store_true", help="regenerate even if an episode for this voice is up to date")
     e.add_argument("--json", action="store_true", help="print the episode JSON to stdout (logs go to stderr)")
+    e.add_argument("--depth", choices=["standard", "deep"], default="standard", help="deep = the longer \"Go deeper\" cut (~10 min read; quiet days stay short)")
     _episode_args(e)
     cf = sub.add_parser("config", help="check, show, save (JSON on stdin) or reset pipestory.toml")
     cf.add_argument("action", choices=["check", "show", "save", "reset"])

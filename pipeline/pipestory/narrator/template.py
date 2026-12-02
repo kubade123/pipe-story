@@ -6,6 +6,8 @@ translation file (pipestory/locales/<code>.json), the numbers from INPUT."""
 
 from __future__ import annotations
 
+import re
+
 from .. import i18n
 
 
@@ -98,6 +100,110 @@ def _act(b: dict, voice: str, lang: str) -> dict:
         "highlights": [h for h in hl if any(h in x for x in p)],
         "receipts": receipts,
     }
+
+
+def _list(items, fmt) -> str:
+    return ", ".join(fmt(x) for x in items)
+
+
+def _lens(lens: dict, lang: str) -> dict:
+    """One lens from its facts alone (the same facts the storyteller gets), no guesses."""
+    T = i18n.translator(lang)
+    lid, f = lens["lens_id"], lens["facts"]
+    LQ = "story.template.lens." + lid + "."
+    parts_l = i18n.get("story.template.lens.parts", lang)
+    short = i18n.get("story.template.lens.parts_short", lang)
+    p: list[str] = []
+    chips: list[str] = []
+    U = lambda unit, n: i18n.t(f"story.template.lens.units.{unit}", lang, count=n)  # noqa: E731 - "1 app switch" / "4 app switches"
+    if lid == "energy":
+        rows = {r["part"]: r for r in f["parts"]}
+        sh = rows[f["sharpest_part"]]
+        p.append(T(LQ + ("sharp_app" if sh.get("focus_app") else "sharp"), part=parts_l[sh["part"]], focus=sh["longest_focus"], app=sh.get("focus_app", ""), switches=U("switches", sh["app_switches"])))
+        if f.get("fading_part"):
+            fd = rows[f["fading_part"]]
+            p.append(T(LQ + "fading", part=parts_l[fd["part"]], focus=fd["longest_focus"], switches=U("switches", fd["app_switches"])))
+        else:
+            p.append(T(LQ + "even"))
+        chips = [f"{short[r['part']]} {r['active']}" for r in f["parts"]][:4]
+    elif lid == "avoidance":
+        t = f.get("temptation")
+        if t and (t.get("visits") or t.get("time")):
+            key = "tempt_both" if t.get("visits") and t.get("time") else "tempt_visits" if t.get("visits") else "tempt_time"
+            p.append(T(LQ + key, name=t["name"], visits=U("visits", t["visits"]) if t.get("visits") else "", time=t.get("time", "")))
+        if f.get("came_back_to"):
+            p.append(T(LQ + "came_back", name=f["came_back_to"]["name"], returns=U("stretches", f["came_back_to"]["returns"])))
+        for h in f.get("most_repeated_switches", [])[:2]:
+            p.append(T(LQ + "hop", **{"from": h["from"], "to": h["to"], "times": U("times", h["times"])}))
+        for a in f.get("away_stretches", [])[:1]:
+            p.append(T(LQ + "away", **{"from": a["from"], "to": a["to"], "length": a.get("length") or ""}))
+        if f.get("quick_peeks"):
+            p.append(T(LQ + "quick", n=U("quick", f["quick_peeks"])))
+        chips = [x for x in (f"{t['name']} {t['visits']}x" if t and t.get("visits") else "",) if x]
+    elif lid == "patterns":
+        p.append(T(LQ + "intro", days=f["days_compared"]))
+        what, verdict = i18n.get(LQ + "what", lang), i18n.get(LQ + "verdict", lang)
+        for r in f["compared"]:
+            p.append(T(LQ + "row", what=what[r["what"]], today=r["today"], usual=r["usual"], verdict=verdict[r["vs_usual"]]))
+        for k, key in (("first_activity", "first"), ("last_activity", "last")):
+            if f.get(k):
+                p.append(T(LQ + key, today=f[k]["today"], usual=f[k]["usual"]))
+        chips = [f"{what[r['what']]} {r['today']}" for r in f["compared"]][:3]
+    elif lid == "small_wins":
+        for w in f["wins"]:
+            kind = w["kind"]
+            args = {k: v for k, v in w.items() if k != "kind"}
+            if kind == "calmer_switching":
+                args["app_switches"] = U("switches", args["app_switches"])
+            if kind == "several_long_arcs":
+                args["arcs"] = U("arcs", args["arcs"])
+            p.append(T(LQ + kind, **args))
+    elif lid == "influences":
+        if f.get("apps"):
+            p.append(T(LQ + "apps", list=_list(f["apps"], lambda a: f"{a['name']} {a['time']}")))
+        if f.get("sites"):
+            p.append(T(LQ + "sites", list=", ".join(f["sites"])))
+        if f.get("phone_apps"):
+            p.append(T(LQ + "phone", list=_list(f["phone_apps"], lambda a: f"{a['name']} {a['time']}")))
+        m = f.get("music")
+        if m and m.get("listened"):
+            p.append(T(LQ + ("music_artist" if m.get("top_artist") else "music"), listened=m["listened"], artist=m.get("top_artist", "")))
+        if f.get("voice_notes_at"):
+            p.append(T(LQ + "notes", times=", ".join(f["voice_notes_at"])))
+        chips = [f"{a['name']} {a['time']}" for a in f.get("apps", [])][:3]
+    elif lid == "zoom_out":
+        p.append(T(LQ + "week", weekday_no=f["weekday_no"], days=U("days", f["days_with_data_this_week"]), screen=f["week_screen_time"]))
+        if f.get("weekly_goal"):
+            p.append(T(LQ + "goal", goal=f["weekly_goal"], focus=f["today_longest_focus"]))
+        if f.get("today_was_best_focus_of_week"):
+            p.append(T(LQ + "best"))
+        elif f.get("best_other_focus_this_week"):
+            p.append(T(LQ + "other", best=f["best_other_focus_this_week"]))
+        chips = [f["week_screen_time"]]
+    return {
+        "lens_id": lid,
+        "heading": i18n.get("story.template.lens.headings", lang)[lid],
+        "paragraphs": [" ".join(p[:2])] + ([" ".join(p[2:])] if len(p) > 2 else []) if lid in ("energy", "avoidance") else [" ".join(p)],
+        "receipts": [c for c in chips if c][:4],
+    }
+
+
+def _own_words(inp: dict, lang: str) -> list[dict]:
+    """The person's own words, quoted as written (first sentence of a note, a photo's caption)
+    with a plain, true reply. Nothing is added to what they said."""
+    T = i18n.translator(lang)
+    out = []
+    for n in (inp.get("notes_today") or [])[:2]:
+        text = " ".join((n.get("text") or "").split())
+        first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0][:200].strip()
+        if len(first.split()) >= 3:
+            out.append({"source": "note", "quote": first, "reply": T("story.template.lens.words.reply_note")})
+    for b in inp.get("beats") or []:
+        for ph in (b.get("owner_photos") or [])[:1]:
+            cap = " ".join((ph.get("caption") or "").split())[:200]
+            if len(cap.split()) >= 3 and len(out) < 4:
+                out.append({"source": "photo", "quote": cap, "reply": T("story.template.lens.words.reply_photo")})
+    return out[:3]
 
 
 def template_episode(inp: dict) -> dict:
@@ -200,10 +306,15 @@ def template_episode(inp: dict) -> dict:
         "previously_on": previously,
         "cast": out_cast,
         "acts": acts,
-        "next_time": nxt,
-        "learned": learned,
-        "title": title,
     }
+    words = _own_words(inp, lang)
+    if words:
+        ep["in_your_words"] = words
+    lenses = [_lens(x, lang) for x in inp.get("lenses") or []]
+    if lenses:
+        ep["lenses"] = lenses
+        ep["question"] = T(f"story.template.lens.question.{lenses[0]['lens_id']}")
+    ep |= {"next_time": nxt, "learned": learned, "title": title}
     return to_gue_lo(ep) if inp.get("register") == "gue-lo" else ep
 
 
@@ -227,5 +338,5 @@ def to_gue_lo(v):
     if isinstance(v, list):
         return [to_gue_lo(x) for x in v]
     if isinstance(v, dict):
-        return {k: (x if k in ("beat_id", "cast_id", "role") else to_gue_lo(x)) for k, x in v.items()}
+        return {k: (x if k in ("beat_id", "cast_id", "role", "lens_id", "source") else to_gue_lo(x)) for k, x in v.items()}
     return v

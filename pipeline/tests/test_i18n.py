@@ -202,7 +202,7 @@ def test_indonesian_episode_end_to_end(home, monkeypatch):
     doc = json.loads((home / "episodes" / f"{D}.json").read_text(encoding="utf-8"))
     assert doc["language"] == "id" and doc["validation_status"] == "passed"
     assert doc["date_label"] == "Jumat, 27 November"
-    assert doc["prompt_version"].endswith("+id-3")
+    assert doc["prompt_version"].endswith("+id-4")
     screen = next(s for s in doc["stats"] if s["id"] == "screen")
     assert screen["label"] == "di layar" and " j " in screen["value"] + " " and screen["min"] > 0
     md = Path(doc["markdown_path"]).read_text(encoding="utf-8")
@@ -280,7 +280,7 @@ def test_indonesian_voice_guidance_and_register():
 
     for v in ("roast", "coach", "noir"):
         text, ver = system_prompt(v, "id")
-        assert f"{v.upper()} in Indonesian" in text and ver.endswith("+id-3") and "Style samples" in text
+        assert f"{v.upper()} in Indonesian" in text and ver.endswith("+id-4") and "Style samples" in text
     text, ver = system_prompt("roast", "id", reg="gue-lo")
     assert "REGISTER" in text and ver.endswith("+gue-lo")
     assert "gue/lo" in system_prompt("coach", "id", reg="gue-lo")[0]  # one register for every storyteller

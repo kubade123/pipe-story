@@ -34,6 +34,38 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     expect(container.querySelectorAll(".chapter.seen").length).toBe(6);
   });
 
+  it("0.17: tells the person's own words, the lenses with their guesses marked, and the question", () => {
+    const { container } = render(EpisodeView, { episode: ep });
+    const words = container.querySelector('[data-testid="in-your-words"]') as HTMLElement;
+    expect(words.querySelector("blockquote")?.textContent).toBe("“worth it”");
+    expect(words.querySelector("figcaption")?.textContent).toContain("long lunch");
+    const lenses = [...container.querySelectorAll(".lens")];
+    expect(lenses.map((l) => l.getAttribute("data-lens"))).toEqual(["energy", "zoom_out"]);
+    expect(lenses[0].querySelector(".kicker")?.textContent).toBe("Energy");
+    // a guess is shown as a guess, and only where there is one
+    expect(lenses[0].querySelector('[data-testid="lens-guess"]')?.textContent).toMatch(/^A guess: Maybe nobody asked/);
+    expect(lenses[1].querySelector('[data-testid="lens-guess"]')).toBeNull();
+    expect(container.querySelector('[data-testid="question"] p')?.textContent).toBe("When in the day do you feel most like yourself?");
+    // order: story, own words, lenses, question, then next time
+    const order = [".chapter", '[data-testid="in-your-words"]', ".lens", '[data-testid="question"]', ".next"].map((q) => container.querySelector(q)!);
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("0.17: Go deeper asks for the long cut; the deeper episode offers the short one; quiet days offer neither", async () => {
+    const onvoice = vi.fn();
+    const r = render(EpisodeView, { episode: ep, onvoice });
+    await fireEvent.click(screen.getByRole("button", { name: "Go deeper" }));
+    expect(onvoice).toHaveBeenCalledWith("roast", "deep");
+    await r.rerender({ episode: { ...ep, depth: "deep" } as Episode, onvoice });
+    await fireEvent.click(screen.getByRole("button", { name: "Short version" }));
+    expect(onvoice).toHaveBeenLastCalledWith("roast", "standard");
+    await r.rerender({ episode: ep, onvoice, busyVoice: "roast", busyDeeper: true });
+    expect(screen.getByRole("status").textContent).toContain("deeper cut");
+    await r.rerender({ episode: { ...ep, quiet_day: true, can_go_deeper: false } as Episode, onvoice });
+    expect(screen.queryByRole("button", { name: "Go deeper" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Short version" })).toBeNull();
+  });
+
   it("voice switch asks for a regeneration and shows progress", async () => {
     const onvoice = vi.fn();
     const r = render(EpisodeView, { episode: ep, onvoice });
