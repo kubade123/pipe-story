@@ -111,6 +111,15 @@ class Store(context: Context) {
     get() = if (prefs.contains("pc_pause_ok")) prefs.getBoolean("pc_pause_ok", false) else null
     set(v) = prefs.edit().apply { if (v == null) remove("pc_pause_ok") else putBoolean("pc_pause_ok", v) }.apply()
 
+  /** 0.17 daily reminder: "Your story for today is ready" (on by default, 21:00). */
+  var nudge: Boolean
+    get() = prefs.getBoolean("nudge", true)
+    set(v) = prefs.edit().putBoolean("nudge", v).apply()
+
+  var nudgeTime: String
+    get() = prefs.getString("nudge_time", null) ?: "21:00"
+    set(v) = prefs.edit().putString("nudge_time", v).apply()
+
   /** 0.15 music: share what plays (off by default; needs notification access). */
   var music: Boolean
     get() = prefs.getBoolean("music", false)

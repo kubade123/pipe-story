@@ -20,6 +20,7 @@
   import Wizard from "./lib/Wizard.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import PauseBanner from "./lib/PauseBanner.svelte";
+  import AutostartAsk from "./lib/AutostartAsk.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
   import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
@@ -38,6 +39,7 @@
   type View = "home" | "library" | "lookback" | "stats" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note";
 
   let view: View = $state("home");
+  let askAutostart = $state(false); // 0.17: asked once
   let setupInfo: ConfigShow | null = $state(null);
   let settingsTab = $state("");
 
@@ -225,6 +227,7 @@
           view = "setup";
         }
         showBalance = cfg.values.modes?.show_balance !== false;
+        askAutostart = cfg.exists && cfg.values.app?.autostart_asked === false;
       } catch {
         /* the episode view still works */
       }
@@ -279,7 +282,7 @@
 {#if view === "setup"}
   <header class="topbar"><span class="wordmark">Pipe<span>Story</span></span></header>
   <main class="gutter">
-    <Wizard initial={setupInfo} onlanguage={applyLanguage} ondone={() => { view = "health"; settingsSaved(); }} />
+    <Wizard initial={setupInfo} onlanguage={applyLanguage} ondone={() => { view = "health"; askAutostart = true; settingsSaved(); }} />
   </main>
 {:else}
 <header class="topbar">
@@ -375,6 +378,7 @@
   <main>
     <UpdateBanner page={currentPage} />
     <PauseBanner />
+    <AutostartAsk bind:show={askAutostart} />
     {#if view === "lookback"}
       <LookBack newest={episodes[0]?.story_date ?? null} oldest={episodes[episodes.length - 1]?.story_date ?? null}
         onopen={async (d) => { await refresh(); await open(d); }} />

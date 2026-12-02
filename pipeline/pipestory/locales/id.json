@@ -614,7 +614,8 @@
  "toast": {
   "episode": "Episode {n}: {title}",
   "failed_title": "Episode untuk {date} gagal dibuat",
-  "failed_body": "PipeStory akan mencoba lagi dalam 30 menit. Halaman Kesehatan di aplikasi menunjukkan masalahnya."
+  "failed_body": "PipeStory akan mencoba lagi dalam 30 menit. Halaman Kesehatan di aplikasi menunjukkan masalahnya.",
+  "nudge": "Cerita hari ini sudah siap"
  },
  "cli": {
   "err": {
@@ -1055,7 +1056,10 @@
     "autostart": "Nyalakan PipeStory bersama Windows (di baki, tanpa jendela)",
     "autostart_hint": "Perekaman dan episode pagi butuh PipeStory yang menyala. Menutup jendela tetap menyimpannya di baki; tombol Keluar ada di menu baki.",
     "morning": "Buat episode kemarin pukul",
-    "morning_hint": "Atau begitu kamu login, membuka kunci atau membangunkan PC setelah jam itu. Kalau aplikasinya tidak jalan, tugas terjadwal Windows yang mengerjakannya."
+    "morning_hint": "Atau begitu kamu login, membuka kunci atau membangunkan PC setelah jam itu. Kalau aplikasinya tidak jalan, tugas terjadwal Windows yang mengerjakannya.",
+    "nudge": "Kabari aku kalau cerita hari ini sudah siap",
+    "nudge_at": "Pengingat harian pukul",
+    "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka, dibuat dulu kalau belum ada. Ponselmu punya pengingat sendiri di Pengaturannya."
    },
    "day": {
     "legend": "Hari dan narator",
@@ -1686,7 +1690,21 @@
    },
    "on_this_day": "Di hari ini",
    "hours": "{h} j {m} mnt",
-   "minutes": "{m} mnt"
+   "minutes": "{m} mnt",
+   "ago_month": "Sebulan lalu hari ini",
+   "ago_year": {
+    "one": "Setahun lalu hari ini",
+    "other": "{count} tahun lalu hari ini"
+   },
+   "search_hint": "Mencari di judul, cerita, aplikasi, keterangan fotomu, dan catatanmu.",
+   "hit": {
+    "title": "Judul",
+    "story": "Cerita",
+    "app": "Aplikasi",
+    "caption": "Keterangan foto",
+    "note": "Catatan"
+   },
+   "searching": "Mencari…"
   },
   "reader": {
    "season_label": "Musim ini",
@@ -1921,6 +1939,12 @@
    "phone_forever": "HP dijeda sampai kamu lanjutkan",
    "phone_later": "HP berhenti pada sinkronisasi berikutnya (saat aplikasi dibuka atau dalam 30 menit). Apa pun yang tercatat di antaranya dibuang di sini.",
    "no_phone": "Belum ada HP yang dipasangkan, jadi hanya PC ini yang dijeda."
+  },
+  "autostart": {
+   "title": "Nyalakan PipeStory bersama Windows?",
+   "text": "Setelah itu PipeStory mencatat dan menulis episodemu diam-diam dari baki, tanpa jendela. Kamu bisa mengubahnya kapan saja di Pengaturan, Aplikasi.",
+   "yes": "Ya, nyalakan",
+   "no": "Tidak, terima kasih"
   }
  },
  "souls": {
@@ -1945,7 +1969,9 @@
   "no_episodes": "Belum ada episode. PC-mu menulis satu tiap pagi; episodenya muncul di sini setelah sinkron.",
   "notify": {
    "title": "Episode {n} sudah siap",
-   "channel": "Episode baru"
+   "channel": "Episode baru",
+   "nudge_title": "Cerita hari ini sudah siap",
+   "nudge_channel": "Pengingat harian"
   },
   "ago": {
    "now": "barusan",
@@ -2028,7 +2054,10 @@
    "app": "Aplikasi",
    "debug": "debug",
    "unpair": "Putuskan dari PC ini",
-   "music_collected": "kalau Musik nyala: lagu, artis, album dan aplikasi yang diputar, dan kapan."
+   "music_collected": "kalau Musik nyala: lagu, artis, album dan aplikasi yang diputar, dan kapan.",
+   "nudge": "Pengingat harian",
+   "nudge_at": "Ingatkan aku pukul",
+   "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka."
   },
   "reach": {
    "title": "HP tidak bisa menjangkau PC-mu.",
@@ -2176,6 +2205,7 @@
   "pc_paused_forever": "PC dijeda sampai kamu lanjutkan",
   "phone_recording": "HP mencatat",
   "phone_paused_until": "HP dijeda sampai {time}",
-  "phone_paused_forever": "HP dijeda sampai kamu lanjutkan"
+  "phone_paused_forever": "HP dijeda sampai kamu lanjutkan",
+  "tip_error": "PipeStory: perekam tidak berjalan"
  }
 }

@@ -49,7 +49,7 @@ def defaults() -> dict:
     v["llm"] = default_llm()
     v["narrator"] = {"default_voice": "roast", "id_register": "auto"}
     v["notify"] = {"toast": True}
-    v["app"] = {"autostart": True, "morning_time": "08:30"}
+    v["app"] = {"autostart": True, "morning_time": "08:30", "nudge": True, "nudge_time": "21:00", "autostart_asked": False}
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
     v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
     v["language"] = {"app": "auto", "stories": "same"}
@@ -186,6 +186,14 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     except ValueError:
         err["app.morning_time"] = t("cli.err.time", example="08:30")
     app["morning_time"] = mt
+    app["nudge"] = bool(app.get("nudge", True))
+    app["autostart_asked"] = bool(app.get("autostart_asked", False))  # 0.17: asked once, on Home
+    nt = str(app.get("nudge_time") or "21:00").strip()
+    try:
+        parse_day_start(nt)
+    except ValueError:
+        err["app.nudge_time"] = t("cli.err.time", example="21:00")
+    app["nudge_time"] = nt
     v["app"] = app
     vo = dict(v.get("voice") or {})
     vo["enabled"] = bool(vo.get("enabled", True))

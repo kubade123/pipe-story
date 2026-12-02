@@ -203,13 +203,13 @@ def test_toast_sender_is_pipestory_when_the_app_is_registered():
 
 
 def test_app_settings_defaults_validation_and_save(tmp_path):
-    assert settings.defaults()["app"] == {"autostart": True, "morning_time": "08:30"}
+    assert settings.defaults()["app"] == {"autostart": True, "morning_time": "08:30", "nudge": True, "nudge_time": "21:00", "autostart_asked": False}
     _, err = settings.validate({"app": {"morning_time": "8.30"}})
     assert err == {"app.morning_time": "Use a time like 08:30 (24-hour clock)."}
     v, err = settings.validate({"app": {"autostart": False, "morning_time": "07:05"}})
-    assert not err and v["app"] == {"autostart": False, "morning_time": "07:05"}
+    assert not err and v["app"] == {"autostart": False, "morning_time": "07:05", "nudge": True, "nudge_time": "21:00", "autostart_asked": False}
     assert settings.save(tmp_path, {"app": {"autostart": False, "morning_time": "07:05"}})["ok"]
     text = (tmp_path / "pipestory.toml").read_text(encoding="utf-8")
-    assert "[app]\nautostart = false\nmorning_time = \"07:05\"" in text
-    assert Config.load(tmp_path).app == {"autostart": False, "morning_time": "07:05"}
+    assert "[app]\nautostart = false\nmorning_time = \"07:05\"\nnudge = true\nnudge_time = \"21:00\"\nautostart_asked = false" in text
+    assert Config.load(tmp_path).app == {"autostart": False, "morning_time": "07:05", "nudge": True, "nudge_time": "21:00", "autostart_asked": False}
     assert settings.show(tmp_path)["values"]["app"]["morning_time"] == "07:05"

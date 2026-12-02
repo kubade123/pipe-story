@@ -20,7 +20,7 @@ const defaults: SettingsValues = {
   llm: { provider: "ollama", allow_cloud: false, ollama: { base_url: "http://localhost:11434", model: "llama3.1:8b" },
     openai_compatible: { base_url: "http://localhost:20128/v1", model: "", api_key_env: "" }, anthropic: { model: "claude-haiku-5-5", effort: "medium", api_key_env: "", base_url: "" } },
   narrator: { default_voice: "roast" },
-  app: { autostart: true, morning_time: "08:30" },
+  app: { autostart: true, morning_time: "08:30", nudge: true, nudge_time: "21:00" },
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
   modes: { show_balance: true, learning_domains: [] },
@@ -199,7 +199,16 @@ export const mock = {
     else if (cmd === "lookback" && sub === "onthisday")
       data = { date: args[3], episodes: configured && args[3] === "2026-11-29" ? [{ date: "2025-11-29", episode_no: 1, title: "The Day Airflow Learned Your Name", dek: "", voice: "noir", years_ago: 1 }] : [],
         stars: { episode: stars.has(args[3]), acts: [] } };
-    else if (cmd === "lookback" && sub === "periods") data = { weeks: [{ key: "2026-W48", episodes: 2 }], months: [{ key: "2026-11", episodes: 2 }], years: [{ key: "2026", episodes: 2 }] };
+    else if (cmd === "lookback" && sub === "agotoday")
+      data = { date: "today", ago: configured ? [{ date: "2026-10-29", episode_no: 1, title: "A Month in the Making", dek: "", voice: "roast", kind: "month", n: 1 }] : [] };
+    else if (cmd === "search") {
+      const q = String(sub ?? "").toLowerCase();
+      const found = [
+        ...Object.entries(DEMO_TITLES).map(([d, ti]) => ({ date: d, episode_no: Number(d.slice(8)) - 22, title: ti, kind: "title", kinds: ["title"], snippet: ti })),
+        { date: "2026-11-24", episode_no: 1, title: "Wikipedia, Again", kind: "story", kinds: ["story"], snippet: "… Then Wikipedia, twice, because one distributed-systems rabbit hole is never enough. …" },
+      ];
+      data = { query: q, results: found.filter((h) => q && `${h.title} ${h.snippet}`.toLowerCase().includes(q)) };
+    } else if (cmd === "lookback" && sub === "periods") data = { weeks: [{ key: "2026-W48", episodes: 2 }], months: [{ key: "2026-11", episodes: 2 }], years: [{ key: "2026", episodes: 2 }] };
     else if (cmd === "lookback" && sub === "shelf")
       data = { shelf: [...stars].map((d) => ({ date: d, episode_no: Number(d.slice(8)) - 22, title: DEMO_TITLES[d] ?? "A starred day", dek: "A day worth keeping.", voice: "roast", beat_id: null, starred_at: "" })) };
     else if (cmd === "lookback" && sub === "summary")

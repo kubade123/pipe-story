@@ -137,6 +137,25 @@ def on_this_day(home: Path, d: date) -> list[dict]:
             if e["story_date"].endswith(md) and e["story_date"] < d.isoformat()]
 
 
+def _months_back(d: date, n: int) -> date | None:
+    y, m = divmod(d.year * 12 + d.month - 1 - n, 12)
+    try:
+        return date(y, m + 1, d.day)
+    except ValueError:  # 31 March has no 31 February
+        return None
+
+
+def ago_today(home: Path, d: date) -> list[dict]:
+    """"A month ago today" and "a year ago today" (and 2, 3... years): the episodes
+    of exactly those days, if there are any. kind is month or year, n how many."""
+    by_date = {e["story_date"]: e for e in episodes(home)}
+    out = []
+    for kind, n, then in [("month", 1, _months_back(d, 1))] + [("year", k, _months_back(d, 12 * k)) for k in range(1, d.year - 1999)]:
+        if then and then.isoformat() in by_date and then < d:
+            out.append(brief(by_date[then.isoformat()]) | {"kind": kind, "n": n})
+    return out
+
+
 # ------------------------------------------------------------- periods --
 
 

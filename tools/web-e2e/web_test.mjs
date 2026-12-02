@@ -152,8 +152,8 @@ async function desktopScreens(ctx, base, L, size) {
   // search (the top bar's box on wide windows, the search page on narrow ones)
   if (narrow) await p.click('[data-action="search-open"]');
   await p.fill(narrow ? '[data-testid="search-page"]' : '[data-testid="search"]', "wikipedia");
-  await p.waitForTimeout(250);
-  await shot(p, "05-search", L, size, ["Wikipedia, Again", t("ui.feed.found", { count: 1 }), [await visible(p, '[data-testid="feed-card"]') === 1, "1 result"]]);
+  await p.waitForSelector('[data-testid="search-hits"]');
+  await shot(p, "05-search", L, size, ["Wikipedia, Again", t("ui.feed.found", { count: 1 }), t("ui.feed.hit.story"), "rabbit hole", [await visible(p, '[data-testid="search-hits"] li') === 1, "1 result"]]);
 
   // reader
   await nav("home");

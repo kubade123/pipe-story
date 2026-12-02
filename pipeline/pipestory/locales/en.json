@@ -590,7 +590,8 @@
  "toast": {
   "episode": "Episode {n}: {title}",
   "failed_title": "The episode for {date} could not be built",
-  "failed_body": "PipeStory will try again in 30 minutes. Health in the app shows what went wrong."
+  "failed_body": "PipeStory will try again in 30 minutes. Health in the app shows what went wrong.",
+  "nudge": "Your story for today is ready"
  },
  "cli": {
   "err": {
@@ -1043,7 +1044,10 @@
     "autostart": "Start PipeStory with Windows (in the tray, no window)",
     "autostart_hint": "Recording and the morning episode need PipeStory running. Closing the window keeps it in the tray; Quit is in the tray menu.",
     "morning": "Build yesterday's episode at",
-    "morning_hint": "Or as soon as you log on, unlock or wake the PC after that time. A Windows scheduled task does it if the app is not running."
+    "morning_hint": "Or as soon as you log on, unlock or wake the PC after that time. A Windows scheduled task does it if the app is not running.",
+    "nudge": "Tell me when today's story is ready",
+    "nudge_at": "Daily reminder at",
+    "nudge_hint": "One notification a day: \"Your story for today is ready\". Tapping it opens today's episode, built first if it is not there yet. Your phone has its own reminder in its Settings."
    },
    "day": {
     "legend": "Day and narrator",
@@ -1681,7 +1685,21 @@
    },
    "on_this_day": "On this day",
    "hours": "{h} h {m} min",
-   "minutes": "{m} min"
+   "minutes": "{m} min",
+   "ago_month": "A month ago today",
+   "ago_year": {
+    "one": "A year ago today",
+    "other": "{count} years ago today"
+   },
+   "search_hint": "Searches titles, stories, apps, your photo captions and your notes.",
+   "hit": {
+    "title": "Title",
+    "story": "Story",
+    "app": "Apps",
+    "caption": "Photo caption",
+    "note": "Note"
+   },
+   "searching": "Searching…"
   },
   "reader": {
    "season_label": "This season",
@@ -1926,6 +1944,12 @@
    "phone_forever": "phone paused until you resume",
    "phone_later": "The phone stops on its next sync (when the app opens or within 30 minutes). Anything it recorded in between is dropped here.",
    "no_phone": "No phone is paired yet, so only this PC is paused."
+  },
+  "autostart": {
+   "title": "Start PipeStory with Windows?",
+   "text": "It then records and writes your episodes quietly from the tray, with no window. You can change this any time in Settings, App.",
+   "yes": "Yes, start it",
+   "no": "No, thanks"
   }
  },
  "souls": {
@@ -1950,7 +1974,9 @@
   "no_episodes": "No episodes yet. Your PC writes one every morning; they appear here after a sync.",
   "notify": {
    "title": "Episode {n} is ready",
-   "channel": "New episodes"
+   "channel": "New episodes",
+   "nudge_title": "Your story for today is ready",
+   "nudge_channel": "Daily reminder"
   },
   "ago": {
    "now": "just now",
@@ -2036,7 +2062,10 @@
    "app": "App",
    "debug": "debug",
    "unpair": "Unpair from this PC",
-   "music_collected": "with Music on: the song, artist, album and app that played, and when."
+   "music_collected": "with Music on: the song, artist, album and app that played, and when.",
+   "nudge": "Daily reminder",
+   "nudge_at": "Remind me at",
+   "nudge_hint": "One notification a day: \"Your story for today is ready\". Tapping it opens today's episode."
   },
   "reach": {
    "title": "The phone could not reach your PC.",
@@ -2187,6 +2216,7 @@
   "pc_paused_forever": "PC paused until you resume",
   "phone_recording": "phone recording",
   "phone_paused_until": "phone paused until {time}",
-  "phone_paused_forever": "phone paused until you resume"
+  "phone_paused_forever": "phone paused until you resume",
+  "tip_error": "PipeStory: the recorder is not running"
  }
 }

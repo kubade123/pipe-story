@@ -18,7 +18,7 @@
   import SyncView from "./lib/SyncView.svelte";
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
-  import { ago, anyPaused, myPhotos, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
+  import { ago, anyPaused, myPhotos, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
@@ -58,6 +58,20 @@
     }
   }
 
+  // 0.17 a tap on "Your story for today is ready": sync, then today's episode (else the newest)
+  async function openToday() {
+    try {
+      if (!(await takeOpen()).open) return;
+      await syncNow().catch(() => null);
+      const list = (await loadList(true)).episodes;
+      const day = defaultNoteDay();
+      const target = list.find((e) => e.story_date === day) ?? list[0];
+      if (target) await open(target.story_date);
+    } catch {
+      /* the list on Home still works */
+    }
+  }
+
   async function open(date: string) {
     readError = "";
     drawer = false;
@@ -83,10 +97,10 @@
 
   onMount(() => {
     applyLanguage();
-    refresh();
+    refresh().then(openToday);
     refreshPhoneUpdate(true);
     // back from the Usage Access (or Install unknown apps) settings page: show the new state
-    const onVis = () => { if (document.visibilityState === "visible") { refresh(); refreshPhoneUpdate(); } };
+    const onVis = () => { if (document.visibilityState === "visible") { refresh().then(openToday); refreshPhoneUpdate(); } };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") drawer = false; };
     document.addEventListener("visibilitychange", onVis);
     addEventListener("keydown", onKey);

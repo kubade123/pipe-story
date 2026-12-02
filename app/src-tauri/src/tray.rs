@@ -71,6 +71,13 @@ pub fn parse_pause_id(id: &str) -> Option<(tracking::Scope, Option<i64>)> {
 const ICON: &[u8] = include_bytes!("../icons/tray.png");
 const ICON_PAUSED: &[u8] = include_bytes!("../icons/tray-paused.png");
 const ICON_SHOTS: &[u8] = include_bytes!("../icons/tray-shots.png");
+const ICON_ERROR: &[u8] = include_bytes!("../icons/tray-error.png");
+
+/// The recorder should be running (the owner wants it, nothing is paused) but is not:
+/// the tray shows a red dot until the supervisor has it back (0.17).
+pub fn recorder_error(wanted: Option<bool>, paused: bool, running: bool) -> bool {
+    wanted == Some(true) && !paused && !running
+}
 
 /// `[screenshots] enabled` from pipestory.toml, read only (the pipeline writes it).
 pub fn screenshots_on(home: &std::path::Path) -> bool {
@@ -226,10 +233,15 @@ pub fn refresh(app: &AppHandle) {
     );
     let pause = both_text(pc, phone);
     let shots_on = screenshots_on(&data_home());
+    let error = recorder_error(
+        tracking::wanted(&data_home()),
+        pause.is_some(),
+        tracking::collector_running(&collector_exe()),
+    );
     let label = pause
         .clone()
-        .map(|p| format!("{p}|{shots_on}"))
-        .or(Some(format!("|{shots_on}")));
+        .map(|p| format!("{p}|{shots_on}|{error}"))
+        .or(Some(format!("|{shots_on}|{error}")));
     let mut last = st.last.lock().unwrap_or_else(|e| e.into_inner());
     if last.as_ref() == Some(&label) {
         return;
@@ -237,6 +249,8 @@ pub fn refresh(app: &AppHandle) {
     let paused = pause.is_some();
     let icon = if paused {
         ICON_PAUSED
+    } else if error {
+        ICON_ERROR
     } else if shots_on {
         ICON_SHOTS
     } else {
@@ -252,6 +266,7 @@ pub fn refresh(app: &AppHandle) {
     }
     let tip = match &pause {
         Some(l) => tr("tray.tip_paused", &[("label", l.clone())]),
+        None if error => t("tray.tip_error"),
         None if shots_on => t("tray.tip_shots"),
         None => t("tray.tip_tracking"),
     };
@@ -387,5 +402,14 @@ mod tests {
         assert_eq!(parse_pause_id("pause:tv:15"), None);
         assert_eq!(parse_pause_id("resume"), None);
         assert_eq!(both_text(None, None), None);
+    }
+
+    #[test]
+    fn error_only_when_it_should_be_recording() {
+        assert!(recorder_error(Some(true), false, false));
+        assert!(!recorder_error(Some(true), false, true));
+        assert!(!recorder_error(Some(true), true, false)); // paused: not an error
+        assert!(!recorder_error(Some(false), false, false)); // the owner stopped it
+        assert!(!recorder_error(None, false, false)); // never decided (first run)
     }
 }

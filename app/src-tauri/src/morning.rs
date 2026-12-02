@@ -297,6 +297,7 @@ pub fn apply_settings(app: &AppHandle) -> Value {
     app_log(&home, &format!("app settings applied: {out}"));
     let _ = app.emit("app-settings", out.clone());
     request_check();
+    crate::nudge::request_check();
     out
 }
 

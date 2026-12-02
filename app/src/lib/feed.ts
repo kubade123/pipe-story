@@ -48,6 +48,13 @@ export function searchEpisodes(index: IndexEntry[], query: string): IndexEntry[]
   });
 }
 
+/** A snippet cut into pieces, the ones that match a search word marked (for <mark>). */
+export function highlight(text: string, query: string): { text: string; hit: boolean }[] {
+  const words = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!words.length) return [{ text, hit: false }];
+  return text.split(new RegExp(`(${words.join("|")})`, "i")).filter(Boolean).map((p) => ({ text: p, hit: words.some((w) => new RegExp(`^${w}$`, "i").test(p)) }));
+}
+
 /** Monday of the ISO week of `iso` (YYYY-MM-DD, local calendar). */
 export function weekStart(iso: string): string {
   const d = new Date(`${iso}T12:00:00Z`);

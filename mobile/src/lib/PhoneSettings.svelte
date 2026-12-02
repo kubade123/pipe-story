@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, requestNotifications, setDeviceName, unpair, getState, type PhoneState } from "./phone";
+  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, setNudge, requestNotifications, setDeviceName, unpair, getState, type PhoneState } from "./phone";
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
   import PhoneUpdate from "./PhoneUpdate.svelte";
   import PausePanel from "./PausePanel.svelte";
@@ -59,6 +59,17 @@
     <p class="hint">{t("phone.settings.notifications_hint")}</p>
     {#if !st.notifications}<button type="button" class="btn" onclick={notif}>{t("phone.settings.notifications_allow")}</button>{/if}
     {#if note}<p class="hint">{tm(note)}</p>{/if}
+  </div>
+
+  <div class="card" data-testid="phone-nudge">
+    <label class="toggle"><span><b>{t("phone.settings.nudge")}</b><br /><span class="hint">{t("phone.settings.nudge_hint")}</span></span>
+      <input type="checkbox" checked={st.nudge !== false} data-testid="nudge-toggle" onchange={async (e) => onstate(await setNudge(e.currentTarget.checked, st.nudge_time ?? "21:00"))} /></label>
+    {#if st.nudge !== false}
+      <label class="field" for="nudgetime">{t("phone.settings.nudge_at")}</label>
+      <input id="nudgetime" type="time" value={st.nudge_time ?? "21:00"} data-testid="nudge-time"
+        onchange={async (e) => { if (e.currentTarget.value) onstate(await setNudge(true, e.currentTarget.value)); }} />
+      {#if !st.notifications}<p class="hint">{t("phone.settings.notifications_hint")}</p>{/if}
+    {/if}
   </div>
 
   <div class="card">

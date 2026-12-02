@@ -5,8 +5,8 @@
     import FeedCard from "./FeedCard.svelte";
   import NewEpisode from "./NewEpisode.svelte";
   import Icon from "./Icon.svelte";
-  import { onThisDay, type Brief } from "./api";
-  import { eid, episodesWith, searchEpisodes, weekBars } from "./feed";
+  import { agoToday, onThisDay, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
+  import { eid, episodesWith, highlight, searchEpisodes, weekBars } from "./feed";
   import { fmtDate, t } from "./i18n.svelte";
   import { episodeStarred, library, saveEpisode, starEpisode, starredDates } from "./library.svelte";
   import { roleLabel, shortDate } from "./text";
@@ -38,6 +38,10 @@
 
   let tab: "latest" | "starred" | "saved" = $state("latest");
   let earlier: Brief[] = $state([]);
+  let ago: AgoItem[] = $state([]);
+  // 0.17 full-text hits (null = not searched yet, then the instant title/cast matches show)
+  let hits: SearchHit[] | null = $state(null);
+  let searching = $state(false);
 
   const starred = $derived(starredDates());
   const castName = $derived(index.flatMap((e) => e.cast ?? []).find((c) => c.cast_id === castId));
@@ -67,6 +71,28 @@
     onThisDay(d).then((r) => (earlier = r.episodes)).catch(() => null);
   });
 
+  // "a month / a year ago today" cards on Home, only when such an episode exists
+  $effect(() => {
+    if (kind !== "home") return;
+    Promise.resolve().then(() => agoToday()).then((r) => (ago = r)).catch(() => (ago = []));
+  });
+
+  // search: after a short pause, over everything (the PC's pipeline answers; nothing leaves the PC)
+  $effect(() => {
+    const q = query.trim();
+    if (kind !== "search" || q.length < 2) {
+      hits = null;
+      searching = false;
+      return;
+    }
+    searching = true;
+    let live = true;
+    const timer = setTimeout(() => {
+      Promise.resolve().then(() => searchAll(q)).then((r) => { if (live) hits = r; }).catch(() => { if (live) hits = null; }).finally(() => { if (live) searching = false; });
+    }, 250);
+    return () => { live = false; clearTimeout(timer); };
+  });
+
   const hm = (m: number) => (m >= 60 ? t("ui.feed.hours", { h: Math.floor(m / 60), m: m % 60 }) : t("ui.feed.minutes", { m }));
 </script>
 
@@ -83,7 +109,13 @@
     {:else}
       <h1 class="page-title top">{t("ui.nav.search")}</h1>
       <input type="search" class="bigsearch" bind:value={query} aria-label={t("ui.nav.search")} placeholder={t("ui.nav.search")} data-testid="search-page" />
-      {#if query.trim()}<p class="lede">{t("ui.feed.found", { count: rows.length })}</p>{/if}
+      {#if hits}
+        <p class="lede" data-testid="search-count">{t("ui.feed.found", { count: hits.length })}</p>
+      {:else if query.trim()}
+        <p class="lede">{searching ? t("ui.feed.searching") : t("ui.feed.found", { count: rows.length })}</p>
+      {:else}
+        <p class="lede">{t("ui.feed.search_hint")}</p>
+      {/if}
     {/if}
 
     {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}
@@ -96,6 +128,33 @@
       </div>
     {/if}
 
+    {#if kind === "home" && tab === "latest" && ago.length}
+      <section class="agocards" data-testid="ago-today">
+        {#each ago as a (a.date)}
+          <button type="button" class="ago" data-ago={a.kind} onclick={() => onopen(a.date)}>
+            <span class="k">{a.kind === "month" ? t("ui.feed.ago_month") : t("ui.feed.ago_year", { count: a.n })}</span>
+            <b>{a.title}</b>
+            {#if a.dek}<span class="dek">{a.dek}</span>{/if}
+          </button>
+        {/each}
+      </section>
+    {/if}
+
+    {#if kind === "search" && hits}
+      <ul class="hits" data-testid="search-hits">
+        {#each hits as h (h.date)}
+          <li>
+            <button type="button" onclick={() => onopen(h.date)}>
+              <span class="k">{shortDate(h.date)}{#if h.episode_no} · {t("ui.lookback.episode", { n: h.episode_no })}{/if} · {t(`ui.feed.hit.${h.kind}`)}</span>
+              <b>{h.title ?? h.date}</b>
+              <span class="snip">{#each highlight(h.snippet, query) as p}{#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
+            </button>
+          </li>
+        {:else}
+          <li class="empty" data-testid="feed-empty">{t("ui.feed.no_results")}</li>
+        {/each}
+      </ul>
+    {:else}
     {#each rows as e, i (eid(e))}
       <FeedCard {e} fresh={kind === "home" && tab === "latest" && i === 0} starred={episodeStarred(e.story_date) || starred.has(e.story_date)}
         saved={library.saved.includes(e.story_date)} notes={library.notes[e.story_date] ?? 0} {onopen} onstar={starEpisode} onsave={saveEpisode} />
@@ -106,6 +165,7 @@
         <p class="empty" data-testid="feed-empty">{tab === "starred" ? t("ui.lookback.proud_empty") : tab === "saved" ? t("ui.feed.saved_empty") : kind === "search" ? (query.trim() ? t("ui.feed.no_results") : "")  : t("ui.app.no_episodes")}</p>
       {/if}
     {/each}
+    {/if}
   </div>
 
   {#if kind === "home"}
@@ -157,6 +217,18 @@
   .feed { width: 100%; max-width: 680px; min-width: 0; }
   .feed .tabs { margin-top: 18px; position: sticky; top: var(--top); background: var(--paper); z-index: 5; }
   .top { margin-top: 36px; }
+  .agocards { display: grid; gap: 10px; margin: 18px 0 4px; }
+  .ago { display: grid; gap: 3px; text-align: left; background: var(--accent-soft); border: 0; border-radius: 10px; padding: 14px 16px; color: var(--ink); cursor: pointer; }
+  .ago .k { font-size: 12px; color: var(--ink-2); }
+  .ago b { font-size: 16px; line-height: 1.3; }
+  .ago .dek { font-size: 13.5px; color: var(--ink-2); }
+  .hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .hits button { display: grid; gap: 3px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 14px 2px; color: var(--ink); cursor: pointer; }
+  .hits button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .hits .k { font-size: 12px; color: var(--ink-2); }
+  .hits b { font-size: 16px; line-height: 1.3; }
+  .hits .snip { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+  .hits mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; }
   .bigsearch { margin: 0 0 14px; font-size: 16px !important; padding: 10px 14px !important; border-radius: 10px !important; }
   .siderail { width: 300px; flex: none; border-left: 1px solid var(--rule); padding: 32px 0 32px 32px; position: sticky; top: var(--top); align-self: flex-start; }
   .siderail h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }

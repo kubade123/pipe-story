@@ -37,6 +37,7 @@ pub mod i18n;
 pub mod icons;
 pub mod morning;
 pub mod notes;
+pub mod nudge;
 pub mod sync;
 pub mod tracking;
 pub mod tray;
@@ -195,6 +196,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "learner"
                 | "pick"
                 | "stats"
+                | "search"
         )
     )
 }
@@ -769,6 +771,7 @@ pub fn run() {
                 morning::apply_settings(&h);
             });
             morning::schedule(app.handle().clone());
+            nudge::schedule(app.handle().clone());
             updates::schedule(app.handle().clone());
             tracking::app_log(
                 &home,
@@ -924,6 +927,8 @@ mod tests {
                 && allowed(&a(&["learner", "answer"]))
                 && allowed(&a(&["pick", "sources"]))
                 && allowed(&a(&["stats", "show"]))
+                && allowed(&a(&["search", "reddit"]))
+                && !builds(&a(&["search", "reddit"]))
                 && !builds(&a(&["stats", "show"]))
         );
         assert!(
