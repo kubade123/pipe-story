@@ -3,8 +3,9 @@
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
 import type { Episode, IndexEntry, MyPhotos } from "$shared/types";
-import { fmtWhen, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
+import { fmtWhen, i18n, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
+import type { StatsPage } from "$shared/stats/types";
 
 export interface PhoneState {
   paired: boolean;
@@ -90,6 +91,22 @@ export const myPhotos = (date: string) => call<MyPhotos>("photos", { date });
 export const photoData = (date: string, kind: "shot" | "mine", file: string) => call<{ src: string }>("photo", { date, kind, file }).then((r) => r.src);
 /** M7: the mode pages the PC built for a day (read-only on the phone). */
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
+
+// 0.13 Stats on the phone (see ./stats.ts): the PC's pages as the phone last received them
+export interface StatsIndex {
+  v: number;
+  generated_utc: string;
+  today: string;
+  language: string;
+  pages: Record<"day" | "week" | "month", Record<string, string>>;
+}
+export interface StatsIndexAnswer { index: StatsIndex | null; synced_ms: number; error?: string }
+/** The cached list of pages; `refresh` asks the PC first (it may take a moment the first time). */
+export const statsIndex = (refresh: boolean) => call<StatsIndexAnswer>("statsIndex", { refresh });
+export const statsPageFile = (key: string) => call<StatsPage>("statsPage", { key });
+export const statsIcons = (q: { apps: string[]; names: string[]; sites: string[] }) =>
+  call<{ apps?: Record<string, string>; names?: Record<string, string>; sites?: Record<string, string> }>("statsIcons", q);
+
 export const openUsageAccess = () => call<{ opened: boolean }>("openUsageAccess");
 export const setPaused = (paused: boolean) => call<PhoneState>("setPaused", { paused });
 /** 0.16: pause (minutes null = until resumed) or resume PC + phone, the PC or the phone. */
@@ -239,6 +256,10 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       }
       return { date: args.date, modes: out } as T;
     }
+    case "statsIndex":
+    case "statsPage":
+    case "statsIcons":
+      return (await fakeStats(name, args)) as T;
     case "setPaused":
       mock.paused = Boolean(args.paused);
       mock.pause_until_ms = null;
@@ -292,3 +313,36 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       throw new Error(`unknown call ${name}`);
   }
 }
+
+// the desktop demo's pages (app/public/demo/stats), as the PC would export them
+const DEMO_STATS = import.meta.glob<{ default: StatsPage }>("../../../app/public/demo/stats/{day,week,month}.*.json");
+let demoPages: Record<string, StatsPage> | null = null;
+let demoLang = "";
+async function fakeStats(name: string, args: Record<string, unknown>): Promise<unknown> {
+  if (name === "statsIcons") return { apps: {}, names: {}, sites: {} }; // the browser demo uses its own simulated icons
+  const lang = i18n.lang === "id" ? "id" : "en";
+  if (!demoPages || demoLang !== lang) {
+    demoLang = lang;
+    demoPages = {};
+    for (const [path, load] of Object.entries(DEMO_STATS)) {
+      if (!path.endsWith(`.${lang}.json`)) continue;
+      const page = (await load()).default;
+      demoPages[`${page.period.kind}.${page.period.from}`] = page;
+    }
+  }
+  if (name === "statsPage") {
+    const p = demoPages[String(args.key)];
+    if (!p) throw new Error("i18n:phone.err.stats_missing");
+    return structuredClone(p);
+  }
+  if (!mock.paired || previewStatsNone) return { index: null, synced_ms: 0 };
+  const pages: StatsIndex["pages"] = { day: {}, week: {}, month: {} };
+  for (const k of Object.keys(demoPages)) {
+    const [kind, from] = k.split(".");
+    pages[kind as "day"][from] = "demo";
+  }
+  const today = Object.values(demoPages)[0]?.period.today ?? "2026-11-29";
+  const generated = new Date(Date.now() - 25 * 60000).toISOString();
+  return { index: { v: 1, generated_utc: generated, today, language: "en", pages }, synced_ms: Date.now() - 12 * 60000 };
+}
+const previewStatsNone = typeof location !== "undefined" && new URLSearchParams(location.search).has("nostats");

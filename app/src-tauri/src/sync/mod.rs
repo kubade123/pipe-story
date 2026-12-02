@@ -18,6 +18,7 @@ pub mod http;
 pub mod icons;
 pub mod net;
 pub mod pause;
+pub mod stats;
 pub mod store;
 
 use std::io::Read;
@@ -91,6 +92,8 @@ pub struct Shared {
     pub fingerprint: String,
     /// `Options::no_icons`: answer /v1/icons like a PC before 0.14 (404).
     pub no_icons: bool,
+    /// What only the desktop app can do (0.17): refresh the stats pages, find icons.
+    pub hooks: Option<Arc<Hooks>>,
     pending: Mutex<Option<Pending>>,
     limiter: Mutex<net::RateLimiter>,
     pair_window: Mutex<net::Window>,
@@ -112,6 +115,23 @@ impl Shared {
     }
 }
 
+/// Icons for app keys, names and sites: `{apps, names, sites}` of data: URIs.
+pub type IconFinder = dyn Fn(&[String], &[String], &[String]) -> Value + Send + Sync;
+
+/// Things the service asks of the desktop app (the headless `pipestory-sync` has none).
+pub struct Hooks {
+    /// Export the stats pages again (`true`: wait for it, a phone has none yet).
+    pub stats: Box<dyn Fn(bool) + Send + Sync>,
+    /// Icons for apps, names and sites: `{apps, names, sites}` of data: URIs.
+    pub icons: Box<IconFinder>,
+}
+
+impl std::fmt::Debug for Hooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hooks")
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub home: PathBuf,
@@ -129,6 +149,7 @@ pub struct Options {
     /// Behave like a PC before 0.14 (no /v1/icons): CI checks that a new phone still
     /// syncs with an old PC (`pipestory-sync serve --no-icons`). The app never sets it.
     pub no_icons: bool,
+    pub hooks: Option<Arc<Hooks>>,
 }
 
 pub struct Service {
@@ -224,6 +245,7 @@ impl Service {
             pc_id: state["pc_id"].as_str().unwrap_or("pc").to_string(),
             fingerprint: fp,
             no_icons: opts.no_icons,
+            hooks: opts.hooks.clone(),
             pending: Mutex::new(None),
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),

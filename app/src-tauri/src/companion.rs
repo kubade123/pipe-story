@@ -2,11 +2,59 @@
 //! (`sync/`), shows the pairing QR code, lists and unpairs phones. Off by default;
 //! the on/off choice is kept in `sync/state.json` and restored at app start.
 
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
 use crate::{data_home, sync};
+
+static EXPORTING: AtomicBool = AtomicBool::new(false);
+
+/// 0.17 Stats on the phone: `pipestory stats export` writes the pages the sync service
+/// serves. One run at a time; `wait` (a phone has no pages yet) waits for it to finish.
+fn export_stats(wait: bool) {
+    if !EXPORTING.swap(true, Ordering::SeqCst) {
+        let job = || {
+            let args = ["stats".to_string(), "export".to_string()];
+            let r = crate::cli_capture_within(&args, None, Some(Duration::from_secs(120)));
+            if let Err(e) = r {
+                sync::store::log(&data_home(), &format!("stats export failed: {e}"));
+            }
+            EXPORTING.store(false, Ordering::SeqCst);
+        };
+        if wait {
+            job();
+            return;
+        }
+        let _ = std::thread::Builder::new()
+            .name("stats-export".into())
+            .spawn(job);
+        return;
+    }
+    if wait {
+        let t = Instant::now();
+        while EXPORTING.load(Ordering::SeqCst) && t.elapsed() < sync::stats::FIRST_WAIT {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+fn hooks() -> Arc<sync::Hooks> {
+    Arc::new(sync::Hooks {
+        stats: Box::new(export_stats),
+        icons: Box::new(|apps, names, sites| {
+            crate::icons::lookup(
+                &data_home(),
+                &crate::icons::chrome_user_data(),
+                apps,
+                names,
+                sites,
+            )
+        }),
+    })
+}
 
 #[derive(Default)]
 pub struct Companion {
@@ -20,6 +68,7 @@ impl Companion {
         if svc.is_none() {
             let r = sync::Service::start(sync::Options {
                 home: data_home(),
+                hooks: Some(hooks()),
                 ..Default::default()
             });
             *self.error.lock().map_err(|e| e.to_string())? = r.as_ref().err().cloned();

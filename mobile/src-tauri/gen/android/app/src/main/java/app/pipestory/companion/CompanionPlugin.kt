@@ -214,6 +214,35 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     if (f.exists()) JSONObject(f.readText()) else JSONObject().put("date", date).put("modes", JSONObject())
   }
 
+  /**
+   * 0.13 Stats: `{refresh?}` -> `{index, synced_ms, error?}`: the PC's list of pages from the cache
+   * (null = none yet / an older PC), after asking the PC when `refresh` is set and it can be reached.
+   */
+  @Command
+  fun statsIndex(invoke: Invoke) = work(invoke) {
+    val out = JSONObject()
+    if (invoke.getArgs().optBoolean("refresh", false) && store.paired) {
+      try {
+        StatsSync.refresh(store, PinnedClient(Reach.pick(store.hosts, store.port), store.port, store.pin!!))
+      } catch (e: SyncException) {
+        out.put("error", e.message)
+      }
+    }
+    val idx = StatsSync.readIndex(store)
+    out.put("index", idx ?: JSONObject.NULL).put("synced_ms", idx?.optLong("synced_ms", 0L) ?: 0L)
+  }
+
+  /** `{key}` (`day.2026-11-29`) -> that page, from the cache. */
+  @Command
+  fun statsPage(invoke: Invoke) = work(invoke) { StatsSync.page(store, invoke.getArgs().optString("key", "")) }
+
+  /** `{apps, names, sites}` -> `{apps, names, sites}` of data: URIs (cache first, then the PC). */
+  @Command
+  fun statsIcons(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    StatsSync.icons(store, JSONObject().put("apps", a.optJSONArray("apps") ?: JSONArray()).put("names", a.optJSONArray("names") ?: JSONArray()).put("sites", a.optJSONArray("sites") ?: JSONArray()))
+  }
+
   /** Usage Access is a special permission: the system settings page, not a dialog. */
   @Command
   fun openUsageAccess(invoke: Invoke) {

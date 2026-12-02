@@ -22,6 +22,10 @@ pub const CALLS: &[&str] = &[
     // 0.16.1 episode photos
     "photos",
     "photo",
+    // 0.13 Stats from the PC (StatsSync.kt)
+    "statsIndex",
+    "statsPage",
+    "statsIcons",
     "openUsageAccess",
     "setPaused",
     // 0.16 pause for PC + phone

@@ -90,6 +90,26 @@ Notes follow [NOTES_FORMAT.md](NOTES_FORMAT.md) exactly: `note_id = <device_id>-
 else the current story day with the 04:00 start), text ≤ 5000 characters, audio ≤ 10 min.
 The desktop pipeline ingests and transcribes them; the sync service never writes DuckDB.
 
+### 3.7 Stats on the phone (desktop 0.21 / Android 0.13.2)
+
+The phone's **Stats** tab is the desktop Stats page (`app/src/lib/stats/StatsPage.svelte`, given a
+`source`) over answers the PC computed; nothing is computed on the phone (the phone's own usage
+is already in them: the PC merges synced phone sessions).
+
+```
+GET  /v1/stats               -> {v, generated_utc, today, language, pages: {day|week|month: {<first day>: hash}}}
+GET  /v1/stats/<period>.<from>  -> one `pipestory stats show` answer (404 for a page that is not listed)
+POST /v1/icons/find {apps, names, sites} -> {apps, names, sites}: data: URIs of the icons the PC has
+```
+
+`pipestory stats export` (pipeline/pipestory/stats_export.py) writes `stats/phone/` for the last 14
+days, 8 weeks and 4 months in the story language; the desktop app runs it when a phone asks and the
+files are missing (the phone waits) or older than 10 minutes (served as they are, refreshed in the
+background). The phone fetches only pages whose hash changed (`StatsSync.kt`), keeps them in
+`files/stats/`, and shows the last ones with "as of <generated_utc>" when the PC is off. Earlier/later
+are disabled where the neighbouring page is not on the phone; per-app history needs the PC's database
+and is not offered. A PC before 0.21 answers 404: the tab says stats arrive after updating the PC.
+
 ## 4. Pairing
 
 1. On the PC: Settings → **Phone companion** → on. The service starts and Settings shows

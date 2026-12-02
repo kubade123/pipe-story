@@ -402,6 +402,22 @@ async function phoneScreens(ctx, base, L, size) {
   await p.click('[data-tab="library"]');
   await p.waitForFunction(() => document.querySelectorAll('[data-testid="feed-card"]').length === 2, null, { timeout: 5000 }).catch(() => null);
   await shot(p, "p06-library", L, size, [t("ui.nav.library"), t("phone.library_hint"), [await visible(p, '[data-testid="feed-card"]') === 2, "2 starred"]]);
+  // 0.13 Stats from the PC: the desktop page over the pages it exported ("as of", donut, bars, icons)
+  const SDP = (kind) => JSON.parse(readFileSync(join(ROOT, "app/public/demo/stats", `${kind}.2026-11-29.${L}.json`), "utf-8"));
+  await p.click('[data-tab="stats"]');
+  await p.waitForSelector('[data-testid="stats-tiles"]');
+  await p.waitForSelector('[data-testid="stats-apps"] img[data-icon]');
+  const sdp = SDP("day");
+  await shot(p, "p06b-stats", L, size, [t("ui.stats.title"), t("ui.stats.period.day"), sdp.story.paragraph[1], sdp.story.callouts[0].text, t("ui.stats.apps"),
+    [await visible(p, '[data-testid="stats-asof"]') === 1, "says when the PC made the numbers"],
+    [await visible(p, '[data-testid="stats-chart"] > *') === 24, "24 hourly bars"],
+    [await visible(p, '[data-testid="stats-apps"] img[data-icon]') >= 5, "apps show their icons"],
+    [await p.getAttribute('[data-tab="stats"]', "aria-current") === "true", "Stats is the current tab"]]);
+  await p.click('[data-period="week"]');
+  await p.waitForFunction(() => document.querySelectorAll('[data-testid="stats-chart"] > *').length === 7);
+  await p.evaluate(() => document.querySelector('[data-testid="stats-categories"]')?.scrollIntoView({ block: "center" }));
+  await shot(p, "p06c-stats-week", L, size, [t("ui.stats.period.week"), SDP("week").story.paragraph[1], t("ui.stats.categories"),
+    [await visible(p, '[data-testid="stats-categories"] svg circle') >= 3, "the donut is drawn"]]);
   await p.click('[data-tab="note"]');
   await shot(p, "p07-note", L, size, [t("phone.note.title"), t("phone.note.text")]);
   await p.click('[data-tab="sync"]');

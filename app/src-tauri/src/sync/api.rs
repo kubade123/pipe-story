@@ -122,6 +122,15 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 }
                 ("GET", "/v1/icons") => super::icons::list(&sh.home),
                 ("POST", "/v1/icons") => super::icons::receive(&sh.home, &body()),
+                // 0.17 Stats on the phone (a PC before 0.17 answers 404; the phone shows no Stats tab)
+                ("GET", "/v1/stats") => {
+                    touch(sh, &dev, |_| {});
+                    super::stats::index(sh)
+                }
+                ("GET", p) if p.starts_with("/v1/stats/") => {
+                    super::stats::page(&sh.home, &p["/v1/stats/".len()..])
+                }
+                ("POST", "/v1/icons/find") => super::stats::find_icons(sh, &body()),
                 ("POST", "/v1/media") => media(sh, &dev, &body()),
                 // 0.16 pause for PC + phone (a PC before 0.16 answers 404; the phone ignores it)
                 ("GET", "/v1/pause") => {

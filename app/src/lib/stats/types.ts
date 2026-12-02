@@ -10,7 +10,7 @@ export interface StatsBar { hour?: number; date?: string; pc_sec: number; phone_
 export interface StatsChapter { key: "morning" | "afternoon" | "night"; from: string; to: string; sec: number; pc_sec: number; phone_sec: number; top_apps: string[] }
 
 export interface StatsPage {
-  period: { kind: Period; date: string; from: string; to: string; days: number; days_with_data: number; today: string; prev: string; next: string | null };
+  period: { kind: Period; date: string; from: string; to: string; days: number; days_with_data: number; today: string; prev: string | null; next: string | null };
   headline: {
     screen_sec: number; pc_sec: number; phone_sec: number; sessions: number; devices: { pc: number; phone: number };
     avg_day_sec: number; sessions_day: number; screen_delta_pct: number | null; sessions_delta_pct: number | null;
@@ -41,4 +41,12 @@ export interface AppHistory {
   name: string; from: string; to: string; weeks: { from: string; to: string; sec: number }[];
   total_sec: number; days_used: number; avg_day_sec: number; device: Device | null; sessions: number;
   hours: number[]; usual_hour: number | null; line: string | null; busy: boolean;
+}
+
+/** 0.13 Where the page gets its answers from when it is not the PC's own pipeline (the phone's cache). */
+type Answer<T> = T | { ok: false; message: string };
+export interface StatsSource {
+  show: (period: Period, date: string) => Promise<Answer<StatsPage>>;
+  /** absent: no per-app history (it needs the PC's database); the rows are not tappable */
+  app?: (name: string, date: string) => Promise<Answer<AppHistory>>;
 }

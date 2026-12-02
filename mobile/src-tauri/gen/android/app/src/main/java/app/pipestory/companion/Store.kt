@@ -18,6 +18,8 @@ class Store(context: Context) {
   val queueDir = File(app.filesDir, "queue").apply { mkdirs() }
   val notesDir = File(app.filesDir, "notes").apply { mkdirs() }
   val episodesDir = File(app.filesDir, "episodes").apply { mkdirs() }
+  /** 0.13 Stats pages and icons from the PC (StatsSync). */
+  val statsDir = File(app.filesDir, "stats").apply { mkdirs() }
 
   /** `android-` + 16 hex, made once; never IMEI, phone number or accounts. */
   val deviceId: String
@@ -65,6 +67,7 @@ class Store(context: Context) {
   fun forgetPairing() {
     prefs.edit().remove("host").remove("hosts").remove("port").remove("pin").remove("token").remove("pc_name").remove("pc_id")
       .remove("last_error").apply()
+    StatsSync.clear(this) // another PC would have other numbers
   }
 
   /**
