@@ -17,12 +17,13 @@
   import PhoneSettings from "./lib/PhoneSettings.svelte";
   import SyncView from "./lib/SyncView.svelte";
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
+  import PhoneStats from "./lib/PhoneStats.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
   import { ago, anyPaused, myPhotos, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
-  type Tab = "episodes" | "library" | "note" | "sync" | "settings";
+  type Tab = "episodes" | "library" | "stats" | "note" | "sync" | "settings";
   let st: PhoneState | null = $state(null);
   let tab: Tab = $state("episodes");
   let reading: Episode | null = $state(null);
@@ -110,6 +111,7 @@
   const TABS: { id: Tab; icon: string; key: string }[] = [
     { id: "episodes", icon: "home", key: "ui.nav.home" },
     { id: "library", icon: "library", key: "ui.nav.library" },
+    { id: "stats", icon: "stats", key: "ui.nav.stats" },
     { id: "note", icon: "mic", key: "phone.tab.note" },
     { id: "sync", icon: "sync", key: "phone.tab.sync" },
     { id: "settings", icon: "settings", key: "phone.tab.settings" },
@@ -163,6 +165,8 @@
     {#key `${tab}/${castId}`}
       <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} library={tab === "library"} {castId} onlist={(l) => (list = l)} />
     {/key}
+  {:else if tab === "stats"}
+    <PhoneStats onepisode={open} />
   {:else if tab === "note"}
     {#key noteDay}<Note state={st} forDay={noteDay} onstate={(s) => (st = s)} />{/key}
   {:else if tab === "sync"}

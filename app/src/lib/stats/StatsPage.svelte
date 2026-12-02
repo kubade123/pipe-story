@@ -4,15 +4,20 @@
   // against the owner's own usual, an annotated chart, the day's chapters, top apps (tap
   // one for its own history), where the time went and the top websites. Everything is
   // computed on this PC by `pipestory stats` (pipeline/pipestory/stats.py); no storyteller call.
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import Icon from "../Icon.svelte";
   import { statsApp, statsShow } from "../api";
-  import { fmtDate, fmtMinutes, i18n, t } from "../i18n.svelte";
+  import { fmtDate, fmtMinutes, i18n, t, tmsg } from "../i18n.svelte";
   import { monogram } from "../text";
   import { appIcon, siteIcon } from "../icons.svelte";
-  import type { AppHistory, Period, StatsApp, StatsPage } from "./types";
+  import type { AppHistory, Period, StatsApp, StatsPage, StatsSource } from "./types";
 
-  let { onepisode, initial = "today" }: { onepisode?: (date: string) => void; initial?: string } = $props();
+  // 0.13: the phone shows the same page from the answers the PC exported (`source`), with its
+  // own line under the range bar (`banner`: "as of ..."); an app's history needs the PC's
+  // database, so a source without `app` shows the rows without the drill-down.
+  let { onepisode, initial = "today", source, banner }: { onepisode?: (date: string) => void; initial?: string; source?: StatsSource; banner?: Snippet<[StatsPage | null]> } = $props();
+  const fetchShow = (p: Period, d: string) => (source ? source.show(p, d) : statsShow(p, d));
+  const drill = $derived(!source || !!source.app);
 
   let period: Period = $state("day");
   let date = $state("today");
@@ -38,7 +43,7 @@
     loading = true;
     error = "";
     try {
-      const r = await statsShow(period, date);
+      const r = await fetchShow(period, date);
       if (my !== seq) return;
       if ((r as { ok?: boolean }).ok === false) throw new Error((r as { message: string }).message);
       page = r as StatsPage;
@@ -81,6 +86,7 @@
   }
 
   async function toggleApp(a: StatsApp) {
+    if (!drill) return;
     if (openApp === a.name) {
       openApp = "";
       return;
@@ -89,7 +95,7 @@
     history = null;
     histLoading = true;
     try {
-      const r = await statsApp(a.name, page?.period.to && page.period.to < page.period.today ? page.period.to : (page?.period.today ?? date));
+      const r = await (source?.app ?? statsApp)(a.name, page?.period.to && page.period.to < page.period.today ? page.period.to : (page?.period.today ?? date));
       if (openApp === a.name && (r as { ok?: boolean }).ok !== false) history = r as AppHistory;
     } catch {
       history = null;
@@ -173,7 +179,7 @@
       {/each}
     </div>
     <div class="st-nav">
-      <button type="button" class="iconbtn" data-action="stats-prev" aria-label={t("ui.stats.prev")} disabled={!page || loading} onclick={() => go(page?.period.prev ?? null)}>
+      <button type="button" class="iconbtn" data-action="stats-prev" aria-label={t("ui.stats.prev")} disabled={!page?.period.prev || loading} onclick={() => go(page?.period.prev ?? null)}>
         <span class="flip"><Icon name="chev" size="sm" /></span></button>
       <span class="st-when" data-testid="stats-when">{label}</span>
       <button type="button" class="iconbtn" data-action="stats-next" aria-label={t("ui.stats.next")} disabled={!page?.period.next || loading} onclick={() => go(page?.period.next ?? null)}>
@@ -184,9 +190,11 @@
     </div>
   </div>
 
+  {@render banner?.(page)}
+
   {#snippet problem(message: string, retry: () => void)}
     <div class="notice err st-problem" role="alert" data-testid="stats-error">
-      <p>{t("ui.stats.failed", { error: message })}</p>
+      <p>{t("ui.stats.failed", { error: tmsg(message) })}</p>
       <p class="st-actions">
         <button type="button" class="chip" data-action="stats-retry" onclick={retry}>{t("ui.stats.retry")}</button>
         <button type="button" class="chip quiet" data-action="stats-copy" onclick={() => copyDetails(message)}>{copied ? t("ui.stats.copied") : t("ui.stats.copy_details")}</button>
@@ -310,10 +318,10 @@
           <section class="block" aria-labelledby="stats-apps-h">
             <h2 id="stats-apps-h" class="sh">{t("ui.stats.apps")}</h2>
             <ul class="apps" data-testid="stats-apps">
-              {#each s.apps.slice(0, 12) as a (a.name)}
+              {#each s.apps.slice(0, 12) as a, i (`${i}:${a.name}`)}
                 {@const ic = appIcon(a.keys)}
                 <li class:open={openApp === a.name}>
-                  <button type="button" class="arow" aria-expanded={openApp === a.name} data-app={a.name} onclick={() => toggleApp(a)}>
+                  <button type="button" class="arow" class:flat={!drill} aria-expanded={drill ? openApp === a.name : undefined} tabindex={drill ? undefined : -1} data-app={a.name} onclick={() => toggleApp(a)}>
                     {#if ic}<img class="mono ico" src={ic} alt="" data-icon />{:else}<span class="mono" style="background: {catColor(a.category)}" aria-hidden="true">{monogram(a.name)}</span>{/if}
                     <span class="st-nm">{a.name} <span class="dev {a.device}">{t(`ui.stats.dev.${a.device}`)}</span></span>
                     <span class="tm">{m(a.sec)} <small>{a.pct}%</small></span>
@@ -364,7 +372,7 @@
               <h2 id="stats-sites-h" class="sh">{t("ui.stats.sites")}</h2>
               {#if s.sites.length}
                 <ul class="sites" data-testid="stats-sites">
-                  {#each s.sites.slice(0, 8) as x (x.domain)}
+                  {#each s.sites.slice(0, 8) as x, i (`${i}:${x.domain}`)}
                     {@const ic = siteIcon(x.domain)}
                     <li>{#if ic}<img class="mono st-sm ico" src={ic} alt="" data-icon />{:else}<span class="mono st-sm" style="background: {catColor(x.category)}" aria-hidden="true">{monogram(x.domain)}</span>{/if}
                       <span class="st-nm">{x.domain}</span><span class="tm">{m(x.sec)}</span>
@@ -466,7 +474,8 @@
   .apps, .sites { list-style: none; padding: 0; margin: 0; display: grid; gap: 2px; }
   .arow { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "m n t" "m b b" "m s s"; gap: 3px 10px; align-items: center;
     text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 6px; cursor: pointer; font: inherit; color: inherit; }
-  .arow:hover, .open .arow { background: var(--bg-2); }
+  .arow.flat { cursor: default; }
+  .arow:hover:not(.flat), .open .arow { background: var(--bg-2); }
   .mono { grid-area: m; width: 32px; height: 32px; border-radius: 8px; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
   .mono.st-sm { width: 24px; height: 24px; font-size: 10px; border-radius: 6px; }
   .hico { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; object-fit: contain; }

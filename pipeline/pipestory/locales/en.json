@@ -2127,7 +2127,8 @@
    "pick_day": "Pick the day this note is about.",
    "record_first": "Record a note first.",
    "empty_note": "The note is empty.",
-   "no_camera": "The camera is only available in the Android app."
+   "no_camera": "The camera is only available in the Android app.",
+   "stats_missing": "Those stats are not on this phone yet. Sync first."
   },
   "library_hint": "Episodes you starred on your PC (the episode or one of its acts).",
   "drawer": {
@@ -2186,6 +2187,14 @@
   },
   "pause": {
    "old_pc": "This PC runs an older PipeStory, so only the phone pauses from here. Update PipeStory on the PC to pause it from the phone too."
+  },
+  "stats": {
+   "as_of": "From your PC, as of {when}",
+   "refresh": "Refresh",
+   "offline": "Your PC could not be reached, so these are the last numbers it sent.",
+   "none": "No stats from your PC yet. They arrive with the next sync, when the PC is on and PipeStory is open (PipeStory 0.17 or newer).",
+   "not_synced": "This day is not on your phone. It keeps the last 14 days, 8 weeks and 4 months.",
+   "timeout": "the PC did not answer within 20 seconds"
   }
  },
  "tray": {

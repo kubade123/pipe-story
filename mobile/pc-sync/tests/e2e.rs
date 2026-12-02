@@ -815,3 +815,126 @@ fn pause_both_ways() {
     svc.stop();
     let _ = std::fs::remove_dir_all(&h);
 }
+
+#[test]
+fn stats_pages_and_icons_for_the_phone() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let h = home();
+    let exports = Arc::new(AtomicUsize::new(0));
+    let e2 = exports.clone();
+    let hooks = sync::Hooks {
+        // the desktop app runs `pipestory stats export`; here it writes the files itself
+        stats: Box::new({
+            let h = h.clone();
+            move |wait| {
+                e2.fetch_add(1, Ordering::SeqCst);
+                if wait {
+                    let d = h.join("stats").join("phone");
+                    std::fs::create_dir_all(&d).unwrap();
+                    std::fs::write(d.join("index.json"), r#"{"v":1,"generated_utc":"2026-11-29T10:00:00Z","today":"2026-11-29","language":"en","pages":{"day":{"2026-11-29":"abc"},"week":{},"month":{}}}"#).unwrap();
+                    std::fs::write(
+                        d.join("day.2026-11-29.json"),
+                        r#"{"period":{"kind":"day"}}"#,
+                    )
+                    .unwrap();
+                }
+            }
+        }),
+        icons: Box::new(|apps, _n, sites| {
+            json!({"apps": apps.iter().map(|a| (a.clone(), json!("data:image/png;base64,AA"))).collect::<serde_json::Map<_, _>>(),
+                   "names": {}, "sites": {"x.com": sites.len()}})
+        }),
+    };
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+        hooks: Some(Arc::new(hooks)),
+        ..Default::default()
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    let ok = json!({"secret": secret, "device_id": "android-00000000000000dd", "device_name": "Pixel", "app_version": "0.13.0"});
+    let (_, r) = call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok)).unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    let t = Some(token.as_str());
+
+    // nothing exported yet: the service asks the app to export and waits for it
+    let (code, idx) = call(port, &pin, false, "GET", "/v1/stats", t, None).unwrap();
+    assert_eq!(code, 200, "{idx}");
+    assert_eq!(idx["pages"]["day"]["2026-11-29"], "abc");
+    assert_eq!(exports.load(Ordering::SeqCst), 1);
+    // fresh pages are not exported again
+    call(port, &pin, false, "GET", "/v1/stats", t, None).unwrap();
+    assert_eq!(exports.load(Ordering::SeqCst), 1);
+
+    let (code, p) = call(
+        port,
+        &pin,
+        false,
+        "GET",
+        "/v1/stats/day.2026-11-29",
+        t,
+        None,
+    )
+    .unwrap();
+    assert_eq!((code, p["period"]["kind"].as_str()), (200, Some("day")));
+    for bad in [
+        "/v1/stats/day.2026-11-30",
+        "/v1/stats/..%2Findex",
+        "/v1/stats/year.2026-11-29",
+        "/v1/stats/day.2026-11-29.json",
+    ] {
+        let (code, _) = call(port, &pin, false, "GET", bad, t, None).unwrap();
+        assert!(code == 404 || code == 400, "{bad} -> {code}");
+    }
+    assert_eq!(
+        call(port, &pin, false, "GET", "/v1/stats", None, None)
+            .unwrap()
+            .0,
+        401
+    );
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "GET",
+            "/v1/stats/day.2026-11-29",
+            None,
+            None
+        )
+        .unwrap()
+        .0,
+        401
+    );
+
+    let ask =
+        json!({"apps": ["Code.exe", "com.instagram.android"], "names": [], "sites": ["x.com"]});
+    let (code, r) = call(port, &pin, false, "POST", "/v1/icons/find", t, Some(&ask)).unwrap();
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["apps"]["Code.exe"], "data:image/png;base64,AA");
+    assert_eq!(r["sites"]["x.com"], 1);
+    assert_eq!(
+        call(
+            port,
+            &pin,
+            false,
+            "POST",
+            "/v1/icons/find",
+            None,
+            Some(&ask)
+        )
+        .unwrap()
+        .0,
+        401
+    );
+    svc.stop();
+}

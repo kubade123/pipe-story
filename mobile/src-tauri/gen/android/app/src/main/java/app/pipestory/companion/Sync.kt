@@ -111,6 +111,8 @@ object Sync {
         0
       } catch (e: Exception) { 0 }
       val fresh = refreshEpisodes(store, client)
+      // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
+      try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
       store.lastSyncMs = System.currentTimeMillis()
       store.lastError = null
       out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("sent_songs", songs).put("episodes", fresh)

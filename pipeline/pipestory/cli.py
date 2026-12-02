@@ -516,7 +516,11 @@ def cmd_stats(home, a) -> int:
     today = date.fromisoformat(a.today) if a.today else None
     d = date.fromisoformat(a.today) if a.today and a.date == "today" else resolve_date(a.date, home)
     try:
-        if a.action == "app":
+        if a.action == "export":
+            from . import stats_export
+
+            _out(stats_export.export(home, today=today))
+        elif a.action == "app":
             if not a.name:
                 raise ValueError("give --name")
             _out(stats.app_history(home, a.name, d, today=today))
@@ -830,7 +834,7 @@ def _main(argv: list[str] | None, home) -> int:
     pk.add_argument("--no-installed", action="store_true", help="leave out the programs installed on this PC")
     pk.add_argument("--no-icons", action="store_true", help="no icons for installed programs")
     sa = sub.add_parser("stats", help="Stats page: screen time of a day/week/month (PC + phone) with a written summary, or one app's history (JSON, local only)")
-    sa.add_argument("action", choices=["show", "app"])
+    sa.add_argument("action", choices=["show", "app", "export"], help="export: write the recent pages for the paired phone")
     sa.add_argument("--period", choices=["day", "week", "month"], default="day")
     sa.add_argument("--date", default="today", help="YYYY-MM-DD, today or yesterday (any day inside the week or month)")
     sa.add_argument("--name", help="app: the app's name as the Stats page shows it")
