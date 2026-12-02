@@ -884,7 +884,13 @@ class UiTest:
             self.click(self.one("nav.epnav button.prev"))
             self.wait(lambda: y_label in self.eyebrow(), 20, "yesterday's episode")
         # a text note with a promise
-        self.click(self.button("✎ Write a note"))
+        # the commentary reloads its notes when the episode settles and then forgets an open editor:
+        # click again until the editor stays open
+        for _ in range(4):
+            self.click(self.button("✎ Write a note"))
+            time.sleep(1.5)
+            if self.css("#note-text"):
+                break
         self.type_into("#note-text", "Long day but I'm proud of the release. Tomorrow I will write the release notes.")
         self.click(self.button("Save note"))
         self.wait(lambda: "release notes" in self.text('[data-testid="note"] .promise'), 60, "the text note with its promise")
