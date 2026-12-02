@@ -1394,7 +1394,7 @@ class UiTest:
         self.d.execute_script("document.querySelector('.scrim')?.click()")
         assert nav == ["Beranda", "Pustaka", "Kilas balik", "Statistik", "Catatan", "Pengaturan", "Kesehatan"], nav
         tabs = [b.text.strip() for b in self.css("[data-stab]")]
-        assert tabs == ["Profil", "Pencerita", "Privasi", "Perekaman", "HP", "Model AI", "Aplikasi", "Lanjutan"], tabs
+        assert tabs == ["Profil", "Pencerita", "Privasi", "Perekaman", "Musik", "HP", "Model AI", "Aplikasi", "Lanjutan"], tabs
         assert "Simpan sekarang" in self.text(".savebar") and "Bahasa aplikasi" in self.text('[data-testid="language"]')
         # 0.9 review: the status line follows the language switch ("Tersimpan.", never "Saved.")
         bar = self.text('.savebar [role="status"]')
