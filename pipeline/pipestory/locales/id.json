@@ -2181,7 +2181,7 @@
    "as_of": "Dari PC-mu, per {when}",
    "refresh": "Segarkan",
    "offline": "PC-mu tidak terjangkau, jadi ini angka terakhir yang dikirimnya.",
-   "none": "Belum ada statistik dari PC-mu. Datang di sinkron berikutnya, saat PC menyala dan PipeStory terbuka (PipeStory 0.17 atau lebih baru).",
+   "none": "Belum ada statistik dari PC-mu. Datang di sinkron berikutnya, saat PC menyala dan PipeStory terbuka (PipeStory 0.21 atau lebih baru).",
    "not_synced": "Hari ini tidak ada di ponselmu. Ponsel menyimpan 14 hari, 8 minggu, dan 4 bulan terakhir.",
    "timeout": "PC tidak menjawab dalam 20 detik"
   }

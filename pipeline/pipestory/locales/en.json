@@ -2192,7 +2192,7 @@
    "as_of": "From your PC, as of {when}",
    "refresh": "Refresh",
    "offline": "Your PC could not be reached, so these are the last numbers it sent.",
-   "none": "No stats from your PC yet. They arrive with the next sync, when the PC is on and PipeStory is open (PipeStory 0.17 or newer).",
+   "none": "No stats from your PC yet. They arrive with the next sync, when the PC is on and PipeStory is open (PipeStory 0.21 or newer).",
    "not_synced": "This day is not on your phone. It keeps the last 14 days, 8 weeks and 4 months.",
    "timeout": "the PC did not answer within 20 seconds"
   }
