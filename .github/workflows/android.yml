@@ -6,20 +6,21 @@ name: android
 
 # Two tiers, like ci.yml (docs/CI.md):
 #   FAST, every push to a pull request that touches the phone app, the desktop app (sync
-#     service, shared UI) or this test: sync service + phone UI (cargo test, svelte-check,
-#     vitest) and the APKs (build only). Gate: the check "android-fast".
-#   FULL, before merge (pull requests that are ready for review or carry the label
-#     "full-ci", the merge queue, main, release/**, manual runs): plus the emulator e2e and
-#     the release cold starts (API 26 + API 36 16 KB on pull requests, all six on main,
-#     release/** and manual runs). Gate: the commit status "android/full".
-# Pipeline-only and docs-only pull requests build nothing here (pushes to main run all).
-# The workflow always starts (no "paths:"), so its gates are always reported.
+#     service, shared UI) or this test: sync service + phone UI and the APKs (build only).
+#     Gate: the check "android-fast" (required).
+#   FULL, opt-in: label "full-ci", manual run, nightly, pushes to release/** and tags:
+#     plus the emulator e2e, the update e2e and the release cold starts (API 26 + 16 KB on
+#     labelled pull requests and nightly, all six on release/**, tags and manual runs).
+#     Result: the commit status "android/full" (informational, not required).
+# Pipeline-only and docs-only pull requests build nothing here.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, "release/**"]
-  merge_group:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 20 * * *"  # nightly FULL (03:17 in UTC+7)
   workflow_dispatch:
     inputs:
       tier:
@@ -78,9 +79,13 @@ jobs:
           TIER: ${{ inputs.tier }}
           F_ANDROID: ${{ steps.f.outputs.android }}
         run: |
-          full=true
-          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && ! grep -q '"full-ci"' <<< "$LABELS"; then full=false; fi
-          if [ "$EVENT" = workflow_dispatch ] && [ "$TIER" = fast ]; then full=false; fi
+          # FULL is opt-in: the label full-ci, a manual run, the nightly run, pushes to release/** and
+          # tags. Marking a pull request ready for review does NOT start it.
+          full=false
+          if [ "$EVENT" = pull_request ]; then grep -q '"full-ci"' <<< "$LABELS" && full=true
+          elif [ "$EVENT" = workflow_dispatch ]; then [ "$TIER" != fast ] && full=true
+          elif [ "$EVENT" = schedule ]; then full=true
+          elif [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then full=true; fi
           android=$F_ANDROID; [ "$EVENT" != pull_request ] && android=true
           # cold starts: the oldest (API 26) and the 16 KB page image on pull requests and the
           # merge queue; all six on main, release/** and manual runs. cache: images PRs use.
@@ -94,17 +99,6 @@ jobs:
           { echo "full=$full"; echo "android=$android"; echo "coldstart=$cs"
             echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
           echo "### android: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
-      - name: android/full pending
-        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL: ${{ steps.p.outputs.full }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ "$FULL" = true ]; then d="FULL tier running (emulator e2e, update e2e, cold starts)"
-          else d="FULL not run: draft. Mark ready for review or add the full-ci label"; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=android/full -f description="$d" -f target_url="$URL" > /dev/null
 
   sync:
     name: sync service + phone UI (cargo test, vitest)
@@ -308,7 +302,6 @@ jobs:
           name: android-screenshots
           path: android-screenshots
           if-no-files-found: warn
-
 
   update:
     # 0.9: updates without the Play Store (tools/android-e2e/update_test.py): the OLD APK

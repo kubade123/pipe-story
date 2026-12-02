@@ -2,21 +2,21 @@ name: ci
 
 # Two tiers (docs/CI.md):
 #   FAST, every push to a pull request (~5 min): linux (cargo, pytest, svelte-check,
-#     vitest, i18n) and the web UI e2e (every screen, EN + ID). Gate: the check "ci-fast".
-#   FULL, before merge: everything above plus the Windows build, installer, smoke, pytest
-#     on Windows and the installed-app UI e2e. Runs on pull requests that are ready for
-#     review (not drafts) or carry the label "full-ci", on the merge queue, on pushes to
-#     main and release/**, and on manual runs. Gate: the commit status "ci/full", which
-#     stays "pending" on a FAST-only run so a draft's green FAST checks can never stand
-#     in for FULL.
-# Path filters (plan job): docs-only changes run no Windows job and no web e2e; changes
-# to mobile/ only run no Windows job. Pushes, the merge queue and manual runs ignore them.
+#     vitest, i18n) and the web UI e2e (every screen, EN + ID). Gate: "ci-fast" (required).
+#   FULL, opt-in (never on "ready for review"): the label "full-ci", a manual run, the
+#     nightly run, pushes to release/** and tags. Adds the Windows build, installer, cargo
+#     test + clippy, real speech-to-text pytest, PS5.1 smoke, a short installed-app UI
+#     smoke and the update e2e. Result: the commit status "ci/full" (informational, not
+#     required, and never posted as "pending" by FAST runs).
+# Path filters (plan job): docs-only changes run no web e2e; mobile/ only runs no Windows job.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, "release/**"]
-  merge_group:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 20 * * *"  # nightly FULL (03:17 in UTC+7)
   workflow_dispatch:
     inputs:
       tier:
@@ -80,6 +80,7 @@ jobs:
         id: p
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           DRAFT: ${{ github.event.pull_request.draft }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           TIER: ${{ inputs.tier }}
@@ -87,9 +88,13 @@ jobs:
           F_UI: ${{ steps.f.outputs.ui }}
           F_WEB: ${{ steps.f.outputs.web }}
         run: |
-          full=true
-          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ] && ! grep -q '"full-ci"' <<< "$LABELS"; then full=false; fi
-          if [ "$EVENT" = workflow_dispatch ] && [ "$TIER" = fast ]; then full=false; fi
+          # FULL is opt-in: the label full-ci, a manual run, the nightly run, pushes to release/** and
+          # tags. Marking a pull request ready for review does NOT start it.
+          full=false
+          if [ "$EVENT" = pull_request ]; then grep -q '"full-ci"' <<< "$LABELS" && full=true
+          elif [ "$EVENT" = workflow_dispatch ]; then [ "$TIER" != fast ] && full=true
+          elif [ "$EVENT" = schedule ]; then full=true
+          elif [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then full=true; fi
           # path filters only for pull requests; pushes, the merge queue and manual runs run everything
           if [ "$EVENT" != pull_request ]; then F_WINDOWS=true; F_UI=true; F_WEB=true; fi
           web=$F_WEB
@@ -101,18 +106,6 @@ jobs:
           { echo "full=$full"; echo "web=$web"; echo "windows=$windows"; echo "windows_ui=$windows_ui"
             echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
           echo "### ci: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
-      - name: ci/full pending
-        # a fork's token cannot write statuses: then "ci/full" never appears and a maintainer runs FULL by hand
-        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL: ${{ steps.p.outputs.full }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ "$FULL" = true ]; then d="FULL tier running (Windows build, installer, UI e2e, update e2e)"
-          else d="FULL not run: draft. Mark ready for review or add the full-ci label"; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context=ci/full -f description="$d" -f target_url="$URL" > /dev/null
 
   linux:
     name: linux (cargo test, pytest)

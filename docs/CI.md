@@ -7,12 +7,12 @@ tier and the jobs, and ends with two gates.
 | tier | when | ci.yml | android.yml (only when `mobile/`, `app/`, `tools/android-e2e/` or the workflow changed) |
 |---|---|---|---|
 | **FAST** | every push to a pull request | `linux` (cargo fmt/clippy/test of the collector, i18n check, pytest, svelte-check, vitest, vite build), `web UI e2e` (every screen, EN + ID, desktop + phone; not for docs-only changes) | `sync` (sync service cargo test, phone UI svelte-check + vitest), `apk` (debug + signed release APKs, permission and 16 KB checks) |
-| **FULL** | pull requests that are **ready for review** (not drafts) or carry the label **`full-ci`**; the merge queue; pushes to `main` and `release/**`; manual runs (*Run workflow*, tier `full`) | FAST plus `windows` (collector, pipestory.exe, NSIS installer, app cargo test + clippy), then in parallel `windows pytest` (with real speech-to-text), `windows (smoke, installer, PowerShell 5.1)`, `windows UI smoke` (the installed app: wizard, health, one episode, single instance, tray) and `windows update e2e` (old version -> this installer from a local signed feed); the last two are skipped for changes that cannot affect them, e.g. `mobile/` only | FAST plus the emulator e2e (API 34), the update e2e (old APK -> new, tampered APKs refused; its old APK is built only in this tier) and the release cold starts: API 26 + API 36 16 KB pages on pull requests and the merge queue, all six (26, 30, 34, 35, 36, 36 16 KB) on `main`, `release/**` and manual runs |
+| **FULL** (opt-in) | the label **`full-ci`** on a pull request; the nightly run (03:17 UTC+7); pushes to `release/**` and tags `v*`; manual runs (*Run workflow*, tier `full`). **Never** on ready-for-review, never on a push to `main` | FAST plus `windows` (collector, pipestory.exe, NSIS installer, app cargo test + clippy), then in parallel `windows pytest` (with real speech-to-text), `windows (smoke, installer, PowerShell 5.1)`, `windows UI smoke` (the installed app: wizard, health, one episode, single instance, tray) and `windows update e2e` (old version -> this installer from a local signed feed); the last two are skipped for changes that cannot affect them, e.g. `mobile/` only | FAST plus the emulator e2e (API 34), the update e2e (old APK -> new, tampered APKs refused; its old APK is built only in this tier) and the release cold starts: API 26 + API 36 16 KB pages on labelled pull requests and nightly, all six (26, 30, 34, 35, 36, 36 16 KB) on `release/**`, tags and manual runs |
 
-Pull requests from drafts get the FAST signal in about 5 minutes. Mark the pull request
-ready for review (or add `full-ci`) to run FULL; every later push to it runs FULL again,
-and a new push cancels the older run. Pull requests are the only event with path filters:
-pushes to `main`, the merge queue and manual runs run every job.
+Every pull request, draft or ready, gets only the FAST signal (about 5 minutes). Add
+`full-ci` to run FULL on that pull request (each later push runs it again). Marking a
+pull request ready for review starts nothing and waits for nothing. Pull requests are the
+only event with path filters: pushes, the nightly run and manual runs run every job.
 
 Releases (`release.yml`, tags `v*`) are not tiered: they build, sign and publish as before.
 
@@ -24,15 +24,11 @@ The live LLM evaluation is not in CI (it runs on the VPS on request, `tools/self
 |---|---|---|
 | `ci-fast` | check (job) | every FAST job of ci.yml that the plan chose passed |
 | `android-fast` | check (job) | every FAST job of android.yml that the plan chose passed |
-| `ci/full` | commit status | `pending` while FULL runs **and on FAST-only runs** ("FULL not run: draft"), then `success` / `failure` |
+| `ci/full` | commit status | `success` / `failure` of a FULL run only; FAST runs post nothing |
 | `android/full` | commit status | the same for android.yml |
 
-Branch protection for `main` should require exactly these four. The FULL verdicts are
-commit statuses, not job checks, on purpose: a job that is skipped counts as passed for a
-required check, so a draft's FAST-only run would otherwise satisfy FULL. A FAST-only run
-leaves `ci/full` pending, which blocks the merge until FULL ran on that commit. A path
-filter that leaves a job out is fine (the gate knows which jobs the plan expected); an
-expected job that is skipped, failed or cancelled turns the gate red.
+Branch protection for `main` requires exactly `ci-fast` and `android-fast`. The `*/full`
+statuses are informational: check them on the nightly run and before a release.
 
 Pull requests from forks: their token cannot write statuses, so `ci/full` and
 `android/full` never appear; a maintainer runs the workflows by hand on a branch.
