@@ -374,6 +374,32 @@ describe("Health: tracking and morning (M3)", () => {
   });
 });
 
+describe("Health: the three pause choices (0.16)", () => {
+  it("PC only pauses just this PC; PC + phone shows both sides and only Resume", async () => {
+    const at = new Date(new Date().setHours(14, 30, 0, 0)).toISOString();
+    api.health.mockResolvedValue({ today: "2026-11-30", data_home: "x", checks: [] });
+    api.collector.mockResolvedValue({ running: true, exe: "c", log: "l", paused: false });
+    api.pauseTracking.mockResolvedValueOnce({ running: true, exe: "c", log: "l", paused: true, paused_until: at });
+    render(Health);
+    const radios = await screen.findAllByRole("radio");
+    expect(radios.length).toBe(3);
+    expect(screen.getByRole("radio", { name: "PC + phone" }).getAttribute("aria-checked")).toBe("true");
+    await fireEvent.click(screen.getByRole("radio", { name: "PC only" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pause 15 min" }));
+    expect(api.pauseTracking).toHaveBeenLastCalledWith(15, "pc");
+    expect(await screen.findByText(/PC paused until 14:30 · phone recording/)).toBeTruthy();
+    expect(screen.queryByText(/No phone is paired/)).toBeNull();
+    // both sides paused (no phone paired): one Resume, the choices are hidden
+    api.pauseTracking.mockResolvedValueOnce({ running: true, exe: "c", log: "l", paused: true, paused_until: at, phone_paused: true, phone_paused_until: at, phone_paired: false });
+    await fireEvent.click(screen.getByRole("radio", { name: "PC + phone" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Pause 15 min" }));
+    expect(api.pauseTracking).toHaveBeenLastCalledWith(15, "both");
+    expect(await screen.findByText(/No phone is paired/)).toBeTruthy();
+    expect(screen.queryAllByRole("radio").length).toBe(0);
+    expect(screen.getByRole("button", { name: "Resume tracking" })).toBeTruthy();
+  });
+});
+
 describe("Health", () => {
   it("shows checks with fixes and builds an episode with live output", async () => {
     api.health.mockResolvedValue({

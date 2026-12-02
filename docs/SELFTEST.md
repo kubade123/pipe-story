@@ -6,7 +6,7 @@ Three layers check every build before it reaches the owner:
 |---|---|---|---|
 | unit + simulated days | Linux (VPS, CI) | free | `tools/selftest.sh` |
 | live story evaluation | the VPS only, on request | ≈ $0.15, capped at $0.25 (`--max-usd`) | `tools/selftest.sh --live` |
-| Windows UI end to end | GitHub Actions `windows-latest` | free | job `windows UI e2e`, FULL tier: pull requests ready for review or labelled `full-ci`, main ([CI.md](CI.md)) |
+| Windows UI smoke (short) | GitHub Actions `windows-latest` | free | job `windows UI smoke`, FULL tier: pull requests ready for review or labelled `full-ci`, main ([CI.md](CI.md)) |
 
 CI never calls a real LLM: the pipeline tests and the UI test use the `fake` provider.
 
