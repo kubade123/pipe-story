@@ -32,7 +32,7 @@
  "acts": [
   {
    "beat_id": "2026-11-27-setup",
-   "kicker": "Act I · The plan",
+   "kicker": "Act I \u00b7 The plan",
    "heading": "A person with a plan",
    "paragraphs": [
     "You arrived at 08:00 like someone in a productivity ad. VS Code open, main.rs on screen, the pipe-story project waiting.",
@@ -48,7 +48,7 @@
   },
   {
    "beat_id": "2026-11-27-spiral",
-   "kicker": "Act II · The spiral",
+   "kicker": "Act II \u00b7 The spiral",
    "heading": "Seven pages and a Byzantine fault",
    "paragraphs": [
     "At 10:31 Reddit opened. Then Hacker News. Then Wikipedia, twice, because one distributed-systems rabbit hole is never enough.",
@@ -64,7 +64,7 @@
   },
   {
    "beat_id": "2026-11-27-turn",
-   "kicker": "Act III · The turn",
+   "kicker": "Act III \u00b7 The turn",
    "heading": "The comeback nobody saw coming",
    "paragraphs": [
     "At 13:00 you came back a different engineer. model.py opened and Chrome stayed closed.",
@@ -80,7 +80,7 @@
   },
   {
    "beat_id": "2026-11-27-breakthrough",
-   "kicker": "Act IV · The breakthrough",
+   "kicker": "Act IV \u00b7 The breakthrough",
    "heading": "Closing time at 17:45",
    "paragraphs": [
     "At 17:45 the long arc ended in a terminal, the way all serious work ends: checking the database one last time."
@@ -94,7 +94,7 @@
   },
   {
    "beat_id": "2026-11-27-interlude",
-   "kicker": "Interlude · The disappearance",
+   "kicker": "Interlude \u00b7 The disappearance",
    "heading": "5h 45m, no witnesses",
    "paragraphs": [
     "Then the screen went dark for 5h 45m. PipeStory does not know where you went. Whatever happened out there, you came back at 23:30 and went straight to Chrome."
@@ -151,7 +151,7 @@
    "lens_id": "zoom_out",
    "heading": "Zooming out",
    "paragraphs": [
-    "This is day 5 of the week, 9h 10m on screen so far, and the longest focus was 4h 40m. Your goal this week was “ship the partition fix”, and today was the day that mattered for it."
+    "This is day 5 of the week, 9h 10m on screen so far, and the longest focus was 4h 40m. Your goal this week was \u201cship the partition fix\u201d, and today was the day that mattered for it."
    ],
    "guess": "If the fix lands this week, this afternoon will be the reason.",
    "receipts": [
