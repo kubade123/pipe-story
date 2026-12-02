@@ -237,14 +237,13 @@ def remove_and_patch(home: Path, d: date, shot_id: str) -> dict:
             return doc["photos"] != before
 
         changed = 0
-        row = con.execute("SELECT episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
-        if row:
-            doc = json.loads(row[0])
+        for (ej,) in con.execute("SELECT episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story' ORDER BY part", [d]).fetchall():
+            doc = json.loads(ej)
             if patch(doc):
                 write_outputs(con, paths, cfg, doc)
                 write_index(con, paths)
                 changed += 1
-        for f in (paths.episodes / "voices").glob(f"{d.isoformat()}.*.json"):
+        for f in [*(paths.episodes / "voices").glob(f"{d.isoformat()}.*.json"), *(paths.episodes / "voices").glob(f"{d.isoformat()}-p*.*.json")]:
             doc = json.loads(f.read_text(encoding="utf-8"))
             if patch(doc):
                 _atomic_write(f, json.dumps(doc, ensure_ascii=False, indent=1))

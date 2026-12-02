@@ -6,7 +6,8 @@ and when the backup task fires. Day D-1 (the story day before today, under the
 
     not_setup  no pipestory.toml yet (the first-run wizard decides first)
     not_due    before [app] morning_time (default 08:30) on the day after D-1
-    exists     D-1 already has an episode (idempotent per story_date)
+    exists     D-1 already has its episode(s) (idempotent per story_date; with on-demand
+               episodes from "Build new episode" the rest of the day is still built once)
     no_data    nothing was recorded on D-1 (PC off all day): no empty episode
     built      D-1 built now (pipeline + episode + toast)
     failed     the build failed: a toast says so, the app retries in 30 min
@@ -55,6 +56,25 @@ def has_episode(paths: Paths, d: date) -> bool:
         con.close()
 
 
+def day_open(paths: Paths, cfg: Config, d: date) -> bool:
+    """0.17: D has on-demand episodes that stop before the day's end, so its data was
+    last built mid-day and the rest of the day is still untold. The morning build
+    refreshes D and tells that rest as the next part (or closes the day when there is
+    too little to tell)."""
+    if not paths.db.exists():
+        return False
+    from . import db, parts  # noqa: PLC0415
+
+    con = db.connect(paths.db, read_only=True)
+    try:
+        prev = parts.last_end(con, cfg, d)
+        return prev is not None and prev < cfg.clock.bounds(d)[1]
+    except Exception:  # noqa: BLE001 - no table yet
+        return False
+    finally:
+        con.close()
+
+
 def has_data(paths: Paths, d: date) -> bool:
     """Something to tell: collector segments, or (M4) a note for the day."""
     spool = paths.spool / f"{d.isoformat()}.jsonl"
@@ -81,7 +101,7 @@ def decide(home: Path, now_utc: datetime | None = None) -> dict:
     if local < due:
         return base | {"action": "not_due", "next_check_sec": max(60, int((due - local).total_seconds()) + 5)}
     next_day = int((due_at(cfg, target + timedelta(days=1)) - local).total_seconds()) + 5
-    if has_episode(paths, target):
+    if has_episode(paths, target) and not day_open(paths, cfg, target):
         return base | {"action": "exists", "next_check_sec": max(60, next_day)}
     if not has_data(paths, target):
         return base | {"action": "no_data", "next_check_sec": max(60, next_day)}
@@ -96,13 +116,18 @@ def morning(home: Path, now_utc: datetime | None = None, log=print, toast: bool 
 
     d = date.fromisoformat(ans["date"])
     log(f"morning: building {d}")
+    paths = Paths(home)
+    if day_open(paths, Config.load(home), d):
+        run(home, d, force=True, log=log, episode=False)  # the evening is not in the mid-day build
     code = run(home, d, log=log, ep_opts={"toast": toast})
     paths = Paths(home)
     if has_episode(paths, d):
         doc = {}
-        try:
-            doc = json.loads((paths.episodes / f"{d.isoformat()}.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        try:  # the day's newest episode (the rest of the day when it had on-demand ones)
+            idx = json.loads((paths.episodes / "index.json").read_text(encoding="utf-8"))["episodes"]
+            newest = next(e for e in idx if e["story_date"] == d.isoformat())
+            doc = json.loads((paths.episodes / newest["file"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError, StopIteration):
             pass
         return ans | {"action": "built", "code": code, "episode_no": doc.get("episode_no"), "title": doc.get("title")}
     if toast:

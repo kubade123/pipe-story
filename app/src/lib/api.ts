@@ -3,7 +3,7 @@
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
 import type { PauseScope } from "./pause";
-import type { Episode, IndexEntry, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
+import type { Episode, IndexEntry, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
 import type {
   CloudPreview,
@@ -193,6 +193,12 @@ async function progressJob<T>(args: string[], onProgress: (e: Record<string, unk
   });
   if (last === null) throw new Error((r.stderr || "").trim() || t("ui.errors.stopped", { code: r.code }));
   return last;
+}
+
+/** 0.17 Home: "Build new episode". Covers what happened since the last episode of today; with too little new activity the answer says so. */
+export async function buildNewEpisode(onProgress: (e: Record<string, unknown>) => void): Promise<NewEpisodeAnswer> {
+  if (!inTauri()) throw new Error(t("ui.errors.needs_app"));
+  return progressJob<NewEpisodeAnswer>(["new-episode", "--json", "--no-toast"], onProgress);
 }
 
 export const notesProcess = (date: string, onProgress: (e: Record<string, unknown>) => void) =>

@@ -492,7 +492,7 @@ def _last_run(paths: Paths) -> dict:
         ).fetchone()
         ep = None
         try:
-            ep = con.execute("SELECT story_date, episode_no, title, validation_status FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC LIMIT 1").fetchone()
+            ep = con.execute("SELECT story_date, episode_no, title, validation_status FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC, part DESC LIMIT 1").fetchone()
         except Exception:  # noqa: BLE001
             pass
     except Exception as e:  # noqa: BLE001

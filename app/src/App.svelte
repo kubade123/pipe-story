@@ -24,7 +24,9 @@
   import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
   import { companionStatus, type CompanionStatus } from "./lib/companion";
-  import { castOf } from "./lib/feed";
+  import { castOf, dayEpisodes, eid } from "./lib/feed";
+  import DayEpisodes from "./lib/DayEpisodes.svelte";
+  import NewEpisode from "./lib/NewEpisode.svelte";
   import { castIcon } from "./lib/icons.svelte";
   import { msg, resolve, setLang, t, tm, type Msg } from "./lib/i18n.svelte";
   import { refreshLibrary } from "./lib/library.svelte";
@@ -65,7 +67,7 @@
   const cast = $derived(castOf(episodes, 6));
   const castAll = $derived(castOf(episodes).length);
   const alerts = $derived(episodes.slice(0, 7).filter((e, i) => i === 0 || e.validation_status === "template"));
-  const unread = $derived(!!episodes[0] && episodes[0].story_date !== seen);
+  const unread = $derived(!!episodes[0] && eid(episodes[0]) !== seen);
   const lastSync = $derived(phone?.devices.map((d) => d.last_upload_utc).filter(Boolean).sort().at(-1) ?? null);
 
   /** [language] app from the settings file: "auto" follows Windows. */
@@ -108,6 +110,13 @@
     }
   }
 
+  /** "Build new episode" finished: the new episode opens. */
+  async function built(id: string) {
+    await refresh();
+    mode = "story";
+    await open(id);
+  }
+
   async function refresh() {
     episodes = await listEpisodes().catch(() => []);
     refreshLibrary().catch(() => null);
@@ -135,12 +144,12 @@
   }
 
   function markSeen() {
-    seen = episodes[0]?.story_date ?? seen;
+    seen = episodes[0] ? eid(episodes[0]) : seen;
     try { localStorage.setItem("pipestory.seen", seen); } catch { /* ignore */ }
   }
 
   // newest first: the previous episode is the next entry in the list
-  const pos = $derived(episodes.findIndex((e) => e.story_date === selected));
+  const pos = $derived(episodes.findIndex((e) => eid(e) === selected));
   const prevEp = $derived(pos >= 0 ? (episodes[pos + 1] ?? null) : null);
   const nextEp = $derived(pos > 0 ? (episodes[pos - 1] ?? null) : null);
 
@@ -177,7 +186,7 @@
     if (!target.startsWith("episode:")) return;
     await refresh();
     const want = target.slice(8);
-    const date = want === "latest" || want === "today" ? episodes[0]?.story_date : want;
+    const date = want === "latest" || want === "today" ? (episodes[0] ? eid(episodes[0]) : undefined) : want;
     if (date) await open(date);
   }
 
@@ -187,7 +196,7 @@
     busyDeeper = depth === "deep";
     error = null;
     try {
-      current = await regenerate(current.story_date, voice, depth);
+      current = await regenerate(current.episode_id ?? current.story_date, voice, depth);
       await refresh();
     } catch (e) {
       error = msg("ui.episode.switch_failed", { error: String(e) });
@@ -227,7 +236,7 @@
       if (resume && view !== "setup") await navigate(resume);
       else if (want === "update" && view !== "setup") openSettings("app");
       else if (want === "health" && view !== "setup") view = "health";
-      else if (want && view !== "setup" && episodes.some((e) => e.story_date === want)) await open(want);
+      else if (want && view !== "setup" && episodes.some((e) => eid(e) === want)) await open(want);
       loading = false;
       companionStatus().then((s) => (phone = s)).catch(() => null);
     })();
@@ -298,8 +307,8 @@
           <span><p>{t("ui.updates.ready", { version: upd.status.available.version })}</p><small>{t("ui.updates.bell_hint")}</small></span>
         </button>
       {/if}
-      {#each alerts as e (e.story_date)}
-        <button type="button" class="n" onclick={() => open(e.story_date)}>
+      {#each alerts as e (eid(e))}
+        <button type="button" class="n" onclick={() => open(eid(e))}>
           <Icon name={e.validation_status === "template" ? "alert" : "check"} size="sm" />
           <span><p>{e.validation_status === "template" ? t("ui.nav.alert_template", { date: shortDate(e.story_date) }) : t("ui.nav.alert_ready", { n: e.episode_no, title: e.title })}</p><small>{shortDate(e.story_date)}</small></span>
         </button>
@@ -386,11 +395,12 @@
     {:else if view === "reader" && current}
       {@const ep = current}
       <Reader episode={ep} index={episodes} onopen={open} oncast={openCast}>
+        <DayEpisodes siblings={dayEpisodes(episodes, ep.story_date)} current={ep.episode_id ?? ep.story_date} onopen={open} />
         <DayView date={ep.story_date} bind:mode modes={MODES} load={modeShow} regenerate={modeRegenerate}>
           {#snippet story()}
-            {#key `${ep.story_date}/${ep.voice}/${ep.generated_at}`}
+            {#key `${ep.episode_id ?? ep.story_date}/${ep.voice}/${ep.generated_at}`}
               <EpisodeView episode={ep} {busyVoice} {busyDeeper} error={tm(error) || null} {onvoice} {souls} prev={prevEp} next={nextEp} onnav={open} oncast={openCast} onrecord ownPhotos
-                onphotoremoved={() => current && open(current.story_date)} />
+                onphotoremoved={() => current && open(current.episode_id ?? current.story_date)} />
             {/key}
           {/snippet}
         </DayView>
@@ -404,11 +414,12 @@
         <div class="empty col gutter" data-testid="no-episodes">
           <h1 class="sr-only">{t("ui.nav.home")}</h1>
           <p>{t("ui.app.no_episodes")}</p>
+          <NewEpisode onbuilt={built} />
           <p>{t("ui.app.open_before")}<button type="button" class="linkish" onclick={() => go("health")}>{t("ui.app.health")}</button>{t("ui.app.open_after")}</p>
           {#if error}<p class="notice err">{tm(error)}</p>{/if}
         </div>
       {:else}
-        <Home index={episodes} kind="home" {loading} onopen={open} onrecord={openNote} onlookback={() => go("lookback")} />
+        <Home index={episodes} kind="home" {loading} onopen={open} onbuilt={built} onrecord={openNote} onlookback={() => go("lookback")} />
       {/if}
     {/if}
   </main>

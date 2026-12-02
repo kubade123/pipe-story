@@ -681,7 +681,8 @@ fn episodes(home: &Path) -> (u16, Value) {
 }
 
 fn episode(home: &Path, date: &str) -> (u16, Value) {
-    if !valid_date(date) {
+    // 0.17: `date` is an episode id: the day, or the day and `-pN` for a later episode of it
+    if !crate::valid_episode_id(date) {
         return err(400, "bad date");
     }
     match store::read_json(&home.join("episodes").join(format!("{date}.json"))) {

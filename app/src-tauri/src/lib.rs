@@ -69,6 +69,16 @@ pub fn valid_date(s: &str) -> bool {
         })
 }
 
+/// 0.17: an episode id: the day (`2026-12-02`, the day's first episode) or the day and
+/// the number of a later one (`2026-12-02-p2` ... `-p9`).
+pub fn valid_episode_id(s: &str) -> bool {
+    match s.len() {
+        10 => valid_date(s),
+        13 => valid_date(&s[..10]) && matches!(s.as_bytes()[10..], [b'-', b'p', b'2'..=b'9']),
+        _ => false,
+    }
+}
+
 /// A built-in voice or the file name of one of the owner's storytellers (souls):
 /// `[a-z0-9][a-z0-9-]{1,39}`, so it can never be a path or an option.
 pub fn valid_voice(s: &str) -> bool {
@@ -83,7 +93,7 @@ pub fn valid_voice(s: &str) -> bool {
 pub fn date_from_link(arg: &str) -> Option<String> {
     let rest = arg.strip_prefix("pipestory://episode/")?;
     let d = rest.trim_end_matches('/');
-    valid_date(d).then(|| d.to_string())
+    valid_episode_id(d).then(|| d.to_string())
 }
 
 fn read_json(p: &Path) -> Result<Value, String> {
@@ -106,7 +116,7 @@ fn list_episodes() -> Result<Value, String> {
 
 #[tauri::command]
 fn get_episode(date: String) -> Result<Value, String> {
-    if !valid_date(&date) {
+    if !valid_episode_id(&date) {
         return Err(format!("bad date {date:?}"));
     }
     read_json(&data_home().join("episodes").join(format!("{date}.json")))
@@ -168,6 +178,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "secret"
                 | "episodes"
                 | "episode"
+                | "new-episode"
                 | "run"
                 | "notes"
                 | "voice"
@@ -193,7 +204,7 @@ pub fn builds(args: &[String]) -> bool {
     // M7: opening a mode page may build it, a portfolio decision syncs the gold table
     matches!(
         args.first().map(String::as_str),
-        Some("run" | "episode" | "mode" | "portfolio")
+        Some("run" | "episode" | "new-episode" | "mode" | "portfolio")
     )
 }
 
@@ -516,7 +527,7 @@ async fn regenerate_episode(
     voice: String,
     depth: Option<String>,
 ) -> Result<Value, String> {
-    if !valid_date(&date) || !valid_voice(&voice) {
+    if !valid_episode_id(&date) || !valid_voice(&voice) {
         return Err("bad date or voice".into());
     }
     // 0.18 "Go deeper": the longer cut; anything else is the standard episode
@@ -525,21 +536,22 @@ async fn regenerate_episode(
     } else {
         "standard"
     };
+    // `date` is an episode id: the day, plus `-pN` for the day's later episodes
+    let (day, part) = match date.get(10..) {
+        Some(rest) if !rest.is_empty() => (date[..10].to_string(), Some(rest[2..].to_string())),
+        _ => (date.clone(), None),
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let _g = morning::BUILD_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        run_cli(&[
-            "episode",
-            "--date",
-            &date,
-            "--voice",
-            &voice,
-            "--depth",
-            depth,
-            "--json",
-            "--no-toast",
-        ])
+        let mut args = vec![
+            "episode", "--date", &day, "--voice", &voice, "--depth", depth, "--json", "--no-toast",
+        ];
+        if let Some(p) = part.as_deref() {
+            args.extend(["--part", p]);
+        }
+        run_cli(&args)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -883,6 +895,10 @@ mod tests {
         assert!(valid_date("2026-11-27"));
         assert!(!valid_date("2026-11-27/../x"));
         assert!(!valid_date("../../etc"));
+        assert!(valid_episode_id("2026-11-27") && valid_episode_id("2026-11-27-p2"));
+        assert!(!valid_episode_id("2026-11-27-p1") && !valid_episode_id("2026-11-27-p10"));
+        assert!(!valid_episode_id("2026-11-27/../x") && !valid_episode_id("2026-11-27-px"));
+        assert_eq!(date_from_link("pipestory://episode/2026-11-27-p3/"), Some("2026-11-27-p3".into()));
         assert_eq!(
             date_from_link("pipestory://episode/2026-11-27/"),
             Some("2026-11-27".into())

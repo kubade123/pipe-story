@@ -756,6 +756,8 @@
    "record": "Record a note"
   },
   "episode": {
+   "day_episodes": "Episodes of this day",
+   "day_part": "Episode {n} · {window}",
    "switch_failed": "Could not switch voice: {error}",
    "quiet_day": "Quiet day",
    "unstar": "Unstar this episode",
@@ -1638,6 +1640,15 @@
    "starred": "Starred",
    "saved": "Saved",
    "new": "New",
+   "build_new": "Build new episode",
+   "build_new_hint": "Tell what happened since your last episode (or since the day began).",
+   "build_reading": "Reading today's activity…",
+   "build_writing": "Writing your episode ({window})…",
+   "build_too_little": "Not much happened since {since}: only {minutes} min on screen, and an episode needs about {needed}. Try again a bit later.",
+   "build_no_data": "Nothing has been recorded today yet, so there is nothing to tell.",
+   "build_failed": "The episode could not be built: {message}",
+   "build_retry": "Try again",
+   "build_done": "Episode ready: {title}",
    "on_screen": "On screen",
    "notes": {
     "one": "{count} note",

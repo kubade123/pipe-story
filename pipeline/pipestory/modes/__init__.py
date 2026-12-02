@@ -40,7 +40,7 @@ def available(home: Path, d: date) -> list[str]:
 
 
 def _story_row(con, d: date) -> tuple[int | None, str | None]:
-    r = con.execute("SELECT episode_no, title FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
+    r = con.execute("SELECT episode_no, title FROM gold_episodes WHERE story_date = ? AND mode = 'story' ORDER BY part", [d]).fetchone()
     return (r[0], r[1]) if r else (None, None)
 
 

@@ -486,12 +486,12 @@
   {#if prev || next}
     <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>
       {#if prev}
-        <button type="button" class="prev" onclick={() => onnav?.(prev.story_date)}>
+        <button type="button" class="prev" onclick={() => onnav?.(prev.id ?? prev.story_date)}>
           <small>← {t("ui.episode.ep_date", { n: prev.episode_no, date: shortDate(prev.story_date) })}</small><span>{prev.title}</span>
         </button>
       {/if}
       {#if next}
-        <button type="button" class="next" onclick={() => onnav?.(next.story_date)}>
+        <button type="button" class="next" onclick={() => onnav?.(next.id ?? next.story_date)}>
           <small>{t("ui.episode.ep_date", { n: next.episode_no, date: shortDate(next.story_date) })} →</small><span>{next.title}</span>
         </button>
       {/if}

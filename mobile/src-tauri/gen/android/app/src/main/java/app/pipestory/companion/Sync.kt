@@ -257,21 +257,26 @@ object Sync {
     File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
     var n = 0
     for (i in 0 until list.length()) {
-      val date = list.getJSONObject(i).optString("story_date")
-      if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) continue
-      val f = File(store.episodesDir, "$date.json")
+      val entry = list.getJSONObject(i)
+      val date = entry.optString("story_date")
+      // 0.17: a day can have several episodes; `id` is the day, plus `-pN` for the later ones (an older PC sends none)
+      val id = entry.optString("id", date).ifEmpty { date }
+      if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date) || !Regex("^\\d{4}-\\d{2}-\\d{2}(-p[2-9])?$").matches(id)) continue
+      val f = File(store.episodesDir, "$id.json")
       val m = File(store.episodesDir, "$date.modes.json")
       if (f.exists() && m.exists() && i >= KEEP_FRESH) continue
-      f.writeText(client.call("GET", "/v1/episodes/$date", store.token).toString())
+      f.writeText(client.call("GET", "/v1/episodes/$id", store.token).toString())
       refreshModes(store, client, date)
       if (i < KEEP_FRESH) Photos.prefetch(store, client, date, JSONObject(f.readText()))
       n++
     }
     val newest = if (list.length() > 0) list.getJSONObject(0) else null
-    if (newest != null && store.newestEpisode != null && newest.optString("story_date") != store.newestEpisode) notifyEpisode(store, newest)
-    store.newestEpisode = newest?.optString("story_date")
+    if (newest != null && store.newestEpisode != null && newestId(newest) != store.newestEpisode) notifyEpisode(store, newest)
+    store.newestEpisode = newest?.let { newestId(it) }
     return n
   }
+
+  private fun newestId(e: JSONObject): String = e.optString("id", e.optString("story_date")).ifEmpty { e.optString("story_date") }
 
   /** M7: the mode pages the PC built for a day (an older PC without them: kept as none). */
   fun refreshModes(store: Store, client: PinnedClient, date: String) {
