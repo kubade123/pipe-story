@@ -628,12 +628,30 @@ class UiTest:
         self.wait(lambda: "Restarted 1 time" in self.text('[data-testid="restarts"]'), 30, "restart count in Health")
         assert "Running" in self.css("ul.checks li.check")[0].text
         self.shot("collector-restarted")
-        # M3: pause and resume (the tray uses the same commands)
+        # M3 + 0.16: pause and resume (the tray uses the same commands). Health asks what to pause:
+        # PC + phone (default), PC only, phone only.
+        tracking = '[data-testid="tracking"]'
+        self.expect({f'{tracking} [role="radio"]': 3}, 5, "the three pause choices")
+        assert self.css(f'{tracking} [role="radio"][aria-checked="true"]')[0].get_attribute("data-scope") == "both", "PC + phone is the default"
+        # PC only: this PC stops, the phone keeps recording
+        self.click(self.button("PC only"))
         self.click(self.button("Pause 15 min"))
-        self.wait(lambda: "paused until" in self.text('[data-testid="tracking"]').lower(), 15, "paused state")
+        self.wait(lambda: "PC paused until" in self.text(tracking), 15, "PC paused state")
+        assert "phone paused" not in self.text(tracking).lower(), self.text(tracking)
         until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
         assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
-        self.expect({'[data-testid="tracking"] button': 1}, 5, "Resume button")
+        self.shot("tracking-paused-pc-only")
+        self.click(self.button("Resume tracking"))
+        self.wait(lambda: not (DATA / "pause_until").exists(), 10, "pause file removed (PC only)")
+        self.button("Pause until resumed", timeout=10)
+        # PC + phone: both sides paused (no phone is paired in this test, which Health says), one Resume button
+        self.click(self.button("PC + phone"))
+        self.click(self.button("Pause 15 min"))
+        self.wait(lambda: "PC paused until" in self.text(tracking) and "phone paused until" in self.text(tracking), 15, "PC + phone paused state")
+        assert "No phone is paired" in self.text(tracking), self.text(tracking)
+        until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
+        assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
+        self.expect({f"{tracking} button": 1}, 5, "Resume button (the choices hide while both sides are paused)")
         self.shot("tracking-paused")
         self.click(self.button("Resume tracking"))
         self.wait(lambda: not (DATA / "pause_until").exists(), 10, "pause file removed")
