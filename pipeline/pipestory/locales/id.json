@@ -379,7 +379,7 @@
     },
     "zoom_out": {
      "week": "Ini hari ke-{weekday_no} dalam minggu ini; {days} tercatat sejauh ini, {screen} di layar secara total.",
-     "goal": "Target mingguanmu: “{goal}”. Fokus terpanjang hari ini {focus}.",
+     "goal": "Target mingguanmu: \"{goal}\". Fokus terpanjang hari ini {focus}.",
      "best": "Itu fokus terbaik minggu ini sejauh ini.",
      "other": "Fokus terbaik di hari-hari lain minggu ini {best}."
     },

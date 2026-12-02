@@ -345,7 +345,7 @@
     },
     "zoom_out": {
      "week": "This is day {weekday_no} of the week; {days} recorded so far, {screen} on screen in all.",
-     "goal": "Your weekly goal: “{goal}”. Today's longest focus was {focus}.",
+     "goal": "Your weekly goal: \"{goal}\". Today's longest focus was {focus}.",
      "best": "That was the best focus of the week so far.",
      "other": "The best focus of the other days this week was {best}."
     },
