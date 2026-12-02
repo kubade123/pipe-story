@@ -39,6 +39,30 @@ from selenium.webdriver.common.options import ArgOptions
 from selenium.webdriver.support.ui import WebDriverWait
 
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PipeStory"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUMID_KEY = r"Software\Classes\AppUserModelId\app.pipestory.desktop"
+TASK = "PipeStory Morning"
+
+
+def reg_value(key: str, name: str):
+    """HKCU value or None (Windows only)."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        return None
+
+
+def task_xml() -> str | None:
+    r = subprocess.run(["schtasks", "/Query", "/TN", TASK, "/XML"], capture_output=True)
+    if r.returncode != 0:
+        return None
+    raw = r.stdout
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:200]:
+        return raw.decode("utf-16", "replace")
+    return raw.decode("utf-8", "replace")
 
 
 def app_processes() -> list[int]:
