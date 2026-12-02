@@ -3,7 +3,9 @@
   // each with its episode; "Record a note" opens today's note page.
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
+  import TranscriptPlayer from "./TranscriptPlayer.svelte";
   import { notesListDays } from "./api";
+  import { mmss } from "./audio";
   import { t } from "./i18n.svelte";
   import { shortDate } from "./text";
   import type { IndexEntry, Note } from "./types";
@@ -12,6 +14,7 @@
   let notes: Note[] = $state([]);
   let loading = $state(true);
   let error = $state("");
+  let listening: Record<string, boolean> = $state({});
 
   onMount(async () => {
     try {
@@ -50,8 +53,9 @@
       </div>
       {#each list as n (n.note_id)}
         <div class="n" data-testid="notes-item" data-kind={n.kind}>
-          <span class="meta">{n.time} · {n.kind === "voice" ? t("ui.notes.voice_note") : t("ui.notes.text_note")}{n.mood ? ` · ${t(`ui.notes.mood.${n.mood}`)}` : ""}</span>
-          <p>{n.text ?? t("ui.notes.not_transcribed")}</p>
+          <span class="meta">{n.time} · {n.kind === "voice" ? `${t("ui.notes.voice_note")}${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : t("ui.notes.text_note")}{n.mood ? ` · ${t(`ui.notes.mood.${n.mood}`)}` : ""}</span>
+          {#if !(n.audio && listening[n.note_id])}<p>{n.text ?? t("ui.notes.not_transcribed")}</p>{/if}
+          {#if n.audio}<TranscriptPlayer date={n.story_date} note={n} onopened={() => (listening[n.note_id] = true)} onerror={(e) => (error = e)} />{/if}
         </div>
       {/each}
     </div>

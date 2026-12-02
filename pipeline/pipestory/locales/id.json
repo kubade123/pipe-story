@@ -790,7 +790,16 @@
    "need_model_3": " (bisa diganti di Pengaturan → Catatan suara). Diunduh, dicek dan disimpan di PC ini.",
    "downloading": "Mengunduh",
    "of_mb": "{done} dari {total} MB",
-   "download": "Unduh model suara ({mb} MB)"
+   "download": "Unduh model suara ({mb} MB)",
+   "listen": "Dengarkan dengan transkrip",
+   "sync_words": "Samakan kata dengan audio",
+   "syncing": "Mencocokkan kata dengan audio… (berjalan di PC ini)",
+   "sync_hint": "Rekaman ini ditranskripsi sebelum kata-katanya diberi waktu. Cocokkan sekali untuk mengikuti sambil mendengar.",
+   "transcript": "Transkrip",
+   "pause": "Jeda",
+   "seek_to": "Loncat ke {time}",
+   "speed": "Kecepatan",
+   "synced_failed": "Gagal memberi waktu pada kata: {error}"
   },
   "health": {
    "title": "Cek kesehatan",
