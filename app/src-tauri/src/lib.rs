@@ -838,8 +838,11 @@ mod tests {
     #[test]
     fn capture_without_timeout_reads_the_answer() {
         let mut cmd = if cfg!(windows) {
+            // Rust escapes `"` as `\"` in args, and cmd.exe echoes the backslashes: pass the
+            // command line as it is.
+            use std::os::windows::process::CommandExt;
             let mut c = Command::new("cmd");
-            c.args(["/C", "echo {\"ok\":true}"]);
+            c.raw_arg("/C echo {\"ok\":true}");
             c
         } else {
             let mut c = Command::new("sh");
