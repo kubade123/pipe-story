@@ -303,7 +303,7 @@ def build_input(
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
     quiet = t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC
     depth = depth if depth in DEPTHS and not quiet else "standard"  # a quiet day stays short: nothing to go deeper into
-    # 0.17 lenses: facts computed here, a rotation so the same angle does not open every episode
+    # 0.18 lenses: facts computed here, a rotation so the same angle does not open every episode
     cands = lensmod.compute(con, cfg, d, m, beats, cast, profile, soundtrack, notes_today)
     chosen = lensmod.select(cands, lensmod.recent_lens_ids(con, d), depth, d, quiet)
     if chosen:

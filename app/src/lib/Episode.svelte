@@ -33,7 +33,7 @@
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
-    /** 0.17: the running rewrite is the longer cut (changes the progress line) */
+    /** 0.18: the running rewrite is the longer cut (changes the progress line) */
     busyDeeper?: boolean;
     error?: string | null;
     onvoice?: (v: Voice, depth?: "standard" | "deep") => void;

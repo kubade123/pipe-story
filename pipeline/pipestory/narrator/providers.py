@@ -226,7 +226,7 @@ class Provider:
 
     def __init__(self, s: LLMSettings):
         self.s = s
-        self.max_tokens = 24000  # 0.17: longer episodes (and their thinking) need room; a deeper one gets more (engine.narrate)
+        self.max_tokens = 24000  # 0.18: longer episodes (and their thinking) need room; a deeper one gets more (engine.narrate)
         self.last_usage: dict | None = None  # token usage of the last complete(), when the API reports it
 
     def request_body(self, messages: list[dict], schema: dict) -> dict:

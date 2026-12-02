@@ -47,7 +47,7 @@ export interface Act {
   receipts: string[];
 }
 
-/** 0.17: another angle on the day, after the story (energy, avoidance, patterns, small wins, influences, zoom out). */
+/** 0.18: another angle on the day, after the story (energy, avoidance, patterns, small wins, influences, zoom out). */
 export type LensId = "energy" | "avoidance" | "patterns" | "small_wins" | "influences" | "zoom_out";
 export interface Lens {
   lens_id: LensId;
@@ -57,7 +57,7 @@ export interface Lens {
   guess?: string;
   receipts: string[];
 }
-/** 0.17: the person's own words (a note or a picture caption), quoted and answered. */
+/** 0.18: the person's own words (a note or a picture caption), quoted and answered. */
 export interface OwnWords {
   source: "note" | "photo";
   quote: string;
@@ -174,7 +174,7 @@ export interface Episode {
   lenses?: Lens[];
   /** a question to sit with tonight */
   question?: string;
-  /** 0.17: "standard" (~6 min read) or "deep" (~10 min, the owner pressed Go deeper) */
+  /** 0.18: "standard" (~6 min read) or "deep" (~10 min, the owner pressed Go deeper) */
   depth?: "standard" | "deep";
   /** false on quiet days: nothing to go deeper into */
   can_go_deeper?: boolean;

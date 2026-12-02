@@ -519,7 +519,7 @@ async fn regenerate_episode(
     if !valid_date(&date) || !valid_voice(&voice) {
         return Err("bad date or voice".into());
     }
-    // 0.17 "Go deeper": the longer cut; anything else is the standard episode
+    // 0.18 "Go deeper": the longer cut; anything else is the standard episode
     let depth = if depth.as_deref() == Some("deep") {
         "deep"
     } else {

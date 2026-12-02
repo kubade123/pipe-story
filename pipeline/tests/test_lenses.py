@@ -1,4 +1,4 @@
-"""0.17: more material (extra chapters), lenses (selection, facts, the template, the
+"""0.18: more material (extra chapters), lenses (selection, facts, the template, the
 validator on the new sections), the person's own words, "Go deeper"."""
 
 import copy

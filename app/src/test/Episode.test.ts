@@ -34,7 +34,7 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     expect(container.querySelectorAll(".chapter.seen").length).toBe(6);
   });
 
-  it("0.17: tells the person's own words, the lenses with their guesses marked, and the question", () => {
+  it("0.18: tells the person's own words, the lenses with their guesses marked, and the question", () => {
     const { container } = render(EpisodeView, { episode: ep });
     const words = container.querySelector('[data-testid="in-your-words"]') as HTMLElement;
     expect(words.querySelector("blockquote")?.textContent).toBe("“worth it”");
@@ -51,7 +51,7 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("0.17: Go deeper asks for the long cut; the deeper episode offers the short one; quiet days offer neither", async () => {
+  it("0.18: Go deeper asks for the long cut; the deeper episode offers the short one; quiet days offer neither", async () => {
     const onvoice = vi.fn();
     const r = render(EpisodeView, { episode: ep, onvoice });
     await fireEvent.click(screen.getByRole("button", { name: "Go deeper" }));

@@ -27,7 +27,7 @@ def beats(home, d, extras=False):
 
 
 def test_extra_chapters(home):
-    """0.17: further focus arcs / away gaps / rabbit holes become extra chapters (D-type-2)
+    """0.18: further focus arcs / away gaps / rabbit holes become extra chapters (D-type-2)
     after the day's own beats, never more than MAX_BEATS, and the day's own ids do not move."""
     from pipestory import story
 
@@ -90,7 +90,7 @@ def test_late_night_beats(home):
     assert "spiral" not in b
     # the 20-minute lock at 23:20 starts after waking hours (06:00-23:00): no interlude
     assert "interlude" not in b
-    # the first arc (20:00-23:20) is also the longest: no "turn" for it (0.17: a later 25+ min arc is an extra chapter)
+    # the first arc (20:00-23:20) is also the longest: no "turn" for it (0.18: a later 25+ min arc is an extra chapter)
     assert set(b) == {"setup", "post_credits", "breakthrough", "turn"} and b["breakthrough"]["start"] == "23:20"
     assert b["turn"]["start"] != b["setup"]["start"]
 

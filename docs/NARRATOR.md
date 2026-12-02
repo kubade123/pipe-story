@@ -21,7 +21,7 @@ Companion to [PRD.md](PRD.md) §4 and [DATA_MODEL.md](DATA_MODEL.md). Facts are 
 
 Each beat also stores the top 3 apps and scrubbed title snippets in its window, the cast ids seen in it, the evidence (arc or chain id) and a **strength** used to pick the title beat: breakthrough with a new file 90, rabbit hole 80 + pages, switching spiral 70, breakthrough at arc end 60, turn 50 + 1 per 30 min, post-credits 40 + 1 per 15 min, interlude 30 + 1 per 30 min (max +20), setup 20.
 
-**Extra chapters (0.17).** A day is more than its six strongest moments. After the day's own beats, further chapters of the same types are added: every other focus arc with ≥ 25 min active (`turn`), every other away gap ≥ 20 min in waking hours (`interlude`) and every other rabbit hole the screen saw (`spiral`). They get ids `D-turn-2`, `D-interlude-2` … (the day's own beats keep `D-<type>`), strengths below the own beats (turn 40 + 1 per 30 min, interlude ≤ 39, spiral 55 + pages, max 79) so the title beat does not change, and at most `MAX_BEATS` = 10 beats per day (strongest extras first). Before 0.17 one beat per type meant at most six acts and six screenshots; the schema allowed 6 acts. Now: up to 12 acts, and screenshots are chosen per beat (up to 12 a day), so a rich day shows more photos.
+**Extra chapters (0.18).** A day is more than its six strongest moments. After the day's own beats, further chapters of the same types are added: every other focus arc with ≥ 25 min active (`turn`), every other away gap ≥ 20 min in waking hours (`interlude`) and every other rabbit hole the screen saw (`spiral`). They get ids `D-turn-2`, `D-interlude-2` … (the day's own beats keep `D-<type>`), strengths below the own beats (turn 40 + 1 per 30 min, interlude ≤ 39, spiral 55 + pages, max 79) so the title beat does not change, and at most `MAX_BEATS` = 10 beats per day (strongest extras first). Before 0.18 one beat per type meant at most six acts and six screenshots; the schema allowed 6 acts. Now: up to 12 acts, and screenshots are chosen per beat (up to 12 a day), so a rich day shows more photos.
 
 ## 3. Cast (`silver_cast_appearances` per day → `dim_cast_member`)
 
@@ -157,7 +157,7 @@ with `android-` ([ANDROID_COMPANION.md](ANDROID_COMPANION.md)). They are their o
 
 Data, Portfolio, Learner and Balance pages for a day, built on first open and cached (`pipestory mode show|build|regenerate|list`, `portfolio decide|list|rollup`, `learner due|answer`). Facts are deterministic; the storyteller writes the words with versioned prompts in `modes/prompts/`, checked by the same fact validator, one retry, then template words. See [MODES.md](MODES.md).
 
-## 16. 0.17: longer, more insightful episodes
+## 16. 0.18: longer, more insightful episodes
 
 Goal: a read of about **6 minutes** by default and about **10 minutes** on "Go deeper", with more of the day's true material and a few new angles on it, without padding. Facts are still deterministic; only the words are generated; the validator, one retry and the template fallback are unchanged (and now cover the new sections).
 

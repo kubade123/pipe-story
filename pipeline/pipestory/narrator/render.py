@@ -87,7 +87,7 @@ def markdown(doc: dict) -> str:
         if a.get("receipts"):
             out += [f"{T('story.md.receipts')}: " + " ".join(f"`{r}`" for r in a["receipts"]), ""]
     nt = doc["next_time"]
-    if doc.get("in_your_words"):  # 0.17: the person's own words, quoted and answered
+    if doc.get("in_your_words"):  # 0.18: the person's own words, quoted and answered
         out += [f"## {T('story.md.in_your_words')}", ""]
         for w in doc["in_your_words"]:
             out += ["> " + w["quote"].replace("\n", "\n> "), "", w["reply"], ""]

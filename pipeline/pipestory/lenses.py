@@ -1,4 +1,4 @@
-"""Lenses: new perspectives on the day, after the main story (0.17).
+"""Lenses: new perspectives on the day, after the main story (0.18).
 
 Every lens is a small bundle of facts computed here, in Python, from the day's
 silver/gold data and the last days' gold metrics. The narrator only writes the

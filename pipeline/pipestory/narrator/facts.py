@@ -430,7 +430,7 @@ MAX_QUOTE_WORDS = 40
 
 
 def lens_errors(ep: dict, inp: dict) -> list[str]:
-    """0.17 sections after the story: every lens in INPUT.lenses is told once (and no other),
+    """0.18 sections after the story: every lens in INPUT.lenses is told once (and no other),
     the question to sit with is there and is a question, and every quote is the person's own
     words, verbatim (a quote the person never said is invented)."""
     errs: list[str] = []

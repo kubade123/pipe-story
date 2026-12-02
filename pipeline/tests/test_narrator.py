@@ -175,7 +175,7 @@ def test_invalid_twice_falls_back_to_template(home):
     assert st == "template" and model == "template"
     assert doc["fallback_reason"] == "the narrator failed fact validation twice"
     assert doc["acts"] and title
-    assert doc["lenses"] and doc["question"]  # 0.17: the template tells the lenses too, from the same facts
+    assert doc["lenses"] and doc["question"]  # 0.18: the template tells the lenses too, from the same facts
     assert facts.check_episode({k: doc[k] for k in ("hook", "acts", "cast", "dek", "lenses", "question", *(("in_your_words",) if "in_your_words" in doc else ()))}, narrator_input(home)) == []
     steps = dict(q(home, "SELECT step, status FROM ops_pipeline_runs WHERE step = 'episode'"))
     assert steps == {"episode": "warn"}

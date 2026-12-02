@@ -398,7 +398,7 @@ details.subpage[open] > .sheet { display: flex; }
 .modepage table { font-variant-numeric: tabular-nums; }
 .sheet .mystyle > h3.sub, .sheet .mystyle > h3.sub + .hint { display: none; }
 
-/* 0.17: the person's own words, lenses (other ways to see the day) and the question for tonight */
+/* 0.18: the person's own words, lenses (other ways to see the day) and the question for tonight */
 .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 600; margin: 0 0 14px; }
 .words { margin: 40px 0 8px; }
 .own { margin: 0 0 22px; padding-left: 16px; border-left: 3px solid var(--rail); }
