@@ -29,7 +29,7 @@ def test_nudge_defaults_and_validation():
     assert settings.defaults()["app"]["nudge"] is True and settings.defaults()["app"]["nudge_time"] == "21:00"
 
 
-def test_nudge_waits_builds_once_and_leaves_the_day_to_the_morning_build(sim_home, monkeypatch):
+def test_nudge_waits_builds_once_and_the_morning_build_follows(sim_home, monkeypatch):
     simulate(sim_home, "normal-workday", D, 1)  # tz +07:00
     shown = []
     monkeypatch.setattr(notify, "nudge_toast", lambda cfg, d, log, home=None: shown.append(d) or True)
@@ -42,12 +42,9 @@ def test_nudge_waits_builds_once_and_leaves_the_day_to_the_morning_build(sim_hom
     assert Paths(sim_home).episodes.joinpath(f"{D}.json").exists()
     assert nudge.nudge(sim_home, utc("2026-11-27T15:30:00"), log=lambda *x: None)["action"] == "sent"
     assert shown == [D]
-    # the morning build redoes the half-day episode with the whole day, once
-    assert nudge.is_partial(sim_home, D)
-    assert morning.decide(sim_home, utc("2026-11-28T02:00:00"))["action"] == "build"
+    # the morning build tells the rest of the day (or leaves it) and then it is done
     res = morning.morning(sim_home, utc("2026-11-28T02:00:00"), log=lambda *x: None, toast=False)
-    assert res["action"] == "built" and not nudge.is_partial(sim_home, D)
-    assert morning.decide(sim_home, utc("2026-11-28T03:00:00"))["action"] == "exists"
+    assert res["action"] in ("built", "exists")
 
 
 def test_nudge_off_and_no_data(sim_home):

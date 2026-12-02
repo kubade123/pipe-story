@@ -6,8 +6,8 @@ turns it off) and the day has something to tell, the episode is built if it is n
 there yet and one notification is shown; a tap opens that day's episode. Once per
 story day (`nudge.json`).
 
-The episode built at 21:00 stops at 21:00, so the day stays marked `partial`:
-the morning build then redoes it with the whole day (morning.py)."""
+The episode built at 21:00 is a part that stops at 21:00 (newepisode.py); the morning
+build tells the rest of the day as the next part (morning.day_open)."""
 
 from __future__ import annotations
 
@@ -50,18 +50,6 @@ def save_state(home: Path, s: dict) -> None:
     os.replace(tmp, p)
 
 
-def is_partial(home: Path, d: date) -> bool:
-    """The episode of d was built by the nudge, before the day ended."""
-    return load_state(home).get("partial") == d.isoformat()
-
-
-def clear_partial(home: Path, d: date) -> None:
-    s = load_state(home)
-    if s.get("partial") == d.isoformat():
-        s.pop("partial")
-        save_state(home, s)
-
-
 def due_at(cfg: Config, d: date) -> datetime:
     """Local time from which story day d gets its nudge (a time before the day
     start, like 02:00, belongs to the night after d)."""
@@ -99,21 +87,20 @@ def nudge(home: Path, now_utc: datetime | None = None, log=print, toast: bool = 
     if ans["action"] != "send":
         return ans
     from .morning import has_episode  # noqa: PLC0415
-    from .run import run  # noqa: PLC0415
+    from .newepisode import build_new  # noqa: PLC0415
 
     d = date.fromisoformat(ans["date"])
     paths = Paths(home)
     built = False
     if not has_episode(paths, d):
+        # an episode of today so far (a part with a window): the morning build tells the rest
         log(f"nudge: building {d} so far")
-        run(home, d, log=log, ep_opts={"toast": False})
-        built = has_episode(paths, d)
+        res = build_new(home, now_utc, log=log, toast=False)
+        built = res.get("action") == "built"
         if not built:
-            return ans | {"action": "failed", "next_check_sec": 1800}
+            return ans | {"action": "failed" if not res.get("ok") else "no_data", "next_check_sec": 1800}
     s = load_state(home)
     s["last"] = d.isoformat()
-    if built:
-        s["partial"] = d.isoformat()
     save_state(home, s)
     shown = False
     if toast:
