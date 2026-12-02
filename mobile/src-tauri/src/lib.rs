@@ -19,6 +19,9 @@ pub const CALLS: &[&str] = &[
     "episodes",
     "episode",
     "modes",
+    // 0.16.1 episode photos
+    "photos",
+    "photo",
     "openUsageAccess",
     "setPaused",
     // 0.16 pause for PC + phone

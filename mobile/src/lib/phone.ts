@@ -2,7 +2,7 @@
 // The phone side: every call goes to the Kotlin plugin through the Rust `phone`
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
-import type { Episode, IndexEntry } from "$shared/types";
+import type { Episode, IndexEntry, MyPhotos } from "$shared/types";
 import { fmtWhen, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
 
@@ -82,6 +82,9 @@ export const unpair = () => call<PhoneState>("unpair");
 export const syncNow = () => call<{ result: SyncResult; state: PhoneState }>("syncNow");
 export const episodes = (refresh = false) => call<{ episodes: IndexEntry[]; error?: string }>("episodes", { refresh });
 export const episode = (date: string) => call<Episode>("episode", { date });
+/** 0.16.1: the owner's own pictures of a day, and one picture (a data URL; cached on the phone after the first fetch). */
+export const myPhotos = (date: string) => call<MyPhotos>("photos", { date });
+export const photoData = (date: string, kind: "shot" | "mine", file: string) => call<{ src: string }>("photo", { date, kind, file }).then((r) => r.src);
 /** M7: the mode pages the PC built for a day (read-only on the phone). */
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 export const openUsageAccess = () => call<{ opened: boolean }>("openUsageAccess");
@@ -214,6 +217,10 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     }
     case "episode":
       return ((previewPaired && (await demoFile<Episode>(String(args.date)))) || (await demo())) as T;
+    case "photos":
+      return { date: args.date, max: 12, photos: [], suggestions: [], gamebar: false } as T;
+    case "photo":
+      return { src: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#6b7a99"/></svg>') } as T;
     case "modes": {
       // the demo day's pages as the PC builds them (app/public/demo/modes)
       const files = import.meta.glob("../../../app/public/demo/modes/*.json", { eager: true, import: "default" });

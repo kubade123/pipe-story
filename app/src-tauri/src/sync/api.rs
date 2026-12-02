@@ -138,6 +138,16 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                     }
                 }
                 ("GET", "/v1/episodes") => episodes(&sh.home),
+                // 0.16.1 episode photos: the owner's list, and one picture's bytes
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/photos") => photos(
+                    &sh.home,
+                    &p["/v1/episodes/".len()..p.len() - "/photos".len()],
+                ),
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.contains("/photo/") => {
+                    let rest = &p["/v1/episodes/".len()..];
+                    let (date, tail) = rest.split_once("/photo/").unwrap_or(("", ""));
+                    photo(&sh.home, date, tail)
+                }
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
                     &sh.home,
                     &p["/v1/episodes/".len()..p.len() - "/modes".len()],
@@ -680,6 +690,121 @@ fn episode(home: &Path, date: &str) -> (u16, Value) {
     }
 }
 
+/// `shot-YYYYMMDDTHHMMSSZ-<8 hex>.jpg` (the same rule as notes.rs, which this module
+/// cannot import: the sync service also builds without the desktop app).
+fn valid_shot(name: &str) -> bool {
+    let Some(rest) = name
+        .strip_suffix(".jpg")
+        .and_then(|s| s.strip_prefix("shot-"))
+    else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    b.len() == 25
+        && b[8] == b'T'
+        && b[15] == b'Z'
+        && b[16] == b'-'
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[9..15].iter().all(u8::is_ascii_digit)
+        && b[17..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+/// `mine-<12 hex>.(jpg|png|gif)` -> its MIME type.
+fn mine_mime(name: &str) -> Option<&'static str> {
+    let (stem, ext) = name.split_once('.')?;
+    let mime = match ext {
+        "jpg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        _ => return None,
+    };
+    let hex = stem.strip_prefix("mine-")?;
+    (hex.len() == 12
+        && hex
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+    .then_some(mime)
+}
+
+/// Most pictures the phone gets per episode (the owner's own limit too).
+const MAX_PHOTOS: usize = 12;
+
+/// 0.16.1: the owner's own pictures of a day (`media/<date>/mine/mine.json`), at most 12.
+/// The manifest never holds the original's location data: the pipeline strips it on add.
+fn photos(home: &Path, date: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    let m = store::read_json(&home.join("media").join(date).join("mine").join("mine.json"))
+        .unwrap_or(Value::Null);
+    let keys = [
+        "photo_id",
+        "file",
+        "source",
+        "taken_local",
+        "taken_from",
+        "beat_id",
+        "caption",
+        "width",
+        "height",
+        "animated",
+    ];
+    let list: Vec<Value> = m
+        .get("photos")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter(|p| {
+                    p.get("file")
+                        .and_then(Value::as_str)
+                        .is_some_and(|f| mine_mime(f).is_some())
+                })
+                .take(MAX_PHOTOS)
+                .map(|p| {
+                    let mut o = serde_json::Map::new();
+                    for k in keys {
+                        o.insert(k.into(), p.get(k).cloned().unwrap_or(Value::Null));
+                    }
+                    Value::Object(o)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (
+        200,
+        json!({ "date": date, "max": MAX_PHOTOS, "photos": list }),
+    )
+}
+
+/// 0.16.1: one picture, `<date>/photo/<shot|mine>/<file>` -> `{mime, data}` (base64).
+/// Only the exact file names the PC itself writes are served.
+fn photo(home: &Path, date: &str, tail: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    let Some((kind, file)) = tail.split_once('/') else {
+        return err(400, "bad picture");
+    };
+    let (sub, mime) = match kind {
+        "shot" if valid_shot(file) => ("shots", "image/jpeg"),
+        "mine" => match mine_mime(file) {
+            Some(m) => ("mine", m),
+            None => return err(400, "bad picture"),
+        },
+        _ => return err(400, "bad picture"),
+    };
+    match fs::read(home.join("media").join(date).join(sub).join(file)) {
+        Ok(b) if b.len() <= 12 * 1024 * 1024 => (
+            200,
+            json!({ "mime": mime, "data": base64::engine::general_purpose::STANDARD.encode(b) }),
+        ),
+        Ok(_) => err(413, "picture too big"),
+        Err(_) => err(404, "no such picture"),
+    }
+}
+
 /// M7: the mode pages the PC has built for a day (read-only on the phone).
 fn modes(home: &Path, date: &str) -> (u16, Value) {
     if !valid_date(date) {
@@ -701,6 +826,51 @@ fn modes(home: &Path, date: &str) -> (u16, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photo_serving_is_strict() {
+        let home = std::env::temp_dir().join(format!("pipestory-ph-{}", std::process::id()));
+        let d = home.join("media").join("2026-11-28");
+        std::fs::create_dir_all(d.join("mine")).unwrap();
+        std::fs::create_dir_all(d.join("shots")).unwrap();
+        std::fs::write(d.join("mine").join("mine-0123456789ab.png"), b"png").unwrap();
+        std::fs::write(
+            d.join("shots").join("shot-20261127T020000Z-00000abc.jpg"),
+            b"jpg",
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("mine").join("mine.json"),
+            r#"{"photos":[{"photo_id":"mine-0123456789ab","file":"mine-0123456789ab.png","caption":"x","gps":"1,2"},{"file":"../../etc/passwd"}]}"#,
+        )
+        .unwrap();
+        let (c, v) = photo(&home, "2026-11-28", "mine/mine-0123456789ab.png");
+        assert_eq!((c, v["mime"].as_str()), (200, Some("image/png")));
+        assert_eq!(
+            photo(
+                &home,
+                "2026-11-28",
+                "shot/shot-20261127T020000Z-00000abc.jpg"
+            )
+            .0,
+            200
+        );
+        assert_eq!(photo(&home, "2026-11-28", "mine/../mine.json").0, 400);
+        assert_eq!(
+            photo(&home, "2026-11-28", "shot/../mine/mine-0123456789ab.png").0,
+            400
+        );
+        assert_eq!(photo(&home, "../x", "mine/mine-0123456789ab.png").0, 400);
+        assert_eq!(
+            photo(&home, "2026-11-28", "mine/mine-ffffffffffff.png").0,
+            404
+        );
+        let (c, v) = photos(&home, "2026-11-28");
+        assert_eq!(c, 200);
+        let l = v["photos"].as_array().unwrap();
+        assert_eq!(l.len(), 1);
+        assert!(l[0].get("gps").is_none());
+    }
 
     #[test]
     fn episodes_carry_stars() {

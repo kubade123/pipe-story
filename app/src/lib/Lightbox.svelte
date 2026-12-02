@@ -27,12 +27,14 @@
   const isImage = $derived(photo?.kind === "shot" || photo?.kind === "mine");
   const caption = $derived(photo ? photo.caption || (photo.kind === "mine" ? t("ui.photos.untitled", { time: photo.time }) : photo.time) : "");
 
+  let attempt = $state(0);
   $effect(() => {
     const p = photo;
+    void attempt;
     scale = 1; tx = 0; ty = 0; src = null; failed = false;
     if (!p) return;
     const want = photoSrc(date, p);
-    want?.then((u) => { if (photos[index] === p) src = u; }).catch(() => (failed = true));
+    want?.then((u) => { if (photos[index] === p) src = u; }).catch(() => { if (photos[index] === p) failed = true; });
   });
 
   function clampPan() {
@@ -170,7 +172,7 @@
     {#if photo}
       <div class="frame" style="transform: translate({tx}px, {ty}px) scale({scale})">
         {#if isImage}
-          {#if src}<img {src} alt={caption} draggable="false" />{:else if failed}<span class="missing">{t("ui.polaroid.missing")}</span>{/if}
+          {#if src}<img {src} alt={caption} draggable="false" />{:else if failed}<span class="missing" data-testid="photo-failed">{t("ui.polaroid.missing")} <button type="button" class="vb" data-action="retry-photo" onclick={() => attempt++}>{t("ui.polaroid.retry")}</button></span>{:else}<span class="missing" role="status">{t("ui.polaroid.loading")}</span>{/if}
         {:else}
           <div class="card"><PhotoFace {photo} big /></div>
         {/if}

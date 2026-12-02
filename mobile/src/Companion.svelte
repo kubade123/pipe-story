@@ -17,7 +17,7 @@
   import SyncView from "./lib/SyncView.svelte";
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
-  import { ago, anyPaused, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
+  import { ago, anyPaused, myPhotos, applyLanguage, episode as loadEpisode, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
@@ -132,10 +132,10 @@
       <main class="gutter">
         {#if modeTabs.length > 1}
           <DayView date={ep.story_date} bind:mode modes={modeTabs} readonly load={async (_d, m) => pages[m] ?? null}>
-            {#snippet story()}<EpisodeView episode={ep} voices={false} />{/snippet}
+            {#snippet story()}<EpisodeView episode={ep} voices={false} readMine={myPhotos} />{/snippet}
           </DayView>
         {:else}
-          <EpisodeView episode={ep} voices={false} />
+          <EpisodeView episode={ep} voices={false} readMine={myPhotos} />
         {/if}
       </main>
       <div class="screen"><button type="button" class="btn back-all" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button></div>

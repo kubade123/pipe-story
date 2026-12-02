@@ -25,7 +25,7 @@
 
   <div class="photo k-{photo.kind}" class:big-view={big} role="img" aria-label={alt}>
     {#if photo.kind === "shot" || photo.kind === "mine"}
-      {#if src}<img class="shot" {src} alt="" draggable="false" />{:else if failed}<span class="missing">{t("ui.polaroid.missing")}</span>{/if}
+      {#if src}<img class="shot" {src} alt="" draggable="false" />{:else if failed}<span class="missing" data-testid="photo-failed">{t("ui.polaroid.missing")}</span>{:else}<span class="loading" data-testid="photo-loading" role="status">{t("ui.polaroid.loading")}</span>{/if}
     {:else if photo.kind === "tabs"}
       {#each photo.lines as l (l.label)}
         <div class="tab">{@render badge(l.label, l.icon, null, true)}<span>{l.label}</span></div>
@@ -97,6 +97,8 @@
   /* the viewer: the image at its own shape, as large as the screen allows */
   .photo.big-view { aspect-ratio: auto; width: 100%; height: 100%; background: transparent; }
   .photo.big-view:not(.k-shot):not(.k-mine) { aspect-ratio: 1 / 1; width: min(100%, 72vh); height: auto; }
-  .missing { font: 500 11px var(--mono); color: #aaa; }
+  .missing, .loading { font: 500 11px var(--mono); color: #aaa; display: grid; place-items: center; height: 100%; padding: 8px; text-align: center; }
+  .loading { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
 
 </style>
