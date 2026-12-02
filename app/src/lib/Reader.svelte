@@ -3,7 +3,7 @@
   // narrow "season" column on wide windows: the season and week, this week's
   // episodes, and the cast of this day.
   import type { Snippet } from "svelte";
-  import { isoWeek, sameWeek } from "./feed";
+  import { eid, isoWeek, sameWeek } from "./feed";
   import { t } from "./i18n.svelte";
   import { castIcon } from "./icons.svelte";
   import { roleLabel, shortDate } from "./text";
@@ -30,8 +30,8 @@
     <div>{t("ui.reader.week", { week: wk[1] })} · {t("ui.lookback.episodes", { count: season })}</div>
     {#if week.length > 1}
       <ol>
-        {#each week as e (e.story_date)}
-          <li><button type="button" aria-current={e.story_date === episode.story_date} onclick={() => onopen(e.story_date)}>{shortDate(e.story_date)} · {e.title}</button></li>
+        {#each week as e (eid(e))}
+          <li><button type="button" aria-current={eid(e) === (episode.episode_id ?? episode.story_date)} onclick={() => onopen(eid(e))}>{shortDate(e.story_date)}{e.window ? ` ${e.window}` : ""} · {e.title}</button></li>
         {/each}
       </ol>
     {/if}

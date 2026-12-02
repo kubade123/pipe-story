@@ -741,11 +741,13 @@ def build_story_beats(con, cfg: Config, d: date) -> StepResult:
     return StepResult(len(tl), len(rows), " ".join(b.beat_type for b in beats) or "no beats")
 
 
-def load_beats(con, d: date) -> list[dict]:
+def load_beats(con, d: date, window=None) -> list[dict]:
+    """The day's beats; with a `window` (parts.Window) only the ones that start inside it."""
+    win = " AND start_utc >= ? AND start_utc < ?" if window else ""
     rows = con.execute(
         "SELECT beat_id, beat_type, seq, start_local, end_local, duration_sec, apps, titles, receipts, cast_ids, strength "
-        "FROM silver_story_beats WHERE story_date = ? ORDER BY seq",
-        [d],
+        f"FROM silver_story_beats WHERE story_date = ?{win} ORDER BY seq",
+        [d, *([window.start, window.end] if window else [])],
     ).fetchall()
     return [
         {

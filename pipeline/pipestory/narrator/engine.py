@@ -18,12 +18,13 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .. import db, i18n
+from .. import db, i18n, parts
 from .. import souls as soulmod
 from ..config import Config, Paths
 from ..ingest import now_utc
 from ..scrub import Scrubber
 from .. import lenses as lensmod
+from ..timeutil import fmt_utc, parse_utc
 from ..story import fmt_dur, load_beats, load_cast, minutes
 from . import facts, render
 from .providers import LLMSettings, ProviderError, make_provider, parse_json_text
@@ -138,10 +139,83 @@ def schema_errors(ep: dict) -> list[str]:
 # ------------------------------------------------------------- input -------
 
 
-def episode_number(con, d: date) -> int:
-    """Episode N = number of distinct story dates with an episode up to and including D."""
-    n = con.execute("SELECT count(DISTINCT story_date) FROM gold_episodes WHERE story_date < ? AND mode = 'story'", [d]).fetchone()[0]
+def episode_number(con, d: date, part: int = 1) -> int:
+    """Episode N = how many story episodes come before (day D, part) in time, plus one
+    (one per day before 0.17, so old numbers stay as they were)."""
+    n = con.execute(
+        "SELECT count(*) FROM gold_episodes WHERE mode = 'story' AND (story_date < ? OR (story_date = ? AND part < ?))", [d, d, part]
+    ).fetchone()[0]
     return int(n) + 1
+
+
+def window_metrics(m: dict, beats: list[dict], cfg: Config, d: date, w) -> dict:
+    """The day's metrics cut to a part's window: the strips and the music of that span."""
+    start, _ = cfg.clock.bounds(d)
+    a, b = (w.start - start).total_seconds() / 60, (w.end - start).total_seconds() / 60
+    inside = lambda row: row[1] > a and row[0] < b  # noqa: E731
+    out = dict(m)
+    out["strip"] = [r for r in m.get("strip", []) if inside(r)]
+    if "phone_strip" in m:
+        out["phone_strip"] = [r for r in m["phone_strip"] if inside(r)]
+    mu = m.get("music") or {}
+    if mu.get("tracks"):
+        ids = {x["beat_id"] for x in beats}
+        tr = [x for x in mu["tracks"] if x.get("beat_id") in ids]
+        out["music"] = mu | {"tracks": tr, "listened_sec": sum(x["listened_sec"] for x in tr),
+                             "top_artists": [x for x in mu.get("top_artists", []) if any(t["artist"] == x["artist"] for t in tr)]}
+    return out
+
+
+def window_day(con, cfg: Config, d: date, w, wd: str, dl: str, lang: str) -> tuple[dict, int, int]:
+    """The `day` facts of a part: only numbers that can be told for the window (screen
+    and phone time, first and last activity, top apps). -> (day, screen_sec, phone_sec)."""
+    from ..sources.android import PC_SQL, PHONE_SQL  # noqa: PLC0415
+    from ..story import app_name, phone_label  # noqa: PLC0415
+
+    def rows(where: str):
+        return con.execute(
+            "SELECT app_key, state, sum(greatest(0, epoch(least(end_utc, ?)) - epoch(greatest(start_utc, ?)))), "
+            "min(greatest(start_utc, ?)), max(least(end_utc, ?)) FROM silver_activity_timeline "
+            f"WHERE story_date = ? AND {where} AND state IN ('active','passive') AND start_utc < ? AND end_utc > ? GROUP BY app_key, state",
+            [w.end, w.start, w.start, w.end, d, w.end, w.start],
+        ).fetchall()
+
+    def summarize(rs):
+        per: dict[str, int] = {}
+        active = 0
+        first = last = None
+        for app, state, sec, lo, hi in rs:
+            per[app] = per.get(app, 0) + int(sec or 0)
+            if state == "active":
+                active += int(sec or 0)
+            first = lo if first is None or lo < first else first
+            last = hi if last is None or hi > last else last
+        return per, active, first, last
+
+    hm = lambda t: cfg.clock.tz.to_local(t).strftime("%H:%M") if t else None  # noqa: E731
+    pc, pc_active, pc_first, pc_last = summarize(rows(PC_SQL))
+    ph, _, ph_first, ph_last = summarize(rows(PHONE_SQL))
+    screen, phone = sum(pc.values()), sum(ph.values())
+    day = {
+        "weekday": wd,
+        "date": dl,
+        "day_runs": w.label(cfg),
+        "covers": f"only {w.label(cfg)} of this day; other episodes tell the rest",
+        "screen_time": fmt_dur(screen),
+        "screen_min": minutes(screen),
+        "active_time": fmt_dur(pc_active),
+        "first_activity": hm(pc_first),
+        "last_activity": hm(pc_last),
+        "top_apps": [{"name": app_name(a), "time": fmt_dur(sec)} for a, sec in sorted(pc.items(), key=lambda x: -x[1])[:5] if sec >= 60],
+    }
+    if phone:
+        day |= {
+            "phone_time": fmt_dur(phone),
+            "phone_first": hm(ph_first),
+            "phone_last": hm(ph_last),
+            "phone_top_apps": [{"name": phone_label(a), "time": fmt_dur(sec)} for a, sec in sorted(ph.items(), key=lambda x: -x[1])[:5] if sec >= 60],
+        }
+    return {k: v for k, v in day.items() if v not in (None, [], "")}, screen, phone
 
 
 def date_label(d: date, lang: str = "en") -> tuple[str, str]:
@@ -189,7 +263,8 @@ def key_facts(day: dict, beats: list[dict]) -> list[str]:
 
 
 def build_input(
-    con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None, lang: str = "en", soul=None, depth: str = "standard"
+    con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None, lang: str = "en", soul=None, depth: str = "standard",
+    part: int = 1, window=None,
 ) -> dict:
     row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
     if not row:
@@ -199,8 +274,13 @@ def build_input(
     from ..sources.android import load_labels  # noqa: PLC0415
 
     load_labels(con)
-    beats = load_beats(con, d)
-    cast = [c for c in load_cast(con, d) if c["role"] != "extra"][:MAX_CAST]
+    beats = load_beats(con, d, window)
+    cast = [c for c in load_cast(con, d) if c["role"] != "extra"]
+    if window:  # a part only meets the cast of its own beats
+        used = {cid for b in beats for cid in b["cast_ids"]}
+        cast = [c for c in cast if c["cast_id"] in used]
+        m = window_metrics(m, beats, cfg, d, window)
+    cast = cast[:MAX_CAST]
     t = m["totals"]
     focus = m.get("focus") or {}
     la = focus.get("longest_arc") or {}
@@ -255,9 +335,15 @@ def build_input(
         if ph.get("late_night_sec", 0) >= 60:
             day["phone_after_23_time"] = fmt_dur(ph["late_night_sec"])
     day = {k: v for k, v in day.items() if v not in (None, [], "")}
+    ph_sec = int(ph.get("phone_sec") or 0)
+    screen_sec = t["screen_sec"]
+    if window:
+        day, screen_sec, ph_sec = window_day(con, cfg, d, window, wd, dl, lang)
+        ph = {}
     prev = []
     for no, sd, title, ej in con.execute(
-        "SELECT episode_no, story_date, title, episode_json FROM gold_episodes WHERE story_date < ? AND mode = 'story' ORDER BY story_date DESC LIMIT 7", [d]
+        "SELECT episode_no, story_date, title, episode_json FROM gold_episodes WHERE mode = 'story' "
+        "AND (story_date < ? OR (story_date = ? AND part < ?)) ORDER BY story_date DESC, part DESC LIMIT 7", [d, d, part]
     ).fetchall():
         e = json.loads(ej)
         prev.append(
@@ -278,6 +364,9 @@ def build_input(
     from ..config import data_home  # noqa: PLC0415
 
     notes_today, recent_notes = for_input(con, cfg, d)
+    if window:
+        lo, hi = (cfg.clock.tz.to_local(x).strftime("%H:%M") for x in (window.start, window.end))
+        notes_today = [n for n in notes_today if lo <= n["time"] < hi or hi < lo]
     shot_hints = photos.for_input(home or data_home(), cfg, d, beats)
     from .. import myphotos  # noqa: PLC0415
 
@@ -301,7 +390,7 @@ def build_input(
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
-    quiet = t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC
+    quiet = screen_sec + ph_sec < QUIET_DAY_SEC
     depth = depth if depth in DEPTHS and not quiet else "standard"  # a quiet day stays short: nothing to go deeper into
     # 0.18 lenses: facts computed here, a rotation so the same angle does not open every episode
     cands = lensmod.compute(con, cfg, d, m, beats, cast, profile, soundtrack, notes_today)
@@ -310,6 +399,7 @@ def build_input(
         extra["lenses"] = localize(lensmod.for_input(cands, chosen), lang)
     return {
         "story_date": d.isoformat(),
+        **({"part": part, "window": window.label(cfg)} if window else {}),
         "episode_no": episode_no,
         "voice": voice,
         "language": lang,
@@ -386,7 +476,7 @@ def preview_episode(home: Path, soul_data: dict | None, d: date | None = None, l
             return {"ok": False, "message": i18n.t("cli.soul.err_no_day")}
         lang = (soul.language if soul is not None else "") or i18n.story_language(cfg)
         vid = soul.slug if soul is not None else voice
-        no = con.execute("SELECT episode_no FROM gold_episodes WHERE story_date = ?", [d]).fetchone()
+        no = con.execute("SELECT episode_no FROM gold_episodes WHERE story_date = ? AND mode = 'story' ORDER BY part LIMIT 1", [d]).fetchone()
         inp = build_input(con, cfg, d, vid, no[0] if no else episode_number(con, d), home, lang, soul)
         metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
         beats = load_beats(con, d)
@@ -636,6 +726,8 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
         {
             "schema": "pipestory.episode/1",
             "story_date": inp["story_date"],
+            "part": inp.get("part", 1),
+            "episode_id": parts.episode_id(inp["story_date"], inp.get("part", 1)),
             "weekday": wd,
             "date_label": i18n.t("story.date_label", lang, weekday=wd, date=dl),
             "mode": "story",
@@ -682,22 +774,28 @@ def _atomic_write(p: Path, text: str) -> None:
 
 def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
     d = date.fromisoformat(doc["story_date"])
+    part = int(doc.get("part") or 1)
+    eid = parts.episode_id(d, part)
+    doc["part"], doc["episode_id"] = part, eid
     stories = paths.stories(cfg)
     md_path = stories / render.markdown_name(d, doc["episode_no"])
     doc["markdown_path"] = str(md_path)
     md = render.markdown(doc)
     stories.mkdir(parents=True, exist_ok=True)
-    for old in stories.glob(f"{d.isoformat()}-ep*.md"):
-        if old != md_path:
-            old.unlink()
+    prev = con.execute("SELECT markdown_path FROM gold_episodes WHERE story_date = ? AND mode = 'story' AND part = ?", [d, part]).fetchone()
+    if prev and prev[0] and Path(prev[0]) != md_path:
+        Path(prev[0]).unlink(missing_ok=True)
     _atomic_write(md_path, md)
     js = json.dumps(doc, ensure_ascii=False, indent=1)
-    _atomic_write(paths.episodes / f"{d.isoformat()}.json", js)
-    _atomic_write(paths.episodes / "voices" / f"{d.isoformat()}.{doc['voice']}.json", js)
+    _atomic_write(paths.episodes / f"{eid}.json", js)
+    _atomic_write(paths.episodes / "voices" / f"{eid}.{doc['voice']}.json", js)
+    w = doc.get("window_utc") or {}
     con.execute("BEGIN")
-    con.execute("DELETE FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d])
+    con.execute("DELETE FROM gold_episodes WHERE story_date = ? AND mode = 'story' AND part = ?", [d, part])
     con.execute(
-        "INSERT INTO gold_episodes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO gold_episodes (story_date, mode, episode_no, title, voice, episode_json, episode_markdown, validation_status, validation_notes, "
+        "provider, model, prompt_version, input_hash, markdown_path, user_rating, starred, generated_at, part, window_start_utc, window_end_utc) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             d,
             "story",
@@ -716,25 +814,29 @@ def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
             None,
             False,
             now_utc(),
+            part,
+            parse_utc(w["start"]) if w.get("start") else None,
+            parse_utc(w["end"]) if w.get("end") else None,
         ],
     )
     con.execute("COMMIT")
 
 
 def renumber(con, paths: Paths, cfg: Config, log) -> int:
-    """Keep episode_no = rank of story_date after a backfill; rewrites the files of
-    any episode whose number changed."""
-    rows = con.execute("SELECT story_date, episode_no, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date").fetchall()
+    """Keep episode_no = rank of (story_date, part) after a backfill; rewrites the
+    files of any episode whose number changed."""
+    rows = con.execute("SELECT story_date, part, episode_no, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date, part").fetchall()
     changed = 0
-    for i, (d, no, ej) in enumerate(rows, 1):
+    for i, (d, part, no, ej) in enumerate(rows, 1):
         if no == i:
             continue
-        con.execute("UPDATE gold_episodes SET episode_no = ? WHERE story_date = ? AND mode <> 'story'", [i, d])  # M7 modes follow
+        if part == 1:
+            con.execute("UPDATE gold_episodes SET episode_no = ? WHERE story_date = ? AND mode <> 'story'", [i, d])  # M7 modes follow
         doc = json.loads(ej)
         doc["episode_no"] = i
         write_outputs(con, paths, cfg, doc)
         changed += 1
-        log(f"  renumbered {d}: episode {no} -> {i}")
+        log(f"  renumbered {d} part {part}: episode {no} -> {i}")
     return changed
 
 
@@ -763,13 +865,22 @@ def index_extras(e: dict) -> dict:
 
 def write_index(con, paths: Paths) -> Path:
     rows = con.execute(
-        "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC"
+        "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json, part, window_start_utc, window_end_utc "
+        "FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC, part DESC"
     ).fetchall()
+    per_day: dict = {}
+    for r in rows:
+        per_day[r[0]] = per_day.get(r[0], 0) + 1
     items = []
-    for d, no, title, voice, st, mdp, ej in rows:
+    for d, no, title, voice, st, mdp, ej, part, ws, we in rows:
         e = json.loads(ej)
+        eid = parts.episode_id(d, part or 1)
         items.append(
             {
+                "id": eid,
+                "part": part or 1,
+                "parts": per_day[d],
+                "window": e.get("window_label") if ws else None,
                 "story_date": d.isoformat(),
                 "episode_no": no,
                 "title": title,
@@ -778,7 +889,7 @@ def write_index(con, paths: Paths) -> Path:
                 "voice": voice,
                 "validation_status": st,
                 "markdown_path": mdp,
-                "file": f"{d.isoformat()}.json",
+                "file": f"{eid}.json",
                 "language": e.get("language") or "en",
                 "soul_name": (e.get("soul") or {}).get("name"),
                 **index_extras(e),
@@ -789,7 +900,7 @@ def write_index(con, paths: Paths) -> Path:
     return p
 
 
-def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log) -> None:
+def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log, prune: bool = True) -> None:
     """M5: a chosen screenshot replaces the card of its beat; after a finished
     day's episode the unchosen candidates are deleted."""
     from .. import photos  # noqa: PLC0415
@@ -797,19 +908,20 @@ def _shots(home: Path, cfg: Config, d: date, doc: dict, beats: list[dict], log) 
     try:
         shots = photos.photo_entries(home, cfg, d, beats, doc.get("acts", []), doc.get("language") or "en")
         doc["photos"] = photos.merge_into(doc.get("photos", []), shots)
-        n = photos.prune_unchosen(home, cfg, d, {s["shot_id"] for s in shots.values()})
+        # a part that stops mid-day must leave the candidates of the later parts
+        n = photos.prune_unchosen(home, cfg, d, {s["shot_id"] for s in shots.values()}) if prune else 0
         if shots or n:
             log(f"  photos: {len(shots)} screenshot(s) chosen, {n} candidate(s) deleted")
     except Exception as e:  # noqa: BLE001 - a photo problem never stops the episode
         log(f"  screenshots skipped: {type(e).__name__}: {e}")
 
 
-def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None, lang: str = "en") -> list[dict]:
+def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None = None, lang: str = "en", window=None) -> list[dict]:
     """Generated snapshot cards (M3); a failure never stops the episode."""
     from .. import snapshots  # noqa: PLC0415
 
     try:
-        return snapshots.build_cards(con, cfg, paths, d, load_beats(con, d), chrome_dir, lang)
+        return snapshots.build_cards(con, cfg, paths, d, load_beats(con, d, window), chrome_dir, lang)
     except Exception as e:  # noqa: BLE001
         log(f"  snapshot cards skipped: {type(e).__name__}: {e}")
         return []
@@ -833,32 +945,63 @@ def build_episode(
     con=None,
     chrome_dir: Path | None = None,
     depth: str = "standard",
+    part: int | None = None,
+    window: "parts.Window | None" = None,
 ) -> EpisodeResult:
+    """Episode `part` of day d. `part=None`: the day's episode as before 0.17 (the
+    whole day, regenerated in place) - or, when the day already has on-demand parts and
+    a rest of the day nobody told yet, that rest as the next part. With a `window` the
+    part tells only that span (the beats that start inside it)."""
     paths = Paths(home)
     cfg = Config.load(home)
     own = con is None
     con = con or db.connect(paths.db)
     try:
         voice, soul, lang = resolve_voice(home, cfg, voice)
-        no = episode_number(con, d)
-        inp = build_input(con, cfg, d, voice, no, home, lang, soul, depth)
+        if part is None:
+            existing = parts.part_rows(con, d)
+            rest = parts.open_remainder(con, cfg, d) if existing else None
+            if rest:
+                part, window = parts.next_part(con, d), rest
+            else:
+                part = existing[-1][0] if existing and existing[-1][1] else 1
+                if existing and existing[-1][1]:  # the day's last part, as it was cut
+                    window = parts.Window(existing[-1][1], existing[-1][2])
+                    day_end = cfg.clock.bounds(d)[1]
+                    if window.end < day_end <= datetime.now(timezone.utc).replace(tzinfo=None):
+                        # the day is over and what is left is too little to tell: the day is closed
+                        con.execute("UPDATE gold_episodes SET window_end_utc = ? WHERE story_date = ? AND mode = 'story' AND part = ?", [day_end, d, part])
+                        window = parts.Window(window.start, day_end)
+        elif window is None:  # regenerate part N with the window it already has
+            row = next((r for r in parts.part_rows(con, d) if r[0] == part), None)
+            if row and row[1]:
+                window = parts.Window(row[1], row[2])
+        if window and window.start == cfg.clock.bounds(d)[0] and window.end >= cfg.clock.bounds(d)[1]:
+            window = None  # the whole day is no window
+        if part > 1 and window is None:
+            raise EpisodeError(f"episode {parts.episode_id(d, part)} has no time window to rebuild")
+        eid = parts.episode_id(d, part)
+        no = episode_number(con, d, part)
+        inp = build_input(con, cfg, d, voice, no, home, lang, soul, depth, part, window)
         ihash = input_hash(inp, soul)
         metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
+        if window:
+            metrics = window_metrics(metrics, load_beats(con, d, window), cfg, d, window)
         from .. import music  # noqa: PLC0415
 
         soundtrack = music.for_document(metrics, cfg, lang)  # the episode's block, also with show = "list"
         if soundtrack and not inp.get("soundtrack"):
             # the list changes the page, not the story: a new list is a new document
             ihash = hashlib.sha256(f"{ihash}|{json.dumps(soundtrack, sort_keys=True)}".encode()).hexdigest()[:16]
-        cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story'", [d]).fetchone()
+        cur = con.execute("SELECT voice, input_hash, episode_json FROM gold_episodes WHERE story_date = ? AND mode = 'story' AND part = ?", [d, part]).fetchone()
         if not force and cur and cur[0] == voice and cur[1] == ihash:
             doc = json.loads(cur[2])
-            if not Path(doc.get("markdown_path", "")).exists() or not (paths.episodes / f"{d}.json").exists():
+            if not Path(doc.get("markdown_path", "")).exists() or not (paths.episodes / f"{eid}.json").exists():
                 write_outputs(con, paths, cfg, doc)
             write_index(con, paths)
             log(f"episode {no} for {d} ({voice}) is up to date; use --force to regenerate")
             return EpisodeResult(doc, "unchanged", Path(doc["markdown_path"]))
-        cache = paths.episodes / "voices" / f"{d}.{voice}.json"
+        cache = paths.episodes / "voices" / f"{eid}.{voice}.json"
         if not force and cache.exists():
             try:
                 doc = json.loads(cache.read_text(encoding="utf-8"))
@@ -866,20 +1009,24 @@ def build_episode(
                 doc = None
             if doc and doc.get("input_hash") == ihash:
                 if "photos" not in doc:
-                    doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang)
+                    doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang, window)
                 write_outputs(con, paths, cfg, doc)
                 write_index(con, paths)
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
                 return EpisodeResult(doc, "restored", Path(doc["markdown_path"]))
-        log(f"writing episode {no} for {d} in the {voice} voice ...")
+        log(f"writing episode {no} for {d}{f' ({window.label(cfg)})' if window else ''} in the {voice} voice ...")
         outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log, soul)
         ep = tidy(outcome.episode, inp)
         doc = build_document(ep, outcome, inp, metrics, s, pv, ihash, soul)
+        if window:
+            doc["window_utc"] = {"start": fmt_utc(window.start), "end": fmt_utc(window.end)}
+            doc["window_label"] = window.label(cfg)
         if soundtrack:
             doc["soundtrack"] = soundtrack
-        doc["key_facts"] = key_facts(inp["day"], load_beats(con, d))
-        doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang)
-        _shots(home, cfg, d, doc, load_beats(con, d), log)
+        beats = load_beats(con, d, window)
+        doc["key_facts"] = key_facts(inp["day"], beats)
+        doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang, window)
+        _shots(home, cfg, d, doc, beats, log, prune=window is None or window.end >= cfg.clock.bounds(d)[1])
         write_outputs(con, paths, cfg, doc)
         renumber(con, paths, cfg, log)
         write_index(con, paths)

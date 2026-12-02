@@ -10,6 +10,7 @@ from datetime import date, timedelta
 
 from . import __version__, db
 from .config import Config, ConfigError, Paths, data_home
+from .timeutil import parse_utc
 
 
 def resolve_date(s: str, home) -> date:
@@ -66,12 +67,22 @@ def _episode_args(sp, with_force=True):
     sp.add_argument("--approve-cloud", action="store_true", help="approve sending the logged payload to the configured cloud LLM (asked once)")
 
 
+def cmd_new_episode(home, a) -> int:
+    from .newepisode import build_new
+
+    now = parse_utc(a.now) if a.now else None
+    res = build_new(home, now, voice=a.voice, log=lambda *x: print(*x, file=sys.stderr), toast=not a.no_toast, approve_cloud=a.approve_cloud,
+                    progress=lambda e: print("progress " + json.dumps(e), flush=True))
+    _out(res)
+    return 0 if res.get("ok") else 1
+
+
 def cmd_episode(home, d: date, a) -> int:
     from .narrator.engine import EpisodeError, build_episode
 
     log = (lambda *x: print(*x, file=sys.stderr)) if a.json else print
     try:
-        res = build_episode(home, d, voice=a.voice, force=a.force, approve_cloud=a.approve_cloud, log=log, toast=not a.no_toast, depth=getattr(a, "depth", None) or "standard")
+        res = build_episode(home, d, voice=a.voice, force=a.force, approve_cloud=a.approve_cloud, log=log, toast=not a.no_toast, part=a.part, depth=getattr(a, "depth", None) or "standard")
     except EpisodeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -677,6 +688,7 @@ def _main(argv: list[str] | None, home) -> int:
     e = sub.add_parser("episode", help="(re)generate only the episode for one story day")
     e.add_argument("--date", required=True)
     e.add_argument("--force", action="store_true", help="regenerate even if an episode for this voice is up to date")
+    e.add_argument("--part", type=int, help="the day's episode number (2 and up: an on-demand episode); default: the day's episode")
     e.add_argument("--json", action="store_true", help="print the episode JSON to stdout (logs go to stderr)")
     e.add_argument("--depth", choices=["standard", "deep"], default="standard", help="deep = the longer \"Go deeper\" cut (~10 min read; quiet days stay short)")
     _episode_args(e)
@@ -767,6 +779,10 @@ def _main(argv: list[str] | None, home) -> int:
     ln.add_argument("--on", help="the story day the answer is given on (default: --date or today)")
     ln.add_argument("--card")
     ln.add_argument("--result", choices=["remembered", "forgot", "skip"])
+    ne = sub.add_parser("new-episode", help="build an episode of today since the last one (the Home button); JSON answer")
+    ne.add_argument("--json", action="store_true")
+    ne.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T09:00:00Z")
+    _episode_args(ne)
     mo = sub.add_parser("morning", help="the morning trigger: build yesterday's episode if it is due and missing (JSON with --json)")
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
@@ -866,6 +882,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_config_check(home, cfg)
     if a.cmd == "episodes":
         return cmd_episodes(home, a.json)
+    if a.cmd == "new-episode":
+        return cmd_new_episode(home, a)
     if a.cmd == "llm-models":
         return cmd_llm_stdin(home, a, cfg.llm)
     if a.cmd == "cloud-preview":

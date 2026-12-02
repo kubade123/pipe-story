@@ -3,9 +3,10 @@
   // rail (today's note, proud moments, this week, on this day). The same page lists
   // the Library (starred + saved), one cast member's episodes, or search results.
     import FeedCard from "./FeedCard.svelte";
+  import NewEpisode from "./NewEpisode.svelte";
   import Icon from "./Icon.svelte";
   import { onThisDay, type Brief } from "./api";
-  import { episodesWith, searchEpisodes, weekBars } from "./feed";
+  import { eid, episodesWith, searchEpisodes, weekBars } from "./feed";
   import { fmtDate, t } from "./i18n.svelte";
   import { episodeStarred, library, saveEpisode, starEpisode, starredDates } from "./library.svelte";
   import { roleLabel, shortDate } from "./text";
@@ -19,6 +20,7 @@
     query = $bindable(""),
     loading = false,
     onopen,
+    onbuilt,
     onrecord,
     onlookback,
   }: {
@@ -27,7 +29,9 @@
     castId?: string;
     query?: string;
     loading?: boolean;
-    onopen: (date: string) => void;
+    onopen: (id: string) => void;
+    /** "Build new episode" made an episode: its id */
+    onbuilt?: (id: string) => void;
     onrecord?: () => void;
     onlookback?: () => void;
   } = $props();
@@ -82,6 +86,8 @@
       {#if query.trim()}<p class="lede">{t("ui.feed.found", { count: rows.length })}</p>{/if}
     {/if}
 
+    {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}
+
     {#if kind === "home" || kind === "library"}
       <div class="tabs" role="tablist" aria-label={t("ui.feed.tabs")}>
         {#if kind === "home"}<button role="tab" type="button" aria-selected={tab === "latest"} data-feed-tab="latest" onclick={() => (tab = "latest")}>{t("ui.feed.latest")}</button>{/if}
@@ -90,7 +96,7 @@
       </div>
     {/if}
 
-    {#each rows as e, i (e.story_date)}
+    {#each rows as e, i (eid(e))}
       <FeedCard {e} fresh={kind === "home" && tab === "latest" && i === 0} starred={episodeStarred(e.story_date) || starred.has(e.story_date)}
         saved={library.saved.includes(e.story_date)} notes={library.notes[e.story_date] ?? 0} {onopen} onstar={starEpisode} onsave={saveEpisode} />
     {:else}

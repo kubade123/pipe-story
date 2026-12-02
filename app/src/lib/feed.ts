@@ -56,16 +56,31 @@ export function weekStart(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** An episode's id (0.17): the day, plus `-pN` for the day's later episodes. */
+export const eid = (e: Pick<IndexEntry, "id" | "story_date">): string => e.id ?? e.story_date;
+
+/** The day an episode id belongs to. */
+export const dayOf = (id: string): string => id.slice(0, 10);
+
+/** The episodes of one day, first to last. */
+export function dayEpisodes(index: IndexEntry[], day: string): IndexEntry[] {
+  return index.filter((e) => e.story_date === day).sort((a, b) => (a.part ?? 1) - (b.part ?? 1));
+}
+
 /** The 7 days (Mon..Sun) of the week containing `iso`, with that day's minutes on screen. */
 export function weekBars(index: IndexEntry[], iso: string): { date: string; min: number | null; quiet: boolean }[] {
   const start = new Date(`${weekStart(iso)}T12:00:00Z`);
-  const by = new Map(index.map((e) => [e.story_date, e]));
+  const by = new Map<string, { min: number; quiet: boolean }>();
+  for (const e of index) {  // a day with several episodes: the minutes add up
+    const was = by.get(e.story_date);
+    by.set(e.story_date, { min: (was?.min ?? 0) + (e.screen_min ?? 0), quiet: (was?.quiet ?? true) && !!e.quiet_day });
+  }
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setUTCDate(start.getUTCDate() + i);
     const key = d.toISOString().slice(0, 10);
     const e = by.get(key);
-    return { date: key, min: e ? (e.screen_min ?? 0) : null, quiet: !!e?.quiet_day };
+    return { date: key, min: e ? e.min : null, quiet: !!e?.quiet };
   });
 }
 

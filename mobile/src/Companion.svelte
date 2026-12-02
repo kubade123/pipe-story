@@ -8,7 +8,8 @@
   import DayView from "$shared/DayView.svelte";
   import type { ModeId, ModePage, PageMode } from "$shared/modes/types";
   import Icon from "$shared/Icon.svelte";
-  import { castOf } from "$shared/feed";
+  import { castOf, dayEpisodes } from "$shared/feed";
+  import DayEpisodes from "$shared/DayEpisodes.svelte";
   import type { Episode, IndexEntry } from "$shared/types";
   import EpisodeList from "./lib/EpisodeList.svelte";
   import Note from "./lib/Note.svelte";
@@ -65,7 +66,7 @@
       mode = "story";
       pages = {};
       scrollTo({ top: 0 });
-      loadModes(date).then((r) => { if (reading?.story_date === date) pages = r.modes ?? {}; }).catch(() => (pages = {}));
+      loadModes(date.slice(0, 10)).then((r) => { if (reading?.story_date === date.slice(0, 10)) pages = r.modes ?? {}; }).catch(() => (pages = {}));
     } catch (e) {
       readError = errText(e);
     }
@@ -130,6 +131,7 @@
     {@const ep = reading}
     <div data-screen="reader">
       <main class="gutter">
+        <DayEpisodes siblings={dayEpisodes(list, ep.story_date)} current={ep.episode_id ?? ep.story_date} onopen={open} />
         {#if modeTabs.length > 1}
           <DayView date={ep.story_date} bind:mode modes={modeTabs} readonly load={async (_d, m) => pages[m] ?? null}>
             {#snippet story()}<EpisodeView episode={ep} voices={false} readMine={myPhotos} />{/snippet}

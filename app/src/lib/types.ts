@@ -152,6 +152,11 @@ export interface Soundtrack {
 export interface Episode {
   schema: string;
   story_date: string;
+  /** 0.17: several episodes a day. `part` 1.. and `episode_id` (the day, plus `-pN` for the later ones); absent before 0.17. */
+  part?: number;
+  episode_id?: string;
+  /** "12:00-16:00" when the episode tells only a span of its day */
+  window_label?: string;
   episode_no: number;
   date_label: string;
   weekday: string;
@@ -200,6 +205,13 @@ export interface Episode {
 }
 
 export interface IndexEntry {
+  /** 0.17: the episode's id: the day, plus `-pN` for the day's later episodes (absent before 0.17: use `story_date`) */
+  id?: string;
+  part?: number;
+  /** how many episodes the day has */
+  parts?: number;
+  /** "12:00-16:00" when the episode tells only a span of its day */
+  window?: string | null;
   story_date: string;
   episode_no: number;
   title: string;
@@ -284,5 +296,19 @@ export interface VoiceStatus {
   download_mb: number;
   models: Record<string, string>;
   installed_models: string[];
+  message?: string;
+}
+
+/** `pipestory new-episode --json`: the Home button "Build new episode" (0.17). */
+export interface NewEpisodeAnswer {
+  ok: boolean;
+  action: "built" | "too_little" | "no_data" | "failed";
+  date?: string;
+  id?: string;
+  title?: string;
+  window?: string;
+  since?: string;
+  minutes?: number;
+  needed_minutes?: number;
   message?: string;
 }

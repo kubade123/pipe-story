@@ -3,7 +3,7 @@
   // thumbnail, then proud star, screen time, notes, and save.
   import Icon from "./Icon.svelte";
   import Thumb from "./Thumb.svelte";
-  import { storytellerMark } from "./feed";
+  import { eid, storytellerMark } from "./feed";
   import { t } from "./i18n.svelte";
   import { shortDate } from "./text";
   import type { IndexEntry } from "./types";
@@ -37,10 +37,10 @@
 <article class="feedrow" class:quiet={e.quiet_day} data-testid="feed-card" data-date={e.story_date} lang={e.language ?? "en"}>
   <div class="kicker-row">
     <span class="avatar sm {mark.cls}" aria-hidden="true">{mark.letters}</span>
-    <span class="ellip"><b>{who}</b> · {t("ui.lookback.episode", { n: e.episode_no })} · {shortDate(e.story_date)}</span>
+    <span class="ellip"><b>{who}</b> · {t("ui.lookback.episode", { n: e.episode_no })} · {shortDate(e.story_date)}{#if e.window} · {e.window}{/if}</span>
     {#if fresh}<span class="badge">{t("ui.feed.new")}</span>{/if}
   </div>
-  <button type="button" class="cbody" onclick={() => onopen(e.story_date)}>
+  <button type="button" class="cbody" onclick={() => onopen(eid(e))}>
     <span class="txt"><span class="h">{e.title}</span><span class="d">{e.dek}</span></span>
     <Thumb photo={e.photo} date={e.story_date} {shots} />
   </button>

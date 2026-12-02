@@ -775,6 +775,8 @@
    "record": "Rekam catatan"
   },
   "episode": {
+   "day_episodes": "Episode hari ini",
+   "day_part": "Episode {n} · {window}",
    "switch_failed": "Gagal ganti suara: {error}",
    "quiet_day": "Hari yang sepi",
    "unstar": "Hapus bintang episode ini",
@@ -1647,6 +1649,15 @@
    "starred": "Berbintang",
    "saved": "Disimpan",
    "new": "Baru",
+   "build_new": "Buat episode baru",
+   "build_new_hint": "Ceritakan apa yang terjadi sejak episode terakhirmu (atau sejak hari dimulai).",
+   "build_reading": "Membaca aktivitas hari ini…",
+   "build_writing": "Menulis episodemu ({window})…",
+   "build_too_little": "Belum banyak yang terjadi sejak {since}: baru {minutes} menit di layar, sedangkan satu episode butuh sekitar {needed}. Coba lagi sebentar lagi.",
+   "build_no_data": "Belum ada yang tercatat hari ini, jadi belum ada yang bisa diceritakan.",
+   "build_failed": "Episode tidak bisa dibuat: {message}",
+   "build_retry": "Coba lagi",
+   "build_done": "Episode siap: {title}",
    "on_screen": "Di depan layar",
    "notes": {
     "other": "{count} catatan"

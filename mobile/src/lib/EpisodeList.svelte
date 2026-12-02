@@ -3,7 +3,7 @@
   // same feed rows as the desktop, thumbnails drawn from the PC's snapshot cards.
   import { onMount } from "svelte";
   import FeedCard from "$shared/FeedCard.svelte";
-  import { episodesWith } from "$shared/feed";
+  import { eid, episodesWith } from "$shared/feed";
   import type { IndexEntry } from "$shared/types";
   import { episodes, errText, getState, openUsageAccess, type PhoneState } from "./phone";
   import { t } from "$shared/i18n.svelte";
@@ -62,7 +62,7 @@
   {#if library}<p class="hint">{t("phone.library_hint")}</p>{/if}
   {#if rows.length}
     <div class="eplist">
-      {#each rows as e, i (e.story_date)}
+      {#each rows as e, i (eid(e))}
         <FeedCard {e} starred={!!e.starred} fresh={!library && !castId && i === 0} shots={false} {onopen} />
         {#if e.soul_name}<span class="sr-only" data-testid="soul-byline">{t("ui.episode.told_by", { name: e.soul_name })}</span>{/if}
       {/each}

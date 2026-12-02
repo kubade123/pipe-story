@@ -67,6 +67,15 @@ fn valid_date(s: &str) -> bool {
         })
 }
 
+/// An episode id: the day, or the day and `-p2`..`-p9` (several episodes a day).
+fn valid_episode_id(s: &str) -> bool {
+    match s.len() {
+        10 => valid_date(s),
+        13 => valid_date(&s[..10]) && matches!(s.as_bytes()[10..], [b'-', b'p', b'2'..=b'9']),
+        _ => false,
+    }
+}
+
 fn valid_id(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
@@ -681,7 +690,8 @@ fn episodes(home: &Path) -> (u16, Value) {
 }
 
 fn episode(home: &Path, date: &str) -> (u16, Value) {
-    if !valid_date(date) {
+    // 0.17: `date` is an episode id: the day, or the day and `-pN` for a later episode of it
+    if !valid_episode_id(date) {
         return err(400, "bad date");
     }
     match store::read_json(&home.join("episodes").join(format!("{date}.json"))) {

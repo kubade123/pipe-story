@@ -56,12 +56,16 @@ SCHEMA = [
         beat_id VARCHAR, story_date DATE, beat_type VARCHAR, seq INTEGER, start_utc TIMESTAMP, end_utc TIMESTAMP,
         duration_sec INTEGER, start_local VARCHAR, end_local VARCHAR, apps JSON, titles JSON, receipts JSON,
         cast_ids JSON, evidence VARCHAR, strength INTEGER)""",
-    # M7: one row per day and mode (story, data, portfolio, learner, balance)
+    # M7: one row per day and mode (story, data, portfolio, learner, balance).
+    # 0.17: several story episodes a day: `part` 1..N, each with the UTC window it covers
+    # (NULL window = the whole day, how every episode before 0.17 was built)
     """CREATE TABLE IF NOT EXISTS gold_episodes (
         story_date DATE, mode VARCHAR DEFAULT 'story', episode_no INTEGER, title VARCHAR, voice VARCHAR,
         episode_json JSON, episode_markdown VARCHAR, validation_status VARCHAR, validation_notes JSON,
         provider VARCHAR, model VARCHAR, prompt_version VARCHAR, input_hash VARCHAR, markdown_path VARCHAR,
-        user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP, PRIMARY KEY (story_date, mode))""",
+        user_rating INTEGER, starred BOOLEAN, generated_at TIMESTAMP,
+        part INTEGER DEFAULT 1, window_start_utc TIMESTAMP, window_end_utc TIMESTAMP,
+        PRIMARY KEY (story_date, mode, part))""",
     # Android companion: launcher labels of phone apps (scrubbed), so package names
     # become display names (sources/android.py).
     """CREATE TABLE IF NOT EXISTS dim_android_app (
@@ -133,17 +137,22 @@ PARTITIONED = [
 
 
 def _migrate_episode_key(con) -> None:
-    """M7: gold_episodes was keyed by story_date alone (M2-M6); now story_date + mode."""
+    """gold_episodes was keyed by story_date alone (M2-M6), then story_date + mode (M7);
+    0.17 adds `part` (several episodes a day). Old rows become part 1 with no window."""
     pk = con.execute(
         "SELECT constraint_column_names FROM duckdb_constraints() WHERE table_name = 'gold_episodes' AND constraint_type = 'PRIMARY KEY'"
     ).fetchall()
-    if not pk or list(pk[0][0]) != ["story_date"]:
+    if pk and list(pk[0][0]) == ["story_date", "mode", "part"]:
         return
+    old = [r[0] for r in con.execute("DESCRIBE gold_episodes").fetchall()]
     con.execute("BEGIN")
-    con.execute("ALTER TABLE gold_episodes RENAME TO gold_episodes_m6")
+    con.execute("ALTER TABLE gold_episodes RENAME TO gold_episodes_old")
     con.execute(next(s for s in SCHEMA if "TABLE IF NOT EXISTS gold_episodes" in s))
-    con.execute("INSERT INTO gold_episodes SELECT * REPLACE (coalesce(mode, 'story') AS mode) FROM gold_episodes_m6")
-    con.execute("DROP TABLE gold_episodes_m6")
+    cols = ", ".join(c for c in old if c not in ("mode", "part"))
+    mode = "coalesce(mode, 'story')" if "mode" in old else "'story'"
+    part = "coalesce(part, 1)" if "part" in old else "1"
+    con.execute(f"INSERT INTO gold_episodes ({cols}, mode, part) SELECT {cols}, {mode}, {part} FROM gold_episodes_old")
+    con.execute("DROP TABLE gold_episodes_old")
     con.execute("COMMIT")
 
 

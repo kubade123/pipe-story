@@ -175,8 +175,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun episode(invoke: Invoke) = work(invoke) {
-    val date = invoke.getArgs().optString("date", "")
-    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) { "bad date" }
+    val date = invoke.getArgs().optString("date", "")  // an episode id: the day, or the day and -pN (0.17)
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}(-p[2-9])?$").matches(date)) { "bad date" }
     val f = File(store.episodesDir, "$date.json")
     if (!f.exists() && store.paired) {
       f.writeText(PinnedClient(store.host!!, store.port, store.pin!!).call("GET", "/v1/episodes/$date", store.token).toString())
