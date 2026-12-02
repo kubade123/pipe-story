@@ -24,6 +24,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .transcript import fake_words, words_from_tokens
+
 WHISPER_RELEASE = "b5454"  # ggml-org/whisper.cpp, 2026-10-06
 BINARIES = {
     "win32": {
@@ -58,9 +60,13 @@ class Transcript:
     language: str | None
     model: str
     engine: str
+    words: list | None = None  # [{w, start, end}] in seconds (word timing, local only)
 
     def to_json(self) -> dict:
-        return {"text": self.text, "language": self.language, "model": self.model, "engine": self.engine}
+        d = {"text": self.text, "language": self.language, "model": self.model, "engine": self.engine}
+        if self.words:
+            d["words"] = self.words
+        return d
 
 
 def platform_key() -> str:
@@ -179,14 +185,14 @@ def transcribe(home: Path, wav: Path, model: str, language: str | None = None, e
     if engine == "fake":
         fake = wav.parent / (wav.name.split(".")[0] + ".fake-transcript.txt")
         text = fake.read_text(encoding="utf-8").strip() if fake.exists() else ""
-        return Transcript(text, language or "en", "fake", "fake")
+        return Transcript(text, language or "en", "fake", "fake", fake_words(text))
     exe, mp = exe_path(home), model_path(home, model)
     if not exe.exists() or not mp.exists():
         raise WhisperError(f"The speech model is not installed yet: download it first ({MODELS[model]['label']}).")
     out = Path(tempfile.mkdtemp(prefix="pipestory-stt-"))
     try:
         threads = str(max(1, (os.cpu_count() or 2) // 2))
-        cmd = [str(exe), "-m", str(mp), "-f", str(wav), "-l", language or "auto", "-oj", "-of", str(out / "t"), "-np", "-t", threads]
+        cmd = [str(exe), "-m", str(mp), "-f", str(wav), "-l", language or "auto", "-ojf", "-of", str(out / "t"), "-np", "-t", threads]
         env = dict(os.environ)
         if sys.platform != "win32":
             env["LD_LIBRARY_PATH"] = str(exe.parent) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
@@ -198,6 +204,7 @@ def transcribe(home: Path, wav: Path, model: str, language: str | None = None, e
         data = json.loads(js.read_bytes().decode("utf-8", "replace"))
         text = " ".join(s.get("text", "").strip() for s in data.get("transcription", [])).strip()
         text = " ".join(text.split())
-        return Transcript(text, (data.get("result") or {}).get("language"), model, "whisper.cpp")
+        tokens = [tk for seg in data.get("transcription", []) for tk in seg.get("tokens", [])]
+        return Transcript(text, (data.get("result") or {}).get("language"), model, "whisper.cpp", words_from_tokens(tokens) or None)
     finally:
         shutil.rmtree(out, ignore_errors=True)

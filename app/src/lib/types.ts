@@ -228,6 +228,19 @@ export interface Note {
   corrections: string[];
   language: string | null;
   state: "ready" | "processing" | "needs_conversion" | "audio_deleted";
+  /** the transcript has word timing (synced player available) */
+  timed?: boolean;
+}
+
+export interface TranscriptWord { w: string; start: number; end: number }
+export interface TranscriptParagraph { start: number; end: number; first: number; last: number }
+export interface NoteTranscript {
+  note_id: string;
+  words: TranscriptWord[];
+  paragraphs: TranscriptParagraph[];
+  text: string;
+  language: string | null;
+  duration_sec: number | null;
 }
 
 export interface NotesProcessResult {

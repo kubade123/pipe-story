@@ -30,6 +30,44 @@ const notes: Record<string, unknown>[] = [];
 const DEMO_TITLES: Record<string, string> = { "2026-11-28": "The Tab That Ate the Morning", "2026-11-25": "Hello, main.rs", "2026-11-29": "The Model That Finally Trained" };
 const stars = new Set<string>();
 
+export const DEMO_VOICE =
+  "The loss curve finally bent today, after three days of nothing. Honestly I almost gave up on the whole run. Also, the forty minutes of YouTube was lunch, okay? Tomorrow I will write the runbook and clean up the notebooks.";
+/** Demo transcript: words at a steady pace, a pause (and so a paragraph) after each sentence. */
+export function demoTranscript(id: string) {
+  const words: { w: string; start: number; end: number }[] = [];
+  const paragraphs: { start: number; end: number; first: number; last: number }[] = [];
+  let t = 0;
+  let first = 0;
+  for (const w of DEMO_VOICE.split(" ")) {
+    words.push({ w, start: Math.round(t * 100) / 100, end: Math.round((t + 0.36) * 100) / 100 });
+    t += 0.42;
+    if (/[.?]$/.test(w) && words.length - first >= 6) {
+      paragraphs.push({ start: words[first].start, end: words[words.length - 1].end, first, last: words.length - 1 });
+      first = words.length;
+      t += 1;
+    }
+  }
+  if (first < words.length) paragraphs.push({ start: words[first].start, end: words[words.length - 1].end, first, last: words.length - 1 });
+  return { note_id: id, words, paragraphs, text: DEMO_VOICE, language: "en", duration_sec: Math.ceil(t) };
+}
+/** A silent 8-bit WAV as long as the demo transcript (the browser preview has no recordings). */
+export function demoAudio(): { mime: string; data: string } {
+  const rate = 4000;
+  const n = rate * Math.ceil(demoTranscript("x").duration_sec ?? 30);
+  const b = new Uint8Array(44 + n).fill(128);
+  const dv = new DataView(b.buffer);
+  "RIFF".split("").forEach((c, i) => (b[i] = c.charCodeAt(0)));
+  dv.setUint32(4, 36 + n, true);
+  "WAVEfmt ".split("").forEach((c, i) => (b[8 + i] = c.charCodeAt(0)));
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, rate, true); dv.setUint32(28, rate, true);
+  dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+  "data".split("").forEach((c, i) => (b[36 + i] = c.charCodeAt(0)));
+  dv.setUint32(40, n, true);
+  let bin = "";
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { mime: "audio/wav", data: btoa(bin) };
+}
+
 // `?configured` skips the first-run wizard in the browser preview (screenshots) and
 // adds a few stars and notes to the demo week (app/public/demo)
 const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
@@ -38,7 +76,8 @@ if (configured) {
   const note = (d: string, kind: string, time: string, text: string, mood: string) =>
     notes.push({ note_id: `demo-${d}-${time}`, kind, source: kind === "voice" ? "android" : "windows", story_date: d, recorded_utc: `${d}T11:00:00Z`, time,
       duration_sec: kind === "voice" ? 102 : null, audio: null, text, mood, promises: [], corrections: [], language: "en", state: "ready" });
-  note("2026-11-29", "voice", "18:02", "The loss curve finally bent. Also the 40 minutes of YouTube was lunch, okay.", "positive");
+  note("2026-11-29", "voice", "18:02", DEMO_VOICE, "positive");
+  Object.assign(notes[notes.length - 1], { audio: "demo.wav", timed: true });
   note("2026-11-29", "text", "21:40", "Tomorrow I will write the runbook.", "neutral");
   note("2026-11-26", "text", "01:10", "Masih melek, tapi dashboard-nya jadi. Besok tidur siang.", "mixed");
 }
@@ -106,6 +145,7 @@ function pickDemo() {
 }
 
 export const mock = {
+  demoAudio,
   async cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
     const [cmd, sub] = args;
     if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
@@ -150,7 +190,8 @@ export const mock = {
         language: "en", state: "ready",
       });
       data = { ok: true, note_id: `demo-${notes.length}` };
-    } else if (cmd === "notes" && sub === "delete") {
+    } else if (cmd === "notes" && sub === "transcript") data = demoTranscript(args[3]);
+    else if (cmd === "notes" && sub === "delete") {
       const i = notes.findIndex((n) => n.note_id === args[3]);
       if (i >= 0) notes.splice(i, 1);
       data = { ok: i >= 0 };

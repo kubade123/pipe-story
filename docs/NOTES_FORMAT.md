@@ -70,7 +70,7 @@ Mono, ≤ 10 minutes, ≤ 25 MB. Before transcription the desktop app converts i
 ## 5. What the pipeline does with it
 
 1. `bronze_voice_notes` (one row per JSON): note_id, device_id, source, kind, recorded_utc, story_date, duration_sec, audio_path, text, language, source_file, ingested_at.
-2. Transcription (voice): local whisper.cpp, low priority; the transcript is written to `<stem>.transcript.json` beside the note (`{"text", "language", "model", "engine"}`), so the DuckDB file can always be rebuilt from the media folder.
+2. Transcription (voice): local whisper.cpp, low priority; the transcript is written to `<stem>.transcript.json` beside the note (`{"text", "language", "model", "engine"}`), so the DuckDB file can always be rebuilt from the media folder. Since 0.17 the file also carries `"words": [{"w", "start", "end"}]` (seconds, from whisper.cpp token timestamps; `fake` engine: even timing), which the app uses for the synced player: paragraphs (break after a sentence end at a pause ≥ 0.8 s, or any pause ≥ 2 s), the word being spoken highlighted, click a word or paragraph time to seek. Older transcripts get their words on demand (`pipestory notes process --retime <note_id>` re-transcribes the audio; the stored text and insights are not touched). Words are raw (unscrubbed) and stay in this file: they are never put in `silver_voice_insights` or sent to any model, which keep using the scrubbed plain text.
 3. `silver_voice_insights`: transcript **scrubbed** (same scrubber as titles), mood, promises, corrections. Only the scrubbed text ever reaches a model.
 4. The episode of `story_date` shows it as Director's commentary; the next episodes get the mood, promises and corrections as memory.
 

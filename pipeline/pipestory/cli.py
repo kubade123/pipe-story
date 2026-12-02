@@ -420,8 +420,12 @@ def cmd_notes(home, a) -> int:
             return 2
         _out({"ok": True, "note_id": n["note_id"], "date": d.isoformat()})
         return 0
+    if a.action == "transcript":
+        v = notes.transcript_view(home, a.id or "")
+        _out(v or {"ok": False, "message": "no such note"})
+        return 0 if v else 1
     # process: progress lines for the app, JSON summary last
-    res = notes.process(home, cfg, d, log=lambda *x: print(*x, file=sys.stderr), progress=lambda e: print("progress " + json.dumps(e), flush=True))
+    res = notes.process(home, cfg, d, retime=getattr(a, "retime", None), log=lambda *x: print(*x, file=sys.stderr), progress=lambda e: print("progress " + json.dumps(e), flush=True))
     _out(res)
     return 0 if not res["errors"] else 1
 
@@ -698,14 +702,15 @@ def _main(argv: list[str] | None, home) -> int:
     rp.add_argument("--no-open", action="store_true", help="do not open the report in a browser")
     o = sub.add_parser("ops", help="print pipeline steps, data-quality checks and row counts for one day")
     o.add_argument("--date", required=True)
-    nt = sub.add_parser("notes", help="voice and text notes: add (text on stdin), list, process (transcribe + insights), delete")
-    nt.add_argument("action", choices=["add", "list", "process", "delete"])
+    nt = sub.add_parser("notes", help="voice and text notes: add (text on stdin), list, process (transcribe + insights), delete, transcript (words + paragraphs of one note)")
+    nt.add_argument("action", choices=["add", "list", "process", "delete", "transcript"])
     nt.add_argument("--date", help="story date (YYYY-MM-DD, today, yesterday)")
     nt.add_argument("--kind", choices=["voice", "text"], default="text")
     nt.add_argument("--stem", help="voice: the note-<...> name the app gave the audio file")
     nt.add_argument("--audio", help="voice: audio file name in media/<date>/")
     nt.add_argument("--duration", type=int, help="voice: seconds")
-    nt.add_argument("--id", help="delete: note_id")
+    nt.add_argument("--id", help="delete / transcript: note_id")
+    nt.add_argument("--retime", help="process: note_id of an older voice note to transcribe again for word timing")
     nt.add_argument("--json", action="store_true")
     nt.add_argument("--days", type=int, help="list: every note of the last N story days (the Notes page)")
     vo = sub.add_parser("voice", help="the local speech model: status, or setup (download whisper.cpp + model, progress lines)")

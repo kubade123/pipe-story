@@ -628,12 +628,30 @@ class UiTest:
         self.wait(lambda: "Restarted 1 time" in self.text('[data-testid="restarts"]'), 30, "restart count in Health")
         assert "Running" in self.css("ul.checks li.check")[0].text
         self.shot("collector-restarted")
-        # M3: pause and resume (the tray uses the same commands)
+        # M3 + 0.16: pause and resume (the tray uses the same commands). Health asks what to pause:
+        # PC + phone (default), PC only, phone only.
+        tracking = '[data-testid="tracking"]'
+        self.expect({f'{tracking} [role="radio"]': 3}, 5, "the three pause choices")
+        assert self.css(f'{tracking} [role="radio"][aria-checked="true"]')[0].get_attribute("data-scope") == "both", "PC + phone is the default"
+        # PC only: this PC stops, the phone keeps recording
+        self.click(self.button("PC only"))
         self.click(self.button("Pause 15 min"))
-        self.wait(lambda: "Paused until" in self.text('[data-testid="tracking"]'), 15, "paused state")
+        self.wait(lambda: "PC paused until" in self.text(tracking), 15, "PC paused state")
+        assert "phone paused" not in self.text(tracking).lower(), self.text(tracking)
         until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
         assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
-        self.expect({'[data-testid="tracking"] button': 1}, 5, "Resume button")
+        self.shot("tracking-paused-pc-only")
+        self.click(self.button("Resume tracking"))
+        self.wait(lambda: not (DATA / "pause_until").exists(), 10, "pause file removed (PC only)")
+        self.button("Pause until resumed", timeout=10)
+        # PC + phone: both sides paused (no phone is paired in this test, which Health says), one Resume button
+        self.click(self.button("PC + phone"))
+        self.click(self.button("Pause 15 min"))
+        self.wait(lambda: "PC paused until" in self.text(tracking) and "phone paused until" in self.text(tracking), 15, "PC + phone paused state")
+        assert "No phone is paired" in self.text(tracking), self.text(tracking)
+        until = (DATA / "pause_until").read_text(encoding="utf-8").strip()
+        assert until[:4].isdigit() and "T" in until, f"pause_until = {until!r}"
+        self.expect({f"{tracking} button": 1}, 5, "Resume button (the choices hide while both sides are paused)")
         self.shot("tracking-paused")
         self.click(self.button("Resume tracking"))
         self.wait(lambda: not (DATA / "pause_until").exists(), 10, "pause file removed")
@@ -866,7 +884,13 @@ class UiTest:
             self.click(self.one("nav.epnav button.prev"))
             self.wait(lambda: y_label in self.eyebrow(), 20, "yesterday's episode")
         # a text note with a promise
-        self.click(self.button("✎ Write a note"))
+        # the commentary reloads its notes when the episode settles and then forgets an open editor:
+        # click again until the editor stays open
+        for _ in range(4):
+            self.click(self.button("✎ Write a note"))
+            time.sleep(1.5)
+            if self.css("#note-text"):
+                break
         self.type_into("#note-text", "Long day but I'm proud of the release. Tomorrow I will write the release notes.")
         self.click(self.button("Save note"))
         self.wait(lambda: "release notes" in self.text('[data-testid="note"] .promise'), 60, "the text note with its promise")
@@ -897,8 +921,13 @@ class UiTest:
         said = self.text('[data-testid="note"][data-kind="voice"] blockquote')
         print(f"  voice note transcript: {said[:120]!r}")
         assert "country" in said.lower(), f"unexpected transcript {said!r}"
-        self.click(self.button("▶ Play"))
+        self.click(self.one('[data-testid="note"][data-kind="voice"] [data-testid="tp-open"]'))
         self.wait(lambda: self.css('[data-testid="note"][data-kind="voice"] audio'), 20, "the audio player")
+        # the transcript is word-timed (whisper.cpp tokens) and follows the audio
+        self.wait(lambda: self.css('[data-testid="tp-words"] button.w'), 20, "the synced transcript words")
+        spoken = self.text('[data-testid="tp-words"]').lower()
+        assert "country" in spoken and self.css('[data-testid="tp-time"]'), spoken
+        self.click(self.css('[data-testid="tp-words"] button.w')[-1])  # click a word: seek and play
         dur = self.d.execute_script("const a = document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"] audio'); return new Promise(r => { if (a.readyState >= 1) r(a.duration); else a.onloadedmetadata = () => r(a.duration); setTimeout(() => r(-1), 5000); });")
         print(f"  playback: audio element with {dur} s")
         self.d.execute_script("document.querySelector('[data-testid=\"note\"][data-kind=\"voice\"]').scrollIntoView({block: 'center'})")
@@ -1370,7 +1399,7 @@ class UiTest:
         self.d.execute_script("document.querySelector('.scrim')?.click()")
         assert nav == ["Beranda", "Pustaka", "Kilas balik", "Statistik", "Catatan", "Pengaturan", "Kesehatan"], nav
         tabs = [b.text.strip() for b in self.css("[data-stab]")]
-        assert tabs == ["Profil", "Pencerita", "Privasi", "Perekaman", "HP", "Model AI", "Aplikasi", "Lanjutan"], tabs
+        assert tabs == ["Profil", "Pencerita", "Privasi", "Perekaman", "Musik", "HP", "Model AI", "Aplikasi", "Lanjutan"], tabs
         assert "Simpan sekarang" in self.text(".savebar") and "Bahasa aplikasi" in self.text('[data-testid="language"]')
         # 0.9 review: the status line follows the language switch ("Tersimpan.", never "Saved.")
         bar = self.text('.savebar [role="status"]')
