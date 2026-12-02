@@ -64,6 +64,9 @@ Structure of every episode:
 | Cast | Recurring characters: You, the villain (blocking tool/problem), the temptation (distraction), the sidekick (most-helpful app). Appearance counts carry over across episodes. |
 | Day strip | 04:00→04:00 band colored by app, plus 3–4 headline numbers. |
 | Acts on a timeline | Setup → Spiral/Conflict → Interlude → Turn → Breakthrough → Post-credits. Only beats the data supports appear. Each act has a time on a left rail, narrative prose, highlighted phrases, optional polaroid photos and receipt chips. |
+| In your own words (0.18) | Short quotes from the day's voice or text notes and the captions of your own pictures, each answered by the narrator. Quotes are checked word for word against what you wrote or said. |
+| Lenses (0.18) | After the story, 3 more angles on the day (5 on "Go deeper"), rotating so they do not repeat: Energy (sharp vs fading by time of day), Avoidance (what was put off or switched away from), Patterns (today vs the usual week), Small wins, Influences (apps, sites, music, notes), Zoom out (today vs the week and the weekly goal). Each is backed by facts computed in the pipeline; anything speculative is a clearly marked "A guess". Quiet days get none. |
+| A question to sit with tonight (0.18) | One open question drawn from the lenses. |
 | Today's soundtrack (0.15) | What played that day ([§5.6](#56-music-the-episodes-soundtrack-015)): song, artist, time and app, a "Playing" line under each act, and the most-played artists. Shown unless Settings › Music › How it shows is Off. |
 | Director's commentary | The user's voice note for this day: playback, transcript, mood. |
 | Next time | A cliffhanger tied to the user's goal and recurring cast, plus a playful prediction. |
@@ -75,6 +78,7 @@ Interaction and motion:
 - Highlighted phrases draw in like a marker when their act comes into view.
 - Polaroids sit straight in the reading column (equal widths, never over the text or the rail; images shown whole, not cropped) and drop in when their act is reached; a slight tilt only on hover (0.13).
 - Any photo opens full screen (0.13): zoom (wheel, pinch, double-click, + / -), pan by drag, previous / next (buttons, ← →, swipe), caption shown, Esc closes; keyboard and phone width work, reduced motion respected.
+- **Go deeper** (0.18): a button on every non-quiet episode rewrites it as a longer read (about 10 minutes instead of 6) in the same voice; "Short version" goes back. A quiet day has no such button and stays short.
 - Narrator voice switch: Roast (default), Coach, Noir, and the owner's own storytellers (0.7, docs/SOULS.md); rewrites title, dek and hook.
 - Everything is readable with motion off (`prefers-reduced-motion`).
 - Navigation between episodes; "On this day" link when a past year exists.

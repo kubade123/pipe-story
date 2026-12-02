@@ -20,9 +20,27 @@ def q(home, sql, *args):
         con.close()
 
 
-def beats(home, d):
-    rows = q(home, "SELECT beat_type, start_local, end_local, receipts, evidence, cast_ids FROM silver_story_beats WHERE story_date = ? ORDER BY seq", d)
-    return {t: {"start": s, "end": e, "r": json.loads(r), "evidence": ev, "cast": json.loads(c)} for t, s, e, r, ev, c in rows}
+def beats(home, d, extras=False):
+    """The day's own beats by type; with `extras=True` also the further chapters (beat_id D-type-2 ...)."""
+    rows = q(home, "SELECT beat_type, start_local, end_local, receipts, evidence, cast_ids, beat_id FROM silver_story_beats WHERE story_date = ? ORDER BY seq", d)
+    return {t: {"start": s, "end": e, "r": json.loads(r), "evidence": ev, "cast": json.loads(c)} for t, s, e, r, ev, c, bid in rows if extras or not bid[-2:-1] == "-"}
+
+
+def test_extra_chapters(home):
+    """0.18: further focus arcs / away gaps / rabbit holes become extra chapters (D-type-2)
+    after the day's own beats, never more than MAX_BEATS, and the day's own ids do not move."""
+    from pipestory import story
+
+    assert run(home, D27, episode=False, **quiet) == 0
+    ids = [r[0] for r in q(home, "SELECT beat_id FROM silver_story_beats WHERE story_date = ? ORDER BY seq", D27)]
+    own = {f"{D27}-{t}" for t in ("setup", "spiral", "turn", "breakthrough", "interlude", "post_credits")}
+    assert own <= set(ids)
+    extra = [i for i in ids if i not in own]
+    assert extra and all(i.rsplit("-", 1)[1].isdigit() for i in extra)
+    assert len(ids) <= story.MAX_BEATS
+    # an extra interlude is a real gap of at least EXTRA_GAP_MIN, and never overlaps the primary one
+    rows = q(home, "SELECT beat_id, duration_sec FROM silver_story_beats WHERE story_date = ? AND beat_id LIKE '%-interlude-%'", D27)
+    assert all(sec >= story.EXTRA_GAP_MIN.total_seconds() for _, sec in rows)
 
 
 def test_normal_day_beats(home):
@@ -48,7 +66,7 @@ def test_normal_day_beats(home):
     for secret in ("hunter2", "10.1.2.3", "budi@example.com"):
         assert secret not in blob
     m = json.loads(q(home, "SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", D27)[0][0])
-    assert [x["type"] for x in m["story"]["beats"]][:2] == ["setup", "spiral"]
+    assert [x["type"] for x in m["story"]["beats"] if x["beat_id"].rsplit("-", 1)[1] in ("setup", "spiral")][:2] == ["setup", "spiral"]
     assert m["story"]["cast"] == {"villain": "file:main.rs", "temptation": "domain:reddit.com", "sidekick": "app:code.exe"}
     assert m["strip"][0] == [240.0, 300.0, "Code.exe", "active"]  # 08:00-09:00 = minutes 240-300 after 04:00
 
@@ -72,8 +90,9 @@ def test_late_night_beats(home):
     assert "spiral" not in b
     # the 20-minute lock at 23:20 starts after waking hours (06:00-23:00): no interlude
     assert "interlude" not in b
-    # the first arc (20:00-23:20) is also the longest: no separate turn
-    assert list(b) == ["setup", "post_credits", "breakthrough"] and b["breakthrough"]["start"] == "23:20"
+    # the first arc (20:00-23:20) is also the longest: no "turn" for it (0.18: a later 25+ min arc is an extra chapter)
+    assert set(b) == {"setup", "post_credits", "breakthrough", "turn"} and b["breakthrough"]["start"] == "23:20"
+    assert b["turn"]["start"] != b["setup"]["start"]
 
 
 def test_switching_spiral_and_new_file(home):

@@ -175,7 +175,7 @@ class LLMSettings:
             base_url=str(d.get("base_url") or dflt["base_url"]).rstrip("/"),
             api_key_env=str(d.get("api_key_env") or dflt.get("api_key_env", "")),
             allow_cloud=bool(d.get("allow_cloud", False)),
-            timeout_seconds=float(d.get("timeout_seconds") or (600 if p == "ollama" else 180)),
+            timeout_seconds=float(d.get("timeout_seconds") or (600 if p == "ollama" else 300)),
             temperature=float(d["temperature"]) if d.get("temperature") not in (None, "") else None,
             effort=_effort(d.get("effort")),
             fake_mode=str(d.get("fake_mode") or "echo"),
@@ -226,6 +226,7 @@ class Provider:
 
     def __init__(self, s: LLMSettings):
         self.s = s
+        self.max_tokens = 24000  # 0.18: longer episodes (and their thinking) need room; a deeper one gets more (engine.narrate)
         self.last_usage: dict | None = None  # token usage of the last complete(), when the API reports it
 
     def request_body(self, messages: list[dict], schema: dict) -> dict:
@@ -363,7 +364,7 @@ class AnthropicProvider(Provider):
         system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
         body = {
             "model": self.s.model,
-            "max_tokens": 16000,
+            "max_tokens": self.max_tokens,
             "system": system,
             "messages": [m for m in messages if m["role"] != "system"],
             "output_config": {"effort": self.s.effort},

@@ -93,7 +93,7 @@ def test_photo_caption_is_in_the_schema_and_fact_checked(sim_home):
     ep = template_episode(inp)
     ep["acts"][0]["photo_caption"] = "the query that started it"
     assert schema_errors(ep) == [] and facts.check_episode(ep, inp) == []
-    ep["acts"][0]["photo_caption"] = "47 tabs of regret"
+    ep["acts"][0]["photo_caption"] = "4711 tabs of regret"
     assert any("photo_caption" in e for e in facts.check_episode(ep, inp))
 
 

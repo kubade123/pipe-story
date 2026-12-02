@@ -142,7 +142,7 @@ def test_fixture_provider_passes(home):
     assert run(home, D, **quiet) == 0
     no, title, voice, st, ej, mode, model, pv = episode_row(home)
     assert (no, title, voice, st, mode, model) == (1, "The Byzantine Morning", "roast", "passed", "story", "fake-1")
-    assert pv == "base-10+roast-4+en-1"
+    assert pv == "base-11+roast-4+en-1"
     doc = json.loads(ej)
     assert doc["hook"].startswith("At 10:31") and doc["validation_notes"] == []
     assert [a["beat_id"].split("-")[-1] for a in doc["acts"]] == ["setup", "spiral", "turn", "breakthrough", "interlude", "post_credits"]
@@ -175,7 +175,8 @@ def test_invalid_twice_falls_back_to_template(home):
     assert st == "template" and model == "template"
     assert doc["fallback_reason"] == "the narrator failed fact validation twice"
     assert doc["acts"] and title
-    assert facts.check_episode({k: doc[k] for k in ("hook", "acts", "cast", "dek")}, narrator_input(home)) == []
+    assert doc["lenses"] and doc["question"]  # 0.18: the template tells the lenses too, from the same facts
+    assert facts.check_episode({k: doc[k] for k in ("hook", "acts", "cast", "dek", "lenses", "question", *(("in_your_words",) if "in_your_words" in doc else ()))}, narrator_input(home)) == []
     steps = dict(q(home, "SELECT step, status FROM ops_pipeline_runs WHERE step = 'episode'"))
     assert steps == {"episode": "warn"}
 
@@ -279,7 +280,7 @@ def test_prompt_payload_is_scrubbed_gold_only(home):
     body = json.loads(payload)
     assert body["leaves_this_pc"] is False and body["provider"] == "fake"
     inp = json.loads(body["request"]["messages"][1]["content"].split("INPUT:", 1)[1])
-    assert set(inp) == {"story_date", "episode_no", "voice", "language", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes"}
+    assert set(inp) == {"story_date", "episode_no", "voice", "language", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes", "depth", "lenses"}
     assert inp["profile"]["weekly_goal"] == "ship the partition fix"
     assert inp["strongest_beat_id"] == "2026-11-27-spiral"
 

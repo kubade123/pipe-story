@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -22,6 +23,7 @@ from .. import souls as soulmod
 from ..config import Config, Paths
 from ..ingest import now_utc
 from ..scrub import Scrubber
+from .. import lenses as lensmod
 from ..story import fmt_dur, load_beats, load_cast, minutes
 from . import facts, render
 from .providers import LLMSettings, ProviderError, make_provider, parse_json_text
@@ -31,6 +33,8 @@ PROMPTS = Path(__file__).parent / "prompts"
 SCHEMA_PATH = Path(__file__).parent / "episode.schema.json"
 VOICES = ("roast", "coach", "noir")
 QUIET_DAY_SEC = 3600
+DEPTHS = ("standard", "deep")  # ~6 min read / "Go deeper" ~10 min
+DEEP_MAX_TOKENS, DEEP_TIMEOUT = 40000, 420.0
 MAX_CAST = 10
 
 
@@ -184,7 +188,9 @@ def key_facts(day: dict, beats: list[dict]) -> list[str]:
     return kf
 
 
-def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None, lang: str = "en", soul=None) -> dict:
+def build_input(
+    con, cfg: Config, d: date, voice: str, episode_no: int, home: Path | None = None, lang: str = "en", soul=None, depth: str = "standard"
+) -> dict:
     row = con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()
     if not row:
         raise EpisodeError(f"no gold_daily_metrics for {d}: run `pipestory run --date {d}` first")
@@ -256,6 +262,7 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
         e = json.loads(ej)
         prev.append(
             {
+                "lenses": [x.get("lens_id") for x in e.get("lenses") or [] if isinstance(x, dict)],
                 "episode_no": no,
                 "date": sd.isoformat(),
                 "title": title,
@@ -294,12 +301,20 @@ def build_input(con, cfg: Config, d: date, voice: str, episode_no: int, home: Pa
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
+    quiet = t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC
+    depth = depth if depth in DEPTHS and not quiet else "standard"  # a quiet day stays short: nothing to go deeper into
+    # 0.18 lenses: facts computed here, a rotation so the same angle does not open every episode
+    cands = lensmod.compute(con, cfg, d, m, beats, cast, profile, soundtrack, notes_today)
+    chosen = lensmod.select(cands, lensmod.recent_lens_ids(con, d), depth, d, quiet)
+    if chosen:
+        extra["lenses"] = localize(lensmod.for_input(cands, chosen), lang)
     return {
         "story_date": d.isoformat(),
         "episode_no": episode_no,
         "voice": voice,
         "language": lang,
-        "quiet_day": t["screen_sec"] + int(ph.get("phone_sec") or 0) < QUIET_DAY_SEC,
+        "depth": depth,
+        "quiet_day": quiet,
         "profile": profile,
         "day": localize(day, lang),
         "beats": [
@@ -398,9 +413,23 @@ class Outcome:
     attempts: int
 
 
+DEPTH_GUIDE = {
+    "standard": (
+        "Length: a read of about 6 minutes (roughly 1,400-1,800 words). Tell every beat that has something to say in 2-3 paragraphs "
+        "(a thin beat may get one), then every lens in INPUT.lenses in 1-2 paragraphs, then the question."
+    ),
+    "deep": (
+        "Length: this is the deeper cut, a read of about 10 minutes (roughly 2,400-3,000 words). Give each beat 3-4 paragraphs: "
+        "the scene, what the receipts say, what it did to the rest of the day, and a callback to earlier episodes or the person's own words. "
+        "Each lens in INPUT.lenses gets 2-3 paragraphs, a `guess`, and receipts. Depth comes from more of the true material, never from padding."
+    ),
+}
+
+
 def user_message(inp: dict) -> str:
     lang = i18n.get("meta.english_name", inp.get("language") or "en")
-    return f"Write today's episode in {lang}. Answer with the JSON object only.\n\nINPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
+    guide = "" if inp.get("quiet_day") else DEPTH_GUIDE.get(inp.get("depth") or "standard", "") + "\n\n"
+    return f"Write today's episode in {lang}. Answer with the JSON object only.\n\n{guide}INPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
 
 
 def retry_message(errs: list[str]) -> str:
@@ -483,7 +512,11 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     except ProviderError as e:
         plog.write("payload", {"provider": None, "messages": messages})
         return fallback(str(e))
+    if inp.get("depth") == "deep":
+        s.timeout_seconds = max(s.timeout_seconds, DEEP_TIMEOUT)
     provider = make_provider(s)
+    if inp.get("depth") == "deep":
+        provider.max_tokens = DEEP_MAX_TOKENS
     payload = {
         "provider": s.provider,
         "model": s.model,
@@ -527,6 +560,9 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     return fallback("the narrator failed fact validation twice", notes, 2, s)
 
 
+R_GUESS_LEAD = re.compile(r"(?i)^(?:my guess|a guess|i guess|guess|tebakanku|tebakan)\b\s*[,:;\-–—]?\s*")
+
+
 def tidy(ep: dict, inp: dict) -> dict:
     """Post-validation clean-up that never adds facts: names and roles from the
     cast list, highlights that are not in their paragraphs dropped."""
@@ -542,6 +578,20 @@ def tidy(ep: dict, inp: dict) -> dict:
         a["highlights"] = [h for h in a.get("highlights", []) if h and h in body]
     order = {b["beat_id"]: i for i, b in enumerate(inp["beats"])}
     ep["acts"] = sorted(ep.get("acts", []), key=lambda a: order.get(a["beat_id"], 99))
+    lorder = {x["lens_id"]: i for i, x in enumerate(inp.get("lenses") or [])}
+    ep["lenses"] = sorted((x for x in ep.get("lenses") or [] if x.get("lens_id") in lorder), key=lambda x: lorder[x["lens_id"]])
+    for x in ep["lenses"]:
+        g = R_GUESS_LEAD.sub("", (x.get("guess") or "").strip()).strip()  # the app labels it "A guess" already
+        if g:
+            x["guess"] = g[0].upper() + g[1:]
+        else:
+            x.pop("guess", None)
+    if not ep["lenses"]:
+        ep.pop("lenses", None)
+    if not ep.get("in_your_words"):
+        ep.pop("in_your_words", None)
+    if not (ep.get("question") or "").strip():
+        ep.pop("question", None)
     return ep
 
 
@@ -593,6 +643,8 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "language": lang,
             "soul": ({"slug": soul.slug, "name": soul.name, "hash": soulmod.soul_hash(soul), "version": soul.version, "emoji": soul.emoji} if soul is not None else None),
             "quiet_day": inp["quiet_day"],
+            "depth": inp.get("depth") or "standard",
+            "can_go_deeper": not inp["quiet_day"] and bool(inp.get("beats")),
             "validation_status": outcome.status,
             "validation_notes": outcome.notes,
             "fallback_reason": outcome.fallback_reason,
@@ -780,6 +832,7 @@ def build_episode(
     toast: bool = True,
     con=None,
     chrome_dir: Path | None = None,
+    depth: str = "standard",
 ) -> EpisodeResult:
     paths = Paths(home)
     cfg = Config.load(home)
@@ -788,7 +841,7 @@ def build_episode(
     try:
         voice, soul, lang = resolve_voice(home, cfg, voice)
         no = episode_number(con, d)
-        inp = build_input(con, cfg, d, voice, no, home, lang, soul)
+        inp = build_input(con, cfg, d, voice, no, home, lang, soul, depth)
         ihash = input_hash(inp, soul)
         metrics = json.loads(con.execute("SELECT metrics_json FROM gold_daily_metrics WHERE story_date = ?", [d]).fetchone()[0])
         from .. import music  # noqa: PLC0415

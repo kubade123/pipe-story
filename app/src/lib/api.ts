@@ -63,9 +63,9 @@ export async function getEpisode(date: string): Promise<Episode> {
   return r.json();
 }
 
-/** Runs `pipestory episode --date D --voice V --json`; resolves with the new episode. */
-export async function regenerate(date: string, voice: Voice): Promise<Episode> {
-  if (inTauri()) return invoke<Episode>("regenerate_episode", { date, voice });
+/** Runs `pipestory episode --date D --voice V [--depth deep] --json`; resolves with the new episode. */
+export async function regenerate(date: string, voice: Voice, depth: "standard" | "deep" = "standard"): Promise<Episode> {
+  if (inTauri()) return invoke<Episode>("regenerate_episode", { date, voice, depth });
   throw new Error(t("ui.errors.needs_app"));
 }
 

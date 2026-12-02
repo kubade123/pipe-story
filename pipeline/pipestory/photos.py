@@ -31,7 +31,7 @@ from .ingest import StepResult, now_utc
 from .scrub import Scrubber
 from .timeutil import parse_utc
 
-MAX_PER_DAY = 6
+MAX_PER_DAY = 12  # 0.18: one per chapter, and a day now has up to 10 chapters (was 6)
 DUP_BITS = 8
 WEIGHT = {"new_title": 3.0, "rabbit_hole": 3.0, "late_night": 2.5, "focus_mid": 2.0, "check_in": 1.0, "manual": 1.5}
 SHOT = re.compile(r"^shot-\d{8}T\d{6}Z-[0-9a-f]{8}$")
