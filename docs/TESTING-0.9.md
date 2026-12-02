@@ -68,7 +68,7 @@ quickly? Anything that looks cut off, overlapping or too small, in English or In
   app and the phone app in a browser with demo data, English (light) and Bahasa Indonesia (dark),
   1440 px and 412 px wide, with content checks from the translation files, no console errors and
   no sideways scrolling.
-- `tools/ui-e2e` (CI job *windows UI e2e*, artifact **ui-screenshots**): the installed app on
+- `tools/ui-e2e` (CI job *windows UI smoke*, artifact **ui-screenshots**): the installed app on
   Windows, now through the sidebar and the Settings tabs, autosave and the jump to a field.
 - `tools/android-e2e` (CI job *android emulator e2e*): the release APK, including the drawer and
   the Library.

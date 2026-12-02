@@ -559,15 +559,16 @@ jobs:
           Remove-Item (Join-Path $pkg 'm1-check.ps1')
 
   windows-ui:
-    # FULL tier: the installed app driven through WebDriver, on the installer the windows
+    # FULL tier: a SHORT smoke of the installed app driven through WebDriver (every screen,
+    # EN + ID is covered by web-ui, pytest and vitest), on the installer the windows
     # job built (the same zip, nothing is rebuilt). Pull requests run it when the app, the
     # pipeline, the collector or this test changed; main, release/**, the merge queue and
     # manual runs always.
-    name: windows UI e2e (installed app, WebDriver, fake LLM)
+    name: windows UI smoke (installed app, WebDriver, fake LLM)
     needs: [plan, windows]
     if: needs.plan.outputs.windows_ui == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -612,7 +613,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'PipeStory\pipestory-app.exe'
           if (-not (Test-Path $app)) { throw "$app missing" }
-      - name: UI test (wizard, settings, health, collector supervision, pause, build, journal, voice, morning trigger, single instance, tray hide, notes, screenshots, looking back, data folder, storytellers, Indonesian, modes)
+      - name: UI smoke (wizard, health, one episode built with the fake LLM, single instance, tray hide)
         shell: pwsh
         run: |
           # The test starts the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port
@@ -664,7 +665,7 @@ jobs:
     # key is refused, automatic checks off make no request, and the data folder, autostart,
     # morning task and firewall rule survive. The real updater key is never used here.
     name: windows update e2e (old -> new from a local signed feed)
-    # FULL tier, when the windows UI e2e runs (same filter)
+    # FULL tier, when the windows UI smoke runs (same filter)
     needs: [plan, windows]
     if: needs.plan.outputs.windows_ui == 'true'
     runs-on: windows-latest
