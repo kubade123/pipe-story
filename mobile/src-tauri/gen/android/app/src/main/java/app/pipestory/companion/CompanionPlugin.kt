@@ -185,6 +185,21 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     JSONObject(f.readText())
   }
 
+  /** 0.16.1: `{date}` -> `{max, photos}` the owner's own pictures of that day. */
+  @Command
+  fun photos(invoke: Invoke) = work(invoke) {
+    val date = invoke.getArgs().optString("date", "")
+    Photos.list(store, if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null, date)
+  }
+
+  /** 0.16.1: `{date, kind: shot|mine, file}` -> `{src}` a data URL (cached after the first fetch). */
+  @Command
+  fun photo(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    JSONObject().put("src", Photos.read(store, client, a.optString("date", ""), a.optString("kind", ""), a.optString("file", "")))
+  }
+
   /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
   @Command
   fun modes(invoke: Invoke) = work(invoke) {

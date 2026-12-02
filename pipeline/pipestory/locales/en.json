@@ -677,7 +677,9 @@
    }
   },
   "polaroid": {
-   "missing": "photo not available",
+   "missing": "Couldn't load this photo",
+   "loading": "Loading photo…",
+   "retry": "Try again",
    "confirm": "Remove for good?",
    "remove": "Remove photo"
   },

@@ -114,3 +114,30 @@ describe("the photo viewer (0.13)", () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 });
+
+describe("photo loading state and retry (0.16.1)", () => {
+  it("says it is loading, then offers Try again when the picture fails, and shows it after a retry", async () => {
+    api.readShot.mockReset();
+    api.readShot.mockRejectedValueOnce(new Error("offline")).mockResolvedValue("data:image/jpeg;base64,/9j/4AAQ");
+    const photo = { beat_id: "b", kind: "shot", source: "shot", time: "09:10", big: "", lines: [], caption: "c",
+      image: "shots/shot-20261127T031000Z-0000beef.jpg", shot_id: "s" } as const;
+    const { container } = render(Polaroid, { photo: { ...photo, lines: [] }, date: "2026-11-27" });
+    expect(container.querySelector('[data-testid="photo-loading"]')).not.toBeNull();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(container.querySelector('[data-testid="photo-failed"]')).not.toBeNull();
+    await fireEvent.click(retry);
+    await waitFor(() => expect(container.querySelector("img.shot")).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("the phone loader serves pictures instead of the PC app's commands", async () => {
+    const { setPhotoLoader, photoSrc } = await import("../lib/photos");
+    const load = vi.fn().mockResolvedValue("data:image/png;base64,AA");
+    setPhotoLoader(load);
+    await photoSrc("2026-11-27", { kind: "mine", image: "mine-0123456789ab.png" } as never);
+    await photoSrc("2026-11-27", { kind: "shot", image: "shots/shot-20261127T021000Z-0000abcd.jpg" } as never);
+    expect(load).toHaveBeenNthCalledWith(1, "2026-11-27", "mine", "mine-0123456789ab.png");
+    expect(load).toHaveBeenNthCalledWith(2, "2026-11-27", "shot", "shot-20261127T021000Z-0000abcd.jpg");
+    setPhotoLoader(null);
+  });
+});

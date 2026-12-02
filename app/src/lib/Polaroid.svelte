@@ -38,9 +38,11 @@
   let editing = $state(false);
   let draft = $state("");
   let input: HTMLInputElement | undefined = $state();
-  onMount(() => {
+  function load() {
+    failed = false;
     photoSrc(date, photo)?.then((u) => (src = u)).catch(() => (failed = true));
-  });
+  }
+  onMount(load);
 
   const mine = $derived(photo.kind === "mine" && !!photo.photo_id);
   const caption = $derived(photo.caption || (mine ? t("ui.photos.untitled", { time: photo.time }) : ""));
@@ -68,6 +70,7 @@
   <button type="button" class="open" data-action="open-photo" aria-label={t("ui.viewer.open", { caption: label })} onclick={() => onopen?.()} disabled={!onopen}>
     <PhotoFace {photo} {src} {failed} />
   </button>
+  {#if failed}<button type="button" class="mini retry" data-action="retry-photo" onclick={load}>{t("ui.polaroid.retry")}</button>{/if}
   {#if photo.kind === "shot" && photo.shot_id && onremove}
     <button type="button" class="remove" onclick={() => (confirming ? onremove?.(photo.shot_id!) : (confirming = true))}>
       {confirming ? t("ui.polaroid.confirm") : t("ui.polaroid.remove")}
@@ -111,6 +114,7 @@
   .tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 0 0 10px; }
   .mini { font: 500 12px/1 var(--sans); color: var(--frame-ink); background: none; border: 1px solid rgba(0, 0, 0, .18); border-radius: 999px; padding: 6px 10px; cursor: pointer; max-width: 100%; }
   select.mini { padding: 5px 6px; max-width: 150px; text-overflow: ellipsis; }
+  .retry { display: block; margin: 6px auto 0; }
   .mini.primary { background: var(--rail); border-color: var(--rail); color: #fff; }
   .mini.danger { color: #b3261e; }
   .capedit { display: grid; gap: 6px; padding: 10px 2px 10px; }

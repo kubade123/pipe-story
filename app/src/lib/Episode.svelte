@@ -28,6 +28,7 @@
     oncast,
     onrecord,
     ownPhotos = false,
+    readMine,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -46,6 +47,8 @@
     onrecord?: boolean;
     /** 0.13: the owner's own pictures (add, caption, move, remove; Game Bar suggestions). The PC app only. */
     ownPhotos?: boolean;
+    /** 0.16.1 (phone): the owner's pictures to show, read-only, from the PC */
+    readMine?: (date: string) => Promise<MyPhotos>;
   } = $props();
 
   // Text that belongs to the story follows the episode's language; buttons follow the app.
@@ -137,8 +140,9 @@
   const errText = (key?: string): Msg | string => (key && key.startsWith("ui.") ? msg(key) : key || msg("ui.photos.err_not_picture"));
 
   async function loadMine() {
-    if (!ownPhotos) return;
+    if (!ownPhotos && !readMine) return;
     try {
+      if (readMine) { mine = await readMine(episode.story_date); return; }
       const { myPhotos } = await import("./api");
       mine = await myPhotos(episode.story_date);
     } catch { /* the episode works without them */ }
@@ -255,6 +259,7 @@
     return () => { io.disconnect(); removeEventListener("scroll", onScroll); };
   });
 
+  onMount(() => { if (!ownPhotos && readMine) loadMine(); });
   // 0.13: the owner's pictures; the Game Bar folder is looked at again whenever the window gets focus
   onMount(() => {
     if (!ownPhotos) return;
@@ -277,8 +282,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 {#snippet polaroid(ph: Photo, k: number)}
   <Polaroid photo={ph} tilt={TILTS[k % TILTS.length]} date={episode.story_date} onremove={removePhoto} onopen={() => openPhoto(ph)}
-    acts={actChoices} oncaption={ph.kind === "mine" ? captionMine : undefined} onmove={ph.kind === "mine" ? moveMine : undefined}
-    ondelete={ph.kind === "mine" ? deleteMine : undefined} />
+    acts={actChoices} oncaption={ownPhotos && ph.kind === "mine" ? captionMine : undefined} onmove={ownPhotos && ph.kind === "mine" ? moveMine : undefined}
+    ondelete={ownPhotos && ph.kind === "mine" ? deleteMine : undefined} />
 {/snippet}
 
 <article class="col" class:armed class:dropping data-testid="episode" lang={episode.language ?? "en"} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>

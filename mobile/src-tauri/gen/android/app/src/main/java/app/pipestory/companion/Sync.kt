@@ -264,6 +264,7 @@ object Sync {
       if (f.exists() && m.exists() && i >= KEEP_FRESH) continue
       f.writeText(client.call("GET", "/v1/episodes/$date", store.token).toString())
       refreshModes(store, client, date)
+      if (i < KEEP_FRESH) Photos.prefetch(store, client, date, JSONObject(f.readText()))
       n++
     }
     val newest = if (list.length() > 0) list.getJSONObject(0) else null

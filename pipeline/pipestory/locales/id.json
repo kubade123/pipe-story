@@ -701,7 +701,9 @@
    }
   },
   "polaroid": {
-   "missing": "foto tidak tersedia",
+   "missing": "Foto belum bisa dimuat",
+   "loading": "Memuat foto…",
+   "retry": "Coba lagi",
    "confirm": "Hapus selamanya?",
    "remove": "Hapus foto"
   },
