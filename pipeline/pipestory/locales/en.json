@@ -917,7 +917,10 @@
    "pause": "Pause",
    "seek_to": "Jump to {time}",
    "speed": "Speed",
-   "synced_failed": "Could not time the words: {error}"
+   "synced_failed": "Could not time the words: {error}",
+   "back_to_current": "Back to current",
+   "expand": "Make bigger",
+   "collapse": "Make smaller"
   },
   "health": {
    "title": "Health check",
@@ -1950,6 +1953,26 @@
    "text": "It then records and writes your episodes quietly from the tray, with no window. You can change this any time in Settings, App.",
    "yes": "Yes, start it",
    "no": "No, thanks"
+  },
+  "jobs": {
+   "title": "Background work",
+   "none": "Nothing running.",
+   "running": "{count} running",
+   "dismiss": "Dismiss",
+   "queued": "Queued",
+   "done": "Done",
+   "failed": "Failed",
+   "transcribe": "Transcribing voice notes",
+   "retime": "Syncing words",
+   "new_episode": "Building episode",
+   "voice_setup": "Downloading speech model",
+   "export": "Exporting",
+   "episode": "Building episode",
+   "sync": "Syncing",
+   "generic": "Working ({cmd})",
+   "transcribing_inline": "Transcribing…",
+   "finished": "{label}: done",
+   "failed_toast": "{label}: failed"
   }
  },
  "souls": {

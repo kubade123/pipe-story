@@ -6,6 +6,7 @@
   import { notesRetime, notesTranscript, readNoteAudio, writeNoteAudio } from "./api";
   import { fromBase64, mmss, toBase64, toWav16k } from "./audio";
   import { t } from "./i18n.svelte";
+  import { jobFor } from "./jobs.svelte";
   import { activeWord, seekTime } from "./transcript";
   import type { Note, NoteTranscript } from "./types";
 
@@ -21,6 +22,11 @@
   let focusIdx = $state(0);
   let playing = $state(false);
   let raf = 0;
+  // Auto-follow of the spoken word pauses when the reader scrolls by hand; "Back to current" resumes it.
+  let following = $state(true);
+  let big = $state(false);
+  let autoScrollUntil = 0; // our own scrolling must not count as the reader's
+  const job = $derived(jobFor(`note:${note.note_id}`));
 
   async function load() {
     busy = "load";
@@ -78,16 +84,28 @@
   /** Keep the spoken word in view, but never fight a reader who scrolled away. */
   function follow(i: number) {
     const el = box?.querySelector<HTMLElement>(`[data-i="${i}"]`);
-    if (!el || !box) return;
+    if (!el || !box || !following) return;
     const b = box.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     if (r.top < b.top + 4 || r.bottom > b.bottom - 4) {
+      autoScrollUntil = Date.now() + 900;
       el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   }
 
+  /** The reader scrolled (wheel, touch, scrollbar, keys): stop following. Our own smooth scroll is ignored. */
+  function userScrolled() {
+    if (Date.now() < autoScrollUntil) return;
+    following = false;
+  }
+  function backToCurrent() {
+    following = true;
+    if (cur >= 0) follow(cur);
+  }
+
   function seek(sec: number) {
     if (!audio) return;
+    following = true;
     audio.currentTime = sec;
     update();
     audio.play().catch(() => {});
@@ -128,8 +146,9 @@
     </div>
     {#if tr}
       {@const words = tr.words}
+      <div class="wrap" class:big>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div class="words" bind:this={box} role="group" aria-label={t("ui.notes.transcript")} lang={tr.language ?? undefined} onkeydown={keys} data-testid="tp-words">
+      <div class="words" bind:this={box} onwheel={userScrolled} ontouchmove={userScrolled} onpointerdown={(e) => { if (e.target === box) userScrolled(); }} role="group" aria-label={t("ui.notes.transcript")} lang={tr.language ?? undefined} onkeydown={keys} data-testid="tp-words">
         {#each tr.paragraphs as p (p.first)}
           <div class="para">
             <button type="button" class="ts" data-testid="tp-time" aria-label={t("ui.notes.seek_to", { time: mmss(p.start) })} onclick={() => seek(p.start)}>{mmss(p.start)}</button>
@@ -143,10 +162,15 @@
           </div>
         {/each}
       </div>
+        {#if !following && cur >= 0}
+          <button type="button" class="btn back" data-testid="tp-back" onclick={backToCurrent}>↓ {t("ui.notes.back_to_current")}</button>
+        {/if}
+        <button type="button" class="linkish size" data-testid="tp-expand" aria-pressed={big} onclick={() => (big = !big)}>{big ? t("ui.notes.collapse") : t("ui.notes.expand")}</button>
+      </div>
     {:else if note.text}
       <blockquote>{note.text}</blockquote>
       {#if note.state !== "audio_deleted"}
-        <p class="hint">{busy === "sync" ? t("ui.notes.syncing") : t("ui.notes.sync_hint")}</p>
+        <p class="hint">{busy === "sync" ? `${t("ui.notes.syncing")}${job?.pct != null ? ` ${Math.round(job.pct)}%` : ""}` : t("ui.notes.sync_hint")}</p>
         <button type="button" class="btn" data-testid="tp-sync" onclick={sync} disabled={busy === "sync"}>{t("ui.notes.sync_words")}</button>
       {/if}
     {/if}
@@ -158,7 +182,12 @@
   .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   audio { flex: 1 1 240px; min-width: 0; }
   .speed { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
-  .words { max-height: 280px; overflow-y: auto; display: grid; gap: 10px; padding: 8px 10px; border-left: 3px solid var(--rail); scroll-behavior: auto; }
+  .wrap { position: relative; display: grid; gap: 4px; }
+  .wrap .words { align-content: start; max-height: 70vh; }
+  .wrap.big .words { max-height: none; height: calc(100vh - 200px); }
+  .size { justify-self: end; font-size: .72rem; background: none; border: 0; color: var(--ink-2); cursor: pointer; text-decoration: underline; }
+  .back { position: absolute; right: 18px; bottom: 34px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  .words { max-height: none; overflow-y: auto; display: grid; gap: 10px; padding: 8px 10px; border-left: 3px solid var(--rail); scroll-behavior: auto; }
   .para { display: grid; grid-template-columns: 3.2rem 1fr; gap: 8px; align-items: baseline; }
   .para p { margin: 0; font-family: var(--serif); font-size: 1.05rem; line-height: 1.65; overflow-wrap: anywhere; }
   .ts { font-family: var(--mono); font-size: .72rem; color: var(--rail); background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; text-decoration: underline dotted; }
