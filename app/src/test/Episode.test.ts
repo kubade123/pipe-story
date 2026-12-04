@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import EpisodeView from "../lib/Episode.svelte";
+import { setLang } from "../lib/i18n.svelte";
 import type { Episode } from "../lib/types";
 import fixture from "./fixture-episode.json";
 
@@ -49,6 +50,21 @@ describe("Episode view (fixture day 2026-11-27, fake provider)", () => {
     // order: story, own words, lenses, question, then next time
     const order = [".chapter", '[data-testid="in-your-words"]', ".lens", '[data-testid="question"]', ".next"].map((q) => container.querySelector(q)!);
     for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the side panel's labels follow the app's language; the lens text follows the story's", () => {
+    setLang("id");
+    try {
+      const { container } = render(EpisodeView, { episode: { ...ep, soundtrack: { listened: "12m", top_artists: [], tracks: [{ start: "10:00", title: "Song", artist: null, app: "Spotify", device: "pc", minutes: 12, beat_id: null }] } } as unknown as Episode });
+      const side = container.querySelector('[data-testid="episode-side"]') as HTMLElement;
+      expect(side.querySelector(".lenses .sect")?.textContent).toBe("Cara lain melihat hari ini");
+      expect(side.querySelector(".lens .kicker")?.textContent).toBe("Energi");
+      expect(side.querySelector(".lens .lh")?.textContent).toBe("The afternoon carried you");
+      expect(side.querySelector(".question .eyebrow")?.textContent).toBe("Satu pertanyaan untuk malam ini");
+      expect(side.querySelector('[data-testid="soundtrack"]')?.textContent).toContain("Soundtrack hari ini");
+    } finally {
+      setLang("en");
+    }
   });
 
   it("0.18: Go deeper asks for the long cut; the deeper episode offers the short one; quiet days offer neither", async () => {
