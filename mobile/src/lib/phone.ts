@@ -2,7 +2,7 @@
 // The phone side: every call goes to the Kotlin plugin through the Rust `phone`
 // command (src-tauri/src/lib.rs). In a plain browser (vite dev, vitest) an in-memory
 // stand-in answers, so the screens can be developed and tested without a phone.
-import type { Episode, IndexEntry, MyPhotos } from "$shared/types";
+import type { Episode, IndexEntry, MyPhotos, Note, NotesSource } from "$shared/types";
 import { fmtWhen, i18n, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
 import type { StatsPage } from "$shared/stats/types";
@@ -91,6 +91,22 @@ export const myPhotos = (date: string) => call<MyPhotos>("photos", { date });
 export const photoData = (date: string, kind: "shot" | "mine", file: string) => call<{ src: string }>("photo", { date, kind, file }).then((r) => r.src);
 /** M7: the mode pages the PC built for a day (read-only on the phone). */
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
+
+/** 0.21.1: the day's notes the PC has (scrubbed text; a voice note's words and audio are fetched when opened).
+ *  The pipeline CLI does not exist on the phone, so the desktop's own Commentary reads through this. */
+export const phoneNotes: NotesSource = {
+  async list(date) {
+    const r = await call<{ notes: (Note & { time?: string })[] }>("notes", { date });
+    // the PC sends the UTC time; the phone shows its own local time
+    return r.notes.map((n) => ({ ...n, time: n.recorded_utc ? clock(n.recorded_utc) : "" }));
+  },
+  words: (date, stem) => call("noteWords", { date, stem }),
+  audio: (date, file) => call("noteAudio", { date, file }),
+};
+const clock = (utc: string) => {
+  const d = new Date(utc);
+  return Number.isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 
 // 0.13 Stats on the phone (see ./stats.ts): the PC's pages as the phone last received them
 export interface StatsIndex {
@@ -246,6 +262,24 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return { date: args.date, max: 12, photos: [], suggestions: [], gamebar: false } as T;
     case "photo":
       return { src: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#6b7a99"/></svg>') } as T;
+    case "notes": {
+      // the browser preview's day with a voice note (demo audio and words) and a text note
+      if (!previewPaired || args.date !== "2026-11-29") return { date: args.date, notes: [] } as T;
+      const { DEMO_VOICE } = await import("../../../app/src/lib/mock");
+      const n = (stem: string, kind: string, utc: string, extra: Record<string, unknown>) => ({ note_id: `demo-${stem}`, stem: `note-${stem}`, kind, source: "android", story_date: "2026-11-29",
+        recorded_utc: utc, duration_sec: null, audio: null, mood: "neutral", promises: [], corrections: [], language: "en", state: "ready", timed: false, ...extra });
+      return { date: args.date, notes: [
+        n("20261129T110200Z-a1b2c3d4", "voice", "2026-11-29T11:02:00Z", { duration_sec: 102, audio: "note-20261129T110200Z-a1b2c3d4.m4a", text: DEMO_VOICE, mood: "positive", timed: true }),
+        n("20261129T144000Z-b2c3d4e5", "text", "2026-11-29T14:40:00Z", { text: "Tomorrow I will write the runbook." }),
+      ] } as T;
+    }
+    case "noteWords": {
+      const { demoTranscript } = await import("../../../app/src/lib/mock");
+      const v = demoTranscript(String(args.stem));
+      return { note_id: v.note_id, words: v.words, language: "en" } as T;
+    }
+    case "noteAudio":
+      return (await import("../../../app/src/lib/mock")).demoAudio() as T;
     case "modes": {
       // the demo day's pages as the PC builds them (app/public/demo/modes)
       const files = import.meta.glob("../../../app/public/demo/modes/*.json", { eager: true, import: "default" });

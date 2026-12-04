@@ -203,6 +203,29 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     JSONObject().put("src", Photos.read(store, client, a.optString("date", ""), a.optString("kind", ""), a.optString("file", "")))
   }
 
+  /** 0.21.1: `{date}` -> `{date, notes}` the day's notes (scrubbed text, read-only). */
+  @Command
+  fun notes(invoke: Invoke) = work(invoke) {
+    val date = invoke.getArgs().optString("date", "")
+    Notes.list(store, if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null, date)
+  }
+
+  /** 0.21.1: `{date, stem}` -> `{note_id, words, language}` the timed words of a voice note. */
+  @Command
+  fun noteWords(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    Notes.words(store, client, a.optString("date", ""), a.optString("stem", ""))
+  }
+
+  /** 0.21.1: `{date, file}` -> `{mime, data}` a voice note's audio (base64; cached after the first fetch). */
+  @Command
+  fun noteAudio(invoke: Invoke) = work(invoke) {
+    val a = invoke.getArgs()
+    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    Notes.audio(store, client, a.optString("date", ""), a.optString("file", ""))
+  }
+
   /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
   @Command
   fun modes(invoke: Invoke) = work(invoke) {

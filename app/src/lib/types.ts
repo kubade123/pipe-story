@@ -252,6 +252,8 @@ export interface IndexPhoto {
 /** `pipestory notes list --date D --json` (scrubbed text only). */
 export interface Note {
   note_id: string;
+  /** file name stem (`note-<time>-<hex>`); sent by the PC's sync service for the phone */
+  stem?: string;
   kind: "voice" | "text";
   source: string;
   story_date: string;
@@ -278,6 +280,14 @@ export interface NoteTranscript {
   text: string;
   language: string | null;
   duration_sec: number | null;
+}
+
+/** The phone's read-only view of a day's notes, answered by the PC through the sync service
+ *  (the desktop reads them with the pipeline CLI, which does not exist on a phone). */
+export interface NotesSource {
+  list(date: string): Promise<Note[]>;
+  words(date: string, stem: string): Promise<{ words: TranscriptWord[]; language: string | null }>;
+  audio(date: string, file: string): Promise<{ mime: string; data: string }>;
 }
 
 export interface NotesProcessResult {

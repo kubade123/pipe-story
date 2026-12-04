@@ -12,7 +12,7 @@
   import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
-  import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type Photo, type Soul, type Voice } from "./types";
+  import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type NotesSource, type Photo, type Soul, type Voice } from "./types";
 
   let {
     episode,
@@ -30,6 +30,7 @@
     onrecord,
     ownPhotos = false,
     readMine,
+    notes,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -52,6 +53,8 @@
     ownPhotos?: boolean;
     /** 0.16.1 (phone): the owner's pictures to show, read-only, from the PC */
     readMine?: (date: string) => Promise<MyPhotos>;
+    /** 0.21.1 (phone): the day's notes (text, words, audio) read from the PC, read-only */
+    notes?: NotesSource;
   } = $props();
 
   // Text that belongs to the story follows the episode's language; buttons follow the app.
@@ -60,7 +63,9 @@
   // M6: stars (proud moments) and "On this day"
   let stars: { episode: boolean; acts: string[] } = $state({ episode: false, acts: [] });
   let earlier: { date: string; title: string; years_ago?: number }[] = $state([]);
+  // the phone has no pipeline CLI: stars and "On this day" are PC-only, so it neither asks nor shows them
   onMount(() => {
+    if (readMine) return;
     import("./api").then(async ({ onThisDay }) => {
       try {
         const r = await onThisDay(episode.story_date);
@@ -329,8 +334,8 @@
       </div>
     {/if}
     <div class="actionbar">
-      <button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
-        aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>
+      {#if !readMine}<button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
+        aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>{/if}
       <button type="button" class="a" data-action="to-notes" onclick={toNotes}><Icon name="comment" size="sm" />{t("ui.episode.notes_link")}</button>
       <span class="gap"></span>
       {#if onvoice && voices && episode.can_go_deeper !== false && !episode.quiet_day}
@@ -393,8 +398,8 @@
           <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
           <div class="body">
             <div class="kicker">{act.kicker}
-              <button type="button" class="star" aria-pressed={stars.acts.includes(act.beat_id)} onclick={() => toggleStar(act.beat_id)}
-                aria-label={stars.acts.includes(act.beat_id) ? t("ui.episode.unstar_act", { heading: act.heading }) : t("ui.episode.star_act", { heading: act.heading })}>{stars.acts.includes(act.beat_id) ? "★" : "☆"}</button>
+              {#if !readMine}<button type="button" class="star" aria-pressed={stars.acts.includes(act.beat_id)} onclick={() => toggleStar(act.beat_id)}
+                aria-label={stars.acts.includes(act.beat_id) ? t("ui.episode.unstar_act", { heading: act.heading }) : t("ui.episode.star_act", { heading: act.heading })}>{stars.acts.includes(act.beat_id) ? "★" : "☆"}</button>{/if}
             </div>
             <h2>{act.heading}</h2>
             {#each act.paragraphs as p, i (i)}
@@ -467,7 +472,7 @@
   {/if}
   {#if episode.soundtrack?.tracks?.length}<Soundtrack soundtrack={episode.soundtrack} lang={episode.language ?? "en"} />{/if}
 
-  <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} />
+  <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
 
   <aside class="next" aria-label={S("ui.episode.next_label")}>
     <div class="eyebrow">{S("story.md.next")}</div>
