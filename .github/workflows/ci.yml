@@ -1,26 +1,25 @@
 name: ci
 
 # Two tiers (docs/CI.md):
-#   FAST, every push to a pull request (~5 min): linux (cargo, pytest, svelte-check,
-#     vitest, i18n) and the web UI e2e (every screen, EN + ID). Gate: "ci-fast" (required).
+#   FAST, every push to a pull request (~1.5 min): linux (cargo, pytest, svelte-check,
+#     vitest, i18n). Gate: "ci-fast" (required).
 #   FULL, opt-in (never on "ready for review"): the label "full-ci", a manual run, the
-#     nightly run, pushes to release/** and tags. Adds the Windows build, installer, cargo
+#     nightly run, pushes to release/**. Adds the web UI e2e, the Windows build, installer, cargo
 #     test + clippy, real speech-to-text pytest, PS5.1 smoke, a short installed-app UI
 #     smoke and the update e2e. Result: the commit status "ci/full" (informational, not
 #     required, and never posted as "pending" by FAST runs).
-# Path filters (plan job): docs-only changes run no web e2e; mobile/ only runs no Windows job.
+# Path filters (plan job): docs-only changes run no web e2e (FULL); mobile/ only runs no Windows job.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, "release/**"]
-    tags: ["v*"]
   schedule:
     - cron: "17 20 * * *"  # nightly FULL (03:17 in UTC+7)
   workflow_dispatch:
     inputs:
       tier:
-        description: "fast = linux + web UI only; full = everything"
+        description: "fast = linux unit tests only; full = everything"
         type: choice
         options: [full, fast]
         default: full
@@ -97,7 +96,8 @@ jobs:
           elif [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then full=true; fi
           # path filters only for pull requests; pushes, the merge queue and manual runs run everything
           if [ "$EVENT" != pull_request ]; then F_WINDOWS=true; F_UI=true; F_WEB=true; fi
-          web=$F_WEB
+          # the web UI e2e is FULL only (FAST = linux unit tests, ~1.5 min)
+          web=false; [ "$full" = true ] && web=$F_WEB
           windows=false; [ "$full" = true ] && [ "$F_WINDOWS" = true ] && windows=true
           windows_ui=false; [ "$windows" = true ] && [ "$F_UI" = true ] && windows_ui=true
           fast="plan linux"; [ "$web" = true ] && fast="$fast web-ui"
@@ -157,7 +157,7 @@ jobs:
   web-ui:
     # 0.9: every screen of the desktop and phone UI in a real browser (Chromium), on the
     # browser stand-ins with the demo week: screenshots and content checks in English and
-    # Bahasa Indonesia, desktop and phone widths (tools/web-e2e). FAST tier.
+    # Bahasa Indonesia, desktop and phone widths (tools/web-e2e). FULL tier only.
     name: web UI e2e (every screen, EN + ID, desktop + phone)
     needs: plan
     if: needs.plan.outputs.web == 'true'
@@ -774,7 +774,7 @@ jobs:
           if-no-files-found: warn
 
   ci-fast:
-    # The FAST signal: linux + web UI e2e. Required check.
+    # The FAST signal: the linux unit tests (the web UI e2e joins in FULL). Required check.
     name: ci-fast
     needs: [plan, linux, web-ui]
     if: ${{ !cancelled() }}
