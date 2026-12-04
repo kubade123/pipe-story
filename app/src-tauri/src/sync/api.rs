@@ -880,15 +880,18 @@ fn read_day_notes(home: &Path, date: &str) -> Vec<(String, Value, Value, Value)>
             continue;
         };
         let ok = n.get("note_id").and_then(Value::as_str).is_some()
-            && matches!(n.get("kind").and_then(Value::as_str), Some("voice" | "text"))
+            && matches!(
+                n.get("kind").and_then(Value::as_str),
+                Some("voice" | "text")
+            )
             && n.get("story_date").and_then(Value::as_str) == Some(date);
         if !ok {
             continue;
         }
-        let tr = store::read_json(&dir.join(format!("{stem}.transcript.json")))
-            .unwrap_or(Value::Null);
-        let ins = store::read_json(&dir.join(format!("{stem}.insights.json")))
-            .unwrap_or(Value::Null);
+        let tr =
+            store::read_json(&dir.join(format!("{stem}.transcript.json"))).unwrap_or(Value::Null);
+        let ins =
+            store::read_json(&dir.join(format!("{stem}.insights.json"))).unwrap_or(Value::Null);
         out.push((stem, n, tr, ins));
     }
     out.sort_by(|a, b| {
@@ -1068,26 +1071,44 @@ mod tests {
         std::fs::write(
             d.join(format!("{stem}.transcript.json")),
             r#"{"text":"hi there","language":"en","words":[{"w":"hi","start":0.0,"end":0.4}]}"#,
-        ).unwrap();
+        )
+        .unwrap();
         std::fs::write(
             d.join(format!("{stem}.insights.json")),
             r#"{"text_scrubbed":"hi there","mood":"neutral","promises":[],"corrections":[],"language":"en"}"#,
         ).unwrap();
         // a note of another day in this folder, and a path trick, are not served
-        std::fs::write(d.join("note-20261127T013045Z-a1b2c3d4.json"), r#"{"note_id":"x","kind":"text","story_date":"2026-11-27"}"#).unwrap();
+        std::fs::write(
+            d.join("note-20261127T013045Z-a1b2c3d4.json"),
+            r#"{"note_id":"x","kind":"text","story_date":"2026-11-27"}"#,
+        )
+        .unwrap();
         let (c, v) = day_notes(&home, "2026-11-28");
         assert_eq!(c, 200);
         let l = v["notes"].as_array().unwrap();
         assert_eq!(l.len(), 1);
-        assert_eq!((l[0]["state"].as_str(), l[0]["timed"].as_bool(), l[0]["text"].as_str()), (Some("ready"), Some(true), Some("hi there")));
+        assert_eq!(
+            (
+                l[0]["state"].as_str(),
+                l[0]["timed"].as_bool(),
+                l[0]["text"].as_str()
+            ),
+            (Some("ready"), Some(true), Some("hi there"))
+        );
         assert_eq!(l[0]["audio"], format!("{stem}.m4a"));
         let (c, v) = note_part(&home, "2026-11-28", &format!("{stem}/words"));
         assert_eq!((c, v["words"].as_array().map(Vec::len)), (200, Some(1)));
         let (c, v) = note_part(&home, "2026-11-28", &format!("{stem}/audio"));
         assert_eq!((c, v["mime"].as_str()), (200, Some("audio/mp4")));
         assert_eq!(note_part(&home, "2026-11-28", "../x/audio").0, 400);
-        assert_eq!(note_part(&home, "2026-11-28", &format!("{stem}/16k.wav")).0, 400);
-        assert_eq!(note_part(&home, "2026-11-28", "note-20261128T013045Z-ffffffff/audio").0, 404);
+        assert_eq!(
+            note_part(&home, "2026-11-28", &format!("{stem}/16k.wav")).0,
+            400
+        );
+        assert_eq!(
+            note_part(&home, "2026-11-28", "note-20261128T013045Z-ffffffff/audio").0,
+            404
+        );
         assert_eq!(day_notes(&home, "../x").0, 400);
     }
 
