@@ -49,6 +49,11 @@ def main(argv: list[str]) -> int:
     run("python3", "tools/bump_version.py", "desktop", dv)
     run("python3", "tools/bump_version.py", "android", av)
     run("python3", "tools/bump_version.py", "check")
+    # the same release-tool tests ci-fast runs: never push a bump that turns main red
+    t = subprocess.run(["python3", "-m", "pytest", "-q", "tools/tests"], cwd=ROOT, capture_output=True, text=True)
+    if t.returncode:
+        run("git", "checkout", "--", ".")
+        sys.exit(f"tools/tests fail after the bump; nothing committed or pushed:\n{t.stdout[-1500:]}{t.stderr[-500:]}")
     run("git", "commit", "-am", f"Release desktop {dv} / Android {av}")
     run("git", "tag", dtag)
     run("git", "tag", atag)
