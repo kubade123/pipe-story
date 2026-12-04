@@ -51,7 +51,7 @@ export async function modesMock<T>(args: string[], stdin?: string): Promise<{ co
     data = { date, modes: ["story", ...have] };
   } else if (cmd === "mode") {
     const doc = await load(arg(args, "--date"), arg(args, "--mode"));
-    data = doc ? { ...overlay(doc), action: sub === "regenerate" ? "generated" : "cached" } : { ok: false, message: "no demo page for this day" };
+    data = doc ? { ...overlay(doc), action: sub === "regenerate" ? "generated" : "cached" } : sub === "peek" ? null : { ok: false, message: "no demo page for this day" };
   } else if (cmd === "portfolio" && sub === "decide") {
     const id = arg(args, "--id"), d = arg(args, "--decision");
     const edits = stdin ? JSON.parse(stdin) : {};

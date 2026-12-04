@@ -377,14 +377,17 @@ def test_notes_feed_every_mode(home):
 
 def test_idempotent_cached_stale_and_voice(home):
     # the last simulated day: its Chrome history is still in the home, so a rebuild sees the same input
+    assert modes.peek(home, FRAG, "data") is None  # nothing built yet: peek never builds
     a = modes.show(home, FRAG, "data", log=lambda *a: None)
     assert a["action"] == "generated"
+    assert modes.peek(home, FRAG, "data")["generated_at"] == a["generated_at"]
     b = modes.show(home, FRAG, "data", log=lambda *a: None)
     assert b["action"] == "cached" and b["generated_at"] == a["generated_at"]
     assert modes.build_mode(home, FRAG, "data", log=lambda *a: None)["action"] == "unchanged"
     # rebuilding the day marks the page stale; the next open checks it and keeps it (same input)
     assert run(home, FRAG, force=True, log=lambda *a: None, chrome_dir=chrome_dir(home), ep_opts={"toast": False}) == 0
     assert json.loads(modes.mode_file(home, FRAG, "data").read_text(encoding="utf-8"))["stale"] is True
+    assert modes.peek(home, FRAG, "data") is None  # stale: only show() re-checks it
     c = modes.show(home, FRAG, "data", log=lambda *a: None)
     assert c["action"] == "unchanged" and c["generated_at"] == a["generated_at"]
     assert "stale" not in json.loads(modes.mode_file(home, FRAG, "data").read_text(encoding="utf-8"))

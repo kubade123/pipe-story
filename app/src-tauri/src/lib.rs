@@ -203,6 +203,10 @@ pub fn allowed(args: &[String]) -> bool {
 
 /// Subcommands that write DuckDB: one at a time (see morning::BUILD_LOCK).
 pub fn builds(args: &[String]) -> bool {
+    // `mode peek` only reads the cached page: it never waits for a build
+    if args.first().map(String::as_str) == Some("mode") && args.get(1).map(String::as_str) == Some("peek") {
+        return false;
+    }
     // M7: opening a mode page may build it, a portfolio decision syncs the gold table
     matches!(
         args.first().map(String::as_str),
@@ -935,6 +939,7 @@ mod tests {
             builds(&a(&["mode", "show"]))
                 && builds(&a(&["portfolio", "decide"]))
                 && !builds(&a(&["learner", "answer"]))
+                && !builds(&a(&["mode", "peek"]))
         );
     }
 

@@ -543,6 +543,8 @@ def cmd_modes(home, a) -> int:
             d = resolve_date(a.date, home)
             if a.action == "list":
                 _out({"date": d.isoformat(), "modes": modes.available(home, d), "all": list(modes.ALL_MODES)})
+            elif a.action == "peek":  # read-only: the cached page, or null (never builds, needs no database)
+                _out(modes.peek(home, d, a.mode))
             elif a.action == "show":
                 _out(modes.show(home, d, a.mode, log=log))
             else:  # build / regenerate
@@ -786,7 +788,7 @@ def _main(argv: list[str] | None, home) -> int:
     ex.add_argument("--format", choices=["pdf", "md", "json"], default="pdf")
     ex.add_argument("--out", help="folder (default: <data folder>/exports)")
     md = sub.add_parser("mode", help="episode modes (data, portfolio, learner, balance): show (built on first open), build, regenerate, list")
-    md.add_argument("action", choices=["show", "build", "regenerate", "list"])
+    md.add_argument("action", choices=["show", "peek", "build", "regenerate", "list"])
     md.add_argument("--date", required=True)
     md.add_argument("--mode", default="data", choices=["story", "data", "portfolio", "learner", "balance"])
     md.add_argument("--voice", help="default: the voice of the day's story")

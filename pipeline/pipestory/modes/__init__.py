@@ -246,6 +246,18 @@ def mark_stale(home: Path, d: date) -> int:
     return n
 
 
+def peek(home: Path, d: date, mode: str) -> dict | None:
+    """The cached page when it is current (what show() would return without building), else None.
+    Reads files only, so the app can call it without waiting for a running build."""
+    if mode == "story":
+        return read_json(Paths(home).episodes / f"{d.isoformat()}.json", None)
+    cached = read_json(mode_file(home, d, mode), None)
+    story_voice = (read_json(Paths(home).episodes / f"{d.isoformat()}.json", {}) or {}).get("voice")
+    if cached and not cached.get("stale") and (not story_voice or cached.get("voice") == story_voice):
+        return overlay(home, cached) | {"action": "cached"}
+    return None
+
+
 def show(home: Path, d: date, mode: str, log=print) -> dict:
     """The cached page with the owner's decisions laid over it; built on first
     open, checked again when the day was rebuilt or the story changed voice."""
@@ -254,10 +266,9 @@ def show(home: Path, d: date, mode: str, log=print) -> dict:
         if not doc:
             raise ModeError(f"no episode for {d}")
         return doc
-    cached = read_json(mode_file(home, d, mode), None)
-    story_voice = (read_json(Paths(home).episodes / f"{d.isoformat()}.json", {}) or {}).get("voice")
-    if cached and not cached.get("stale") and (not story_voice or cached.get("voice") == story_voice):
-        return overlay(home, cached) | {"action": "cached"}
+    hit = peek(home, d, mode)
+    if hit:
+        return hit
     doc = build_mode(home, d, mode, log=log)
     if doc.get("action") == "unchanged" and doc.get("stale"):
         doc.pop("stale", None)
@@ -302,4 +313,4 @@ def fake_words(inp: dict) -> dict:
             "portfolio-rollup": portfolio.fake_rollup}[inp["mode"]](inp)
 
 
-__all__ = ["ALL_MODES", "MODES", "ModeError", "build_mode", "show", "mark_stale", "mode_settings", "voice_of_day", "available", "overlay", "refresh_file", "fake_words", "language"]
+__all__ = ["ALL_MODES", "MODES", "ModeError", "build_mode", "show", "peek", "mark_stale", "mode_settings", "voice_of_day", "available", "overlay", "refresh_file", "fake_words", "language"]
