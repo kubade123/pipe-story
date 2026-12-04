@@ -6,11 +6,11 @@ name: android
 
 # Two tiers, like ci.yml (docs/CI.md):
 #   FAST, every push to a pull request that touches the phone app, the desktop app (sync
-#     service, shared UI) or this test: sync service + phone UI and the APKs (build only).
+#     service, shared UI) or this test: sync service + phone UI unit tests (no APK build).
 #     Gate: the check "android-fast" (required).
-#   FULL, opt-in: label "full-ci", manual run, nightly, pushes to release/** and tags:
-#     plus the emulator e2e, the update e2e and the release cold starts (API 26 + 16 KB on
-#     labelled pull requests and nightly, all six on release/**, tags and manual runs).
+#   FULL, opt-in: label "full-ci", manual run, nightly, pushes to release/**:
+#     plus the APK build, the emulator e2e, the update e2e and the release cold starts (API 26 + 16 KB on
+#     labelled pull requests and nightly, all six on release/** and manual runs).
 #     Result: the commit status "android/full" (informational, not required).
 # Pipeline-only and docs-only pull requests build nothing here.
 on:
@@ -18,13 +18,12 @@ on:
     types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main, "release/**"]
-    tags: ["v*"]
   schedule:
     - cron: "17 20 * * *"  # nightly FULL (03:17 in UTC+7)
   workflow_dispatch:
     inputs:
       tier:
-        description: "fast = sync + APKs only; full = everything"
+        description: "fast = sync + phone UI tests only; full = everything"
         type: choice
         options: [full, fast]
         default: full
@@ -94,8 +93,9 @@ jobs:
           else
             cs='{"include":[{"api":26,"target":"google_apis","cache":true},{"api":36,"target":"google_apis_ps16k","cache":true}]}'
           fi
-          fast="plan"; [ "$android" = true ] && fast="plan sync apk"
-          all="$fast"; [ "$full" = true ] && [ "$android" = true ] && all="$all emulator update coldstart"
+          # FAST = the sync service + phone UI unit tests; the APK build is FULL only
+          fast="plan"; [ "$android" = true ] && fast="plan sync"
+          all="$fast"; [ "$full" = true ] && [ "$android" = true ] && all="$all apk emulator update coldstart"
           { echo "full=$full"; echo "android=$android"; echo "coldstart=$cs"
             echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
           echo "### android: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
@@ -146,7 +146,7 @@ jobs:
   apk:
     name: android APKs (debug, signed release)
     needs: plan
-    if: needs.plan.outputs.android == 'true'
+    if: needs.plan.outputs.android == 'true' && needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -400,9 +400,9 @@ jobs:
           path: coldstart
 
   android-fast:
-    # The FAST signal: sync service, phone UI, APKs (when the phone app is affected). Required check.
+    # The FAST signal: sync service + phone UI tests (when the phone app is affected). Required check.
     name: android-fast
-    needs: [plan, sync, apk]
+    needs: [plan, sync]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

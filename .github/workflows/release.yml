@@ -14,6 +14,9 @@ on:
   push:
     tags:
       - "v*"
+  # started by release-now (a tag pushed with GITHUB_TOKEN triggers nothing): run it with
+  # --ref <tag>, so GITHUB_REF_NAME is the tag exactly as on a tag push
+  workflow_dispatch:
 
 permissions:
   contents: read
