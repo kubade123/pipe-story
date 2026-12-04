@@ -65,6 +65,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
 | `GET /v1/episodes/YYYY-MM-DD/modes` | → `{date, modes:{data?, portfolio?, learner?, balance?}}`: the mode pages the PC has built (M7, read-only on the phone; an older PC answers 404 and the phone shows the story only) |
+| `GET /v1/episodes/YYYY-MM-DD/notes` | → `{date, notes:[{note_id, stem, kind, recorded_utc, text (scrubbed), mood, promises, audio?, timed, state…}]}`: the day's notes, read-only on the phone (0.21.1). `GET …/note/<stem>/words` → `{words:[{w,start,end}]}` and `GET …/note/<stem>/audio` → `{mime, data}` (base64, ≤ 16 MB) feed the player with word highlight; the words are the PC's raw transcript, sent only to a paired phone like the audio. An older PC answers 404 and the phone shows no notes |
 | `GET /v1/icons` | → `{icons:{package: sha256}}`: the phone app icons this PC has (asked once after pairing, so nothing is sent twice) |
 | `POST /v1/icons` | `{icons:[{package, label, sha256, png_b64}]}` (≤ 24 icons, each a PNG ≤ 64 KB and ≤ 256 px, the hash must match) → `{stored, unchanged, rejected}`. An older PC answers 404 and the phone simply keeps its icons. |
 | `POST /v1/unpair` | → `{ok}`; the token stops working |

@@ -22,6 +22,10 @@ pub const CALLS: &[&str] = &[
     // 0.16.1 episode photos
     "photos",
     "photo",
+    // 0.21.1 a day's notes, their words and audio
+    "notes",
+    "noteWords",
+    "noteAudio",
     // 0.13 Stats from the PC (StatsSync.kt)
     "statsIndex",
     "statsPage",

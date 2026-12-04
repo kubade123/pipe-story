@@ -11,10 +11,11 @@
   } from "./api";
   import { extFor, fromBase64, MAX_SECONDS, mmss, newStem, startRecording, toBase64, toWav16k, type Recorder } from "./audio";
   import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
-  import type { Note, VoiceStatus } from "./types";
+  import type { Note, NotesSource, VoiceStatus } from "./types";
 
   // `storyLang`: the commentary heading and its prompts follow the episode's language
-  let { date, compact = false, storyLang = null }: { date: string; compact?: boolean; storyLang?: string | null } = $props();
+  // `source` (phone): read the day's notes from the PC; no recorder, no delete (the phone has its own Note screen)
+  let { date, compact = false, storyLang = null, source }: { date: string; compact?: boolean; storyLang?: string | null; source?: NotesSource } = $props();
   const S = $derived(tl(storyLang));
 
   let list: Note[] = $state([]);
@@ -33,11 +34,12 @@
 
   async function refresh() {
     try {
-      list = (await notesList(date)).notes;
+      list = source ? await source.list(date) : (await notesList(date)).notes;
       error = "";
     } catch (e) {
       error = String(e);
     }
+    if (source) return;
     // notes from the phone (m4a) or saved without a WAV: convert here, then transcribe
     const todo = list.filter((n) => n.state === "needs_conversion" && n.audio && !converting.has(n.note_id));
     if (todo.length) {
@@ -172,9 +174,10 @@
   });
 </script>
 
+{#if !source || list.length || error}
 <section class="commentary" aria-label={S("story.md.commentary")} data-testid="commentary">
   <div class="eyebrow">{S("story.md.commentary")}</div>
-  {#if !list.length && !compact}
+  {#if !list.length && !compact && !source}
     <p class="hint">{S("ui.notes.prompt")}</p>
   {/if}
 
@@ -184,7 +187,7 @@
         <span class="note-time">{n.time}</span>
         <span class="kind">{n.kind === "voice" ? `${t("ui.notes.voice_note")}${n.duration_sec ? ` · ${mmss(n.duration_sec)}` : ""}` : t("ui.notes.text_note")}{n.source !== "windows" ? ` · ${t("ui.notes.from", { source: n.source })}` : ""}</span>
         {#if n.mood}<span class="mood mood-{n.mood}" data-testid="mood">{t(`ui.notes.mood.${n.mood}`)}</span>{/if}
-        <button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? t("ui.notes.delete_confirm") : t("ui.notes.delete")}</button>
+        {#if !source}<button type="button" class="linkish del" onclick={() => remove(n)}>{confirmDelete === n.note_id ? t("ui.notes.delete_confirm") : t("ui.notes.delete")}</button>{/if}
       </header>
       {#if n.audio && listening[n.note_id]}
         <!-- the player below shows the transcript -->
@@ -200,12 +203,14 @@
       {#if n.promises.length}<p class="promise"><b>{t("ui.notes.promised")}</b> {n.promises.join(" · ")}</p>{/if}
       {#if n.corrections.length}<p class="promise"><b>{t("ui.notes.for_the_record")}</b> {n.corrections.join(" · ")}</p>{/if}
       {#if n.audio}
-        <TranscriptPlayer {date} note={n} onopened={() => (listening[n.note_id] = true)} onerror={(e) => (error = e)} />
+        <TranscriptPlayer {date} note={n} {source} onopened={() => (listening[n.note_id] = true)} onerror={(e) => (error = e)} />
       {/if}
     </article>
   {/each}
 
-  {#if mode === "recording"}
+  {#if source}
+    <!-- read-only on the phone -->
+  {:else if mode === "recording"}
     <div class="recbar" role="status">
       <span class="dot" aria-hidden="true"></span>
       {t("ui.notes.recording", { elapsed: mmss(elapsed), max: mmss(MAX_SECONDS) })}
@@ -241,6 +246,7 @@
   {#if status}<p class="hint" role="status">{tm(status)}</p>{/if}
   {#if error}<p class="notice err" role="alert">{tm(error)}</p>{/if}
 </section>
+{/if}
 
 <style>
   .spin { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--rail); border-right-color: transparent; animation: sp .8s linear infinite; vertical-align: -1px; }

@@ -166,6 +166,16 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                     let (date, tail) = rest.split_once("/photo/").unwrap_or(("", ""));
                     photo(&sh.home, date, tail)
                 }
+                // 0.21.1 the day's notes (scrubbed text) and, per voice note, its words and audio
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/notes") => day_notes(
+                    &sh.home,
+                    &p["/v1/episodes/".len()..p.len() - "/notes".len()],
+                ),
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.contains("/note/") => {
+                    let rest = &p["/v1/episodes/".len()..];
+                    let (date, tail) = rest.split_once("/note/").unwrap_or(("", ""));
+                    note_part(&sh.home, date, tail)
+                }
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/modes") => modes(
                     &sh.home,
                     &p["/v1/episodes/".len()..p.len() - "/modes".len()],
@@ -824,6 +834,159 @@ fn photo(home: &Path, date: &str, tail: &str) -> (u16, Value) {
     }
 }
 
+/// `note-YYYYMMDDTHHMMSSZ-<8..32 hex>` (same rule as notes.rs).
+fn valid_note_stem(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("note-") else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    (25..=49).contains(&b.len())
+        && b[8] == b'T'
+        && b[15] == b'Z'
+        && b[16] == b'-'
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[9..15].iter().all(u8::is_ascii_digit)
+        && b[17..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+fn note_audio_mime(ext: &str) -> Option<&'static str> {
+    match ext {
+        "webm" => Some("audio/webm"),
+        "ogg" | "opus" => Some("audio/ogg"),
+        "m4a" => Some("audio/mp4"),
+        "wav" => Some("audio/wav"),
+        _ => None,
+    }
+}
+
+/// The valid notes of one day: `(stem, note json, transcript, insights)`.
+fn read_day_notes(home: &Path, date: &str) -> Vec<(String, Value, Value, Value)> {
+    let dir = home.join("media").join(date);
+    let mut names: Vec<String> = fs::read_dir(&dir)
+        .map(|r| {
+            r.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
+                .filter(|stem| valid_note_stem(stem))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    let mut out = Vec::new();
+    for stem in names {
+        let Some(n) = store::read_json(&dir.join(format!("{stem}.json"))) else {
+            continue;
+        };
+        let ok = n.get("note_id").and_then(Value::as_str).is_some()
+            && matches!(n.get("kind").and_then(Value::as_str), Some("voice" | "text"))
+            && n.get("story_date").and_then(Value::as_str) == Some(date);
+        if !ok {
+            continue;
+        }
+        let tr = store::read_json(&dir.join(format!("{stem}.transcript.json")))
+            .unwrap_or(Value::Null);
+        let ins = store::read_json(&dir.join(format!("{stem}.insights.json")))
+            .unwrap_or(Value::Null);
+        out.push((stem, n, tr, ins));
+    }
+    out.sort_by(|a, b| {
+        let k = |v: &Value| v["recorded_utc"].as_str().unwrap_or("").to_string();
+        (k(&a.1), &a.0).cmp(&(k(&b.1), &b.0))
+    });
+    out
+}
+
+/// 0.21.1: the notes of a day for the phone: scrubbed text, mood, promises; no raw words
+/// here (those come per note from `note_part`). Mirrors `pipestory notes list`.
+fn day_notes(home: &Path, date: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    let dir = home.join("media").join(date);
+    let list: Vec<Value> = read_day_notes(home, date)
+        .into_iter()
+        .map(|(stem, n, tr, ins)| {
+            let voice = n["kind"] == "voice";
+            let audio = n
+                .get("audio")
+                .and_then(Value::as_str)
+                .filter(|a| a.starts_with(&stem) && dir.join(a).exists())
+                .map(str::to_string);
+            let wav = dir.join(format!("{stem}.16k.wav")).exists();
+            let state = if ins.is_object() {
+                "ready"
+            } else if voice && audio.is_none() && tr.is_null() {
+                "audio_deleted"
+            } else if voice && audio.is_some() && !wav && tr.is_null() {
+                "needs_conversion"
+            } else {
+                "processing"
+            };
+            let g = |k: &str| ins.get(k).cloned().unwrap_or(Value::Null);
+            let arr = |k: &str| match ins.get(k) {
+                Some(v) if v.is_array() => v.clone(),
+                _ => json!([]),
+            };
+            json!({
+                "note_id": n["note_id"], "stem": stem, "kind": n["kind"],
+                "source": n.get("source").cloned().unwrap_or(Value::Null),
+                "story_date": date, "recorded_utc": n.get("recorded_utc").cloned().unwrap_or(Value::Null),
+                "duration_sec": n.get("duration_sec").cloned().unwrap_or(Value::Null),
+                "audio": audio, "text": g("text_scrubbed"), "mood": g("mood"),
+                "promises": arr("promises"), "corrections": arr("corrections"),
+                "language": g("language"), "state": state,
+                "timed": tr.get("words").and_then(Value::as_array).is_some_and(|w| !w.is_empty()),
+            })
+        })
+        .collect();
+    (200, json!({ "date": date, "notes": list }))
+}
+
+/// 0.21.1: `<stem>/words` -> the timed words of a voice note; `<stem>/audio` -> `{mime, data}`.
+/// Words are the raw transcript (this PC's, sent only to a paired phone, like the audio).
+fn note_part(home: &Path, date: &str, tail: &str) -> (u16, Value) {
+    if !valid_date(date) {
+        return err(400, "bad date");
+    }
+    let Some((stem, what)) = tail.split_once('/') else {
+        return err(400, "bad note");
+    };
+    if !valid_note_stem(stem) || !matches!(what, "words" | "audio") {
+        return err(400, "bad note");
+    }
+    let dir = home.join("media").join(date);
+    let Some((_, n, tr, _)) = read_day_notes(home, date).into_iter().find(|x| x.0 == stem) else {
+        return err(404, "no such note");
+    };
+    if what == "words" {
+        let words = tr.get("words").cloned().unwrap_or_else(|| json!([]));
+        return (
+            200,
+            json!({ "note_id": n["note_id"], "words": words, "language": tr.get("language").cloned().unwrap_or(Value::Null) }),
+        );
+    }
+    let Some(file) = n.get("audio").and_then(Value::as_str) else {
+        return err(404, "no audio");
+    };
+    let mime = match file.strip_prefix(stem).and_then(|e| e.strip_prefix('.')) {
+        Some(ext) => match note_audio_mime(ext) {
+            Some(m) => m,
+            None => return err(400, "bad note"),
+        },
+        None => return err(400, "bad note"),
+    };
+    match fs::read(dir.join(file)) {
+        Ok(b) if b.len() <= 16 * 1024 * 1024 => (
+            200,
+            json!({ "mime": mime, "data": base64::engine::general_purpose::STANDARD.encode(b) }),
+        ),
+        Ok(_) => err(413, "audio too big"),
+        Err(_) => err(404, "no audio"),
+    }
+}
+
 /// M7: the mode pages the PC has built for a day (read-only on the phone).
 fn modes(home: &Path, date: &str) -> (u16, Value) {
     if !valid_date(date) {
@@ -889,6 +1052,43 @@ mod tests {
         let l = v["photos"].as_array().unwrap();
         assert_eq!(l.len(), 1);
         assert!(l[0].get("gps").is_none());
+    }
+
+    #[test]
+    fn notes_for_the_phone() {
+        let home = std::env::temp_dir().join(format!("pipestory-nt-{}", std::process::id()));
+        let d = home.join("media").join("2026-11-28");
+        std::fs::create_dir_all(&d).unwrap();
+        let stem = "note-20261128T013045Z-a1b2c3d4";
+        std::fs::write(d.join(format!("{stem}.m4a")), b"aud").unwrap();
+        std::fs::write(
+            d.join(format!("{stem}.json")),
+            format!(r#"{{"note_id":"android-1-x","kind":"voice","source":"android","story_date":"2026-11-28","recorded_utc":"2026-11-28T01:30:45Z","duration_sec":4,"audio":"{stem}.m4a"}}"#),
+        ).unwrap();
+        std::fs::write(
+            d.join(format!("{stem}.transcript.json")),
+            r#"{"text":"hi there","language":"en","words":[{"w":"hi","start":0.0,"end":0.4}]}"#,
+        ).unwrap();
+        std::fs::write(
+            d.join(format!("{stem}.insights.json")),
+            r#"{"text_scrubbed":"hi there","mood":"neutral","promises":[],"corrections":[],"language":"en"}"#,
+        ).unwrap();
+        // a note of another day in this folder, and a path trick, are not served
+        std::fs::write(d.join("note-20261127T013045Z-a1b2c3d4.json"), r#"{"note_id":"x","kind":"text","story_date":"2026-11-27"}"#).unwrap();
+        let (c, v) = day_notes(&home, "2026-11-28");
+        assert_eq!(c, 200);
+        let l = v["notes"].as_array().unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!((l[0]["state"].as_str(), l[0]["timed"].as_bool(), l[0]["text"].as_str()), (Some("ready"), Some(true), Some("hi there")));
+        assert_eq!(l[0]["audio"], format!("{stem}.m4a"));
+        let (c, v) = note_part(&home, "2026-11-28", &format!("{stem}/words"));
+        assert_eq!((c, v["words"].as_array().map(Vec::len)), (200, Some(1)));
+        let (c, v) = note_part(&home, "2026-11-28", &format!("{stem}/audio"));
+        assert_eq!((c, v["mime"].as_str()), (200, Some("audio/mp4")));
+        assert_eq!(note_part(&home, "2026-11-28", "../x/audio").0, 400);
+        assert_eq!(note_part(&home, "2026-11-28", &format!("{stem}/16k.wav")).0, 400);
+        assert_eq!(note_part(&home, "2026-11-28", "note-20261128T013045Z-ffffffff/audio").0, 404);
+        assert_eq!(day_notes(&home, "../x").0, 400);
     }
 
     #[test]

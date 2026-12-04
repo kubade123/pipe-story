@@ -19,7 +19,7 @@
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import PhoneStats from "./lib/PhoneStats.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
-  import { ago, anyPaused, myPhotos, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
+  import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
@@ -150,10 +150,10 @@
         <DayEpisodes siblings={dayEpisodes(list, ep.story_date)} current={ep.episode_id ?? ep.story_date} onopen={open} />
         {#if modeTabs.length > 1}
           <DayView date={ep.story_date} bind:mode modes={modeTabs} readonly load={async (_d, m) => pages[m] ?? null}>
-            {#snippet story()}<EpisodeView episode={ep} voices={false} readMine={myPhotos} />{/snippet}
+            {#snippet story()}<EpisodeView episode={ep} voices={false} readMine={myPhotos} notes={phoneNotes} />{/snippet}
           </DayView>
         {:else}
-          <EpisodeView episode={ep} voices={false} readMine={myPhotos} />
+          <EpisodeView episode={ep} voices={false} readMine={myPhotos} notes={phoneNotes} />
         {/if}
       </main>
       <div class="screen"><button type="button" class="btn back-all" onclick={() => (reading = null)}>← {t("phone.all_episodes")}</button></div>

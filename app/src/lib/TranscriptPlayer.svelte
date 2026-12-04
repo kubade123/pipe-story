@@ -7,10 +7,10 @@
   import { fromBase64, mmss, toBase64, toWav16k } from "./audio";
   import { t } from "./i18n.svelte";
   import { jobFor } from "./jobs.svelte";
-  import { activeWord, seekTime } from "./transcript";
-  import type { Note, NoteTranscript } from "./types";
+  import { activeWord, paragraphsOf, seekTime } from "./transcript";
+  import type { Note, NoteTranscript, NotesSource } from "./types";
 
-  let { date, note, onerror = () => {}, onopened = () => {} }: { date: string; note: Note; onerror?: (e: string) => void; onopened?: () => void } = $props();
+  let { date, note, onerror = () => {}, onopened = () => {}, source }: { date: string; note: Note; onerror?: (e: string) => void; onopened?: () => void; source?: NotesSource } = $props();
   let opened = $state(false);
 
   let src = $state("");
@@ -31,10 +31,9 @@
   async function load() {
     busy = "load";
     try {
-      const a = await readNoteAudio(date, note.audio!);
+      const a = source ? await source.audio(date, note.audio!) : await readNoteAudio(date, note.audio!);
       src = URL.createObjectURL(new Blob([fromBase64(a.data) as BlobPart], { type: a.mime }));
-      const v = note.timed ? await notesTranscript(note.note_id) : null;
-      tr = v && v.words.length ? v : null;
+      tr = note.timed ? await loadWords() : null;
       opened = true;
       onopened();
     } catch (e) {
@@ -42,6 +41,16 @@
     } finally {
       busy = "";
     }
+  }
+
+  /** The timed words: this PC's pipeline, or (phone) the PC through the sync service. */
+  async function loadWords(): Promise<NoteTranscript | null> {
+    if (source) {
+      const w = await source.words(date, note.stem ?? "").catch(() => null);
+      return w && w.words.length ? { note_id: note.note_id, words: w.words, paragraphs: paragraphsOf(w.words), text: "", language: w.language, duration_sec: note.duration_sec } : null;
+    }
+    const v = await notesTranscript(note.note_id);
+    return v.words.length ? v : null;
   }
 
   /** Older notes have text but no word timing: transcribe the audio once more here, on this PC. */
@@ -169,7 +178,7 @@
       </div>
     {:else if note.text}
       <blockquote>{note.text}</blockquote>
-      {#if note.state !== "audio_deleted"}
+      {#if note.state !== "audio_deleted" && !source}
         <p class="hint">{busy === "sync" ? `${t("ui.notes.syncing")}${job?.pct != null ? ` ${Math.round(job.pct)}%` : ""}` : t("ui.notes.sync_hint")}</p>
         <button type="button" class="btn" data-testid="tp-sync" onclick={sync} disabled={busy === "sync"}>{t("ui.notes.sync_words")}</button>
       {/if}
