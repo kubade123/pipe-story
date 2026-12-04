@@ -104,8 +104,10 @@ def test_newer_and_notes(tmp_path):
     assert "**Bahasa Indonesia**" in rf.body(stem)
 
 
-def test_release_notes_exist_for_this_version():
-    desk, android = bv.check("desktop"), bv.check("android")
-    for stem in (f"docs/releases/v{desk}-preview", f"docs/releases/v{android}-android-preview"):
-        n = rf.read_notes(str(Path(bv.ROOT) / stem))
-        assert n.get("en") and n.get("id"), f"{stem}.en.md and .id.md"
+def test_release_notes_that_exist_are_well_formed():
+    # notes are optional (release.yml makes them from the PR titles); a pair that exists must be whole
+    for en in (Path(bv.ROOT) / "docs" / "releases").glob("*.en.md"):
+        idn = en.with_name(en.name.replace(".en.md", ".id.md"))
+        assert idn.is_file(), f"{en.name} has no Indonesian twin"
+        n = rf.read_notes(str(en.with_name(en.name[: -len(".en.md")])))
+        assert n.get("en") and n.get("id"), f"{en.name} / {idn.name} must not be empty"
