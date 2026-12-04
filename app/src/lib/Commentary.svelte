@@ -5,6 +5,7 @@
   // pipeline writes the scrubbed transcript, mood, promises and corrections.
   import { onMount } from "svelte";
   import TranscriptPlayer from "./TranscriptPlayer.svelte";
+  import { jobFor } from "./jobs.svelte";
   import {
     notesAddText, notesAddVoice, notesDelete, notesList, notesProcess, readNoteAudio, voiceSetup, voiceStatus, writeNoteAudio,
   } from "./api";
@@ -192,7 +193,9 @@
       {:else if n.state === "audio_deleted"}
         <p class="hint">{t("ui.notes.audio_deleted")}</p>
       {:else}
-        <p class="hint">{t("ui.notes.not_transcribed")}</p>
+        {@const j = jobFor(`notes:${date}`)}
+        {#if j}<p class="hint" role="status" data-testid="note-transcribing"><i class="spin" aria-hidden="true"></i> {t("ui.jobs.transcribing_inline")}{j.pct != null ? ` ${Math.round(j.pct)}%` : ""}</p>
+        {:else}<p class="hint">{t("ui.notes.not_transcribed")}</p>{/if}
       {/if}
       {#if n.promises.length}<p class="promise"><b>{t("ui.notes.promised")}</b> {n.promises.join(" · ")}</p>{/if}
       {#if n.corrections.length}<p class="promise"><b>{t("ui.notes.for_the_record")}</b> {n.corrections.join(" · ")}</p>{/if}
@@ -240,6 +243,8 @@
 </section>
 
 <style>
+  .spin { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--rail); border-right-color: transparent; animation: sp .8s linear infinite; vertical-align: -1px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
   .commentary { margin: 8px 0 32px; display: grid; gap: 12px; border-top: 1px solid var(--rule); padding-top: 20px; }
   .note { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; display: grid; gap: 6px; }
   .note header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: .72rem; color: var(--ink-2); }

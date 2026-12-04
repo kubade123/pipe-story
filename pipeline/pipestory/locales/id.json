@@ -934,7 +934,10 @@
    "pause": "Jeda",
    "seek_to": "Loncat ke {time}",
    "speed": "Kecepatan",
-   "synced_failed": "Gagal memberi waktu pada kata: {error}"
+   "synced_failed": "Gagal memberi waktu pada kata: {error}",
+   "back_to_current": "Kembali ke posisi sekarang",
+   "expand": "Perbesar",
+   "collapse": "Perkecil"
   },
   "health": {
    "title": "Cek kesehatan",
@@ -1945,6 +1948,26 @@
    "text": "Setelah itu PipeStory mencatat dan menulis episodemu diam-diam dari baki, tanpa jendela. Kamu bisa mengubahnya kapan saja di Pengaturan, Aplikasi.",
    "yes": "Ya, nyalakan",
    "no": "Tidak, terima kasih"
+  },
+  "jobs": {
+   "title": "Pekerjaan latar belakang",
+   "none": "Tidak ada yang berjalan.",
+   "running": "{count} berjalan",
+   "dismiss": "Tutup",
+   "queued": "Antre",
+   "done": "Selesai",
+   "failed": "Gagal",
+   "transcribe": "Mentranskripsi catatan suara",
+   "retime": "Menyelaraskan kata",
+   "new_episode": "Membuat episode",
+   "voice_setup": "Mengunduh model suara",
+   "export": "Mengekspor",
+   "episode": "Membuat episode",
+   "sync": "Menyinkronkan",
+   "generic": "Bekerja ({cmd})",
+   "transcribing_inline": "Mentranskripsi…",
+   "finished": "{label}: selesai",
+   "failed_toast": "{label}: gagal"
   }
  },
  "souls": {

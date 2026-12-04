@@ -5,6 +5,7 @@
 import type { PauseScope } from "./pause";
 import type { Episode, IndexEntry, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
+import { trackJob } from "./jobs.svelte";
 import type {
   CloudPreview,
   CollectorState,
@@ -39,13 +40,16 @@ interface CliResult<T> {
  *  With `timeoutMs` the app stops the pipeline when it takes longer (0.15.1). */
 export async function cli<T>(args: string[], stdin?: string, timeoutMs?: number): Promise<{ code: number; data: T }> {
   if (!inTauri()) return mock.cli<T>(args, stdin);
-  const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null, timeoutMs: timeoutMs ?? null });
-  if (r.timed_out) throw new Error(t("ui.errors.timed_out", { s: Math.round((timeoutMs ?? 0) / 1000) }));
-  if (r.json === null) {
-    const msg = (r.stderr || r.stdout || "").trim() || t("ui.errors.stopped", { code: r.code });
-    throw new Error(msg);
-  }
-  return { code: r.code, data: r.json };
+  // Anything that takes more than a second shows up in the jobs list.
+  return trackJob(args, async () => {
+    const r = await invoke<CliResult<T>>("cli", { args, stdin: stdin ?? null, timeoutMs: timeoutMs ?? null });
+    if (r.timed_out) throw new Error(t("ui.errors.timed_out", { s: Math.round((timeoutMs ?? 0) / 1000) }));
+    if (r.json === null) {
+      const msg = (r.stderr || r.stdout || "").trim() || t("ui.errors.stopped", { code: r.code });
+      throw new Error(msg);
+    }
+    return { code: r.code, data: r.json };
+  }, 1000);
 }
 
 // ---------------------------------------------------------------- episodes --
@@ -65,7 +69,7 @@ export async function getEpisode(date: string): Promise<Episode> {
 
 /** Runs `pipestory episode --date D --voice V [--depth deep] --json`; resolves with the new episode. */
 export async function regenerate(date: string, voice: Voice, depth: "standard" | "deep" = "standard"): Promise<Episode> {
-  if (inTauri()) return invoke<Episode>("regenerate_episode", { date, voice, depth });
+  if (inTauri()) return trackJob(["regenerate", "--date", date], () => invoke<Episode>("regenerate_episode", { date, voice, depth }));
   throw new Error(t("ui.errors.needs_app"));
 }
 
@@ -282,18 +286,35 @@ export async function openDataFolder(): Promise<void> {
 }
 
 /** Long pipeline job with live output (one line per callback). */
-export async function runJob(args: string[], onLine: (line: string) => void): Promise<JobResult> {
-  if (!inTauri()) return mock.job(args, onLine);
-  const { listen } = await import("@tauri-apps/api/event");
-  const job = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const un = await listen<{ job: string; line: string }>("pipeline-output", (e) => {
-    if (e.payload.job === job) onLine(e.payload.line);
+export function runJob(args: string[], onLine: (line: string) => void): Promise<JobResult> {
+  return trackJob(args, async (h) => {
+    // `progress {"pct": 40, "what": "..."}` lines feed the jobs list (header pill, inline text).
+    const line = (l: string) => {
+      if (l.startsWith("progress ")) {
+        try {
+          const e = JSON.parse(l.slice(9)) as { pct?: number; what?: string };
+          h.progress({ pct: typeof e.pct === "number" ? e.pct : null, step: typeof e.what === "string" && /\s/.test(e.what) ? e.what : "" });
+        } catch { /* not JSON */ }
+      }
+      onLine(l);
+    };
+    let r: JobResult;
+    if (!inTauri()) r = await mock.job(args, line);
+    else {
+      const { listen } = await import("@tauri-apps/api/event");
+      const job = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const un = await listen<{ job: string; line: string }>("pipeline-output", (e) => {
+        if (e.payload.job === job) line(e.payload.line);
+      });
+      try {
+        r = await invoke<JobResult>("cli_stream", { job, args });
+      } finally {
+        un();
+      }
+    }
+    if (r.code !== 0) h.fail((r.stderr || "").trim() || t("ui.errors.stopped", { code: r.code }));
+    return r;
   });
-  try {
-    return await invoke<JobResult>("cli_stream", { job, args });
-  } finally {
-    un();
-  }
 }
 
 // ------------------------------------------------- 0.13 the owner's pictures --

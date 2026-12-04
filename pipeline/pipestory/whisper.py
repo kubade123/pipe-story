@@ -14,11 +14,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -181,7 +183,31 @@ def _low_priority() -> dict:
     return {"preexec_fn": lambda: os.nice(10)}
 
 
-def transcribe(home: Path, wav: Path, model: str, language: str | None = None, engine: str = "whisper.cpp") -> Transcript:
+_PCT = re.compile(rb"progress =\s*(\d+)%")
+
+
+def _run_whisper(cmd, cwd, env, progress):
+    """Run whisper.cpp, forwarding its `-pp` progress lines; returns an object with returncode and stderr."""
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, cwd=str(cwd), env=env, **_low_priority())
+    timer = threading.Timer(1800, p.kill)
+    timer.start()
+    tail: list[bytes] = []
+    try:
+        for line in p.stderr:  # type: ignore[union-attr]
+            m = _PCT.search(line)
+            if m:
+                if progress:
+                    progress(int(m.group(1)))
+            elif line.strip():
+                tail = (tail + [line])[-5:]
+        p.wait()
+    finally:
+        timer.cancel()
+    return subprocess.CompletedProcess(cmd, p.returncode, b"", b"".join(tail))
+
+
+def transcribe(home: Path, wav: Path, model: str, language: str | None = None, engine: str = "whisper.cpp", progress=None) -> Transcript:
+    """`progress(pct)` is called with 0-100 as whisper.cpp reports it (-pp)."""
     if engine == "fake":
         fake = wav.parent / (wav.name.split(".")[0] + ".fake-transcript.txt")
         text = fake.read_text(encoding="utf-8").strip() if fake.exists() else ""
@@ -192,11 +218,11 @@ def transcribe(home: Path, wav: Path, model: str, language: str | None = None, e
     out = Path(tempfile.mkdtemp(prefix="pipestory-stt-"))
     try:
         threads = str(max(1, (os.cpu_count() or 2) // 2))
-        cmd = [str(exe), "-m", str(mp), "-f", str(wav), "-l", language or "auto", "-ojf", "-of", str(out / "t"), "-np", "-t", threads]
+        cmd = [str(exe), "-m", str(mp), "-f", str(wav), "-l", language or "auto", "-ojf", "-of", str(out / "t"), "-np", "-pp", "-t", threads]
         env = dict(os.environ)
         if sys.platform != "win32":
             env["LD_LIBRARY_PATH"] = str(exe.parent) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-        r = subprocess.run(cmd, capture_output=True, timeout=1800, cwd=str(exe.parent), env=env, **_low_priority())
+        r = _run_whisper(cmd, exe.parent, env, progress)
         js = out / "t.json"
         if r.returncode != 0 or not js.exists():
             err = (r.stderr or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or ["no output"]

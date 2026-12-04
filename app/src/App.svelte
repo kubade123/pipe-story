@@ -21,6 +21,7 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import PauseBanner from "./lib/PauseBanner.svelte";
   import AutostartAsk from "./lib/AutostartAsk.svelte";
+  import Jobs from "./lib/Jobs.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
   import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
@@ -296,6 +297,7 @@
   </form>
   <span class="grow"></span>
   <button type="button" class="iconbtn only-narrow" data-action="search-open" aria-label={t("ui.nav.search")} onclick={() => { drawer = false; go("search"); }}><Icon name="search" /></button>
+  <Jobs />
   <button type="button" class="write" data-action="record" onclick={openNote}><Icon name="mic" size="sm" /><span class="lbl">{t("ui.app.record")}</span></button>
   <button type="button" class="iconbtn" data-pop aria-label={t("ui.nav.notifications")} aria-haspopup="true" aria-expanded={pop === "bell"}
     onclick={() => { pop = pop === "bell" ? "" : "bell"; markSeen(); }}><Icon name="bell" />{#if unread || upd.status?.available}<span class="dot"></span>{/if}</button>

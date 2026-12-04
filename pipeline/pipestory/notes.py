@@ -322,7 +322,8 @@ def process(home: Path, cfg: Config, d: date | None = None, log=print, progress=
                 continue
             progress({"what": "transcribing", "note_id": n["note_id"]})
             try:
-                t = whisper.transcribe(home, wav, model, vc.get("language") or n.get("language"), vc["engine"])
+                t = whisper.transcribe(home, wav, model, vc.get("language") or n.get("language"), vc["engine"],
+                                       progress=lambda pct, nid=n["note_id"]: progress({"what": "transcribing", "note_id": nid, "pct": pct}))
             except whisper.WhisperError as e:
                 res["errors"].append(f"{n['stem']}: {e}")
                 continue
