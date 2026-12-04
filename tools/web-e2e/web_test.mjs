@@ -201,7 +201,7 @@ async function desktopScreens(ctx, base, L, size) {
   await shot(p, "07-reader-commentary", L, size, ["The loss curve finally bent", t("ui.notes.voice_note")]);
   // 0.15 music: today's soundtrack (simulated songs in the demo day) and the songs of an act
   await p.evaluate(() => document.querySelector('[data-testid="soundtrack"]').scrollIntoView());
-  await shot(p, "07b-reader-soundtrack", L, size, [T("en", "story.md.soundtrack"), "Hati-Hati di Jalan", "Lofi Girl", T("en", "ui.episode.on_phone_short"),
+  await shot(p, "07b-reader-soundtrack", L, size, [t("story.md.soundtrack"), "Hati-Hati di Jalan", "Lofi Girl", t("ui.episode.on_phone_short"),
     [await visible(p, '[data-testid="track"]') === 5, "5 songs"], [await visible(p, '[data-testid="act-songs"]') >= 2, "songs under the acts"]]);
   // the episode told by the owner's own storyteller, written in Indonesian
   await nav("home");
@@ -209,7 +209,7 @@ async function desktopScreens(ctx, base, L, size) {
   await p.waitForSelector('[data-testid="episode"] h1');
   await shot(p, "08-reader-own-storyteller", L, size, ["Lagu untuk kamu yang masih melek jam satu", T("id", "ui.episode.told_by", { name: "Mbak Senja" }), "Sebelumnya di PipeStory"]);
   await p.evaluate(() => document.querySelector('[data-testid="soundtrack"]').scrollIntoView());
-  await shot(p, "08b-reader-soundtrack-id", L, size, [T("id", "story.md.soundtrack"), "Evaluasi", "Hindia", T("id", "ui.episode.on_phone_short")]);
+  await shot(p, "08b-reader-soundtrack-id", L, size, [t("story.md.soundtrack"), "Evaluasi", "Hindia", t("ui.episode.on_phone_short")]);
 
   // cast, library, looking back, notes
   if (narrow) { await p.click('[data-action="menu"]'); await p.waitForTimeout(250); }

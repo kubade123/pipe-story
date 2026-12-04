@@ -9,7 +9,7 @@
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import Soundtrack from "./Soundtrack.svelte";
   import { readMinutes, storytellerMark } from "./feed";
-  import { msg, t, tl, tm, type Msg } from "./i18n.svelte";
+  import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
   import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type NotesSource, type Photo, type Soul, type Voice } from "./types";
@@ -139,6 +139,9 @@
   let viewer: number | null = $state(null);
   let dropping = $state(false);
   let dropBeat: string | null = $state(null);
+  // lenses, the question, the owner's pictures and the soundtrack sit in a side panel; its labels
+  // follow the app's language (the lenses' own text and the question follow the story's)
+  const hasSide = $derived(!!(episode.lenses?.length || episode.question || episode.soundtrack?.tracks?.length || (ownPhotos && mine)));
   const actBeats = $derived(episode.beats.filter((b) => episode.acts.some((a) => a.beat_id === b.beat_id)));
   const actIds = $derived(new Set(actBeats.map((b) => b.beat_id)));
   const minePhotos = $derived((mine?.photos ?? []).map((p) => toPhoto(p, actBeats)));
@@ -301,213 +304,223 @@
     ondelete={ownPhotos && ph.kind === "mine" ? deleteMine : undefined} />
 {/snippet}
 
-<article class="col" class:armed class:dropping data-testid="episode" lang={episode.language ?? "en"} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
-  <header class="hero">
-    {#if castTags.length}
-      <div class="tags">{#each castTags as c (c.cast_id)}<button type="button" class="chip" onclick={() => oncast?.(c.cast_id)}>{c.name}</button>{/each}{#if episode.quiet_day}<span class="chip quiet">{S("ui.episode.quiet_day")}</span>{/if}</div>
-    {/if}
-    <div class="eyebrow"><b>{S("story.md.episode", { n: episode.episode_no })}</b> · {episode.date_label}{episode.quiet_day ? ` · ${S("ui.episode.quiet_day")}` : ""}</div>
-    {#if earlier.length}
-      <p class="onthisday" data-testid="onthisday">{t("ui.episode.on_this_day")}
-        {#each earlier as e, i (e.date)}{i ? ", " : ""}<button type="button" class="linkish" onclick={() => onnav?.(e.date)}>{t("ui.episode.years_ago", { count: e.years_ago ?? 1 })}, “{e.title}”</button>{/each}
-      </p>
-    {/if}
-    <h1>{episode.title}</h1>
-    <p class="dek">{episode.dek}</p>
-    <div class="byline">
-      <div class="avatar {mark.cls}" aria-hidden="true">{mark.letters}</div>
-      <div data-testid="byline"><b>{episode.soul ? S("ui.episode.told_by", { name: episode.soul.name }) : S("ui.episode.narrated", { voice: narrator })}</b><br />{t("ui.episode.read_time", { count: minutes })} · {episode.validation_status === "template" || !episode.model || episode.model === "template" ? S("ui.episode.by_template") : S("ui.episode.by_model", { model: episode.model })}</div>
-    </div>
-    {#if voices}
-      <div class="persona" role="group" aria-label={t("ui.episode.voice_group")}>
-        <span class="lbl" aria-hidden="true">{t("ui.episode.voice_group")}</span>
-        {#each VOICES as v (v.id)}
-          <button
-            type="button"
-            class="pill"
-            class:custom={v.custom}
-            data-voice={v.id}
-            aria-pressed={episode.voice === v.id}
-            disabled={busyVoice !== null}
-            onclick={() => episode.voice !== v.id && onvoice?.(v.id)}>{v.label}</button>
-        {/each}
-      </div>
-    {/if}
-    <div class="actionbar">
-      {#if !readMine}<button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
-        aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>{/if}
-      <button type="button" class="a" data-action="to-notes" onclick={toNotes}><Icon name="comment" size="sm" />{t("ui.episode.notes_link")}</button>
-      <span class="gap"></span>
-      {#if onvoice && voices && episode.can_go_deeper !== false && !episode.quiet_day}
-        <button type="button" class="a" data-action="go-deeper" disabled={busyVoice !== null} title={deep ? t("ui.episode.shorter_hint") : t("ui.episode.deeper_hint")}
-          onclick={() => onvoice?.(episode.voice, deep ? "standard" : "deep")}><Icon name={deep ? "minus" : "plus"} size="sm" />{deep ? t("ui.episode.shorter") : t("ui.episode.deeper")}</button>
+<article class="col ep" class:armed class:dropping data-testid="episode" lang={episode.language ?? "en"} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
+  <div class="ep-main">
+    <header class="hero">
+      {#if castTags.length}
+        <div class="tags">{#each castTags as c (c.cast_id)}<button type="button" class="chip" onclick={() => oncast?.(c.cast_id)}>{c.name}</button>{/each}{#if episode.quiet_day}<span class="chip quiet">{S("ui.episode.quiet_day")}</span>{/if}</div>
       {/if}
-      {#if onrecord}<button type="button" class="a" data-action="record-note" onclick={toNotes}><Icon name="mic" size="sm" />{t("ui.app.record")}</button>{/if}
-    </div>
-    {#if busyVoice}
-      <p class="notice" role="status">{busyDeeper ? t("ui.episode.deepening", { voice: busyLabel }) : t("ui.episode.rewriting", { voice: busyLabel })}</p>
-    {:else if error}
-      <p class="notice err" role="alert">{error}</p>
-    {:else if episode.validation_status === "template" && episode.fallback_reason}
-      <p class="notice">{t("ui.episode.template_notice", { reason: episode.fallback_reason })}</p>
-    {/if}
-  </header>
-
-  <section class="coldopen" aria-label={S("ui.episode.opening")}>
-    {#each hookParas as p, i (i)}<p>{p}</p>{/each}
-  </section>
-
-  <div class="prev">
-    <span class="eyebrow">{S("ui.episode.previously")}</span>
-    {episode.previously_on}
-  </div>
-
-  {#if episode.cast.length}
-    <div class="cast">
-      <div class="eyebrow">{S("story.md.starring")}</div>
-      <div class="cast-list">
-        {#each episode.cast as c (c.cast_id)}
-          {@const det = episode.cast_details?.[c.cast_id]}
-          {@const ic = castIcon(c.cast_id)}
-          <div class="role">
-            <span>{roleLabel(c.role, episode.language ?? "en")}</span>
-            <b>{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{c.name}</b>
-            {c.line}
-            {#if det?.appearances}<small>{S("story.md.appearances", { count: det.appearances })}</small>{/if}
-          </div>
-        {/each}
+      <div class="eyebrow"><b>{S("story.md.episode", { n: episode.episode_no })}</b> · {episode.date_label}{episode.quiet_day ? ` · ${S("ui.episode.quiet_day")}` : ""}</div>
+      {#if earlier.length}
+        <p class="onthisday" data-testid="onthisday">{t("ui.episode.on_this_day")}
+          {#each earlier as e, i (e.date)}{i ? ", " : ""}<button type="button" class="linkish" onclick={() => onnav?.(e.date)}>{t("ui.episode.years_ago", { count: e.years_ago ?? 1 })}, “{e.title}”</button>{/each}
+        </p>
+      {/if}
+      <h1>{episode.title}</h1>
+      <p class="dek">{episode.dek}</p>
+      <div class="byline">
+        <div class="avatar {mark.cls}" aria-hidden="true">{mark.letters}</div>
+        <div data-testid="byline"><b>{episode.soul ? S("ui.episode.told_by", { name: episode.soul.name }) : S("ui.episode.narrated", { voice: narrator })}</b><br />{t("ui.episode.read_time", { count: minutes })} · {episode.validation_status === "template" || !episode.model || episode.model === "template" ? S("ui.episode.by_template") : S("ui.episode.by_model", { model: episode.model })}</div>
       </div>
-    </div>
-  {/if}
+      {#if voices}
+        <div class="persona" role="group" aria-label={t("ui.episode.voice_group")}>
+          <span class="lbl" aria-hidden="true">{t("ui.episode.voice_group")}</span>
+          {#each VOICES as v (v.id)}
+            <button
+              type="button"
+              class="pill"
+              class:custom={v.custom}
+              data-voice={v.id}
+              aria-pressed={episode.voice === v.id}
+              disabled={busyVoice !== null}
+              onclick={() => episode.voice !== v.id && onvoice?.(v.id)}>{v.label}</button>
+          {/each}
+        </div>
+      {/if}
+      <div class="actionbar">
+        {#if !readMine}<button type="button" class="star" aria-pressed={stars.episode} data-testid="star-episode" onclick={() => toggleStar(null)}
+          aria-label={stars.episode ? t("ui.episode.unstar") : t("ui.episode.star_label")}>{stars.episode ? `★ ${t("ui.episode.proud")}` : `☆ ${t("ui.episode.star")}`}</button>{/if}
+        <button type="button" class="a" data-action="to-notes" onclick={toNotes}><Icon name="comment" size="sm" />{t("ui.episode.notes_link")}</button>
+        <span class="gap"></span>
+        {#if onvoice && voices && episode.can_go_deeper !== false && !episode.quiet_day}
+          <button type="button" class="a" data-action="go-deeper" disabled={busyVoice !== null} title={deep ? t("ui.episode.shorter_hint") : t("ui.episode.deeper_hint")}
+            onclick={() => onvoice?.(episode.voice, deep ? "standard" : "deep")}><Icon name={deep ? "minus" : "plus"} size="sm" />{deep ? t("ui.episode.shorter") : t("ui.episode.deeper")}</button>
+        {/if}
+        {#if onrecord}<button type="button" class="a" data-action="record-note" onclick={toNotes}><Icon name="mic" size="sm" />{t("ui.app.record")}</button>{/if}
+      </div>
+      {#if busyVoice}
+        <p class="notice" role="status">{busyDeeper ? t("ui.episode.deepening", { voice: busyLabel }) : t("ui.episode.rewriting", { voice: busyLabel })}</p>
+      {:else if error}
+        <p class="notice err" role="alert">{error}</p>
+      {:else if episode.validation_status === "template" && episode.fallback_reason}
+        <p class="notice">{t("ui.episode.template_notice", { reason: episode.fallback_reason })}</p>
+      {/if}
+    </header>
 
-  <div class="strip">
-    <div class="stats">
-      {#each episode.stats as s (s.label)}<div><b>{s.value}</b>{s.label}</div>{/each}
-    </div>
-    {#if episode.strip.length}<DayStrip strip={episode.strip} lang={episode.language ?? "en"} />{/if}
-    {#if episode.phone_top_apps?.length}
-      <div class="receipts phone-apps" aria-label={S("ui.episode.on_phone")}><span class="eyebrow">{S("ui.episode.on_phone")}</span>{#each episode.phone_top_apps as a (a.name)}{@const ic = nameIcon(a.name)}<span class="chip">{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{a.name} {a.time}</span>{/each}</div>
-    {/if}
-  </div>
+    <section class="coldopen" aria-label={S("ui.episode.opening")}>
+      {#each hookParas as p, i (i)}<p>{p}</p>{/each}
+    </section>
 
-  {#if episode.acts.length}
-    <section class="story" aria-label={S("ui.episode.acts")} bind:this={story}>
-      <div class="rail" aria-hidden="true"><i bind:this={fill}></i></div>
-      {#each episode.acts as act (act.beat_id)}
-        <article class="chapter" class:droptarget={dropBeat === act.beat_id} data-beat={act.beat_id}>
-          <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
-          <div class="body">
-            <div class="kicker">{act.kicker}
-              {#if !readMine}<button type="button" class="star" aria-pressed={stars.acts.includes(act.beat_id)} onclick={() => toggleStar(act.beat_id)}
-                aria-label={stars.acts.includes(act.beat_id) ? t("ui.episode.unstar_act", { heading: act.heading }) : t("ui.episode.star_act", { heading: act.heading })}>{stars.acts.includes(act.beat_id) ? "★" : "☆"}</button>{/if}
+    <div class="prev">
+      <span class="eyebrow">{S("ui.episode.previously")}</span>
+      {episode.previously_on}
+    </div>
+
+    {#if episode.cast.length}
+      <div class="cast">
+        <div class="eyebrow">{S("story.md.starring")}</div>
+        <div class="cast-list">
+          {#each episode.cast as c (c.cast_id)}
+            {@const det = episode.cast_details?.[c.cast_id]}
+            {@const ic = castIcon(c.cast_id)}
+            <div class="role">
+              <span>{roleLabel(c.role, episode.language ?? "en")}</span>
+              <b>{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{c.name}</b>
+              {c.line}
+              {#if det?.appearances}<small>{S("story.md.appearances", { count: det.appearances })}</small>{/if}
             </div>
-            <h2>{act.heading}</h2>
-            {#each act.paragraphs as p, i (i)}
-              <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>
-            {/each}
-            {#if allByBeat.get(act.beat_id)?.length}
-              <div class="photos">
-                {#each allByBeat.get(act.beat_id) ?? [] as ph, k (photoKey(ph))}{@render polaroid(ph, k + act.beat_id.length)}{/each}
-              </div>
-            {/if}
-            {#if act.receipts.length}
-              <div class="receipts">{#each act.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>
-            {/if}
-            {#if songsByBeat.get(act.beat_id)?.length}
-              <p class="playing" data-testid="act-songs"><Icon name="music" size="xs" /><span>{S("ui.episode.playing")}: {(songsByBeat.get(act.beat_id) ?? []).map((s) => `“${s.title}”${s.artist ? ` · ${s.artist}` : ""}`).join(", ")}</span></p>
-            {/if}
-          </div>
-        </article>
-      {/each}
-    </section>
-  {/if}
+          {/each}
+        </div>
+      </div>
+    {/if}
 
-  {#if episode.in_your_words?.length}
-    <section class="words" aria-label={S("story.md.in_your_words")} data-testid="in-your-words">
-      <h3 class="sect">{S("story.md.in_your_words")}</h3>
-      {#each episode.in_your_words as w, i (i)}
-        <figure class="own" data-source={w.source}>
-          <blockquote>“{w.quote}”</blockquote>
-          <figcaption>{w.reply}</figcaption>
-        </figure>
-      {/each}
-    </section>
-  {/if}
-
-  {#if episode.lenses?.length}
-    <section class="lenses" aria-label={S("story.md.lenses")} data-testid="lenses">
-      <h3 class="sect">{S("story.md.lenses")}</h3>
-      {#each episode.lenses as l (l.lens_id)}
-        <article class="lens" data-lens={l.lens_id}>
-          <div class="kicker">{S(`story.template.lens.labels.${l.lens_id}`)}</div>
-          <h2>{l.heading}</h2>
-          {#each l.paragraphs as p, i (i)}<p>{p}</p>{/each}
-          {#if l.guess}<p class="guess" data-testid="lens-guess"><b>{S("story.md.guess")}:</b> {l.guess}</p>{/if}
-          {#if l.receipts?.length}<div class="receipts">{#each l.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>{/if}
-        </article>
-      {/each}
-    </section>
-  {/if}
-
-  {#if episode.question}
-    <aside class="question" aria-label={S("story.md.question")} data-testid="question">
-      <div class="eyebrow">{S("story.md.question")}</div>
-      <p>{episode.question}</p>
-    </aside>
-  {/if}
-
-  {#if ownPhotos && mine}
-    <MyPhotosPanel data={mine} busy={photoBusy} status={tm(photoStatus)} error={tm(photoError)} {captioned}
-      onfiles={(f) => addFiles(f, "file")} onsuggest={addSuggestion} ondismiss={dismissSuggestion}
-      onrewrite={onvoice && voices ? () => { captioned = false; onvoice?.(episode.voice); } : undefined}>
-      {#snippet loose()}
-        {#if loosePhotos.length}<div class="photos">{#each loosePhotos as ph, k (photoKey(ph))}{@render polaroid(ph, k)}{/each}</div>{/if}
-      {/snippet}
-    </MyPhotosPanel>
-  {/if}
-
-  {#if dropping}<div class="dropnote" aria-hidden="true">{t("ui.photos.drop_here")}</div>{/if}
-  {#if viewer !== null && viewerPhotos.length}
-    <Lightbox photos={viewerPhotos} bind:index={viewer} date={episode.story_date} onclose={() => (viewer = null)} />
-  {/if}
-  {#if episode.soundtrack?.tracks?.length}<Soundtrack soundtrack={episode.soundtrack} lang={episode.language ?? "en"} />{/if}
-
-  <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
-
-  <aside class="next" aria-label={S("ui.episode.next_label")}>
-    <div class="eyebrow">{S("story.md.next")}</div>
-    <h3>{episode.next_time.heading}</h3>
-    <p>{episode.next_time.body}</p>
-    <div class="hand">{episode.next_time.prediction}</div>
-  </aside>
-
-  {#if episode.learned.length}
-    <aside class="notes" aria-label={S("story.md.learned")}>
-      <h3>{S("story.md.learned")}</h3>
-      <ul>{#each episode.learned as l, i (i)}<li>{l}</li>{/each}</ul>
-    </aside>
-  {/if}
-
-  {#if prev || next}
-    <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>
-      {#if prev}
-        <button type="button" class="prev" onclick={() => onnav?.(prev.id ?? prev.story_date)}>
-          <small>← {t("ui.episode.ep_date", { n: prev.episode_no, date: shortDate(prev.story_date) })}</small><span>{prev.title}</span>
-        </button>
+    <div class="strip">
+      <div class="stats">
+        {#each episode.stats as s (s.label)}<div><b>{s.value}</b>{s.label}</div>{/each}
+      </div>
+      {#if episode.strip.length}<DayStrip strip={episode.strip} lang={episode.language ?? "en"} />{/if}
+      {#if episode.phone_top_apps?.length}
+        <div class="receipts phone-apps" aria-label={S("ui.episode.on_phone")}><span class="eyebrow">{S("ui.episode.on_phone")}</span>{#each episode.phone_top_apps as a (a.name)}{@const ic = nameIcon(a.name)}<span class="chip">{#if ic}<img class="ico inl" src={ic} alt="" data-icon />{/if}{a.name} {a.time}</span>{/each}</div>
       {/if}
-      {#if next}
-        <button type="button" class="next" onclick={() => onnav?.(next.id ?? next.story_date)}>
-          <small>{t("ui.episode.ep_date", { n: next.episode_no, date: shortDate(next.story_date) })} →</small><span>{next.title}</span>
-        </button>
-      {/if}
-    </nav>
-  {/if}
-
-  <footer>
-    <div>
-      {S("story.md.footer", { date: episode.story_date })}{episode.coverage_pct != null ? ` · ${S("story.md.coverage", { pct: episode.coverage_pct })}` : ""} ·
-      {S("story.md.secrets", { n: episode.secrets_sent })} · {S("story.md.narrator", { model: episode.model ?? "", status: episode.validation_status })}{episode.soul ? ` · ${S("ui.episode.soul_version", { version: episode.soul.version, hash: episode.soul.hash })}` : ""}
     </div>
-    {#if episode.markdown_path}<div>{t("ui.episode.saved_to", { path: episode.markdown_path })}</div>{/if}
-  </footer>
+
+    {#if episode.acts.length}
+      <section class="story" aria-label={S("ui.episode.acts")} bind:this={story}>
+        <div class="rail" aria-hidden="true"><i bind:this={fill}></i></div>
+        {#each episode.acts as act (act.beat_id)}
+          <article class="chapter" class:droptarget={dropBeat === act.beat_id} data-beat={act.beat_id}>
+            <div class="when">{beatTime.get(act.beat_id) ?? ""}</div>
+            <div class="body">
+              <div class="kicker">{act.kicker}
+                {#if !readMine}<button type="button" class="star" aria-pressed={stars.acts.includes(act.beat_id)} onclick={() => toggleStar(act.beat_id)}
+                  aria-label={stars.acts.includes(act.beat_id) ? t("ui.episode.unstar_act", { heading: act.heading }) : t("ui.episode.star_act", { heading: act.heading })}>{stars.acts.includes(act.beat_id) ? "★" : "☆"}</button>{/if}
+              </div>
+              <h2>{act.heading}</h2>
+              {#each act.paragraphs as p, i (i)}
+                <p>{#each markPieces(p, act.highlights) as piece, j (j)}{#if piece.mark}<mark>{piece.text}</mark>{:else}{piece.text}{/if}{/each}</p>
+              {/each}
+              {#if allByBeat.get(act.beat_id)?.length}
+                <div class="photos">
+                  {#each allByBeat.get(act.beat_id) ?? [] as ph, k (photoKey(ph))}{@render polaroid(ph, k + act.beat_id.length)}{/each}
+                </div>
+              {/if}
+              {#if act.receipts.length}
+                <div class="receipts">{#each act.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>
+              {/if}
+              {#if songsByBeat.get(act.beat_id)?.length}
+                <p class="playing" data-testid="act-songs"><Icon name="music" size="xs" /><span>{S("ui.episode.playing")}: {(songsByBeat.get(act.beat_id) ?? []).map((s) => `“${s.title}”${s.artist ? ` · ${s.artist}` : ""}`).join(", ")}</span></p>
+              {/if}
+            </div>
+          </article>
+        {/each}
+      </section>
+    {/if}
+
+    {#if episode.in_your_words?.length}
+      <section class="words" aria-label={S("story.md.in_your_words")} data-testid="in-your-words">
+        <h3 class="sect">{S("story.md.in_your_words")}</h3>
+        {#each episode.in_your_words as w, i (i)}
+          <figure class="own" data-source={w.source}>
+            <blockquote>“{w.quote}”</blockquote>
+            <figcaption>{w.reply}</figcaption>
+          </figure>
+        {/each}
+      </section>
+    {/if}
+  </div>
+
+  {#if hasSide}
+    <!-- the day's extras, beside the story on wide windows (sticky, scrolls on its own), under the acts on narrow ones -->
+    <div class="ep-side" data-testid="episode-side">
+      {#if episode.lenses?.length}
+        <section class="lenses" aria-label={t("story.md.lenses")} data-testid="lenses">
+          <h3 class="sect">{t("story.md.lenses")}</h3>
+          {#each episode.lenses as l (l.lens_id)}
+            <details class="lens" data-lens={l.lens_id}>
+              <summary><span class="kicker">{t(`story.template.lens.labels.${l.lens_id}`)}</span><span class="lh">{l.heading}</span></summary>
+              {#each l.paragraphs as p, i (i)}<p>{p}</p>{/each}
+              {#if l.guess}<p class="guess" data-testid="lens-guess"><b>{t("story.md.guess")}:</b> {l.guess}</p>{/if}
+              {#if l.receipts?.length}<div class="receipts">{#each l.receipts as r (r)}<span class="chip">{r}</span>{/each}</div>{/if}
+            </details>
+          {/each}
+        </section>
+      {/if}
+
+      {#if episode.question}
+        <aside class="question" aria-label={t("story.md.question")} data-testid="question">
+          <div class="eyebrow">{t("story.md.question")}</div>
+          <p>{episode.question}</p>
+        </aside>
+      {/if}
+
+      {#if episode.soundtrack?.tracks?.length}<Soundtrack soundtrack={episode.soundtrack} lang={i18n.lang} />{/if}
+
+      {#if ownPhotos && mine}
+        <MyPhotosPanel data={mine} busy={photoBusy} status={tm(photoStatus)} error={tm(photoError)} {captioned}
+          onfiles={(f) => addFiles(f, "file")} onsuggest={addSuggestion} ondismiss={dismissSuggestion}
+          onrewrite={onvoice && voices ? () => { captioned = false; onvoice?.(episode.voice); } : undefined}>
+          {#snippet loose()}
+            {#if loosePhotos.length}<div class="photos">{#each loosePhotos as ph, k (photoKey(ph))}{@render polaroid(ph, k)}{/each}</div>{/if}
+          {/snippet}
+        </MyPhotosPanel>
+      {/if}
+
+    </div>
+  {/if}
+
+  <div class="ep-rest">
+    {#if dropping}<div class="dropnote" aria-hidden="true">{t("ui.photos.drop_here")}</div>{/if}
+    {#if viewer !== null && viewerPhotos.length}
+      <Lightbox photos={viewerPhotos} bind:index={viewer} date={episode.story_date} onclose={() => (viewer = null)} />
+    {/if}
+
+    <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
+
+    <aside class="next" aria-label={S("ui.episode.next_label")}>
+      <div class="eyebrow">{S("story.md.next")}</div>
+      <h3>{episode.next_time.heading}</h3>
+      <p>{episode.next_time.body}</p>
+      <div class="hand">{episode.next_time.prediction}</div>
+    </aside>
+
+    {#if episode.learned.length}
+      <aside class="notes" aria-label={S("story.md.learned")}>
+        <h3>{S("story.md.learned")}</h3>
+        <ul>{#each episode.learned as l, i (i)}<li>{l}</li>{/each}</ul>
+      </aside>
+    {/if}
+
+    {#if prev || next}
+      <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>
+        {#if prev}
+          <button type="button" class="prev" onclick={() => onnav?.(prev.id ?? prev.story_date)}>
+            <small>← {t("ui.episode.ep_date", { n: prev.episode_no, date: shortDate(prev.story_date) })}</small><span>{prev.title}</span>
+          </button>
+        {/if}
+        {#if next}
+          <button type="button" class="next" onclick={() => onnav?.(next.id ?? next.story_date)}>
+            <small>{t("ui.episode.ep_date", { n: next.episode_no, date: shortDate(next.story_date) })} →</small><span>{next.title}</span>
+          </button>
+        {/if}
+      </nav>
+    {/if}
+
+    <footer>
+      <div>
+        {S("story.md.footer", { date: episode.story_date })}{episode.coverage_pct != null ? ` · ${S("story.md.coverage", { pct: episode.coverage_pct })}` : ""} ·
+        {S("story.md.secrets", { n: episode.secrets_sent })} · {S("story.md.narrator", { model: episode.model ?? "", status: episode.validation_status })}{episode.soul ? ` · ${S("ui.episode.soul_version", { version: episode.soul.version, hash: episode.soul.hash })}` : ""}
+      </div>
+      {#if episode.markdown_path}<div>{t("ui.episode.saved_to", { path: episode.markdown_path })}</div>{/if}
+    </footer>
+  </div>
 </article>

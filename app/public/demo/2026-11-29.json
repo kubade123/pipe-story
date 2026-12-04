@@ -429,5 +429,29 @@
    "Tulus",
    "Mahalini"
   ]
- }
+ },
+ "lenses": [
+  {
+   "lens_id": "energy",
+   "heading": "The afternoon carried you",
+   "paragraphs": [
+    "The sharpest stretch was after lunch: 2h 50m in VS Code from 12:59, with model.py open the whole time."
+   ],
+   "guess": "Maybe the morning's plan only clicked once the coffee did.",
+   "receipts": [
+    "longest focus 2h 50m"
+   ]
+  },
+  {
+   "lens_id": "zoom_out",
+   "heading": "Zooming out",
+   "paragraphs": [
+    "Day 7 of the week, and the first one where the loss curve went the right way."
+   ],
+   "receipts": [
+    "6h on screen"
+   ]
+  }
+ ],
+ "question": "What made the comeback after lunch possible?"
 }

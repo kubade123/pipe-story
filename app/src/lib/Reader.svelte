@@ -70,5 +70,9 @@
   .story-col :global(.col) { max-width: none; }
   .publine { display: none; font-size: 13px; color: var(--ink-2); margin-top: 20px; }
   @media (max-width: 1199px) { .pub { display: none; } .publine { display: block; } }
+  /* the episode's side panel (lenses, question, soundtrack, pictures) sits right of the story from
+     1200 px; the season column needs 1400 px next to it */
+  @media (min-width: 1200px) { .story-col:has(:global(.ep-side)) { max-width: 1000px; } .reader:has(:global(.ep-side)) { gap: 32px; } .reader:has(:global(.ep-side)) .pub { width: 184px; } }
+  @media (max-width: 1399px) { .reader:has(:global(.ep-side)) .pub { display: none; } .reader:has(:global(.ep-side)) .publine { display: block; } }
   @media (max-width: 560px) { .reader { padding: 0 16px; } }
 </style>
