@@ -5,7 +5,7 @@
 import type { PauseScope } from "./pause";
 import type { Episode, IndexEntry, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
-import { trackJob } from "./jobs.svelte";
+import { trackJob } from "./jobsStore.svelte";
 import type {
   CloudPreview,
   CollectorState,

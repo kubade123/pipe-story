@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeArgs, jobFor, jobs, trackJob } from "../lib/jobs.svelte";
+import { describeArgs, jobFor, jobs, trackJob } from "../lib/jobsStore.svelte";
 
 describe("jobs", () => {
   it("names a retime by its note and tracks progress then done", async () => {
