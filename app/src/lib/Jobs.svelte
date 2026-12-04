@@ -1,7 +1,7 @@
 <script lang="ts">
   // The jobs pill in the header (expands to the list) and the toasts when a job ends.
   import { t } from "./i18n.svelte";
-  import { dismissJob, dismissToast, jobs, jobText } from "./jobs.svelte";
+  import { dismissJob, dismissToast, jobs, jobText } from "./jobsStore.svelte";
 
   let open = $state(false);
   const active = $derived(jobs.list.filter((j) => j.state === "queued" || j.state === "running"));

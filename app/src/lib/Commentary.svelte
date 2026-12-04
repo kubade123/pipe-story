@@ -5,7 +5,7 @@
   // pipeline writes the scrubbed transcript, mood, promises and corrections.
   import { onMount } from "svelte";
   import TranscriptPlayer from "./TranscriptPlayer.svelte";
-  import { jobFor } from "./jobs.svelte";
+  import { jobFor } from "./jobsStore.svelte";
   import {
     notesAddText, notesAddVoice, notesDelete, notesList, notesProcess, readNoteAudio, voiceSetup, voiceStatus, writeNoteAudio,
   } from "./api";

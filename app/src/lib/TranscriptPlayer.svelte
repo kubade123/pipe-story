@@ -6,7 +6,7 @@
   import { notesRetime, notesTranscript, readNoteAudio, writeNoteAudio } from "./api";
   import { fromBase64, mmss, toBase64, toWav16k } from "./audio";
   import { t } from "./i18n.svelte";
-  import { jobFor } from "./jobs.svelte";
+  import { jobFor } from "./jobsStore.svelte";
   import { activeWord, paragraphsOf, seekTime } from "./transcript";
   import type { Note, NoteTranscript, NotesSource } from "./types";
 
