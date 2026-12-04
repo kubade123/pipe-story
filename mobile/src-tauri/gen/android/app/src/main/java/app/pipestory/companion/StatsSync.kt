@@ -64,9 +64,47 @@ object StatsSync {
     for (k in plan.fetch) {
       File(store.statsDir, "$k.json").writeText(client.call("GET", "/v1/stats/$k", store.token, timeoutMs = 30_000).toString())
     }
+    val apps = linkedSetOf<String>()
+    val sites = linkedSetOf<String>()
+    // icons: the pages just fetched, or every stored page the first time (an update from before 0.21.2)
+    val scan = if (iconFile(store).exists()) plan.fetch else pages(remote).keys.filter { validKey(it) }
+    for (k in scan) collectIconNames(runCatching { JSONObject(File(store.statsDir, "$k.json").readText()) }.getOrNull(), apps, sites)
     plan.drop.filter { validKey(it) }.forEach { File(store.statsDir, "$it.json").delete() }
     File(store.statsDir, "index.json").writeText(JSONObject(remote.toString()).put("synced_ms", System.currentTimeMillis()).toString())
+    warmIcons(store, apps, emptySet(), sites)
     return plan.fetch.size
+  }
+
+  /** The apps (`keys`) and sites (`domain`) a Stats page lists: their icons are kept for offline. */
+  fun collectIconNames(node: Any?, apps: MutableSet<String>, sites: MutableSet<String>) {
+    when (node) {
+      is JSONObject -> {
+        node.optJSONArray("keys")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotEmpty() && it.length <= 200 }?.let { apps.add(it) } }
+        node.optString("domain", "").takeIf { it.isNotEmpty() && it.length <= 200 }?.let { sites.add(it) }
+        node.keys().forEach { collectIconNames(node.opt(it), apps, sites) }
+      }
+      is JSONArray -> for (i in 0 until node.length()) collectIconNames(node.opt(i), apps, sites)
+    }
+  }
+
+  /** The names an episode's photos show (`app`), for the same purpose. */
+  fun photoNames(episode: JSONObject, names: MutableSet<String>) {
+    val ph = episode.optJSONArray("photos") ?: return
+    for (i in 0 until ph.length()) ph.optJSONObject(i)?.optString("app", "")?.takeIf { it.isNotEmpty() && it.length <= 200 }?.let { names.add(it) }
+  }
+
+  /** Ask the PC for the icons not stored yet (30 at a time); the answers are kept in `icons.json`. Best effort. */
+  fun warmIcons(store: Store, apps: Set<String>, names: Set<String>, sites: Set<String>) {
+    if (apps.isEmpty() && names.isEmpty() && sites.isEmpty()) return
+    try {
+      val chunk = 30
+      val a = apps.toList().chunked(chunk); val n = names.toList().chunked(chunk); val s = sites.toList().chunked(chunk)
+      for (i in 0 until maxOf(a.size, n.size, s.size)) {
+        icons(store, JSONObject().put("apps", JSONArray(a.getOrElse(i) { emptyList() })).put("names", JSONArray(n.getOrElse(i) { emptyList() })).put("sites", JSONArray(s.getOrElse(i) { emptyList() })))
+      }
+    } catch (e: Exception) {
+      // icons are never needed to sync: the tiles stay
+    }
   }
 
   fun page(store: Store, key: String): JSONObject {

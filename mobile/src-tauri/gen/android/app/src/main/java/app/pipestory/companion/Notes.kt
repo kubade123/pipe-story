@@ -20,11 +20,15 @@ object Notes {
 
   private fun empty(date: String) = JSONObject().put("date", date).put("notes", JSONArray())
 
-  /** `{date}` -> `{date, notes: [...]}` (the PC when reachable, else the cached list, else none). */
-  fun list(store: Store, client: PinnedClient?, date: String): JSONObject {
+  /**
+   * `{date}` -> `{date, notes: [...]}`: the stored list first (the screens never wait for the PC);
+   * only with `refresh` (a sync) or when nothing is stored yet is the PC asked. A PC that cannot be
+   * reached keeps what is stored.
+   */
+  fun list(store: Store, client: PinnedClient?, date: String, refresh: Boolean = false): JSONObject {
     require(DATE.matches(date)) { "bad date" }
     val f = File(dir(store, date), "notes.json")
-    if (client != null) {
+    if (client != null && (refresh || !f.exists())) {
       try {
         f.writeText(client.call("GET", "/v1/episodes/$date/notes", store.token).toString())
       } catch (e: Exception) {
@@ -65,5 +69,28 @@ object Notes {
       f.writeBytes(bytes)
     }
     return JSONObject().put("mime", mime).put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+  }
+
+  /** After a sync: the day's notes, and each voice note's words and audio, kept on the phone. Best effort per note. */
+  fun prefetch(store: Store, client: PinnedClient, date: String, refresh: Boolean) {
+    val notes = try { list(store, client, date, refresh).optJSONArray("notes") } catch (e: Exception) { null } ?: return
+    for (i in 0 until notes.length()) {
+      val n = notes.optJSONObject(i) ?: continue
+      try {
+        val stem = n.optString("stem")
+        if (n.optBoolean("timed") && STEM.matches(stem) && !File(dir(store, date), "$stem.words.json").exists()) words(store, client, date, stem)
+        val audio = n.optString("audio")
+        if (audio.isNotEmpty() && !File(dir(store, date), audio).exists()) audio(store, client, date, audio)
+      } catch (e: Exception) {
+        // the app fetches it when the note is opened
+      }
+    }
+  }
+
+  /** Drop the audio of days older than `cutoff` (`yyyy-MM-dd`); the text and words are small and stay. */
+  fun trimAudio(store: Store, cutoff: String) {
+    File(store.episodesDir, "notes").listFiles()?.forEach { d ->
+      if (DATE.matches(d.name) && d.name < cutoff) d.listFiles()?.filter { AUDIO.matches(it.name) }?.forEach { it.delete() }
+    }
   }
 }

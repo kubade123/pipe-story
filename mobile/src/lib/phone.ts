@@ -210,7 +210,8 @@ const mock: PhoneState & { notes: unknown[] } = {
   queued_usage: 0,
   queued_notes: 0,
   last_sync_utc: previewPaired ? new Date(Date.now() - 12 * 60000).toISOString() : null,
-  last_error: null,
+  // `?paired&offline` previews the phone after a sync that could not reach the PC (the saved copy, as of)
+  last_error: previewPaired && new URLSearchParams(location.search).has("offline") ? "i18n:phone.err.unreachable" : null,
   recording: false,
   debug: true,
   version: "0.5.0",

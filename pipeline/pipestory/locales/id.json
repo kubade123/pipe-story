@@ -1979,6 +1979,7 @@
  },
  "phone": {
   "synced_with": "tersinkron dengan",
+  "stored_asof": "Tersimpan di ponsel ini, per {when}. PC-mu tidak terjangkau.",
   "all_episodes": "Semua episode",
   "add_note": "Tambah catatan ke episode ini",
   "tab": {

@@ -1984,6 +1984,7 @@
  },
  "phone": {
   "synced_with": "synced with",
+  "stored_asof": "Saved on this phone, as of {when}. Your PC could not be reached.",
   "all_episodes": "All episodes",
   "add_note": "Add a note to this episode",
   "tab": {
