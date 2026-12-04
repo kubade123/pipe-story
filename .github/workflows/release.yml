@@ -44,7 +44,6 @@ jobs:
           j=$(python3 tools/bump_version.py check-tag "$GITHUB_REF_NAME")
           echo "$j"
           for k in product version channel; do echo "$k=$(echo "$j" | python3 -c "import json,sys; print(json.load(sys.stdin)['$k'])")" >> "$GITHUB_OUTPUT"; done
-          for l in en id; do test -s "docs/releases/$GITHUB_REF_NAME.$l.md" || { echo "::error::docs/releases/$GITHUB_REF_NAME.$l.md is missing (release notes)"; exit 1; }; done
 
   desktop:
     name: desktop build + updater signature
@@ -204,6 +203,10 @@ jobs:
       CHANNEL: ${{ needs.meta.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the notes are made from the PR titles since the previous tag
+      - name: Release notes (written ones win; else made from the merged PR titles)
+        run: python3 tools/gen_release_notes.py "$TAG"
       - uses: actions/download-artifact@v4
         with:
           name: release-${{ needs.meta.outputs.product }}

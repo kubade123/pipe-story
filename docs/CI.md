@@ -20,25 +20,26 @@ run (a check that they still build); a tag push no longer also starts ci/android
 
 ## One-command release
 
+On your own machine (a checkout of `main`, push rights to `main`; a tag pushed by a user starts
+`release.yml`):
+
 ```sh
-gh workflow run release-now.yml -f bump=minor            # or: -f bump=patch  [-f channel=stable]
+python3 tools/release_now.py            # minor bump, preview channel
+python3 tools/release_now.py patch      # patch bump;  --stable, --dry-run also work
 ```
 
-First merge the release notes of both tags (`docs/releases/v<desktop>-preview.{en,id}.md`
-and `v<android>-android-preview.{en,id}.md`; the workflow stops early if they are missing).
-`release-now.yml` (run on `main`) then bumps desktop and Android with `tools/bump_version.py`,
-commits `Release desktop X / Android Y` to `main`, pushes the tags and starts `release.yml` on
-each tag. A tag pushed with the default `GITHUB_TOKEN` does **not** trigger `release.yml`, so
-the workflow dispatches it (`gh workflow run release.yml --ref <tag>`); with the secret
-`RELEASE_TOKEN` the tag push triggers it itself and no dispatch is made.
+It bumps desktop and Android with `tools/bump_version.py`, commits `Release desktop X / Android Y`,
+and pushes `main` and both tags (`vX-preview`, `vY-android-preview`). Release notes are optional:
+written `docs/releases/<tag>.{en,id}.md` are used; if missing, `release.yml` makes them from the
+merged PR titles since the previous tag of that product (`tools/gen_release_notes.py`, the same
+text for en and id).
 
-Pushing the bump to `main` needs a token that may bypass the required checks: `main` requires
-`ci-fast` and `android-fast` and the default `GITHUB_TOKEN` cannot pass them. Set the repository
-secret **`RELEASE_TOKEN`** (owner's fine-grained token: Contents + Actions write on this
-repository; `enforce_admins` is off, so an admin token may push). Without it the push is
-rejected and nothing is tagged.
-
-The live LLM evaluation is not in CI (it runs on the VPS on request, `tools/selftest.sh --live`).
+**Optional, needs a secret:** `gh workflow run release-now.yml -f bump=minor` does the same on
+GitHub, but only works if the repository secret `RELEASE_TOKEN` is set (a token that may push to
+`main`; `main` requires `ci-fast` and `android-fast`, which the default `GITHUB_TOKEN` cannot
+pass). A tag pushed with `GITHUB_TOKEN` does not trigger `release.yml`, so the workflow dispatches
+it (`gh workflow run release.yml --ref <tag>`); with `RELEASE_TOKEN` the tag push triggers it.
+Without the secret, use the script.
 
 ## Gates and the required checks
 
