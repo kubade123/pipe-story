@@ -256,8 +256,9 @@ object Sync {
 
   private fun refreshEpisodes(store: Store, client: PinnedClient): Int {
     val list = client.call("GET", "/v1/episodes", store.token).optJSONArray("episodes") ?: JSONArray()
-    File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
     var n = 0
+    val cutoff = Offline.cutoff(System.currentTimeMillis())
+    val names = linkedSetOf<String>()
     for (i in 0 until list.length()) {
       val entry = list.getJSONObject(i)
       val date = entry.optString("story_date")
@@ -266,12 +267,24 @@ object Sync {
       if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date) || !Regex("^\\d{4}-\\d{2}-\\d{2}(-p[2-9])?$").matches(id)) continue
       val f = File(store.episodesDir, "$id.json")
       val m = File(store.episodesDir, "$date.modes.json")
-      if (f.exists() && m.exists() && i >= KEEP_FRESH) continue
-      f.writeText(client.call("GET", "/v1/episodes/$id", store.token).toString())
-      refreshModes(store, client, date)
-      if (i < KEEP_FRESH) Photos.prefetch(store, client, date, JSONObject(f.readText()))
-      n++
+      val fresh = i < KEEP_FRESH
+      if (!(f.exists() && m.exists()) || fresh) {
+        f.writeText(client.call("GET", "/v1/episodes/$id", store.token).toString())
+        refreshModes(store, client, date)
+        n++
+      }
+      // 0.21.2 offline: the last 60 days keep their photos, notes and voice-note audio on the phone
+      if (date >= cutoff) {
+        val ep = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+        Photos.prefetch(store, client, date, ep, refresh = fresh)
+        Notes.prefetch(store, client, date, refresh = fresh)
+        StatsSync.photoNames(ep, names)
+      }
     }
+    // the list last: a sync that stops half way leaves the stored list (and its episodes) as they were
+    File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
+    StatsSync.warmIcons(store, emptySet(), names, emptySet())
+    Offline.trim(store)
     val newest = if (list.length() > 0) list.getJSONObject(0) else null
     if (newest != null && store.newestEpisode != null && newestId(newest) != store.newestEpisode) notifyEpisode(store, newest)
     store.newestEpisode = newest?.let { newestId(it) }

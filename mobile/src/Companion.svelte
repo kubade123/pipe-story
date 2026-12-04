@@ -20,7 +20,7 @@
   import PhoneStats from "./lib/PhoneStats.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
   import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
-  import { t } from "$shared/i18n.svelte";
+  import { fmtWhen, t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
   type Tab = "episodes" | "library" | "stats" | "note" | "sync" | "settings";
@@ -132,6 +132,7 @@
 </header>
 
 {#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
+{#if st?.paired && st.last_error && st.last_sync_utc}<p class="screen stored" role="status" data-testid="stored-asof">{t("phone.stored_asof", { when: fmtWhen(st.last_sync_utc) })}</p>{/if}
 {#if !reading}<PhoneUpdate kind="banner" />{/if}
 {#if st && !reading && anyPaused(st)}
   <div class="pausebar" role="status" aria-label={t("ui.pause.banner_label")} data-testid="pause-banner">

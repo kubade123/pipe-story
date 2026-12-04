@@ -21,10 +21,10 @@ object Photos {
   private fun dir(store: Store, date: String) = File(store.episodesDir, "photos/$date").apply { mkdirs() }
 
   /** `{date}` -> `{max, photos: [...]}` the owner's pictures (cached; the PC when reachable). */
-  fun list(store: Store, client: PinnedClient?, date: String): JSONObject {
+  fun list(store: Store, client: PinnedClient?, date: String, refresh: Boolean = false): JSONObject {
     require(DATE.matches(date)) { "bad date" }
     val f = File(dir(store, date), "mine.json")
-    if (client != null) {
+    if (client != null && (refresh || !f.exists())) {
       try {
         f.writeText(client.call("GET", "/v1/episodes/$date/photos", store.token).toString())
       } catch (e: Exception) {
@@ -56,7 +56,7 @@ object Photos {
   }
 
   /** After a sync: the first 12 pictures of one episode, best effort (the app fetches the rest on demand). */
-  fun prefetch(store: Store, client: PinnedClient, date: String, episode: JSONObject) {
+  fun prefetch(store: Store, client: PinnedClient, date: String, episode: JSONObject, refresh: Boolean = false) {
     try {
       var n = 0
       val shots = episode.optJSONArray("photos") ?: JSONArray()
@@ -66,7 +66,7 @@ object Photos {
         n++
         read(store, client, date, "shot", p.optString("image").removePrefix("shots/"))
       }
-      val mine = list(store, client, date).optJSONArray("photos") ?: JSONArray()
+      val mine = list(store, client, date, refresh).optJSONArray("photos") ?: JSONArray()
       for (i in 0 until mine.length()) {
         if (n >= MAX) break
         n++
@@ -74,6 +74,13 @@ object Photos {
       }
     } catch (e: Exception) {
       // best effort: opening the episode retries each picture
+    }
+  }
+
+  /** Drop the pictures of days older than `cutoff` (`yyyy-MM-dd`); they are fetched again when opened. */
+  fun trim(store: Store, cutoff: String) {
+    File(store.episodesDir, "photos").listFiles()?.forEach { d ->
+      if (DATE.matches(d.name) && d.name < cutoff) d.deleteRecursively()
     }
   }
 }

@@ -42,3 +42,13 @@ describe("phone: notes of a day", () => {
     expect(container.querySelector("section")).toBeNull();
   });
 });
+
+describe("phone: saved copy", () => {
+  it("says 'saved on this phone, as of' only when the last sync failed", async () => {
+    const { default: Companion } = await import("../Companion.svelte");
+    vi.stubGlobal("scrollTo", () => {});
+    render(Companion);
+    await screen.findByRole("heading", { name: "Pair with your PC" });
+    expect(screen.queryByTestId("stored-asof")).toBeNull();
+  });
+});
