@@ -2030,6 +2030,12 @@
    "text": "Catatan teks",
    "text_label": "Apa yang perlu diketahui cerita ini?",
    "text_ph": "Yang 95 menit itu makan siang bareng tim…",
+   "waiting": "Tersimpan di HP · menunggu PC",
+   "again": "Rekam lagi",
+   "pending": {
+    "one": "{count} catatan menunggu PC-mu",
+    "other": "{count} catatan menunggu PC-mu"
+   },
    "save_text": "Simpan catatan teks"
   },
   "pair": {

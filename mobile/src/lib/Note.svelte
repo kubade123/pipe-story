@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { defaultNoteDay, errText, recordCancel, recordStart, recordStop, saveNote, type PhoneState } from "./phone";
+  import { defaultNoteDay, errText, pendingNotes, recordCancel, recordStart, recordStop, saveNote, type PendingNote, type PhoneState } from "./phone";
   import { type Msg, msg, t, tm } from "$shared/i18n.svelte";
 
   let { state: st, onstate, forDay = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null } = $props();
@@ -9,7 +9,10 @@
   let text = $state("");
   let recording = $state(false);
   let seconds = $state(0);
-  let recorded: number | null = $state(null);
+  let recorded: { seconds: number; id: string } | null = $state(null);
+  let pending: PendingNote[] = $state([]);
+  const refresh = () => pendingNotes().then((l) => (pending = l)).catch(() => {});
+  $effect(() => { void st.queued_notes; refresh(); });
   let note = $state("");
   let ok: Msg | string = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -31,7 +34,11 @@
     clearInterval(timer);
     recording = false;
     try {
-      recorded = (await recordStop()).seconds;
+      // saved on the phone right now; the PC is not needed
+      const r = await recordStop(day);
+      recorded = { seconds: r.seconds, id: r.note_id };
+      onstate?.(r.state);
+      refresh();
     } catch (e) {
       note = errText(e);
     }
@@ -39,19 +46,22 @@
 
   async function cancel() {
     clearInterval(timer);
+    const id = recorded?.id;
     recording = false;
     recorded = null;
-    await recordCancel().catch(() => {});
+    const r = await recordCancel(id).catch(() => null);
+    if (r?.state) onstate?.(r.state);
+    refresh();
   }
 
-  async function save(kind: "text" | "voice") {
+  async function save() {
     note = ok = "";
     try {
-      const r = await saveNote(kind, day, text);
+      const r = await saveNote(day, text);
       onstate?.(r.state);
-      ok = st.paired ? msg("phone.note.saved_sync") : msg("phone.note.saved_local");
+      ok = msg("phone.note.waiting");
       text = "";
-      recorded = null;
+      refresh();
     } catch (e) {
       note = errText(e);
     }
@@ -76,9 +86,9 @@
         <button type="button" class="btn" onclick={cancel}>{t("phone.note.discard")}</button>
       </div>
     {:else if recorded !== null}
-      <p>{t("phone.note.recorded", { time: mmss(recorded) })}</p>
+      <p role="status" data-testid="saved-voice">{t("phone.note.recorded", { time: mmss(recorded.seconds) })} {t("phone.note.waiting")}</p>
       <div class="row">
-        <button type="button" class="btn primary" onclick={() => save("voice")}>{t("phone.note.save_voice")}</button>
+        <button type="button" class="btn primary" onclick={() => (recorded = null)}>{t("phone.note.again")}</button>
         <button type="button" class="btn" onclick={cancel}>{t("phone.note.discard")}</button>
       </div>
     {:else}
@@ -90,7 +100,15 @@
   <h2>{t("phone.note.text")}</h2>
   <label class="field" for="notetext">{t("phone.note.text_label")}</label>
   <textarea id="notetext" bind:value={text} placeholder={t("phone.note.text_ph")}></textarea>
-  <button type="button" class="btn primary block" data-action="save-text" disabled={!text.trim()} onclick={() => save("text")}>{t("phone.note.save_text")}</button>
+  <button type="button" class="btn primary block" data-action="save-text" disabled={!text.trim()} onclick={save}>{t("phone.note.save_text")}</button>
+  {#if pending.length}
+    <h2>{t("phone.note.pending", { count: pending.length })}</h2>
+    <ul class="card pending" data-testid="pending">
+      {#each pending as n (n.note_id)}
+        <li><strong>{n.story_date}</strong> · {n.kind === "voice" ? `${t("phone.note.voice")} ${mmss(n.duration_sec)}` : n.text}<br /><span class="hint">{t("phone.note.waiting")}</span></li>
+      {/each}
+    </ul>
+  {/if}
   {#if ok}<p class="ok" role="status">{tm(ok)}</p>{/if}
   {#if note}<p class="err" role="alert">{note}</p>{/if}
 </section>

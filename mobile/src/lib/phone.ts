@@ -137,10 +137,15 @@ export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
 export const recordStart = () => call<{ recording: boolean }>("recordStart");
-export const recordStop = () => call<{ seconds: number }>("recordStop");
-export const recordCancel = () => call<{ recording: boolean }>("recordCancel");
-export const saveNote = (kind: "text" | "voice", storyDate: string, text: string) =>
-  call<{ note_id: string; state: PhoneState }>("saveNote", { kind, story_date: storyDate, text });
+/** Stopping saves the voice note on the phone at once (queued for the PC; no PC needed). */
+export const recordStop = (storyDate: string) => call<{ seconds: number; note_id: string; state: PhoneState }>("recordStop", { story_date: storyDate });
+/** Drops the recording in progress, or (with `noteId`) a saved note the PC does not have yet. */
+export const recordCancel = (noteId?: string) => call<{ recording: boolean; state?: PhoneState }>("recordCancel", { note_id: noteId ?? "" });
+export const saveNote = (storyDate: string, text: string) =>
+  call<{ note_id: string; state: PhoneState }>("saveNote", { kind: "text", story_date: storyDate, text });
+/** Notes saved on the phone that the PC has not confirmed yet. */
+export interface PendingNote { note_id: string; kind: "text" | "voice"; story_date: string; recorded_utc: string; duration_sec: number; text: string }
+export const pendingNotes = () => call<{ notes: PendingNote[] }>("pendingNotes").then((r) => r.notes);
 export const requestNotifications = () => call<{ notifications: boolean }>("requestNotifications");
 export const setStrings = (strings: Record<string, string>) => call<{ ok: boolean }>("setStrings", { strings });
 
@@ -249,6 +254,7 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "syncNow":
       mock.last_sync_utc = new Date().toISOString();
       mock.queued_notes = 0;
+      mock.notes.length = 0;
       return { result: { sent_sessions: 0, sent_notes: 0, episodes: 1 }, state: st() } as T;
     case "episodes": {
       if (!mock.paired) return { episodes: [] } as T;
@@ -331,12 +337,19 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return { recording: true } as T;
     case "recordStop":
       mock.recording = false;
-      return { seconds: 12 } as T;
-    case "recordCancel":
+      mock.notes.push({ note_id: `v${mock.notes.length}`, kind: "voice", story_date: args.story_date, recorded_utc: new Date().toISOString(), duration_sec: 12, text: "" });
+      mock.queued_notes++;
+      return { seconds: 12, note_id: `v${mock.notes.length - 1}`, state: st() } as T;
+    case "recordCancel": {
       mock.recording = false;
-      return { recording: false } as T;
+      const i = (mock.notes as { note_id: string }[]).findIndex((n) => n.note_id === args.note_id);
+      if (i >= 0) { mock.notes.splice(i, 1); mock.queued_notes--; }
+      return { recording: false, state: st() } as T;
+    }
+    case "pendingNotes":
+      return { notes: structuredClone(mock.notes) } as T;
     case "saveNote":
-      mock.notes.push(args);
+      mock.notes.push({ note_id: `t${mock.notes.length}`, kind: "text", story_date: args.story_date, recorded_utc: new Date().toISOString(), duration_sec: 0, text: args.text });
       mock.queued_notes++;
       return { note_id: "n1", state: st() } as T;
     case "requestNotifications":

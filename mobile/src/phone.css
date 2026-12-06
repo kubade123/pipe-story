@@ -58,3 +58,5 @@ label.field { display: block; font-size: 13.5px; font-weight: 500; color: var(--
 /* the polaroids keep their text inside the frame on narrow screens */
 .polaroid { width: min(100%, 230px); }
 .stored { font-size: .78rem; color: var(--ink-2); margin: 4px 0 8px; }
+.pending { list-style: none; margin: 0 0 1rem; }
+.pending li { padding: .4rem 0; }

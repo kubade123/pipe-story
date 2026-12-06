@@ -38,8 +38,10 @@ import java.util.concurrent.Executors
 class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   private val store = Store(activity)
   private val bg = Executors.newSingleThreadExecutor()
+  // Recording and saving notes use only the phone's own storage. They get their own thread so
+  // they never wait behind a sync that is still trying to reach a PC that is switched off.
+  private val local = Executors.newSingleThreadExecutor()
   private val recorder = NoteRecorder(activity)
-  private var lastRecording: Pair<File, Int>? = null
 
   init {
     Sync.storeContext = activity.applicationContext
@@ -49,8 +51,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Nudge.schedule(activity)
   }
 
-  private fun work(invoke: Invoke, f: () -> JSONObject) {
-    bg.execute {
+  private fun work(invoke: Invoke, ex: java.util.concurrent.Executor = bg, f: () -> JSONObject) {
+    ex.execute {
       try {
         invoke.resolve(JSObject(f().toString()))
       } catch (e: SyncException) {
@@ -99,7 +101,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun state(invoke: Invoke) = work(invoke) { state() }
+  fun state(invoke: Invoke) = work(invoke, local) { state() }
 
   private fun needsLocalNetwork(): Boolean =
     Build.VERSION.SDK_INT >= 37 && getPermissionState("localNetwork") != PermissionState.GRANTED
@@ -380,44 +382,43 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     else invoke.reject(I18n.msg("no_mic"))
   }
 
-  private fun startRecording(invoke: Invoke) = work(invoke) {
-    lastRecording?.first?.delete()
-    lastRecording = null
+  private fun startRecording(invoke: Invoke) = work(invoke, local) {
     recorder.start(store.notesDir)
     JSONObject().put("recording", true)
   }
 
+  /** `{story_date}`: stops and saves at once into the offline queue (nothing waits for the PC). */
   @Command
-  fun recordStop(invoke: Invoke) = work(invoke) {
-    val r = recorder.stop() ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
-    lastRecording = r
-    JSONObject().put("seconds", r.second)
+  fun recordStop(invoke: Invoke) = work(invoke, local) {
+    val day = invoke.getArgs().optString("story_date", "")
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
+    val (f, s) = recorder.stop() ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
+    val id = Sync.queueNote(store, "voice", day, null, f, s)
+    if (store.paired) bg.execute { Sync.run(activity) }
+    JSONObject().put("seconds", s).put("note_id", id).put("state", state())
   }
 
+  /** `{note_id?}`: drop the recording in progress, or a saved note that has not reached the PC yet. */
   @Command
-  fun recordCancel(invoke: Invoke) = work(invoke) {
+  fun recordCancel(invoke: Invoke) = work(invoke, local) {
     recorder.cancel()
-    lastRecording?.first?.delete()
-    lastRecording = null
-    JSONObject().put("recording", false)
+    invoke.getArgs().optString("note_id", "").takeIf { it.isNotEmpty() }?.let { Sync.dropQueuedNote(store, it) }
+    JSONObject().put("recording", false).put("state", state())
   }
 
-  /** `{kind: "text"|"voice", story_date, text?}`: queued, then synced. */
+  /** The notes saved on the phone and not yet confirmed by the PC. */
   @Command
-  fun saveNote(invoke: Invoke) = work(invoke) {
+  fun pendingNotes(invoke: Invoke) = work(invoke, local) { JSONObject().put("notes", Sync.pendingNotes(store)) }
+
+  /** `{story_date, text}`: a text note, queued, then synced. */
+  @Command
+  fun saveNote(invoke: Invoke) = work(invoke, local) {
     val a = invoke.getArgs()
-    val kind = a.optString("kind", "text")
     val day = a.optString("story_date", "")
     require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
-    val id = if (kind == "voice") {
-      val (f, s) = lastRecording ?: throw IllegalArgumentException(I18n.msg("record_first"))
-      lastRecording = null
-      Sync.queueNote(store, "voice", day, a.optString("text", "").ifBlank { null }, f, s)
-    } else {
-      val t = a.optString("text", "").trim()
-      require(t.isNotEmpty()) { I18n.msg("empty_note") }
-      Sync.queueNote(store, "text", day, t.take(5000), null, null)
-    }
+    val t = a.optString("text", "").trim()
+    require(t.isNotEmpty()) { I18n.msg("empty_note") }
+    val id = Sync.queueNote(store, "text", day, t.take(5000), null, null)
     if (store.paired) bg.execute { Sync.run(activity) }
     JSONObject().put("note_id", id).put("state", state())
   }
