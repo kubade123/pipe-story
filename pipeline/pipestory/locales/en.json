@@ -2038,6 +2038,12 @@
    "text": "Text note",
    "text_label": "What should the story know?",
    "text_ph": "The 95 minutes was lunch with the team…",
+   "waiting": "Saved on phone · waiting for PC",
+   "again": "Record another",
+   "pending": {
+    "one": "{count} note waiting for your PC",
+    "other": "{count} notes waiting for your PC"
+   },
    "save_text": "Save text note"
   },
   "pair": {

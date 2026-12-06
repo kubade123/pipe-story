@@ -45,7 +45,7 @@ describe("phone companion screens (in-browser stand-in)", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Note" }));
     await fireEvent.input(screen.getByLabelText("What should the story know?"), { target: { value: "Lunch with the team." } });
     await fireEvent.click(screen.getByRole("button", { name: "Save text note" }));
-    expect(await screen.findByText(/goes to your PC with the next sync/)).toBeTruthy();
+    expect(await screen.findByText(/waiting for PC/)).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     expect(screen.getByTestId("queued").textContent).toContain("1 note");

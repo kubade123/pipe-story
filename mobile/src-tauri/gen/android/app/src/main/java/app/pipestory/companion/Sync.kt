@@ -345,6 +345,28 @@ object Sync {
     return id
   }
 
+  /** Notes waiting for the PC, oldest first (the audio stays on the phone until the PC has it). */
+  fun pendingNotes(store: Store): JSONArray {
+    val out = JSONArray()
+    for (f in store.queued("note")) {
+      val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+      out.put(JSONObject().put("note_id", n.optString("note_id")).put("kind", n.optString("kind"))
+        .put("story_date", n.optString("story_date")).put("recorded_utc", n.optString("recorded_utc"))
+        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", "").take(200)))
+    }
+    return out
+  }
+
+  /** Discard a note the owner just made, if the PC does not have it yet. */
+  fun dropQueuedNote(store: Store, id: String) {
+    for (f in store.queued("note")) {
+      val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+      if (n.optString("note_id") != id) continue
+      n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it).delete() }
+      f.delete()
+    }
+  }
+
   // -------------------------------------------------------------- self-test --
 
   /**
