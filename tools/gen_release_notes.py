@@ -43,7 +43,7 @@ def main(tag: str) -> int:
         return 0
     prev = previous(tag)
     rng = f"{prev}..HEAD" if prev else "HEAD"
-    subs = [s for s in git("log", "--first-parent", "--format=%s", rng).splitlines() if s and not s.startswith("Release desktop")]
+    subs = [s for s in git("log", "--first-parent", "--format=%s", rng).splitlines() if s and not s.startswith(("Release desktop", "Release Android"))]
     subs = [re.sub(r"\s*\(#\d+\)$", "", s) for s in subs][:30]
     body = "\n".join(f"- {s}" for s in subs) or "- Small fixes and improvements."
     text = f"# {tag}: what changed\n{body}\n"

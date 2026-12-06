@@ -12,7 +12,8 @@ name: android
 #     plus the APK build, the emulator e2e, the update e2e and the release cold starts (API 26 + 16 KB on
 #     labelled pull requests and nightly, all six on release/** and manual runs).
 #     Result: the commit status "android/full" (informational, not required).
-# Pipeline-only and docs-only pull requests build nothing here.
+# Only changes to mobile/ or the files the phone UI shares (app/src/lib, demo data, locales, the sync
+# module) run anything here; desktop-only, pipeline-only and docs-only pull requests pass "android-fast" empty.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -64,7 +65,13 @@ jobs:
           filters: |
             android:
               - 'mobile/**'
-              - 'app/**'
+              - 'app/src/lib/**'
+              - 'app/src/app.css'
+              - 'app/src/test/fixture-episode.json'
+              - 'app/public/demo/**'
+              - 'app/src-tauri/src/sync/**'
+              - 'app/package*.json'
+              - 'pipeline/pipestory/locales/**'
               - 'tools/android-e2e/**'
               - '.github/workflows/android.yml'
               - '.github/actions/android-emulator-deps/**'

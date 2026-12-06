@@ -111,3 +111,12 @@ def test_release_notes_that_exist_are_well_formed():
         assert idn.is_file(), f"{en.name} has no Indonesian twin"
         n = rf.read_notes(str(en.with_name(en.name[: -len(".en.md")])))
         assert n.get("en") and n.get("id"), f"{en.name} / {idn.name} must not be empty"
+
+
+def test_release_now_only_releases_what_changed():
+    import release_now as rn
+
+    assert rn.affected(["mobile/src/App.svelte"]) == {"android"}
+    assert rn.affected(["app/src-tauri/src/main.rs", "pipeline/pipestory/x.py"]) == {"desktop"}
+    assert rn.affected(["app/src/lib/ui.svelte"]) == {"desktop", "android"}
+    assert rn.affected(["docs/CI.md", "tools/ci/gate.py", ".github/workflows/ci.yml"]) == set()
