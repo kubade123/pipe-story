@@ -43,7 +43,8 @@ def shots_dir(home: Path, d: date | str) -> Path:
 
 
 def shot_cfg(cfg: Config) -> dict:
-    s = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
+    s = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only",
+         "keep_unchosen_days": 0, "keep_chosen_days": 0}
     s.update(getattr(cfg, "screenshots", None) or {})
     return s
 
@@ -183,8 +184,8 @@ def photo_entries(home: Path, cfg: Config, d: date, beats: list[dict], acts: lis
 
 def prune_unchosen(home: Path, cfg: Config, d: date, chosen_ids: set[str]) -> int:
     """After the episode of a finished day: delete the candidates not chosen."""
-    if d >= cfg.clock.today():
-        return 0
+    if d >= cfg.clock.today() or int(shot_cfg(cfg).get("keep_unchosen_days") or 0) > 0:
+        return 0  # Settings > Storage: keep them N days (storage.sweep_screenshots deletes them later)
     n = 0
     for s in scan(home, d):
         if s["shot_id"] in chosen_ids:

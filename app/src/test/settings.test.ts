@@ -59,6 +59,10 @@ const api = vi.hoisted(() => ({
   listEpisodes: vi.fn(),
   runJob: vi.fn(),
   pickSources: vi.fn(),
+  storageInfo: vi.fn(),
+  storageMove: vi.fn(),
+  storageDeleteOld: vi.fn(),
+  pickFolder: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -74,7 +78,71 @@ beforeEach(() => {
   api.collector.mockResolvedValue({ running: false, exe: "pipestory-collector.exe", log: "collector.log" });
   api.listEpisodes.mockResolvedValue([{ story_date: "2026-11-27" }]);
   api.onAppEvent.mockResolvedValue(() => {});
+  api.storageInfo.mockResolvedValue({ ...storageInfo });
   api.pickSources.mockResolvedValue({ apps: { recorded: [{ key: "chrome.exe", name: "Chrome", week_sec: 7800, total_sec: 9000 }], installed: [], phone: [] }, sites: [], busy: false, days: 90 });
+});
+
+const storageInfo = {
+  home: "C:\\Users\\you\\AppData\\Local\\PipeStory", default_home: "C:\\Users\\you\\AppData\\Local\\PipeStory", fixed_by_env: false, previous: "",
+  usage: { raw: 412_000_000, audio: 96_500_000, shots_chosen: 58_200_000, shots_unchosen: 231_000_000, total: 1_030_000_000 }, free: 182_000_000_000,
+  retention: { raw_days: 30, audio_days: 30, unchosen_days: 0, chosen_days: 0 },
+};
+
+describe("Settings > Storage", () => {
+  it("shows the folder, the retention numbers and the space each uses; saves a changed number", async () => {
+    api.configSave.mockResolvedValue({ ok: true, errors: {} });
+    render(Settings, { tab: "storage" });
+    expect(((await screen.findByTestId("storage-home")) as HTMLInputElement).value).toContain("PipeStory");
+    await waitFor(() => expect(screen.getByTestId("storage-keep").textContent).toContain("412 MB used"));
+    expect(screen.getByTestId("storage-folder").textContent).toContain("1.0 GB used · 182.0 GB free");
+    expect((document.getElementById("st-raw") as HTMLInputElement).value).toBe("30");
+    expect((document.getElementById("v-keep") as HTMLInputElement).value).toBe("30");
+    expect((document.getElementById("st-un") as HTMLInputElement).value).toBe("0");
+    expect((document.getElementById("st-ch") as HTMLInputElement).value).toBe("0");
+    await fireEvent.input(document.getElementById("st-ch")!, { target: { value: "90" } });
+    await fireEvent.change(document.getElementById("st-ch")!);
+    await waitFor(() => expect(api.configSave).toHaveBeenCalled());
+    expect(api.configSave.mock.calls[0][0].screenshots.keep_chosen_days).toBe(90);
+  });
+
+  it("moves the folder, then offers to delete the old one", async () => {
+    api.storageMove.mockResolvedValue({ ok: true, home: "D:\\PipeStory" });
+    render(Settings, { tab: "storage" });
+    await screen.findByTestId("storage-home");
+    await fireEvent.click(screen.getByRole("button", { name: "Move data folder…" }));
+    await fireEvent.input(document.getElementById("st-target")!, { target: { value: "D:\\PipeStory" } });
+    api.storageInfo.mockResolvedValue({ ...storageInfo, home: "D:\\PipeStory", previous: storageInfo.home });
+    await fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(api.storageMove).toHaveBeenCalledWith("D:\\PipeStory"));
+    expect((await screen.findByTestId("storage-note")).textContent).toContain("Moved to D:\\PipeStory");
+    expect((screen.getByTestId("storage-home") as HTMLInputElement).value).toBe("D:\\PipeStory");
+    api.storageDeleteOld.mockResolvedValue({ ok: true });
+    api.storageInfo.mockResolvedValue({ ...storageInfo, home: "D:\\PipeStory", previous: "" });
+    const del = screen.getByRole("button", { name: "Delete old folder" });
+    await fireEvent.click(del);
+    expect(api.storageDeleteOld).not.toHaveBeenCalled(); // asks first
+    await fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    await waitFor(() => expect(api.storageDeleteOld).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId("storage-old")).toBeNull());
+  });
+
+  it("says why a folder was refused and keeps the old one", async () => {
+    api.storageMove.mockResolvedValue({ ok: false, error: "That folder is not empty. Choose an empty or new folder." });
+    render(Settings, { tab: "storage" });
+    await screen.findByTestId("storage-home");
+    await fireEvent.click(screen.getByRole("button", { name: "Move data folder…" }));
+    await fireEvent.input(document.getElementById("st-target")!, { target: { value: "D:\\Docs" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect((await screen.findByTestId("storage-error")).textContent).toContain("Not moved: That folder is not empty");
+    expect(screen.queryByTestId("storage-old")).toBeNull();
+  });
+
+  it("cannot move a folder that PIPESTORY_HOME sets", async () => {
+    api.storageInfo.mockResolvedValue({ ...storageInfo, fixed_by_env: true });
+    render(Settings, { tab: "storage" });
+    expect(await screen.findByTestId("storage-env")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Move data folder…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe("Settings", () => {

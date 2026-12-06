@@ -5,7 +5,7 @@
 import type { PauseScope } from "./pause";
 import type { Episode, IndexEntry, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
-import { trackJob } from "./jobsStore.svelte";
+import { startJob, trackJob } from "./jobsStore.svelte";
 import type {
   CloudPreview,
   CollectorState,
@@ -283,6 +283,50 @@ export async function dataFolder(): Promise<string> {
 
 export async function openDataFolder(): Promise<void> {
   if (inTauri()) await invoke("open_data_folder");
+}
+
+// ------------------------------------------------------ Settings > Storage --
+
+export interface StorageInfo {
+  home: string;
+  default_home: string;
+  fixed_by_env: boolean;
+  /** the folder before the last move; "Delete old folder" removes it */
+  previous: string;
+  usage: { raw: number; audio: number; shots_chosen: number; shots_unchosen: number; total: number };
+  free: number;
+  retention: { raw_days: number; audio_days: number; unchosen_days: number; chosen_days: number };
+}
+
+export const storageInfo = async () => (await cli<StorageInfo>(["storage", "info"])).data;
+export const storageDeleteOld = async () => (await cli<{ ok: boolean; error?: string }>(["storage", "delete-old"])).data;
+
+/** The Windows folder picker; null when cancelled (or in a browser, where the path is typed). */
+export async function pickFolder(): Promise<string | null> {
+  return inTauri() ? invoke<string | null>("pick_folder") : null;
+}
+
+/** Moves the data folder; the app stops tracking and phone sync, copies, checks, switches and
+ *  starts them again. Shows in the jobs list with the copy's progress. */
+export async function storageMove(target: string): Promise<{ ok: boolean; home?: string; error?: string }> {
+  const h = startJob(t("ui.storage.moving"), "storage-move");
+  let un = () => {};
+  try {
+    let r: { ok: boolean; home?: string; error?: string };
+    if (!inTauri()) r = await mock.storageMove(target, (pct) => h.progress({ pct }));
+    else {
+      const { listen } = await import("@tauri-apps/api/event");
+      un = await listen<number>("storage-progress", (e) => h.progress({ pct: e.payload }));
+      r = await invoke<{ ok: boolean; home?: string; error?: string }>("storage_move", { target });
+    }
+    if (r.ok) h.done(); else h.fail(r.error ?? "");
+    return r;
+  } catch (e) {
+    h.fail(e);
+    throw e;
+  } finally {
+    un();
+  }
 }
 
 /** Long pipeline job with live output (one line per callback). */

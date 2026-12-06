@@ -247,6 +247,7 @@ async function desktopScreens(ctx, base, L, size) {
   // settings: every tab
   const TABS = { profile: ["ui.settings.profile.name", "ui.settings.row.jokes"], storytellers: ["ui.settings.day.voice", "ui.souls.new", "Mbak Senja"], privacy: ["ui.settings.privacy.apps", "ui.settings.row.leaves"],
     capture: ["ui.settings.shots.legend", "ui.settings.voice.legend", "ui.settings.row.meetings"], music: ["ui.music.legend", "ui.music.pc", "ui.music.phone", "ui.music.counts_music", "ui.music.show_story"], phone: [`[fieldset]${T(L, "ui.phone.legend")}`], ai: ["ui.storyteller.provider.ollama", "ui.storyteller.test"],
+    storage: ["ui.storage.folder", "ui.storage.keep", "ui.storage.shots_chosen"],
     app: ["ui.language.app", "ui.settings.row.theme", "ui.settings.app.autostart"], advanced: ["ui.settings.folders", "ui.settings.row.toml_only", "ui.health.title"] };
   await nav("settings");
   await p.waitForSelector('[data-stab="profile"]');

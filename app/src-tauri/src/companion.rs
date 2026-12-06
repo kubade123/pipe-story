@@ -63,7 +63,7 @@ pub struct Companion {
 }
 
 impl Companion {
-    fn start(&self) -> Result<(), String> {
+    pub(crate) fn start(&self) -> Result<(), String> {
         let mut svc = self.service.lock().map_err(|e| e.to_string())?;
         if svc.is_none() {
             let r = sync::Service::start(sync::Options {
@@ -77,7 +77,11 @@ impl Companion {
         Ok(())
     }
 
-    fn stop(&self) {
+    pub(crate) fn is_running(&self) -> bool {
+        self.service.lock().map(|s| s.is_some()).unwrap_or(false)
+    }
+
+    pub(crate) fn stop(&self) {
         if let Ok(mut svc) = self.service.lock() {
             if let Some(s) = svc.take() {
                 s.stop();

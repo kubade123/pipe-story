@@ -705,6 +705,19 @@
     "one": "{count} model offered by {url}",
     "other": "{count} models offered by {url}"
    }
+  },
+  "storage": {
+   "env": "The data folder is set by the PIPESTORY_HOME setting of this computer, so it cannot be moved from here.",
+   "absolute": "Choose a full folder path, like D:\\PipeStory.",
+   "inside": "The new folder cannot be inside the current data folder.",
+   "contains": "The new folder cannot contain the current data folder.",
+   "not_folder": "That path is a file, not a folder.",
+   "not_empty": "That folder is not empty. Choose an empty or new folder.",
+   "not_writable": "PipeStory cannot write to that folder. Choose another one.",
+   "no_space": "Not enough free space there: {need} needed, {free} free.",
+   "verify_count": "The copy has {got} files but {want} were expected. Nothing was changed.",
+   "verify_size": "The copy of {file} does not match the original. Nothing was changed.",
+   "no_old": "There is no old folder to delete."
   }
  },
  "ui": {
@@ -1127,7 +1140,8 @@
     "ai": "AI",
     "app": "App",
     "advanced": "Advanced",
-    "music": "Music"
+    "music": "Music",
+    "storage": "Storage"
    },
    "tabs": "Settings sections",
    "autosave": "Changes save as you make them. Rows with › open their own page.",
@@ -1215,7 +1229,6 @@
     "toml_hint": "Rarely changed. Edit the file in Notepad; Settings reads it again when you open it.",
     "toml_poll": "How often the recorder looks (seconds)",
     "toml_idle": "Idle after (seconds without input)",
-    "toml_retention": "Raw events kept for (days)",
     "toml_max_minutes": "Longest voice note (minutes)"
    }
   },
@@ -1973,6 +1986,43 @@
    "transcribing_inline": "Transcribing…",
    "finished": "{label}: done",
    "failed_toast": "{label}: failed"
+  },
+  "storage": {
+   "title": "Storage",
+   "hint": "Where PipeStory keeps its data, and how long each kind is kept.",
+   "folder": "Data folder",
+   "folder_hint": "Everything PipeStory records and writes lives here.",
+   "size": "{size} used · {free} free on this drive",
+   "move": "Move data folder…",
+   "move_to": "New folder",
+   "move_ph": "D:\\PipeStory",
+   "browse": "Browse…",
+   "move_go": "Move",
+   "move_cancel": "Cancel",
+   "move_note": "PipeStory pauses tracking and phone sync, copies everything, checks the copy, then switches and starts again. The old folder stays until you delete it.",
+   "moving": "Moving the data folder",
+   "moved": "Moved to {path}. The old folder is still there.",
+   "move_failed": "Not moved: {error}",
+   "fixed_by_env": "This folder is set by the PIPESTORY_HOME setting of this computer, so it cannot be moved here.",
+   "old": "Old folder",
+   "old_hint": "{path}",
+   "delete_old": "Delete old folder",
+   "delete_old_confirm": "Yes, delete it",
+   "deleted_old": "The old folder was deleted.",
+   "keep": "How long to keep things",
+   "keep_hint": "Older data is deleted by itself when a day is processed. Your episodes and transcripts stay.",
+   "raw": "Raw activity data",
+   "raw_hint": "What the collector recorded (events and the database rows made from them).",
+   "audio": "Voice-note recordings",
+   "audio_hint": "Only the audio goes; the transcript is always kept.",
+   "shots_unchosen": "Screenshots not used in an episode",
+   "shots_unchosen_hint": "0 = deleted as soon as the episode is built.",
+   "shots_chosen": "Screenshots used in an episode",
+   "shots_chosen_hint": "0 = kept forever.",
+   "days": "days",
+   "forever": "forever",
+   "now": "right away",
+   "used": "{size} used"
   }
  },
  "souls": {

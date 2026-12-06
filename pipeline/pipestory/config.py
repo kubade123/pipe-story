@@ -4,6 +4,7 @@ PIPESTORY_HOME."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -13,14 +14,38 @@ from pathlib import Path
 from .timeutil import Clock, Tz, parse_day_start
 
 
-def data_home() -> Path:
-    env = os.environ.get("PIPESTORY_HOME")
-    if env:
-        return Path(env)
+def default_home() -> Path:
+    """The built-in data folder. It always holds `location.json` (the pointer)."""
     lad = os.environ.get("LOCALAPPDATA")
     if lad:
         return Path(lad) / "PipeStory"
     return Path.home() / ".local" / "share" / "PipeStory"
+
+
+def location_file() -> Path:
+    return default_home() / "location.json"
+
+
+def read_location() -> dict:
+    """`location.json` ({"home": "D:/PipeStory", "previous": "<old folder>"}), or {}.
+    Written by Settings > Storage > Move data folder; the desktop app, the collector
+    and the sync tool read the same file (see storage.py)."""
+    try:
+        d = json.loads(location_file().read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def data_home() -> Path:
+    """PIPESTORY_HOME wins; then the folder in location.json; else the default."""
+    env = os.environ.get("PIPESTORY_HOME")
+    if env:
+        return Path(env)
+    h = read_location().get("home")
+    if isinstance(h, str) and h.strip():
+        return Path(h)
+    return default_home()
 
 
 def chrome_user_data_dir() -> Path:

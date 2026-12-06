@@ -1,20 +1,33 @@
 //! Data folder layout. `%LOCALAPPDATA%\PipeStory` on Windows, overridable with
-//! `PIPESTORY_HOME` (used by tests and on Linux).
+//! `PIPESTORY_HOME` (used by tests and on Linux) or by `location.json` in that folder
+//! (a moved data folder, see the app's Settings > Storage).
 
 use chrono::{DateTime, Utc};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 
-pub fn data_home() -> PathBuf {
-    if let Some(h) = std::env::var_os("PIPESTORY_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(h);
-    }
+fn default_home() -> PathBuf {
     if let Some(l) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
         return PathBuf::from(l).join("PipeStory");
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     home.join(".local").join("share").join("PipeStory")
+}
+
+/// The folder named in `<default folder>/location.json` (Settings > Storage > Move data folder).
+fn pointer_home() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(default_home().join("location.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let h = v.get("home")?.as_str()?.trim();
+    (!h.is_empty()).then(|| PathBuf::from(h))
+}
+
+pub fn data_home() -> PathBuf {
+    if let Some(h) = std::env::var_os("PIPESTORY_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(h);
+    }
+    pointer_home().unwrap_or_else(default_home)
 }
 
 pub fn config_path(home: &Path) -> PathBuf {

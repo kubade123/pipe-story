@@ -51,7 +51,8 @@ def defaults() -> dict:
     v["notify"] = {"toast": True}
     v["app"] = {"autostart": True, "morning_time": "08:30", "nudge": True, "nudge_time": "21:00", "autostart_asked": False}
     v["voice"] = {"enabled": True, "max_minutes": 10, "whisper_model": "small", "keep_audio_days": 30}
-    v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only"}
+    v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only",
+                       "keep_unchosen_days": 0, "keep_chosen_days": 0}
     v["language"] = {"app": "auto", "stories": "same"}
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
@@ -207,6 +208,13 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     except (TypeError, ValueError):
         err["voice.keep_audio_days"] = t("cli.err.keep_days")
     try:
+        rd = int(v.get("retention_bronze_days", 30))
+        if not 1 <= rd <= 3650:
+            raise ValueError
+        v["retention_bronze_days"] = rd
+    except (TypeError, ValueError):
+        err["retention_bronze_days"] = t("cli.err.keep_days")
+    try:
         vo["max_minutes"] = max(1, min(10, int(vo.get("max_minutes", 10))))
     except (TypeError, ValueError):
         vo["max_minutes"] = 10
@@ -221,6 +229,14 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
         sh["max_per_day"] = mp
     except (TypeError, ValueError):
         err["screenshots.max_per_day"] = t("cli.err.range", lo=1, hi=500)
+    for k in ("keep_unchosen_days", "keep_chosen_days"):  # 0 = delete right after the episode / keep forever
+        try:
+            n = int(sh.get(k, 0) or 0)
+            if not 0 <= n <= 3650:
+                raise ValueError
+            sh[k] = n
+        except (TypeError, ValueError):
+            err[f"screenshots.{k}"] = t("cli.err.range", lo=0, hi=3650)
     sh["exclude_apps"] = _clean_list(sh.get("exclude_apps"))
     sh["exclude_title_patterns"] = _clean_list(sh.get("exclude_title_patterns"))
     if sh.get("ocr_to_storyteller", "local_only") not in ("local_only", "allowed", "never"):

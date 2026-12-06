@@ -19,6 +19,7 @@
   import Picker from "./settings/Picker.svelte";
   import Required from "./settings/Required.svelte";
   import Row from "./settings/Row.svelte";
+  import Storage from "./settings/Storage.svelte";
   import Souls from "./settings/Souls.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
   import SubPage from "./settings/SubPage.svelte";
@@ -29,7 +30,7 @@
 
   let { onsaved, tab: initialTab = "", onhealth, ontab }: { onsaved?: () => void; tab?: string; onhealth?: () => void; ontab?: (tab: string) => void } = $props();
 
-  const TABS = ["profile", "storytellers", "privacy", "capture", "music", "phone", "ai", "app", "advanced"] as const;
+  const TABS = ["profile", "storytellers", "privacy", "capture", "music", "phone", "ai", "storage", "app", "advanced"] as const;
   type Tab = (typeof TABS)[number];
   const HELP: Record<Tab, [string, string][]> = {
     profile: [["profile", "docs/NARRATOR.md"], ["episodes", "docs/TESTING-M2.md"]],
@@ -39,6 +40,7 @@
     music: [["music", "docs/PRD.md"], ["privacy", "docs/PRD.md"], ["phone", "docs/ANDROID_COMPANION.md"]],
     phone: [["phone", "docs/ANDROID_COMPANION.md"], ["android", "docs/TESTING-ANDROID.md"]],
     ai: [["narrator", "docs/NARRATOR.md"], ["episodes", "docs/TESTING-M2.md"], ["privacy", "docs/PRD.md"]],
+    storage: [["data", "docs/DATA_MODEL.md"], ["voice", "docs/TESTING-M4.md"], ["photos", "docs/TESTING-M5.md"]],
     app: [["tray", "docs/TESTING-M3.md"], ["updates", "docs/RELEASING.md"], ["i18n", "docs/I18N.md"]],
     advanced: [["selftest", "docs/SELFTEST.md"], ["data", "docs/DATA_MODEL.md"], ["lookback", "docs/TESTING-M6.md"]],
   };
@@ -81,8 +83,11 @@
       v.notify.toast ??= true;
       v.passive_apps ??= [];
       v.passive_title_patterns ??= [];
+      v.retention_bronze_days ??= 30;
       v.music = { ...MUSIC_DEFAULTS, ...(v.music ?? {}) };
-      v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" };
+      v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 };
+      v.screenshots.keep_unchosen_days ??= 0;
+      v.screenshots.keep_chosen_days ??= 0;
       values = v;
       loadError = "";
     } catch (e) {
@@ -387,9 +392,6 @@
                 <option value="tiny">{t("ui.settings.voice.tiny")}</option>
               </select>
             </Row>
-            <Row label={t("ui.settings.voice.keep")} hint={t("ui.settings.voice.keep_hint")} for="v-keep" field="voice.keep_audio_days" {values} {errors}>
-              <input id="v-keep" class="short" type="number" min="1" max="3650" bind:value={values.voice!.keep_audio_days} />
-            </Row>
           </div>
           <div class="sgroup">
             <h2>{t("ui.settings.row.meetings")}</h2>
@@ -423,6 +425,11 @@
             <p class="gd">{t("ui.settings.row.writes_hint")} <b>{provider}</b></p>
             <div class="sblock"><StorytellerFields bind:llm={values.llm} {info} {errors} /></div>
           </div>
+        </div>
+
+        <!-- Storage -->
+        <div data-tab="storage" hidden={!query.trim() && tab !== "storage"}>
+          <Storage bind:values {errors} />
         </div>
 
         <!-- App -->
@@ -490,7 +497,7 @@
           <div class="sgroup">
             <h2>{t("ui.settings.row.toml_only")}</h2>
             <p class="gd">{t("ui.settings.row.toml_hint")}</p>
-            {#each [["poll", "poll_seconds"], ["idle", "idle_threshold_seconds"], ["retention", "retention_bronze_days"], ["max_minutes", "voice.max_minutes"]] as [k, key] (k)}
+            {#each [["poll", "poll_seconds"], ["idle", "idle_threshold_seconds"], ["max_minutes", "voice.max_minutes"]] as [k, key] (k)}
               {@const v = key.split(".").reduce<unknown>((o, p) => (o && typeof o === "object" ? (o as Record<string, unknown>)[p] : undefined), values)}
               <Row label={t(`ui.settings.row.toml_${k}`)}><code class="mono">{key} = {v ?? "–"}</code></Row>
             {/each}
