@@ -8,7 +8,9 @@ name: ci
 #     test + clippy, real speech-to-text pytest, PS5.1 smoke, a short installed-app UI
 #     smoke and the update e2e. Result: the commit status "ci/full" (informational, not
 #     required, and never posted as "pending" by FAST runs).
-# Path filters (plan job): docs-only changes run no web e2e (FULL); mobile/ only runs no Windows job.
+# Path filters (plan job, pull requests): docs-only and mobile/-only changes skip the desktop unit tests
+# ("linux"); "quick" (case collisions, translations) always runs. Docs-only runs no web e2e (FULL);
+# mobile/ only runs no Windows job.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -46,6 +48,7 @@ jobs:
       web: ${{ steps.p.outputs.web }}
       windows: ${{ steps.p.outputs.windows }}
       windows_ui: ${{ steps.p.outputs.windows_ui }}
+      linux: ${{ steps.p.outputs.linux }}
       expect_fast: ${{ steps.p.outputs.expect_fast }}
       expect_full: ${{ steps.p.outputs.expect_full }}
     steps:
@@ -55,6 +58,14 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           filters: |
+            linux:
+              - 'app/**'
+              - 'pipeline/**'
+              - 'collector/**'
+              - 'scripts/**'
+              - 'tools/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             windows:
               - 'app/**'
               - 'pipeline/**'
@@ -83,6 +94,7 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           TIER: ${{ inputs.tier }}
+          F_LINUX: ${{ steps.f.outputs.linux }}
           F_WINDOWS: ${{ steps.f.outputs.windows }}
           F_UI: ${{ steps.f.outputs.ui }}
           F_WEB: ${{ steps.f.outputs.web }}
@@ -95,20 +107,36 @@ jobs:
           elif [ "$EVENT" = schedule ]; then full=true
           elif [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then full=true; fi
           # path filters only for pull requests; pushes, the merge queue and manual runs run everything
-          if [ "$EVENT" != pull_request ]; then F_WINDOWS=true; F_UI=true; F_WEB=true; fi
+          if [ "$EVENT" != pull_request ]; then F_LINUX=true; F_WINDOWS=true; F_UI=true; F_WEB=true; fi
           # the web UI e2e is FULL only (FAST = linux unit tests, ~1.5 min)
           web=false; [ "$full" = true ] && web=$F_WEB
           windows=false; [ "$full" = true ] && [ "$F_WINDOWS" = true ] && windows=true
           windows_ui=false; [ "$windows" = true ] && [ "$F_UI" = true ] && windows_ui=true
-          fast="plan linux"; [ "$web" = true ] && fast="$fast web-ui"
+          # docs-only and phone-only (mobile/) pull requests skip the desktop unit tests; "quick" always runs
+          linux=$F_LINUX
+          fast="plan quick"; [ "$linux" = true ] && fast="$fast linux"; [ "$web" = true ] && fast="$fast web-ui"
           all="$fast"; [ "$windows" = true ] && all="$all windows windows-pytest windows-checks"
           [ "$windows_ui" = true ] && all="$all windows-ui windows-update"
-          { echo "full=$full"; echo "web=$web"; echo "windows=$windows"; echo "windows_ui=$windows_ui"
+          { echo "full=$full"; echo "linux=$linux"; echo "web=$web"; echo "windows=$windows"; echo "windows_ui=$windows_ui"
             echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
           echo "### ci: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
 
+  quick:
+    # Always runs (a few seconds): file-name case collisions and the translation check, so a
+    # docs-only or phone-only pull request still gets a real check.
+    name: quick (case collisions, translations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: case-insensitive file name collisions
+        run: python3 -c "import sys; sys.path.insert(0, 'tools/tests'); import test_case_collisions as t; t.test_no_case_or_extension_collisions()"
+      - name: translations (missing keys, placeholders, untranslated or hard-coded text)
+        run: python3 tools/i18n_check.py --stats
+
   linux:
     name: linux (cargo test, pytest)
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,8 +163,6 @@ jobs:
           cache-dependency-path: pipeline/pyproject.toml
       - name: Install pipeline
         run: python -m pip install --upgrade pip && python -m pip install "./pipeline[dev]" pytest-xdist
-      - name: translations (missing keys, placeholders, untranslated or hard-coded text)
-        run: python tools/i18n_check.py --stats
       - name: versions (every file of a product says the same; tools/bump_version.py) + release tools
         run: |
           python tools/bump_version.py check
@@ -776,7 +802,7 @@ jobs:
   ci-fast:
     # The FAST signal: the linux unit tests (the web UI e2e joins in FULL). Required check.
     name: ci-fast
-    needs: [plan, linux, web-ui]
+    needs: [plan, quick, linux, web-ui]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -794,7 +820,7 @@ jobs:
     # job's own check is only its log). On FAST-only runs this job is skipped and
     # "ci/full" stays pending (set by plan).
     name: ci-full (sets status ci/full)
-    needs: [plan, linux, web-ui, windows, windows-pytest, windows-checks, windows-ui, windows-update]
+    needs: [plan, quick, linux, web-ui, windows, windows-pytest, windows-checks, windows-ui, windows-update]
     if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
     runs-on: ubuntu-latest
     permissions:

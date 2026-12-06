@@ -25,11 +25,15 @@ On your own machine (a checkout of `main`, push rights to `main`; a tag pushed b
 
 ```sh
 python3 tools/release_now.py            # minor bump, preview channel
-python3 tools/release_now.py patch      # patch bump;  --stable, --dry-run also work
+python3 tools/release_now.py patch      # patch bump;  --stable, --dry-run, --both also work
 ```
 
-It bumps desktop and Android with `tools/bump_version.py`, commits `Release desktop X / Android Y`,
-and pushes `main` and both tags (`vX-preview`, `vY-android-preview`). Release notes are optional:
+It releases only the product(s) that changed since that product's last tag (desktop: `app/`,
+`pipeline/`, `collector/`, `scripts/`; Android: `mobile/`; the files the phone UI imports from the
+app, `app/src/lib`, `app.css`, the demo data, the locales, count for both). It prints what it will
+release, bumps with `tools/bump_version.py`, commits `Release desktop X / Android Y` (or only one
+of them) and pushes `main` and the tag(s) (`vX-preview`, `vY-android-preview`). Nothing changed: it
+stops with a message. `--both` forces both products. Release notes are optional:
 written `docs/releases/<tag>.{en,id}.md` are used; if missing, `release.yml` makes them from the
 merged PR titles since the previous tag of that product (`tools/gen_release_notes.py`, the same
 text for en and id).
