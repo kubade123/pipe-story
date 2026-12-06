@@ -682,6 +682,29 @@ def cmd_myphotos(home: Path, a, d) -> int:
     return 0
 
 
+def cmd_storage(home: Path, a) -> int:
+    from . import storage
+
+    if a.action == "info":
+        _out(storage.info(home))
+        return 0
+    try:
+        if a.action == "delete-old":
+            _out(storage.delete_old(home))
+            return 0
+        if not a.to:
+            raise storage.MoveError("move needs --to FOLDER")
+
+        def progress(pct: int, step: str) -> None:
+            print(json.dumps({"progress": pct, "step": step}), flush=True)
+
+        _out(storage.move(home, Path(a.to).expanduser(), progress))
+        return 0
+    except storage.MoveError as e:
+        _out({"ok": False, "error": str(e)})
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     """Every command: no Python traceback for the owner. Known problems are
     explained in one or two sentences; anything else is logged in full."""
@@ -756,6 +779,9 @@ def _main(argv: list[str] | None, home) -> int:
     nt.add_argument("--retime", help="process: note_id of an older voice note to transcribe again for word timing")
     nt.add_argument("--json", action="store_true")
     nt.add_argument("--days", type=int, help="list: every note of the last N story days (the Notes page)")
+    sg = sub.add_parser("storage", help="the data folder: info (sizes, retention), move --to FOLDER (progress lines), delete-old")
+    sg.add_argument("action", choices=["info", "move", "delete-old"])
+    sg.add_argument("--to", help="move: the new data folder (must be empty or new)")
     vo = sub.add_parser("voice", help="the local speech model: status, or setup (download whisper.cpp + model, progress lines)")
     vo.add_argument("action", choices=["status", "setup"])
     vo.add_argument("--model", help="tiny, base or small (default: [voice] whisper_model)")
@@ -909,6 +935,8 @@ def _main(argv: list[str] | None, home) -> int:
         return 0
     if a.cmd == "voice":
         return cmd_voice(home, a)
+    if a.cmd == "storage":
+        return cmd_storage(home, a)
     if a.cmd == "health":
         from .settings import health
 

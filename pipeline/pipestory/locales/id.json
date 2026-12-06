@@ -724,6 +724,19 @@
    "models_offered": {
     "other": "{count} model tersedia di {url}"
    }
+  },
+  "storage": {
+   "env": "Folder data ditetapkan oleh pengaturan PIPESTORY_HOME di komputer ini, jadi tidak bisa dipindah dari sini.",
+   "absolute": "Pilih alamat folder lengkap, misalnya D:\\PipeStory.",
+   "inside": "Folder baru tidak boleh berada di dalam folder data yang sekarang.",
+   "contains": "Folder baru tidak boleh memuat folder data yang sekarang.",
+   "not_folder": "Alamat itu berupa file, bukan folder.",
+   "not_empty": "Folder itu tidak kosong. Pilih folder kosong atau yang baru.",
+   "not_writable": "PipeStory tidak bisa menulis ke folder itu. Pilih folder lain.",
+   "no_space": "Ruang kosong di sana kurang: butuh {need}, tersedia {free}.",
+   "verify_count": "Salinan berisi {got} file padahal seharusnya {want}. Tidak ada yang diubah.",
+   "verify_size": "Salinan {file} tidak sama dengan aslinya. Tidak ada yang diubah.",
+   "no_old": "Tidak ada folder lama untuk dihapus."
   }
  },
  "ui": {
@@ -1139,7 +1152,8 @@
     "ai": "Model AI",
     "app": "Aplikasi",
     "advanced": "Lanjutan",
-    "music": "Musik"
+    "music": "Musik",
+    "storage": "Penyimpanan"
    },
    "tabs": "Bagian pengaturan",
    "autosave": "Perubahan langsung tersimpan. Baris bertanda › membuka halamannya sendiri.",
@@ -1226,7 +1240,6 @@
     "toml_hint": "Jarang diubah. Ubah file-nya di Notepad; Pengaturan membacanya lagi saat dibuka.",
     "toml_poll": "Seberapa sering perekam melihat (detik)",
     "toml_idle": "Dianggap diam setelah (detik tanpa input)",
-    "toml_retention": "Data mentah disimpan selama (hari)",
     "toml_max_minutes": "Catatan suara terpanjang (menit)"
    }
   },
@@ -1968,6 +1981,43 @@
    "transcribing_inline": "Mentranskripsi…",
    "finished": "{label}: selesai",
    "failed_toast": "{label}: gagal"
+  },
+  "storage": {
+   "title": "Penyimpanan",
+   "hint": "Di mana PipeStory menyimpan datanya, dan berapa lama tiap jenis data disimpan.",
+   "folder": "Folder data",
+   "folder_hint": "Semua yang direkam dan ditulis PipeStory ada di sini.",
+   "size": "Terpakai {size} · sisa {free} di drive ini",
+   "move": "Pindahkan folder data…",
+   "move_to": "Folder baru",
+   "move_ph": "D:\\PipeStory",
+   "browse": "Pilih…",
+   "move_go": "Pindahkan",
+   "move_cancel": "Batal",
+   "move_note": "PipeStory menghentikan pelacakan dan sinkron HP sebentar, menyalin semuanya, memeriksa salinannya, lalu beralih dan jalan lagi. Folder lama tetap ada sampai kamu menghapusnya.",
+   "moving": "Memindahkan folder data",
+   "moved": "Sudah pindah ke {path}. Folder lama masih ada.",
+   "move_failed": "Belum dipindah: {error}",
+   "fixed_by_env": "Folder ini ditetapkan oleh pengaturan PIPESTORY_HOME di komputer ini, jadi tidak bisa dipindah dari sini.",
+   "old": "Folder lama",
+   "old_hint": "{path}",
+   "delete_old": "Hapus folder lama",
+   "delete_old_confirm": "Ya, hapus",
+   "deleted_old": "Folder lama sudah dihapus.",
+   "keep": "Berapa lama data disimpan",
+   "keep_hint": "Data yang lebih lama dihapus sendiri saat sebuah hari diproses. Episode dan transkripmu tetap ada.",
+   "raw": "Data aktivitas mentah",
+   "raw_hint": "Yang direkam kolektor (kejadian dan baris database dari situ).",
+   "audio": "Rekaman catatan suara",
+   "audio_hint": "Hanya audionya yang dihapus; transkrip selalu disimpan.",
+   "shots_unchosen": "Tangkapan layar yang tidak dipakai di episode",
+   "shots_unchosen_hint": "0 = dihapus begitu episodenya jadi.",
+   "shots_chosen": "Tangkapan layar yang dipakai di episode",
+   "shots_chosen_hint": "0 = disimpan selamanya.",
+   "days": "hari",
+   "forever": "selamanya",
+   "now": "langsung",
+   "used": "Terpakai {size}"
   }
  },
  "souls": {

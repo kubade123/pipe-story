@@ -28,6 +28,9 @@
   "screenshots.max_per_day": {"input": "s-max", "section": "screenshots", "label": "ui.settings.shots.max", "required": true},
   "music.counts": {"input": "mu-counts", "section": "music", "label": "ui.music.counts"},
   "music.show": {"input": "mu-show", "section": "music", "label": "ui.music.show"},
+  "retention_bronze_days": {"input": "st-raw", "section": "storage", "label": "ui.storage.raw"},
+  "screenshots.keep_unchosen_days": {"input": "st-un", "section": "storage", "label": "ui.storage.shots_unchosen"},
+  "screenshots.keep_chosen_days": {"input": "st-ch", "section": "storage", "label": "ui.storage.shots_chosen"},
   "stories_dir": {"input": "f-stories", "section": "folders", "label": "ui.settings.stories_dir"},
   "_file": {"input": "", "section": "file", "label": "ui.settings.file_problem"}
  }

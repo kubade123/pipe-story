@@ -22,7 +22,8 @@ const defaults: SettingsValues = {
   narrator: { default_voice: "roast" },
   app: { autostart: true, morning_time: "08:30", nudge: true, nudge_time: "21:00" },
   voice: { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 },
-  screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only" },
+  retention_bronze_days: 30,
+  screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 },
   modes: { show_balance: true, learning_domains: [] },
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
@@ -81,6 +82,7 @@ if (configured) {
   note("2026-11-29", "text", "21:40", "Tomorrow I will write the runbook.", "neutral");
   note("2026-11-26", "text", "01:10", "Masih melek, tapi dashboard-nya jadi. Besok tidur siang.", "mixed");
 }
+const storage = { home: "C:\\Users\\you\\AppData\\Local\\PipeStory", previous: "" };
 const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null, phonePaused: null as string | null };
 
 function show(): ConfigShow {
@@ -225,7 +227,13 @@ export const mock = {
       const b = (slug: string, description: string) => ({ slug, name: slug, description, personality: "", always: [], never: [], avoid_topics: [], examples: [], emoji: false, language: "", version: 1, builtin: true });
       data = { folder: "C:\\Users\\you\\AppData\\Local\\PipeStory\\souls", souls: [b("roast", "Affectionate teasing"), b("coach", "Encouraging"), b("noir", "A detective story"),
         { ...b("mbak-senja", "Penyiar radio malam yang membacakan harimu seperti request lagu"), name: "Mbak Senja", language: "id", version: 3, builtin: false }] };
-    } else if (cmd === "export") data = { ok: true, path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\pipestory.pdf", episodes: 2, pages: 6 };
+    } else if (cmd === "storage" && sub === "info")
+      data = { home: storage.home, default_home: "C:\\Users\\you\\AppData\\Local\\PipeStory", fixed_by_env: false, previous: storage.previous,
+        usage: { raw: 412_000_000, audio: 96_500_000, shots_chosen: 58_200_000, shots_unchosen: 231_000_000, total: 1_030_000_000 }, free: 182_000_000_000,
+        retention: { raw_days: state.values.retention_bronze_days ?? 30, audio_days: state.values.voice?.keep_audio_days ?? 30,
+          unchosen_days: state.values.screenshots?.keep_unchosen_days ?? 0, chosen_days: state.values.screenshots?.keep_chosen_days ?? 0 } };
+    else if (cmd === "storage" && sub === "delete-old") { storage.previous = ""; data = { ok: true }; }
+    else if (cmd === "export") data = { ok: true, path: "C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\pipestory.pdf", episodes: 2, pages: 6 };
     else if (cmd === "pick" && sub === "sources") data = pickDemo();
     else if (cmd === "voice") data = { ready: true, model: "small", model_label: "small (488 MB, recommended)", download_mb: 0, models: {}, installed_models: ["small"] };
     else data = { ok: true, message: "demo" };
@@ -250,6 +258,14 @@ export const mock = {
     if (scope !== "phone") state.paused = v;
     if (scope !== "pc") state.phonePaused = v;
     return mock.status();
+  },
+  /** The browser preview of "Move data folder": a short fake copy. */
+  async storageMove(target: string, progress: (pct: number) => void): Promise<{ ok: boolean; home?: string; error?: string }> {
+    if (/^C:\\Users\\you\\AppData\\Local\\PipeStory/i.test(target)) return { ok: false, error: "The new folder cannot be inside the current data folder." };
+    for (let i = 1; i <= 10; i++) { await new Promise((r) => setTimeout(r, 120)); progress(i * 10); }
+    storage.previous = storage.home;
+    storage.home = target;
+    return { ok: true, home: target };
   },
   async job(args: string[], onLine: (l: string) => void): Promise<JobResult> {
     onLine(`demo: pipestory ${args.join(" ")}`);

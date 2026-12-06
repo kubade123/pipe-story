@@ -12,17 +12,11 @@ pub mod sync;
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[path = "../../../app/src-tauri/src/location.rs"]
+mod location;
+
 fn data_home() -> PathBuf {
-    if let Some(h) = std::env::var_os("PIPESTORY_HOME") {
-        return PathBuf::from(h);
-    }
-    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(l).join("PipeStory");
-    }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".local").join("share").join("PipeStory")
+    location::data_home()
 }
 
 fn usage() -> ! {

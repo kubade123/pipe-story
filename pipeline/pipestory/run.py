@@ -67,6 +67,13 @@ def retention(con, cfg: Config, d: date) -> StepResult:
     return StepResult(n, 0, f"bronze rows older than {cutoff} deleted")
 
 
+def retention_shots(cfg: Config, home: Path, d: date) -> StepResult:
+    from . import storage  # noqa: PLC0415
+
+    nu, nc = storage.sweep_screenshots(home, cfg, d)
+    return StepResult(nu + nc, 0, f"screenshots deleted: {nu} unchosen, {nc} chosen")
+
+
 def modes_silver(con, cfg, home, d) -> StepResult:
     """M7: work items and learning topics of D; cached mode pages of D are marked stale."""
     from .modes import extract, mark_stale, mode_settings
@@ -159,6 +166,7 @@ def run(
         rec.step("gold_daily_metrics", lambda: model.build_daily_metrics(con, cfg, scrubber, run_id, d, sources))
         rec.step("retention", lambda: retention(con, cfg, d))
         rec.step("retention_audio", lambda: notes.retention(cfg, home, d))
+        rec.step("retention_shots", lambda: retention_shots(cfg, home, d))
         if episode:
             rec.step("episode", lambda: episode_step(con, home, d, force, ep_opts, log))
         if rec.failed:

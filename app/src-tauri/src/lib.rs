@@ -35,26 +35,19 @@ use tauri::{Emitter, Manager};
 mod companion;
 pub mod i18n;
 pub mod icons;
+pub mod location;
 pub mod morning;
 pub mod notes;
 pub mod nudge;
+pub mod storage;
 pub mod sync;
 pub mod tracking;
 pub mod tray;
 pub mod updates;
 
-/// Same rules as the pipeline: PIPESTORY_HOME, else %LOCALAPPDATA%\PipeStory.
+/// Same rules as the pipeline: PIPESTORY_HOME, else location.json, else %LOCALAPPDATA%\PipeStory.
 pub fn data_home() -> PathBuf {
-    if let Some(h) = std::env::var_os("PIPESTORY_HOME") {
-        return PathBuf::from(h);
-    }
-    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(l).join("PipeStory");
-    }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".local").join("share").join("PipeStory")
+    location::data_home()
 }
 
 /// `YYYY-MM-DD` only, so a date can never become a path outside episodes/.
@@ -167,6 +160,12 @@ pub(crate) fn hidden(cmd: &mut Command) -> &mut Command {
 
 /// Subcommands the UI may run. Everything else is refused.
 pub fn allowed(args: &[String]) -> bool {
+    // moving the data folder needs the services stopped first: only `storage_move` may run it
+    if args.first().map(String::as_str) == Some("storage")
+        && args.get(1).map(String::as_str) == Some("move")
+    {
+        return false;
+    }
     matches!(
         args.first().map(String::as_str),
         Some(
@@ -197,6 +196,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "pick"
                 | "stats"
                 | "search"
+                | "storage"
         )
     )
 }
@@ -204,7 +204,9 @@ pub fn allowed(args: &[String]) -> bool {
 /// Subcommands that write DuckDB: one at a time (see morning::BUILD_LOCK).
 pub fn builds(args: &[String]) -> bool {
     // `mode peek` only reads the cached page: it never waits for a build
-    if args.first().map(String::as_str) == Some("mode") && args.get(1).map(String::as_str) == Some("peek") {
+    if args.first().map(String::as_str) == Some("mode")
+        && args.get(1).map(String::as_str) == Some("peek")
+    {
         return false;
     }
     // M7: opening a mode page may build it, a portfolio decision syncs the gold table
@@ -552,7 +554,15 @@ async fn regenerate_episode(
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let mut args = vec![
-            "episode", "--date", &day, "--voice", &voice, "--depth", depth, "--json", "--no-toast",
+            "episode",
+            "--date",
+            &day,
+            "--voice",
+            &voice,
+            "--depth",
+            depth,
+            "--json",
+            "--no-toast",
         ];
         if let Some(p) = part.as_deref() {
             args.extend(["--part", p]);
@@ -812,6 +822,8 @@ pub fn run() {
             notes::read_shot,
             notes::read_photo,
             data_folder,
+            storage::storage_move,
+            storage::pick_folder,
             reveal_export,
             open_data_folder,
             set_language,
@@ -858,7 +870,12 @@ mod tests {
         // "started" before the deadline on Windows
         let deadline = if cfg!(windows) { 12000 } else { 3000 };
         let t0 = std::time::Instant::now();
-        let r = capture(&mut cmd, None, Some(std::time::Duration::from_millis(deadline))).unwrap();
+        let r = capture(
+            &mut cmd,
+            None,
+            Some(std::time::Duration::from_millis(deadline)),
+        )
+        .unwrap();
         assert!(
             t0.elapsed() < std::time::Duration::from_secs(40),
             "{:?}",
@@ -905,7 +922,10 @@ mod tests {
         assert!(valid_episode_id("2026-11-27") && valid_episode_id("2026-11-27-p2"));
         assert!(!valid_episode_id("2026-11-27-p1") && !valid_episode_id("2026-11-27-p10"));
         assert!(!valid_episode_id("2026-11-27/../x") && !valid_episode_id("2026-11-27-px"));
-        assert_eq!(date_from_link("pipestory://episode/2026-11-27-p3/"), Some("2026-11-27-p3".into()));
+        assert_eq!(
+            date_from_link("pipestory://episode/2026-11-27-p3/"),
+            Some("2026-11-27-p3".into())
+        );
         assert_eq!(
             date_from_link("pipestory://episode/2026-11-27/"),
             Some("2026-11-27".into())
@@ -966,9 +986,25 @@ mod tests {
     }
 
     #[test]
-    fn data_home_override() {
+    fn data_home_rules() {
+        // one test: it changes process environment variables
+        let base = std::env::temp_dir().join(format!("ps-loc-{}", std::process::id()));
+        let default = base.join("PipeStory");
+        std::fs::create_dir_all(&default).unwrap();
+        std::env::remove_var("PIPESTORY_HOME");
+        std::env::set_var("LOCALAPPDATA", &base);
+        assert_eq!(data_home(), default);
+        std::fs::write(
+            default.join("location.json"),
+            r#"{"home": "/data/elsewhere"}"#,
+        )
+        .unwrap();
+        assert_eq!(data_home(), PathBuf::from("/data/elsewhere"));
+        std::env::set_var("PIPESTORY_HOME", "/tmp/wins");
+        assert_eq!(data_home(), PathBuf::from("/tmp/wins"));
         std::env::set_var("PIPESTORY_HOME", "/tmp/ps-test-home");
         assert_eq!(data_home(), PathBuf::from("/tmp/ps-test-home"));
         std::env::remove_var("PIPESTORY_HOME");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

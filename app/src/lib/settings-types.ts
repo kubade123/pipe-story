@@ -49,6 +49,8 @@ export interface SettingsValues {
   work_allowlist_domains: string[];
   internal_hostnames: string[];
   stories_dir: string;
+  /** days to keep raw activity data */
+  retention_bronze_days?: number;
   profile: { name: string; role: string; city: string; weekly_goal: string; inside_jokes: string[]; avoid_topics: string[] };
   llm: LlmValues;
   narrator: { default_voice: string; id_register?: "auto" | "aku-kamu" | "gue-lo" };
@@ -61,6 +63,10 @@ export interface SettingsValues {
     exclude_apps: string[];
     exclude_title_patterns: string[];
     ocr_to_storyteller?: "local_only" | "allowed" | "never";
+    /** days to keep candidates the episode did not use; 0 = delete when the episode is built */
+    keep_unchosen_days?: number;
+    /** days to keep the ones it used; 0 = forever */
+    keep_chosen_days?: number;
   };
   voice?: { enabled?: boolean; whisper_model?: "tiny" | "base" | "small"; keep_audio_days?: number; max_minutes?: number };
   /** app: "auto" (Windows' language) or a code; stories: "same" (as the app) or a code. */
