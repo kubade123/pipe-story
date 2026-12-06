@@ -71,7 +71,7 @@ object StatsSync {
     for (k in scan) collectIconNames(runCatching { JSONObject(File(store.statsDir, "$k.json").readText()) }.getOrNull(), apps, sites)
     plan.drop.filter { validKey(it) }.forEach { File(store.statsDir, "$it.json").delete() }
     File(store.statsDir, "index.json").writeText(JSONObject(remote.toString()).put("synced_ms", System.currentTimeMillis()).toString())
-    warmIcons(store, apps, emptySet(), sites)
+    warmIcons(store, client, apps, emptySet(), sites)
     return plan.fetch.size
   }
 
@@ -94,13 +94,13 @@ object StatsSync {
   }
 
   /** Ask the PC for the icons not stored yet (30 at a time); the answers are kept in `icons.json`. Best effort. */
-  fun warmIcons(store: Store, apps: Set<String>, names: Set<String>, sites: Set<String>) {
+  fun warmIcons(store: Store, client: PinnedClient?, apps: Set<String>, names: Set<String>, sites: Set<String>) {
     if (apps.isEmpty() && names.isEmpty() && sites.isEmpty()) return
     try {
       val chunk = 30
       val a = apps.toList().chunked(chunk); val n = names.toList().chunked(chunk); val s = sites.toList().chunked(chunk)
       for (i in 0 until maxOf(a.size, n.size, s.size)) {
-        icons(store, JSONObject().put("apps", JSONArray(a.getOrElse(i) { emptyList() })).put("names", JSONArray(n.getOrElse(i) { emptyList() })).put("sites", JSONArray(s.getOrElse(i) { emptyList() })))
+        icons(store, JSONObject().put("apps", JSONArray(a.getOrElse(i) { emptyList() })).put("names", JSONArray(n.getOrElse(i) { emptyList() })).put("sites", JSONArray(s.getOrElse(i) { emptyList() })), client = client)
       }
     } catch (e: Exception) {
       // icons are never needed to sync: the tiles stay
@@ -125,7 +125,7 @@ object StatsSync {
    * `{apps, names, sites}` -> the data: URIs known for them. What is not known (or was not
    * found a day ago) is asked from the PC once; a PC that cannot be reached leaves the tiles.
    */
-  fun icons(store: Store, ask: JSONObject, now: Long = System.currentTimeMillis()): JSONObject {
+  fun icons(store: Store, ask: JSONObject, now: Long = System.currentTimeMillis(), client: PinnedClient? = null): JSONObject {
     val cache = readIcons(store)
     val out = JSONObject()
     val todo = JSONObject()
@@ -146,9 +146,9 @@ object StatsSync {
       todo.put(kind, miss)
     }
     val asked = KINDS.sumOf { todo.getJSONArray(it).length() }
-    if (asked > 0 && store.paired) {
+    if (asked > 0 && client != null) {
       try {
-        val r = PinnedClient(store.host!!, store.port, store.pin!!).call("POST", "/v1/icons/find", store.token, todo, timeoutMs = 30_000)
+        val r = client.call("POST", "/v1/icons/find", store.token, todo, timeoutMs = 30_000)
         for (kind in KINDS) {
           val k = cache.getJSONObject(kind)
           val got = r.optJSONObject(kind) ?: JSONObject()
