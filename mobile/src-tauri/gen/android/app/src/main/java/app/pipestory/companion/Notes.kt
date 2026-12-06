@@ -82,6 +82,7 @@ object Notes {
         val audio = n.optString("audio")
         if (audio.isNotEmpty() && !File(dir(store, date), audio).exists()) audio(store, client, date, audio)
       } catch (e: Exception) {
+        if (e is SyncException && e.code <= 0) return // the PC went away: do not wait on every note
         // the app fetches it when the note is opened
       }
     }

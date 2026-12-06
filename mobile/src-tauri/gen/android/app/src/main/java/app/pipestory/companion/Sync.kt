@@ -67,7 +67,8 @@ object Sync {
     store.enqueue("usage", "${System.currentTimeMillis()}-$batch", JSONObject().put("batch_id", batch).put("events", events))
   }
 
-  fun run(context: Context): JSONObject = synchronized(lock) {
+  /** `force`: the owner asked (Sync, pull to refresh): probe now even if the PC was found down a moment ago. */
+  fun run(context: Context, force: Boolean = false): JSONObject = synchronized(lock) {
     val store = Store(context)
     val out = JSONObject()
     if (!store.paired) return out.put("error", I18n.msg("not_paired"))
@@ -76,7 +77,7 @@ object Sync {
     val client: PinnedClient
     try {
       // the address that answers (the PC may have moved between its adapters' addresses)
-      val host = Reach.pick(store.hosts, store.port)
+      val host = PcState.pick(store, force)
       if (host != store.host) store.setHosts(host, store.hosts)
       client = PinnedClient(host, store.port, store.pin!!)
     } catch (e: SyncException) {
@@ -113,10 +114,12 @@ object Sync {
       val fresh = refreshEpisodes(store, client)
       // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
       try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
+      PcState.markUp(client.host)
       store.lastSyncMs = System.currentTimeMillis()
       store.lastError = null
       out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("sent_songs", songs).put("episodes", fresh)
     } catch (e: SyncException) {
+      if (e.code == 0) PcState.markDown() // a failed connection; -1 = PcState already knew
       if (e.code == 401) {
         store.forgetPairing()
         store.lastError = I18n.msg("unpaired_on_pc")
@@ -185,15 +188,16 @@ object Sync {
   }
 
   /** App open / a pause change: only the pause, quickly (no usage, notes or episodes). */
-  fun pauseNow(context: Context): JSONObject = synchronized(lock) {
+  fun pauseNow(context: Context, force: Boolean = false): JSONObject = synchronized(lock) {
     val store = Store(context)
     val out = JSONObject()
     if (!store.paired) return out
     try {
-      val client = PinnedClient(Reach.pick(store.hosts, store.port), store.port, store.pin!!)
+      val client = PinnedClient(PcState.pick(store, force), store.port, store.pin!!)
       pauseSync(store, client)
       dropPaused(store)
     } catch (e: SyncException) {
+      if (e.code == 0) PcState.markDown() // a failed connection; -1 = PcState already knew
       if (e.code == 401) { store.forgetPairing(); store.lastError = I18n.msg("unpaired_on_pc") }
       out.put("error", e.message)
     } catch (e: Exception) {
@@ -283,7 +287,7 @@ object Sync {
     }
     // the list last: a sync that stops half way leaves the stored list (and its episodes) as they were
     File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
-    StatsSync.warmIcons(store, emptySet(), names, emptySet())
+    StatsSync.warmIcons(store, client, emptySet(), names, emptySet())
     Offline.trim(store)
     val newest = if (list.length() > 0) list.getJSONObject(0) else null
     if (newest != null && store.newestEpisode != null && newestId(newest) != store.newestEpisode) notifyEpisode(store, newest)
@@ -400,7 +404,7 @@ object Sync {
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     Sync.storeContext = applicationContext
-    val r = Sync.run(applicationContext)
+    val r = Sync.run(applicationContext, force = true)
     return if (r.has("error") && Store(applicationContext).paired) Result.retry() else Result.success()
   }
 }

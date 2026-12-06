@@ -22,7 +22,7 @@ class SyncException(message: String, val code: Int = 0) : IOException(message)
  * equals the pin from the QR code: no CA store, no hostname check (the PC has a
  * self-signed certificate on a LAN address).
  */
-class PinnedClient(private val host: String, private val port: Int, private val pin: String) {
+class PinnedClient(val host: String, private val port: Int, private val pin: String) {
   private val trust = object : X509TrustManager {
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
       throw CertificateException("no client certificates")

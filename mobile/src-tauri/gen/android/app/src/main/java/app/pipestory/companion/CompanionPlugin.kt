@@ -41,7 +41,13 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   // Recording and saving notes use only the phone's own storage. They get their own thread so
   // they never wait behind a sync that is still trying to reach a PC that is switched off.
   private val local = Executors.newSingleThreadExecutor()
+  // Screens read what is stored on the phone on this pool; only sync and refresh use the network thread (bg).
+  private val ui = Executors.newFixedThreadPool(2)
   private val recorder = NoteRecorder(activity)
+
+  /** The PC if the last sync or probe found it answering, else null at once: a screen never waits to find out. */
+  private fun uiClient(): PinnedClient? =
+    if (!store.paired) null else PcState.peek(store)?.let { PinnedClient(it, store.port, store.pin!!) }
 
   init {
     Sync.storeContext = activity.applicationContext
@@ -49,6 +55,16 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
     if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
     Nudge.schedule(activity)
+    // the network changed (Wi-Fi back, another network): forget "PC is down" and look again in the background
+    try {
+      val cm = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+      cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+          PcState.reset()
+          if (store.paired) bg.execute { Sync.pauseNow(activity, force = true) }
+        }
+      })
+    } catch (e: Exception) { }
   }
 
   private fun work(invoke: Invoke, ex: java.util.concurrent.Executor = bg, f: () -> JSONObject) {
@@ -56,6 +72,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       try {
         invoke.resolve(JSObject(f().toString()))
       } catch (e: SyncException) {
+        if (e.code == 0) PcState.markDown() // it went away since the last probe: stop trying for a while
         invoke.reject(e.message)
       } catch (e: UpdateException) {
         invoke.reject(e.message)
@@ -165,26 +182,26 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun syncNow(invoke: Invoke) = work(invoke) { JSONObject().put("result", Sync.run(activity)).put("state", state()) }
+  fun syncNow(invoke: Invoke) = work(invoke) { JSONObject().put("result", Sync.run(activity, force = true)).put("state", state()) }
 
   /** `{refresh?}` -> `{episodes: [...], error?}` from the PC, else the cache. */
   @Command
-  fun episodes(invoke: Invoke) = work(invoke) {
+  fun episodes(invoke: Invoke) = work(invoke, if (invoke.getArgs().optBoolean("refresh", false)) bg else ui) {
     val out = JSONObject()
     if (invoke.getArgs().optBoolean("refresh", false) && store.paired) {
-      Sync.run(activity).optString("error", "").takeIf { it.isNotEmpty() }?.let { out.put("error", it) }
+      Sync.run(activity, force = true).optString("error", "").takeIf { it.isNotEmpty() }?.let { out.put("error", it) }
     }
     val f = File(store.episodesDir, "index.json")
     out.put("episodes", if (f.exists()) JSONObject(f.readText()).optJSONArray("episodes") ?: JSONArray() else JSONArray())
   }
 
   @Command
-  fun episode(invoke: Invoke) = work(invoke) {
+  fun episode(invoke: Invoke) = work(invoke, ui) {
     val date = invoke.getArgs().optString("date", "")  // an episode id: the day, or the day and -pN (0.17)
     require(Regex("^\\d{4}-\\d{2}-\\d{2}(-p[2-9])?$").matches(date)) { "bad date" }
     val f = File(store.episodesDir, "$date.json")
     if (!f.exists() && store.paired) {
-      f.writeText(PinnedClient(store.host!!, store.port, store.pin!!).call("GET", "/v1/episodes/$date", store.token).toString())
+      f.writeText((uiClient() ?: throw IllegalArgumentException(I18n.msg("episode_missing"))).call("GET", "/v1/episodes/$date", store.token).toString())
     }
     require(f.exists()) { I18n.msg("episode_missing") }
     JSONObject(f.readText())
@@ -192,50 +209,50 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   /** 0.16.1: `{date}` -> `{max, photos}` the owner's own pictures of that day. */
   @Command
-  fun photos(invoke: Invoke) = work(invoke) {
+  fun photos(invoke: Invoke) = work(invoke, ui) {
     val date = invoke.getArgs().optString("date", "")
-    Photos.list(store, if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null, date)
+    Photos.list(store, uiClient(), date)
   }
 
   /** 0.16.1: `{date, kind: shot|mine, file}` -> `{src}` a data URL (cached after the first fetch). */
   @Command
-  fun photo(invoke: Invoke) = work(invoke) {
+  fun photo(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
-    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    val client = uiClient()
     JSONObject().put("src", Photos.read(store, client, a.optString("date", ""), a.optString("kind", ""), a.optString("file", "")))
   }
 
   /** 0.21.1: `{date}` -> `{date, notes}` the day's notes (scrubbed text, read-only). */
   @Command
-  fun notes(invoke: Invoke) = work(invoke) {
+  fun notes(invoke: Invoke) = work(invoke, ui) {
     val date = invoke.getArgs().optString("date", "")
-    Notes.list(store, if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null, date)
+    Notes.list(store, uiClient(), date)
   }
 
   /** 0.21.1: `{date, stem}` -> `{note_id, words, language}` the timed words of a voice note. */
   @Command
-  fun noteWords(invoke: Invoke) = work(invoke) {
+  fun noteWords(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
-    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    val client = uiClient()
     Notes.words(store, client, a.optString("date", ""), a.optString("stem", ""))
   }
 
   /** 0.21.1: `{date, file}` -> `{mime, data}` a voice note's audio (base64; cached after the first fetch). */
   @Command
-  fun noteAudio(invoke: Invoke) = work(invoke) {
+  fun noteAudio(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
-    val client = if (store.paired) PinnedClient(store.host!!, store.port, store.pin!!) else null
+    val client = uiClient()
     Notes.audio(store, client, a.optString("date", ""), a.optString("file", ""))
   }
 
   /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
   @Command
-  fun modes(invoke: Invoke) = work(invoke) {
+  fun modes(invoke: Invoke) = work(invoke, ui) {
     val date = invoke.getArgs().optString("date", "")
     require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date)) { "bad date" }
     val f = File(store.episodesDir, "$date.modes.json")
     // a sync keeps the cache fresh; only a day never fetched asks the PC now
-    if (store.paired && !f.exists()) Sync.refreshModes(store, PinnedClient(store.host!!, store.port, store.pin!!), date)
+    if (!f.exists()) uiClient()?.let { Sync.refreshModes(store, it, date) }
     if (f.exists()) JSONObject(f.readText()) else JSONObject().put("date", date).put("modes", JSONObject())
   }
 
@@ -244,11 +261,11 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
    * (null = none yet / an older PC), after asking the PC when `refresh` is set and it can be reached.
    */
   @Command
-  fun statsIndex(invoke: Invoke) = work(invoke) {
+  fun statsIndex(invoke: Invoke) = work(invoke, if (invoke.getArgs().optBoolean("refresh", false)) bg else ui) {
     val out = JSONObject()
     if (invoke.getArgs().optBoolean("refresh", false) && store.paired) {
       try {
-        StatsSync.refresh(store, PinnedClient(Reach.pick(store.hosts, store.port), store.port, store.pin!!))
+        StatsSync.refresh(store, PinnedClient(PcState.pick(store, force = true), store.port, store.pin!!))
       } catch (e: SyncException) {
         out.put("error", e.message)
       }
@@ -259,13 +276,13 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   /** `{key}` (`day.2026-11-29`) -> that page, from the cache. */
   @Command
-  fun statsPage(invoke: Invoke) = work(invoke) { StatsSync.page(store, invoke.getArgs().optString("key", "")) }
+  fun statsPage(invoke: Invoke) = work(invoke, ui) { StatsSync.page(store, invoke.getArgs().optString("key", "")) }
 
   /** `{apps, names, sites}` -> `{apps, names, sites}` of data: URIs (cache first, then the PC). */
   @Command
-  fun statsIcons(invoke: Invoke) = work(invoke) {
+  fun statsIcons(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
-    StatsSync.icons(store, JSONObject().put("apps", a.optJSONArray("apps") ?: JSONArray()).put("names", a.optJSONArray("names") ?: JSONArray()).put("sites", a.optJSONArray("sites") ?: JSONArray()))
+    StatsSync.icons(store, JSONObject().put("apps", a.optJSONArray("apps") ?: JSONArray()).put("names", a.optJSONArray("names") ?: JSONArray()).put("sites", a.optJSONArray("sites") ?: JSONArray()), client = uiClient())
   }
 
   /** Usage Access is a special permission: the system settings page, not a dialog. */
@@ -306,7 +323,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   /** 0.16: on app open, what the PC says about pause (fast; the full sync stays in the background). */
   @Command
   fun pauseRefresh(invoke: Invoke) = work(invoke) {
-    if (store.paired) Sync.pauseNow(activity)
+    PcState.reset() // app opened or came back: ask again now, whatever the backoff said
+    if (store.paired) Sync.pauseNow(activity, force = true)
     MediaListener.refresh()
     state()
   }
