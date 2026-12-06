@@ -78,3 +78,4 @@ pre-release, then upstream; every file checked against the SHA-256 pinned in
 OpenAI Whisper tiny model in ggml format) with their licence files; PipeStory itself still
 downloads from upstream. When `WHISPER_RELEASE` changes, upload the new files there
 (names in `tools/ci/fetch_whisper.py`); until then CI falls back to upstream.
+
