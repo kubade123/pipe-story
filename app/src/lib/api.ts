@@ -3,7 +3,7 @@
 // sidecar) for settings, health and builds. In a plain browser (vite dev,
 // tests) it falls back to demo data and an in-memory mock.
 import type { PauseScope } from "./pause";
-import type { Episode, IndexEntry, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
+import type { Episode, IndexEntry, Poster, NewEpisodeAnswer, MyPhoto, MyPhotos, Note, NotesProcessResult, NoteTranscript, Soul, SoulDraft, SoulSaveResult, Voice, VoiceStatus } from "./types";
 import { t } from "./i18n.svelte";
 import { startJob, trackJob } from "./jobsStore.svelte";
 import type {
@@ -226,6 +226,23 @@ export async function readNoteAudio(date: string, file: string): Promise<{ mime:
     throw new Error(t("ui.errors.needs_app"));
   }
   return invoke("read_note_audio", { date, file });
+}
+
+// ------------------------------------------------------------------ poster --
+
+/** 0.25: the genre and tagline of an older episode, computed on open (no LLM). */
+export const posterEnsure = async (id: string) => (await cli<{ ok: boolean; poster?: Poster; message?: string }>(["poster", "ensure", "--id", id])).data;
+
+/** "Save poster": the PNG (a data URL) into the exports folder. In a plain browser it is downloaded instead. */
+export async function posterSave(id: string, png: string): Promise<{ ok: boolean; path?: string; message?: string }> {
+  if (!inTauri()) {
+    const a = document.createElement("a");
+    a.href = png;
+    a.download = `poster-${id}.png`;
+    a.click();
+    return { ok: true, path: a.download };
+  }
+  return (await cli<{ ok: boolean; path?: string; message?: string }>(["poster", "save", "--id", id], png)).data;
 }
 
 // ------------------------------------------------------------------ photos --

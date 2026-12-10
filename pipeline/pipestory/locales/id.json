@@ -50,6 +50,11 @@
    "meta.date_day_month",
    "meta.date_full",
    "phone.settings.debug",
+   "ui.poster.genre.action",
+   "ui.poster.genre.drama",
+   "ui.poster.genre.slice_of_life",
+   "ui.poster.genre.thriller",
+   "ui.poster.role.sidekick",
    "story.book.episode_line",
    "story.book.index_line",
    "story.cards.focus_caption",
@@ -845,6 +850,35 @@
     "paused": "dijeda",
     "nodata": "tanpa data"
    }
+  },
+  "poster": {
+   "genre": {
+    "thriller": "Thriller",
+    "comedy": "Komedi",
+    "drama": "Drama",
+    "action": "Action",
+    "mystery": "Misteri",
+    "horror": "Horor",
+    "slice_of_life": "Slice of life",
+    "documentary": "Dokumenter"
+   },
+   "starring": "Dibintangi {hero}",
+   "starring_with": "Dibintangi {hero}, dengan {rest}",
+   "as": "{name} sebagai {role}",
+   "role": {
+    "villain": "villain",
+    "temptation": "godaan",
+    "sidekick": "sidekick",
+    "place": "lokasi",
+    "extra": "bintang tamu"
+   },
+   "hide": "Sembunyikan poster",
+   "show": "Tampilkan poster",
+   "label": "Poster episode",
+   "save": "Simpan poster",
+   "saving": "Menyimpan...",
+   "saved": "Poster disimpan di {path}",
+   "save_failed": "Gagal menyimpan poster: {error}"
   },
   "polaroid": {
    "missing": "Foto belum bisa dimuat",

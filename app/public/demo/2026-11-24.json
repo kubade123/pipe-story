@@ -336,5 +336,10 @@
    "caption": "45m away"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-24-ep02.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-24-ep02.md",
+ "poster": {
+  "genre": "mystery",
+  "tagline": "One link led to another. Nothing was what it seemed.",
+  "tagline_source": "template"
+ }
 }

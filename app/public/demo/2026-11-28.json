@@ -687,5 +687,10 @@
    "caption": "50m away"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep06.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep06.md",
+ "poster": {
+  "genre": "comedy",
+  "tagline": "Forty tabs. No plan. All the confidence.",
+  "tagline_source": "template"
+ }
 }

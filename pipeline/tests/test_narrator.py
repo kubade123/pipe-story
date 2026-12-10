@@ -280,7 +280,7 @@ def test_prompt_payload_is_scrubbed_gold_only(home):
     body = json.loads(payload)
     assert body["leaves_this_pc"] is False and body["provider"] == "fake"
     inp = json.loads(body["request"]["messages"][1]["content"].split("INPUT:", 1)[1])
-    assert set(inp) == {"story_date", "episode_no", "voice", "language", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes", "depth", "lenses"}
+    assert set(inp) == {"story_date", "episode_no", "voice", "language", "quiet_day", "profile", "day", "beats", "strongest_beat_id", "cast", "previous_episodes", "depth", "lenses", "poster_genre"}
     assert inp["profile"]["weekly_goal"] == "ship the partition fix"
     assert inp["strongest_beat_id"] == "2026-11-27-spiral"
 

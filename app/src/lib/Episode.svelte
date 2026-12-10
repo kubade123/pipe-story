@@ -6,6 +6,7 @@
   import Lightbox from "./Lightbox.svelte";
   import MyPhotosPanel from "./MyPhotosPanel.svelte";
   import Polaroid from "./Polaroid.svelte";
+  import PosterPanel from "./PosterPanel.svelte";
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import Soundtrack from "./Soundtrack.svelte";
   import BossCard from "./BossCard.svelte";
@@ -308,6 +309,7 @@
 <article class="col ep" class:armed class:dropping data-testid="episode" lang={episode.language ?? "en"} ondragover={dragOver} ondragleave={dragLeave} ondrop={drop}>
   <div class="ep-main">
     <header class="hero">
+      <PosterPanel {episode} canSave={!readMine} />
       {#if castTags.length}
         <div class="tags">{#each castTags as c (c.cast_id)}<button type="button" class="chip" onclick={() => oncast?.(c.cast_id)}>{c.name}</button>{/each}{#if episode.quiet_day}<span class="chip quiet">{S("ui.episode.quiet_day")}</span>{/if}</div>
       {/if}

@@ -4,9 +4,15 @@
   // phone either. Decorative: the row's title says what the day was.
   import { onMount } from "svelte";
   import { readShot } from "./api";
-  import type { IndexPhoto } from "./types";
+  import Poster from "./Poster.svelte";
+  import { asGenre } from "./poster";
+  import type { IndexPhoto, Poster as PosterData } from "./types";
 
-  let { photo, date, shots = true }: { photo: IndexPhoto | null | undefined; date: string; shots?: boolean } = $props();
+  // 0.24: an episode with a genre shows its poster card (title, genre, the day's screenshot blurred behind)
+  let { photo, date, shots = true, poster = null, title = "", no = 0, lang = "en" }: {
+    photo: IndexPhoto | null | undefined; date: string; shots?: boolean;
+    poster?: PosterData | null; title?: string; no?: number; lang?: string;
+  } = $props();
   let src: string | null = $state(null);
 
   onMount(() => {
@@ -18,7 +24,9 @@
 </script>
 
 <div class="thumb k-{kind}" aria-hidden="true" data-testid="thumb">
-  {#if src}
+  {#if asGenre(poster?.genre)}
+    <Poster {poster} {title} episodeNo={no} {src} {lang} variant="thumb" uid="t-{date}-{no}" />
+  {:else if src}
     <img {src} alt="" />
   {:else if photo}
     <div class="tc">

@@ -226,5 +226,10 @@
    "caption": "6h away"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-23-ep01.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-23-ep01.md",
+ "poster": {
+  "genre": "documentary",
+  "tagline": "A day spent learning how things work.",
+  "tagline_source": "template"
+ }
 }

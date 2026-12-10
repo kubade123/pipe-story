@@ -334,5 +334,10 @@
    "app": "Code.exe"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep05.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep05.md",
+ "poster": {
+  "genre": "thriller",
+  "tagline": "Some days fight back.",
+  "tagline_source": "template"
+ }
 }

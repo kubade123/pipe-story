@@ -26,6 +26,12 @@
       "minLength": 10,
       "maxLength": 300
     },
+    "tagline": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 90,
+      "description": "One-line movie-poster tagline in the genre INPUT.poster_genre. No numbers or times."
+    },
     "hook": {
       "type": "string",
       "minLength": 20,

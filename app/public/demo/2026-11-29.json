@@ -453,5 +453,10 @@
    ]
   }
  ],
- "question": "What made the comeback after lunch possible?"
+ "question": "What made the comeback after lunch possible?",
+ "poster": {
+  "genre": "action",
+  "tagline": "It broke. Then it broke through.",
+  "tagline_source": "template"
+ }
 }

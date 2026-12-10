@@ -496,6 +496,17 @@ def cmd_search(home, a) -> int:
     return 0
 
 
+def cmd_poster(home, a) -> int:
+    """0.25 poster episode: `ensure` (genre + tagline of an older episode, computed on open), `save` (PNG as base64 on stdin)."""
+    from . import poster
+
+    if a.action == "ensure":
+        _out(poster.ensure(home, a.id))
+    else:
+        _out(poster.save_png(home, a.id, sys.stdin.read()))
+    return 0
+
+
 def cmd_nudge(home, a) -> int:
     from .nudge import nudge
     from .timeutil import parse_utc
@@ -851,6 +862,9 @@ def _main(argv: list[str] | None, home) -> int:
     se = sub.add_parser("search", help="search all episodes: title, story, apps, photo captions, notes and transcripts (JSON)")
     se.add_argument("query", nargs="+")
     se.add_argument("--limit", type=int, default=30)
+    po = sub.add_parser("poster", help="poster episode: ensure (genre of an older episode, JSON), save (PNG as base64 on stdin -> exports/posters)")
+    po.add_argument("action", choices=["ensure", "save"])
+    po.add_argument("--id", required=True, help="episode id: YYYY-MM-DD or YYYY-MM-DD-pN")
     so = sub.add_parser("soul", help="your own storytellers: list, show, save (JSON on stdin), delete, duplicate, import, export, preview (JSON on stdin)")
     so.add_argument("action", choices=["list", "show", "save", "delete", "duplicate", "import", "export", "preview"])
     so.add_argument("--slug", help="the storyteller's file name (show, save over, delete, duplicate, export)")
@@ -897,6 +911,8 @@ def _main(argv: list[str] | None, home) -> int:
         return 0
     if a.cmd == "search":
         return cmd_search(home, a)
+    if a.cmd == "poster":
+        return cmd_poster(home, a)
     if a.cmd == "soul":
         return cmd_soul(home, a)
     if a.cmd == "style":

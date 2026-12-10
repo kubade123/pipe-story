@@ -193,3 +193,40 @@ A failure is one retry with the violations listed, then the template.
 
 ### Output
 `gold_episodes.episode_json` gains `depth`, `can_go_deeper`, `lenses`, `question`, `in_your_words`; the Markdown gets "In your own words", "Another way to see today" (a `###` per lens, the guess in italics) and "A question to sit with tonight" before "Director's commentary"; the app shows them after the acts (see [PRD](PRD.md) §3.1). Images never go to any model; screenshot metadata/GPS stripping, `owner_photos` rules and OCR rules are unchanged.
+
+## 0.25: Poster episode (genre, tagline, movie poster)
+
+Every episode has a genre and a poster. `pipeline/pipestory/poster.py` picks the genre
+(deterministic, no LLM) from the day's facts: the first matching rule wins.
+
+| # | Rule (id) | Genre |
+|---|---|---|
+| 1 | screen + phone time under 60 min (`quiet_day`) | Slice of life |
+| 2 | 60 min or more of work after 23:00 (`late_night`) | Horror |
+| 3 | a `breakthrough` beat after a `spiral` or `turn` beat (`breakthrough_after_struggle`) | Action |
+| 4 | learning is 35% or more of learning + doing, or 90 min or more (`lots_of_learning`) | Documentary |
+| 5 | 200 or more app switches, or 2 or more `spiral` beats (`spirals_and_switching`) | Comedy |
+| 6 | 2 or more browsing rabbit holes (`rabbit_holes`) | Mystery |
+| 7 | a `spiral` beat, or a `turn` with no breakthrough (`struggle_unresolved`) | Thriller |
+| 8 | longest focus 90 min or more, or 240 min or more on screen (`long_focus`) | Drama |
+| 9 | anything else (`ordinary_day`) | Slice of life |
+
+The facts (`poster.facts_for`) come from `gold_daily_metrics`, `silver_story_beats` and the learning
+topics; the thresholds are constants at the top of `poster.py`. The genre is stored in the episode JSON
+(`"poster": {genre, rule, tagline, tagline_source}`), in `gold_episodes.genre` and in `episodes/index.json`
+(so Home and the phone list can draw the poster card).
+
+**Tagline.** The narrator gets the genre (`INPUT.poster_genre`, not part of the input hash) and writes a
+one-line `tagline` (schema field, optional, 8-90 characters). It is validated like every other text of the
+episode (numbers, times, privacy). If it is missing, or the episode fell back to the template, the genre's
+template tagline is used (`poster.TAGLINES`, English and Indonesian, three per genre, no numbers, picked by day).
+
+**Older episodes** get a genre (and a template tagline) the next time the index is written, and when they are
+opened in the app (`pipestory poster ensure --id <date[-pN]>`). No LLM call.
+
+**The poster** is drawn by the app (`app/src/lib/Poster.svelte`, SVG): the day's chosen screenshot or one of
+the owner's own pictures, blurred and toned to the genre's two colours so nothing on it can be read (no picture:
+the genre's colours), the title, a genre badge, the tagline, "Episode N · date" and a credits line from the cast
+("Starring You, with ClickHouse as the villain" / "Dibintangi Lo, dengan ClickHouse sebagai villain"). Each genre has
+its own colours and type. It sits at the top of the episode page (collapsible), as the thumbnail of episode cards
+(Home, day lists, the phone's list) and "Save poster" writes a PNG to `exports/posters/` (`pipestory poster save`).
