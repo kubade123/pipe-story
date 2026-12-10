@@ -1917,6 +1917,27 @@
    },
    "privacy": "Semua di sini dihitung di PC ini dari yang sudah dicatat PipeStory: aplikasi desktop, situs Chrome (domain saja) dan ponselmu yang tersinkron. Aplikasi dan situs yang diabaikan tidak ikut, dan tidak ada yang dikirim ke mana pun."
   },
+  "boss": {
+   "title": "Boss fight mingguan",
+   "icon_alt": "",
+   "hp": "{hp} / {max} HP",
+   "week_of": "Boss minggu ini",
+   "today": "Hari ini",
+   "hit": "{min} menit di {what}: −{hp} HP",
+   "bonus": "{what}: −{hp} HP",
+   "bonus_breakthrough": "Terobosan",
+   "bonus_push": "Push kode",
+   "bonus_deploy": "Deploy",
+   "bonus_tests": "Jalanin tes",
+   "heal": "{min} menit nyasar di lubang kelinci: +{hp} HP",
+   "quiet": "Hari sepi: nggak ada pukulan ke boss hari ini.",
+   "won": "Boss kalah!",
+   "fled": "Boss kabur...",
+   "final": "HP akhir: {hp}",
+   "home_hp": "sisa {hp} HP",
+   "setting": "Boss fight mingguan",
+   "setting_hint": "Boss mingguan (villain dari cast lo) dengan 100 HP. Fokus lama dan ngirim kerjaan bikin dia luka; rabbit hole bikin dia sembuh. Nyala secara default."
+  },
   "music": {
    "legend": "Soundtrack-mu",
    "hint": "Yang kamu dengarkan jadi soundtrack episodemu. Hanya lagu, artis, album, aplikasinya dan kapan diputar; tidak pernah audionya.",

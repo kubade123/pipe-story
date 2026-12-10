@@ -25,6 +25,7 @@ const defaults: SettingsValues = {
   retention_bronze_days: 30,
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 },
   modes: { show_balance: true, learning_domains: [] },
+  boss: { enabled: true },
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
 const notes: Record<string, unknown>[] = [];

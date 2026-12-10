@@ -74,6 +74,8 @@ export interface SettingsValues {
   modes?: { show_balance?: boolean; learning_domains?: string[] };  // M7
   /** 0.15 music: the episode's soundtrack */
   music?: MusicValues;
+  /** weekly boss fight */
+  boss?: { enabled: boolean };
   [k: string]: unknown;
 }
 

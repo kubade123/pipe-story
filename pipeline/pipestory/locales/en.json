@@ -1922,6 +1922,27 @@
    },
    "privacy": "Everything here is computed on this PC from what PipeStory already records: desktop apps, Chrome sites (domains only) and your synced phone. Ignored apps and sites are left out, and nothing is sent anywhere."
   },
+  "boss": {
+   "title": "Weekly boss fight",
+   "icon_alt": "",
+   "hp": "{hp} / {max} HP",
+   "week_of": "This week's boss",
+   "today": "Today",
+   "hit": "{min} min in {what}: −{hp} HP",
+   "bonus": "{what}: −{hp} HP",
+   "bonus_breakthrough": "Breakthrough",
+   "bonus_push": "Pushed code",
+   "bonus_deploy": "Deployed",
+   "bonus_tests": "Ran the tests",
+   "heal": "{min} min down a rabbit hole: +{hp} HP",
+   "quiet": "Quiet day: no hits on the boss today.",
+   "won": "Boss defeated!",
+   "fled": "Boss got away...",
+   "final": "Final HP: {hp}",
+   "home_hp": "{hp} HP left",
+   "setting": "Weekly boss fight",
+   "setting_hint": "A weekly boss (a villain from your cast) with 100 HP. Long focus and shipping hurt it; rabbit holes heal it. On by default."
+  },
   "music": {
    "legend": "Your soundtrack",
    "hint": "What you listen to becomes the soundtrack of your episode. Only the song, artist, album, the app and when it played; never audio.",

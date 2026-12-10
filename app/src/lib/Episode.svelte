@@ -8,6 +8,7 @@
   import Polaroid from "./Polaroid.svelte";
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import Soundtrack from "./Soundtrack.svelte";
+  import BossCard from "./BossCard.svelte";
   import { readMinutes, storytellerMark } from "./feed";
   import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
@@ -141,7 +142,7 @@
   let dropBeat: string | null = $state(null);
   // lenses, the question, the owner's pictures and the soundtrack sit in a side panel; its labels
   // follow the app's language (the lenses' own text and the question follow the story's)
-  const hasSide = $derived(!!(episode.lenses?.length || episode.question || episode.soundtrack?.tracks?.length || (ownPhotos && mine)));
+  const hasSide = $derived(!!(episode.lenses?.length || episode.question || episode.soundtrack?.tracks?.length || episode.boss || (ownPhotos && mine)));
   const actBeats = $derived(episode.beats.filter((b) => episode.acts.some((a) => a.beat_id === b.beat_id)));
   const actIds = $derived(new Set(actBeats.map((b) => b.beat_id)));
   const minePhotos = $derived((mine?.photos ?? []).map((p) => toPhoto(p, actBeats)));
@@ -462,6 +463,8 @@
           <p>{episode.question}</p>
         </aside>
       {/if}
+
+      {#if episode.boss}<BossCard boss={episode.boss} />{/if}
 
       {#if episode.soundtrack?.tracks?.length}<Soundtrack soundtrack={episode.soundtrack} lang={i18n.lang} />{/if}
 
