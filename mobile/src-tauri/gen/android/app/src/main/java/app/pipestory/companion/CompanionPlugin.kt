@@ -113,6 +113,9 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
       .put("recording", recorder.recording)
+      // 0.24
+      .put("feedback", store.feedback)
+      .put("share_target", store.shareTarget)
       .put("debug", BuildConfig.DEBUG)
       .put("version", BuildConfig.VERSION_NAME)
   }
@@ -412,6 +415,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
     val (f, s) = recorder.stop() ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
     val id = Sync.queueNote(store, "voice", day, null, f, s)
+    Feedback.saved(store)
     if (store.paired) bg.execute { Sync.run(activity) }
     JSONObject().put("seconds", s).put("note_id", id).put("state", state())
   }
@@ -437,8 +441,68 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     val t = a.optString("text", "").trim()
     require(t.isNotEmpty()) { I18n.msg("empty_note") }
     val id = Sync.queueNote(store, "text", day, t.take(5000), null, null)
+    Feedback.saved(store)
     if (store.paired) bg.execute { Sync.run(activity) }
     JSONObject().put("note_id", id).put("state", state())
+  }
+
+  // ------------------------------------------------- 0.24 quick ways in --
+
+  /**
+   * Once after the widget or the Share menu opened the app: `{note: record|text|null, share: {id, kind,
+   * text?, preview?}|null}`. The share stays until it is saved or dropped (a second look returns it again).
+   */
+  @Command
+  fun takeLaunch(invoke: Invoke) = work(invoke, local) {
+    val note = NoteWidget.requested
+    NoteWidget.requested = null
+    JSONObject().put("note", note ?: JSONObject.NULL).put("share", Share.peek() ?: JSONObject.NULL)
+  }
+
+  /** `{id, story_date, caption}`: the owner confirmed the sheet: queue the shared picture or text, then sync. */
+  @Command
+  fun shareSave(invoke: Invoke) = work(invoke, local) {
+    val a = invoke.getArgs()
+    val day = a.optString("story_date", "")
+    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
+    val id = Share.save(store, a.optString("id", ""), day, a.optString("caption", ""))
+    Feedback.saved(store)
+    if (store.paired) bg.execute { Sync.run(activity) }
+    JSONObject().put("note_id", id).put("state", state())
+  }
+
+  /** The owner closed the sheet: nothing shared stays on the phone. */
+  @Command
+  fun shareDiscard(invoke: Invoke) = work(invoke, local) {
+    Share.drop(store)
+    JSONObject().put("ok", true)
+  }
+
+  /** `{on}`: PipeStory in Android's Share menu (the component is switched on or off; the app keeps running). */
+  @Command
+  fun setShareTarget(invoke: Invoke) = work(invoke) {
+    val on = invoke.getArgs().optBoolean("on", true)
+    store.shareTarget = on
+    activity.packageManager.setComponentEnabledSetting(
+      android.content.ComponentName(activity.packageName, "app.pipestory.companion.ShareAlias"),
+      if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      android.content.pm.PackageManager.DONT_KILL_APP,
+    )
+    state()
+  }
+
+  /** `{on}`: the toast and the vibration when a note is saved or uploaded. */
+  @Command
+  fun setFeedback(invoke: Invoke) = work(invoke) {
+    store.feedback = invoke.getArgs().optBoolean("on", true)
+    state()
+  }
+
+  /** `{text}`: a short message from a screen (pull to refresh with the PC off). */
+  @Command
+  fun toast(invoke: Invoke) = work(invoke, local) {
+    Feedback.toast(invoke.getArgs().optString("text", "").take(120))
+    JSONObject().put("ok", true)
   }
 
   @Command
@@ -460,8 +524,9 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setStrings(invoke: Invoke) = work(invoke) {
     val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
     val e = store.prefs.edit()
-    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel", "tile_on", "tile_paused", "widget_record", "widget_write", "fb_saved", "fb_queued", "fb_uploaded")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
     e.apply()
+    NoteWidget.refresh(activity)
     JSONObject().put("ok", true)
   }
 

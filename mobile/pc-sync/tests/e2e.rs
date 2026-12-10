@@ -344,6 +344,34 @@ fn pair_sync_read_unpair() {
         .unwrap()
         .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 
+    // 0.24 a picture shared from the phone is dropped for the pipeline (JSON last), a repeat is ignored
+    let pic = json!({"note_id": "cc33dd44ee55", "kind": "photo", "story_date": "2026-11-27", "recorded_utc": "2026-11-28T03:00:00Z", "image_mime": "image/jpeg", "image_b64": "/9j/4AAQ", "caption": "lunch\nwith the team"});
+    for _ in 0..2 {
+        assert_eq!(
+            call(port, &pin, false, "POST", "/v1/notes", Some(&token), Some(&pic))
+                .unwrap()
+                .0,
+            200
+        );
+    }
+    let drop = h.join("media/2026-11-27/phone-photos");
+    assert!(drop.join("phone-20261128T030000Z-cc33dd44ee55.jpg").exists());
+    let m: Value = serde_json::from_str(
+        &std::fs::read_to_string(drop.join("phone-20261128T030000Z-cc33dd44ee55.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (m["kind"].as_str(), m["caption"].as_str()),
+        (Some("photo"), Some("lunch with the team"))
+    );
+    let bad = json!({"note_id": "cc33dd44ee66", "kind": "photo", "story_date": "2026-11-27", "recorded_utc": "2026-11-28T03:01:00Z", "image_mime": "text/html", "image_b64": "AAAA"});
+    assert_eq!(
+        call(port, &pin, false, "POST", "/v1/notes", Some(&token), Some(&bad))
+            .unwrap()
+            .0,
+        400
+    );
+
     // 0.14 phone app icons: stored once per package, listed by hash, never twice
     let png: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x60\x00\x00\x00\x60\x08\x06\x00\x00\x00\x00\x00\x00\x00";
     let sha = sync::sha256_hex(png);

@@ -3,6 +3,7 @@
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
   import PhoneUpdate from "./PhoneUpdate.svelte";
   import PausePanel from "./PausePanel.svelte";
+  import QuickSettings from "./QuickSettings.svelte";
 
   let { state: st, onstate }: { state: PhoneState; onstate: (s: PhoneState) => void } = $props();
   let name = $state("");
@@ -35,6 +36,7 @@
   </div>
 
   <PausePanel state={st} {onstate} />
+  <QuickSettings state={st} {onstate} />
 
   <div class="card">
     <b>{t("phone.settings.usage")}</b> <span data-testid="usage-access" data-on={st.usage_access} class={st.usage_access ? "ok" : "err"}>{st.usage_access ? t("ui.common.on") : t("ui.common.off")}</span>

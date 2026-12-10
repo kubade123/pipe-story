@@ -290,6 +290,39 @@ def dismiss(home: Path, d: date, name: str) -> None:
     save(home, d, m)
 
 
+# ------------------------------------------------- pictures shared from the phone --
+
+
+def ingest_phone(home: Path, cfg: Config, d: date | None = None) -> dict:
+    """0.24 "Share into PipeStory": the PC's sync service drops each shared picture as
+    `media/<day>/phone-photos/<stem>.<ext>` + `<stem>.json` (JSON last). Each one is added to
+    that day's own pictures (placed by the time the phone saved it) and then removed from the
+    drop folder; the JSON is renamed `<stem>.done` so a repeated delivery is ignored. A picture
+    that cannot be used (a full day, not a picture) is dropped too: the phone never retries it."""
+    res = {"added": 0, "dropped": 0}
+    root = home / "media"
+    days = [root / str(d)] if d else sorted(p for p in root.glob("*") if p.is_dir()) if root.exists() else []
+    for day in days:
+        for meta in sorted((day / "phone-photos").glob("phone-*.json")):
+            try:
+                n = json.loads(meta.read_text(encoding="utf-8"))
+                img = meta.parent / str(n["image"])
+                if img.parent != meta.parent or not img.is_file():
+                    raise ValueError("no picture")
+                when = datetime.strptime(str(n.get("recorded_utc")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                p = add(home, cfg, date.fromisoformat(day.name), img.read_bytes(), "file", when.timestamp())
+                if n.get("caption"):
+                    set_caption(home, date.fromisoformat(day.name), p["photo_id"], str(n["caption"]))
+                res["added"] += 1
+            except (OSError, ValueError, KeyError, PhotoError):
+                res["dropped"] += 1
+            for f in meta.parent.glob(meta.stem + ".*"):
+                if f != meta:
+                    f.unlink(missing_ok=True)
+            os.replace(meta, meta.with_suffix(".done"))
+    return res
+
+
 # ------------------------------------------------------- Xbox Game Bar --
 
 

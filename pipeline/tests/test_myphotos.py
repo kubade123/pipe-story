@@ -251,3 +251,32 @@ def test_cli_add_caption_move_delete(home, capsys):
     assert cli(["add"], "bm90IGEgcGljdHVyZQ==") == (2, {"ok": False, "error": "ui.photos.err_not_picture"})
     assert cli(["delete", "--id", pid])[1]["ok"]
     assert cli(["mine", "--no-suggestions"])[1]["photos"] == []
+
+
+# ------------------------------------------------ pictures shared from the phone --
+
+
+def drop_phone_picture(home, stem="phone-20261127T120000Z-0be1c2d3", caption="lunch", raw=None, day=D):
+    d = home / "media" / str(day) / "phone-photos"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{stem}.jpg").write_bytes(raw if raw is not None else jpeg(taken=None, gps=False))
+    (d / f"{stem}.json").write_text(json.dumps({"v": 1, "note_id": "android-1-" + stem, "kind": "photo", "recorded_utc": "2026-11-27T12:00:00Z",
+                                                "story_date": str(day), "image": f"{stem}.jpg", "caption": caption}), encoding="utf-8")
+    return d
+
+
+def test_phone_pictures_join_the_day_and_are_cleaned_up(home):
+    cfg = Config.load(home)
+    d = drop_phone_picture(home)
+    assert myphotos.ingest_phone(home, cfg, D) == {"added": 1, "dropped": 0}
+    p = myphotos.load(home, D)["photos"]
+    assert len(p) == 1 and p[0]["caption"] == "lunch" and p[0]["taken_local"] == "2026-11-27T19:00"
+    assert not list(d.glob("*.jpg")) and not list(d.glob("*.json")) and (d / "phone-20261127T120000Z-0be1c2d3.done").exists()
+    assert myphotos.ingest_phone(home, cfg, D) == {"added": 0, "dropped": 0}  # nothing is added twice
+
+
+def test_a_phone_file_that_is_not_a_picture_is_dropped_not_retried(home):
+    cfg = Config.load(home)
+    d = drop_phone_picture(home, raw=b"not a picture")
+    assert myphotos.ingest_phone(home, cfg, D) == {"added": 0, "dropped": 1}
+    assert myphotos.load(home, D)["photos"] == [] and not list(d.glob("*.json"))

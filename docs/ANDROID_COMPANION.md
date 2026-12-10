@@ -61,7 +61,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `POST /v1/media` (0.11 phone / 0.15 PC) | `{batch_id, tracks:[{id, package, label, title, artist?, album?, start_ms, end_ms}]}` (≤ 2000) → `{accepted, rejected, duplicates, music}`. Stored in `inbox/android/<device_id>/media-YYYY-MM-DD.jsonl` only when `[music] phone = true` on the PC; otherwise `{accepted: 0, music: false}` and the phone drops its songs. A PC before 0.15 answers 404: the phone drops the songs and syncs the rest as before; a phone before 0.11 never calls it. |
 | `GET /v1/pause` (0.12 phone / 0.16 PC) | → `{v, pc:{paused, forever, until_ms}, phone:{paused, forever, until_ms, from_ms, updated_ms}, server_time_ms}`. The phone asks on app open and every sync and takes the phone side over when `updated_ms` is newer than the last one it applied (a resume is a newer `paused: false`). |
 | `POST /v1/pause` (0.12 phone / 0.16 PC) | `{scope: both\|pc\|phone, action: pause\|resume, until_ms? (null = until resumed), at_ms}` → the same state. Every change is logged in `pause_log.jsonl`; the pipeline drops Chrome visits and phone usage/songs inside paused windows. A PC before 0.16 answers 404: only the phone pauses. A phone before 0.12 never calls it; its usage from a phone pause is dropped on the PC. |
-| `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}` |
+| `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}`. `kind: "photo"` (0.24, Share menu): `{image_b64, image_mime: image/jpeg\|png\|gif, caption?}` (≤ 8 MB, already scaled and stripped of metadata on the phone) is dropped as `media/<day>/phone-photos/phone-<recorded>-<hex>.<ext>` + `.json`; `pipestory notes process` adds it to the day's own pictures and renames the JSON `.done`. A PC before 0.24 answers 400 and the picture waits in the phone's queue. |
 | `GET /v1/episodes` | → `{episodes:[index entries]}` (the PC's `episodes/index.json`) |
 | `GET /v1/episodes/YYYY-MM-DD` | → the episode JSON |
 | `GET /v1/episodes/YYYY-MM-DD/modes` | → `{date, modes:{data?, portfolio?, learner?, balance?}}`: the mode pages the PC has built (M7, read-only on the phone; an older PC answers 404 and the phone shows the story only) |
@@ -235,3 +235,12 @@ local feed, `res/xml/network_security_config.xml`).
   job that pairs the app with `pipestory-sync`, syncs a simulated phone day and a text
   note, builds the day with the fake LLM, opens the episode on the phone and saves
   screenshots of every screen (artifact `android-screenshots`). See `docs/TESTING-ANDROID.md`.
+
+
+## 11. Quick ways in (Android 0.24)
+
+- **Share menu:** pictures, text and links from any app (`ShareAlias`, switchable in Settings). The picture is copied into the app's own storage, scaled to 2048 px and re-encoded as JPEG from pixels (no location or camera data), then a small sheet asks which day (today / yesterday) and an optional caption. Nothing is saved before "Add". A picture is queued as a `photo` note, text or a link as a `text` note (shared text, then the caption).
+- **Quick Settings tile** (`PauseTile`): pauses or resumes this phone's tracking (the same phone pause as the app); lit = tracking.
+- **Home-screen widget 2x1** (`NoteWidget`): "Record note" opens the Note screen and starts recording; "Write note" focuses the text box.
+- **Pull to refresh** (Home and Stats): a sync when the PC answers; otherwise a short "PC offline, showing saved data" toast. It never blocks the screen.
+- **Feedback** (`Feedback`, Settings switch, on by default): a toast and a tap of vibration when a note is saved, saved while the PC is off (queued) or sent. Only while the app is open.

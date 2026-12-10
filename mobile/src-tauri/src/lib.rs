@@ -46,6 +46,13 @@ pub const CALLS: &[&str] = &[
     "recordStop",
     "recordCancel",
     "saveNote",
+    // 0.24 Share menu, widget, Settings switches, toast
+    "takeLaunch",
+    "shareSave",
+    "shareDiscard",
+    "setShareTarget",
+    "setFeedback",
+    "toast",
     "requestNotifications",
     "setStrings",
     "simulateDay",

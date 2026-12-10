@@ -2291,6 +2291,46 @@
    "none": "No stats from your PC yet. They arrive with the next sync, when the PC is on and PipeStory is open (PipeStory 0.21 or newer).",
    "not_synced": "This day is not on your phone. It keeps the last 14 days, 8 weeks and 4 months.",
    "timeout": "the PC did not answer within 20 seconds"
+  },
+  "qol": {
+   "share": {
+    "title_image": "Add this picture to your story",
+    "title_text": "Add this to your story",
+    "day": "Which day?",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "caption_picture": "Caption (optional)",
+    "caption_text": "Your own words (optional)",
+    "add": "Add to my story",
+    "cancel": "Cancel",
+    "picture_hint": "The picture is shrunk and its location and camera data are removed. It goes only to your PC.",
+    "text_hint": "Saved as a text note for that day.",
+    "gone": "That item is gone. Share it again."
+   },
+   "pull": {
+    "pull": "Pull to refresh",
+    "release": "Let go to refresh",
+    "syncing": "Syncing…",
+    "offline": "PC offline, showing saved data"
+   },
+   "settings": {
+    "title": "Quick ways in",
+    "share": "Show PipeStory in the Share menu",
+    "share_hint": "Share a picture, text or link from any app into your story. You pick the day before anything is saved.",
+    "feedback": "Toast and vibration when a note is saved",
+    "feedback_hint": "A short message and a tap when a note is saved, waiting for the PC, or sent.",
+    "tile_hint": "Add the PipeStory tile in Quick Settings to pause or resume phone tracking, and the PipeStory notes widget on your home screen."
+   },
+   "picture": "Picture",
+   "native": {
+    "tile_on": "Tracking",
+    "tile_paused": "Paused",
+    "widget_record": "Record note",
+    "widget_write": "Write note",
+    "fb_saved": "Note saved",
+    "fb_queued": "Saved on your phone. It goes to the PC when it is on.",
+    "fb_uploaded": "Sent to your PC"
+   }
   }
  },
  "tray": {
