@@ -18,6 +18,7 @@
   import LookBack from "./lib/LookBack.svelte";
   import StatsPage from "./lib/stats/StatsPage.svelte";
   import Wizard from "./lib/Wizard.svelte";
+  import MissingFolder from "./lib/MissingFolder.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import PauseBanner from "./lib/PauseBanner.svelte";
   import AutostartAsk from "./lib/AutostartAsk.svelte";
@@ -30,7 +31,7 @@
   import Jobs from "./lib/Jobs.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
   import { updateResume } from "./lib/updates";
-  import { applyAppSettings, configShow, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
+  import { applyAppSettings, configShow, dataFolderState, type DataFolderState, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
   import { companionStatus, type CompanionStatus } from "./lib/companion";
   import { castOf, dayEpisodes, eid } from "./lib/feed";
   import DayEpisodes from "./lib/DayEpisodes.svelte";
@@ -43,9 +44,10 @@
   import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Soul, Voice } from "./lib/types";
 
-  type View = "home" | "library" | "lookback" | "stats" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note";
+  type View = "home" | "library" | "lookback" | "stats" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note" | "missing";
 
   let view: View = $state("home");
+  let missingInfo: DataFolderState | null = $state(null);
   let askAutostart = $state(false); // 0.17: asked once
   let setupInfo: ConfigShow | null = $state(null);
   let settingsTab = $state("");
@@ -250,6 +252,14 @@
     try { seen = localStorage.getItem("pipestory.seen") ?? ""; } catch { /* ignore */ }
     try { setLang(localStorage.getItem("pipestory.lang") || resolve("auto")); } catch { setLang(resolve("auto")); }
     (async () => {
+      // the data folder moved away (drive unplugged): say so; never the first-run wizard
+      const df = await dataFolderState().catch(() => null);
+      if (df?.missing) {
+        missingInfo = df;
+        view = "missing";
+        loading = false;
+        return;
+      }
       // first run: no settings saved yet -> setup wizard
       try {
         const cfg = await configShow();
@@ -325,7 +335,12 @@
   ];
 </script>
 
-{#if view === "setup"}
+{#if view === "missing" && missingInfo}
+  <header class="topbar"><span class="wordmark">Pipe<span>Story</span></span></header>
+  <main class="gutter">
+    <MissingFolder info={missingInfo} onfixed={() => location.reload()} />
+  </main>
+{:else if view === "setup"}
   <header class="topbar"><span class="wordmark">Pipe<span>Story</span></span></header>
   <main class="gutter">
     <Wizard initial={setupInfo} onlanguage={applyLanguage} ondone={() => { view = "health"; askAutostart = true; settingsSaved(); }} />

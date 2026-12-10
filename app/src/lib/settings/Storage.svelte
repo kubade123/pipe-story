@@ -43,7 +43,7 @@
     try {
       const r = await storageMove(target.trim());
       if (r.ok) {
-        note = msg("ui.storage.moved", { path: r.home ?? target });
+        note = msg(r.reused_incomplete ? "ui.storage.moved_reused" : "ui.storage.moved", { path: r.home ?? target });
         moving = false;
         target = "";
       } else error = msg("ui.storage.move_failed", { error: r.error ?? "" });

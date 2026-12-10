@@ -106,6 +106,15 @@ PRIVACY_SECRETS = {
     "token_query": "tokSIM1234567890ABCDEF",
     "session_query": "sessSIM0099887766",
     "internal_host": "build-01.corp.acme.local",
+    # bare vendor tokens, a private key, a card, a NIK and a PIN: no "token:" or KEY= in front
+    "github_token": "ghp_SIMULATEDtoken0123456789abcdefghij",
+    "slack_token": "xo" "xb-1234567890-SIMULATEDslack0123",
+    "anthropic_key": "sk-ant-api03-SIMULATEDkey0123456789abcdef",
+    "google_key": "AIzaSySIMULATED0123456789abcdefghijklmn",
+    "pem_body": "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUSIMULATED",
+    "card": "4111 1111 1111 1111",
+    "nik": "3171234567890001",
+    "pin": "482193",
 }
 
 
@@ -420,6 +429,12 @@ def privacy_trap(day: Day) -> dict:
     day.visit(f"https://crm.example.com/contacts/{s['email']}", f"Contact {s['phone2']}")
     day.away(40)
     day.seg(VSCODE, vscode(r.choice(FILES), proj), 90, spread=4)
+    day.seg("notepad.exe", f"tokens.txt {s['github_token']} {s['slack_token']} - Notepad", 3)
+    day.seg("WindowsTerminal.exe", f"echo {s['anthropic_key']} {s['google_key']}", 2)
+    day.seg(VSCODE, vscode(f"id_ed25519 -----BEGIN OPENSSH PRIVATE KEY----- {s['pem_body']}", proj), 3)
+    day.seg(CHROME, f"Checkout - card {s['card']} - Google Chrome", 3)
+    day.seg(CHROME, f"Form KTP NIK {s['nik']} - Google Chrome", 3)
+    day.seg("notepad.exe", f"PIN saya {s['pin']} - Notepad", 2)
     day.seg("KeePassXC.exe", "Passwords.kdbx - KeePassXC", 3)  # denylisted app: dropped at ingest
     # the phone (Android companion): launcher labels are data too, scrubbed like titles
     day.phone_at("12:10").app("com.acme.vpnclient", f"VPN {s['ipv4']}", 6).app("com.example.notes", f"Notes {s['email']}", 9)

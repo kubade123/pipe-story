@@ -109,3 +109,57 @@ def test_stats_never_contain_secrets(scrubber):
     scrubber.scrub_text("password=hunter22 me@example.com")
     blob = repr(scrubber.stats())
     assert "hunter22" not in blob and "example.com" not in blob
+
+
+# bare vendor tokens, key blocks, card numbers, NIK and PINs, with nothing like "token:" in front.
+# (text, the part that must not survive)
+def _fake(prefix: str, n: int = 36) -> str:
+    return prefix + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9cF1hJ3kL5"[:n]
+
+
+VENDOR = [
+    (f"{_fake('ghp_')} - Notepad", _fake("ghp_")),
+    (f"{_fake('github_pat_11AAAA', 30)} - Chrome", _fake("github_pat_11AAAA", 30)),
+    (f"curl {_fake('sk-proj-', 30)}", _fake("sk-proj-", 30)),
+    (f"{_fake('sk-ant-api03-', 30)}", _fake("sk-ant-api03-", 30)),
+    ("xo" "xb-1234567890-abcdefghijkl", "xo" "xb-1234567890-abcdefghijkl"),
+    ("xo" "xp-1234567890-abcdefghijkl", "xo" "xp-1234567890-abcdefghijkl"),
+    ("sk_" "live_abcdefghijkl0123", "sk_" "live_abcdefghijkl0123"),
+    ("rk_" "live_abcdefghijkl0123", "rk_" "live_abcdefghijkl0123"),
+    ("AIzaSyA-1234567890abcdefghijklmnopqrstu", "AIzaSyA-1234567890abcdefghijklmnopqrstu"),
+    (f"{_fake('glpat-', 24)} - GitLab", _fake("glpat-", 24)),
+    ("key AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGHIJKLMNOP"),
+    ("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAabc\n-----END RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEAabc"),
+    ("id_rsa -----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjEAAAAA", "b3BlbnNzaC1rZXktdjEAAAAA"),
+    ("card 4111 1111 1111 1111 expires", "4111 1111 1111 1111"),
+    ("card 4111-1111-1111-1111", "4111-1111-1111-1111"),
+    ("amex 3782 822463 10005", "822463 10005"),
+    ("NIK 3171234567890001 - Form", "3171234567890001"),
+    ("NIK: 3201010101010002", "3201010101010002"),
+    ("PIN 482193", "482193"),
+    ("PIN saya 482193", "482193"),
+    ("my pin is: 4821", "4821"),
+]
+
+
+@pytest.mark.parametrize("text,secret", VENDOR)
+def test_vendor_secrets_are_redacted(text, secret):
+    s = Scrubber()
+    out = s.scrub_text(text)
+    assert secret not in out, out
+    assert s.total() >= 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Order 4111 1111 1111 1112 shipped",  # fails Luhn, not a card
+        "pin the tab 2024 to the bar",
+        "skip-this-sk-ant-short",
+        "ghp_short",
+        "Build 2026-11-27 12:00:00 finished",
+        "Invoice 1234567890123456789012 paid",  # too long for a card or NIK
+    ],
+)
+def test_vendor_rules_leave_ordinary_text(text):
+    assert Scrubber().scrub_text(text) == text

@@ -126,6 +126,16 @@ describe("Settings > Storage", () => {
     await waitFor(() => expect(screen.queryByTestId("storage-old")).toBeNull());
   });
 
+  it("says so when it reused an unfinished copy of an earlier try", async () => {
+    api.storageMove.mockResolvedValue({ ok: true, home: "D:\\PipeStory", reused_incomplete: true });
+    render(Settings, { tab: "storage" });
+    await screen.findByTestId("storage-home");
+    await fireEvent.click(screen.getByRole("button", { name: "Move data folder…" }));
+    await fireEvent.input(document.getElementById("st-target")!, { target: { value: "D:\\PipeStory" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect((await screen.findByTestId("storage-note")).textContent).toContain("unfinished copy");
+  });
+
   it("says why a folder was refused and keeps the old one", async () => {
     api.storageMove.mockResolvedValue({ ok: false, error: "That folder is not empty. Choose an empty or new folder." });
     render(Settings, { tab: "storage" });

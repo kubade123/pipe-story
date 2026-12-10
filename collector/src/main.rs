@@ -59,6 +59,15 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             return 0;
         }
         let home = paths::data_home();
+        if cmd == "run" {
+            if let Some(gone) = paths::missing_pointer() {
+                eprintln!(
+                    "data folder not found ({}); not starting. Plug the drive back in or choose another folder in PipeStory.",
+                    gone.display()
+                );
+                return 2;
+            }
+        }
         match cmd.as_str() {
             "run" => {
                 if console {

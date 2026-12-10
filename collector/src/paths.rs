@@ -23,6 +23,15 @@ fn pointer_home() -> Option<PathBuf> {
     (!h.is_empty()).then(|| PathBuf::from(h))
 }
 
+/// `location.json` names a folder that is not there: the collector must not create it.
+pub fn missing_pointer() -> Option<PathBuf> {
+    if std::env::var_os("PIPESTORY_HOME").is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    let h = pointer_home()?;
+    (!h.is_dir() && h != default_home()).then_some(h)
+}
+
 pub fn data_home() -> PathBuf {
     if let Some(h) = std::env::var_os("PIPESTORY_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(h);

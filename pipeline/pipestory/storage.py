@@ -22,6 +22,11 @@ from .i18n import t
 MARGIN = 64 * 1024 * 1024  # free space kept beyond the copy itself
 
 
+# written in the target before the copy starts; it stays if the move is cut short, and
+# tells the next try that the folder only holds a half-copied move (safe to clear)
+MARKER = ".pipestory-move-incomplete"
+
+
 class MoveError(Exception):
     """Why the data folder cannot be moved, worded for the owner."""
 
@@ -143,6 +148,8 @@ def check_target(src: Path, dst: Path, need: int) -> None:
         raise MoveError(t("cli.storage.env"))
     if not dst.is_absolute():
         raise MoveError(t("cli.storage.absolute"))
+    if dst.resolve() == src.resolve():
+        raise MoveError(t("cli.storage.same"))
     if _inside(dst, src):
         raise MoveError(t("cli.storage.inside"))
     if _inside(src, dst):
@@ -150,7 +157,10 @@ def check_target(src: Path, dst: Path, need: int) -> None:
     if dst.exists():
         if not dst.is_dir():
             raise MoveError(t("cli.storage.not_folder"))
-        if any(dst.iterdir()):
+        # the default folder always holds location.json (the pointer, not data), and a folder
+        # with the marker holds only a move that was cut short
+        ignore = {"location.json"} if dst.resolve() == config.default_home().resolve() else set()
+        if any(c.name not in ignore for c in dst.iterdir()) and not (dst / MARKER).exists():
             raise MoveError(t("cli.storage.not_empty"))
     probe_dir = dst if dst.exists() else next((p for p in dst.parents if p.exists()), None)
     try:
@@ -178,6 +188,11 @@ def move(src: Path, dst: Path, progress: Callable[[int, str], None] = lambda pct
     check_target(src, dst, total)
     made = not dst.exists()
     dst.mkdir(parents=True, exist_ok=True)
+    keep = ("location.json",) if dst.resolve() == config.default_home().resolve() else ()
+    reused = (dst / MARKER).exists()
+    if reused:  # an earlier move stopped half way: start that folder over
+        _clear(dst, keep=keep)
+    (dst / MARKER).write_text("PipeStory was copying the data folder here. Safe to delete.\n", encoding="utf-8")
     expect: dict[Path, int] = {}
     done = 0
     try:
@@ -197,7 +212,7 @@ def move(src: Path, dst: Path, progress: Callable[[int, str], None] = lambda pct
             shutil.copystat(p, out, follow_symlinks=False)
             expect[rel] = copied  # a file that grows later (a log) is checked at the size copied
         progress(96, "verify")
-        got = {q.relative_to(dst): sz for q, sz in _tree(dst)}
+        got = {q.relative_to(dst): sz for q, sz in _tree(dst) if q.parent != dst or q.name not in (MARKER, *keep)}
         if len(got) != len(expect):
             raise MoveError(t("cli.storage.verify_count", want=len(expect), got=len(got)))
         for rel, sz in expect.items():
@@ -208,12 +223,19 @@ def move(src: Path, dst: Path, progress: Callable[[int, str], None] = lambda pct
         if made:
             shutil.rmtree(dst, ignore_errors=True)
         else:
-            for child in dst.iterdir():
-                shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
+            _clear(dst, keep=keep)
         raise
+    (dst / MARKER).unlink(missing_ok=True)
     set_location(dst, previous=src)
     progress(100, "done")
-    return {"ok": True, "home": str(dst), "previous": str(src), "files": len(expect), "bytes": total}
+    return {"ok": True, "home": str(dst), "previous": str(src), "files": len(expect), "bytes": total, "reused_incomplete": reused}
+
+
+def _clear(folder: Path, keep: tuple[str, ...] = ()) -> None:
+    for child in folder.iterdir():
+        if child.name in keep:
+            continue
+        shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
 
 
 def set_location(home: Path, previous: Path | None) -> None:

@@ -37,14 +37,27 @@ def read_location() -> dict:
     return d if isinstance(d, dict) else {}
 
 
+class DataFolderMissing(Exception):
+    """location.json points to a folder that is not there (a drive that was unplugged,
+    a folder that was renamed). Nothing may create a new empty data folder instead."""
+
+    def __init__(self, path: Path):
+        super().__init__(str(path))
+        self.path = path
+
+
 def data_home() -> Path:
-    """PIPESTORY_HOME wins; then the folder in location.json; else the default."""
+    """PIPESTORY_HOME wins; then the folder in location.json; else the default.
+    Raises DataFolderMissing when location.json names a folder that does not exist."""
     env = os.environ.get("PIPESTORY_HOME")
     if env:
         return Path(env)
     h = read_location().get("home")
     if isinstance(h, str) and h.strip():
-        return Path(h)
+        p = Path(h)
+        if p.resolve() == default_home().resolve() or p.is_dir():
+            return p
+        raise DataFolderMissing(p)
     return default_home()
 
 

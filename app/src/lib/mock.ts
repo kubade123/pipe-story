@@ -99,6 +99,8 @@ if (configured) {
   note("2026-11-29", "text", "21:40", "Tomorrow I will write the runbook.", "neutral");
   note("2026-11-26", "text", "01:10", "Masih melek, tapi dashboard-nya jadi. Besok tidur siang.", "mixed");
 }
+// `?missing` shows the "data folder not found" screen in the browser preview (screenshots)
+let folderMissing = typeof location !== "undefined" && new URLSearchParams(location.search).has("missing");
 const storage = { home: "C:\\Users\\you\\AppData\\Local\\PipeStory", previous: "" };
 const state = { values: structuredClone(defaults), exists: configured, collector: false, paused: null as string | null, phonePaused: null as string | null };
 
@@ -278,8 +280,12 @@ export const mock = {
     if (scope !== "pc") state.phonePaused = v;
     return mock.status();
   },
+  dataFolderState() {
+    return { missing: folderMissing, path: "D:\\PipeStory", default_path: "C:\\Users\\you\\AppData\\Local\\PipeStory" };
+  },
+  dataFolderUse() { folderMissing = false; },
   /** The browser preview of "Move data folder": a short fake copy. */
-  async storageMove(target: string, progress: (pct: number) => void): Promise<{ ok: boolean; home?: string; error?: string }> {
+  async storageMove(target: string, progress: (pct: number) => void): Promise<{ ok: boolean; home?: string; error?: string; reused_incomplete?: boolean }> {
     if (/^C:\\Users\\you\\AppData\\Local\\PipeStory/i.test(target)) return { ok: false, error: "The new folder cannot be inside the current data folder." };
     for (let i = 1; i <= 10; i++) { await new Promise((r) => setTimeout(r, 120)); progress(i * 10); }
     storage.previous = storage.home;

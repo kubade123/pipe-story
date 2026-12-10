@@ -329,6 +329,20 @@ export interface StorageInfo {
 export const storageInfo = async () => (await cli<StorageInfo>(["storage", "info"])).data;
 export const storageDeleteOld = async () => (await cli<{ ok: boolean; error?: string }>(["storage", "delete-old"])).data;
 
+/** location.json points to a folder that is not there (drive unplugged, folder renamed). */
+export interface DataFolderState { missing: boolean; path: string; default_path: string }
+export async function dataFolderState(): Promise<DataFolderState> {
+  return inTauri() ? invoke<DataFolderState>("data_folder_state") : mock.dataFolderState();
+}
+export async function dataFolderUse(path: string): Promise<void> {
+  if (inTauri()) await invoke("data_folder_use", { path });
+  else mock.dataFolderUse();
+}
+export async function dataFolderUseDefault(): Promise<void> {
+  if (inTauri()) await invoke("data_folder_use_default");
+  else mock.dataFolderUse();
+}
+
 /** The Windows folder picker; null when cancelled (or in a browser, where the path is typed). */
 export async function pickFolder(): Promise<string | null> {
   return inTauri() ? invoke<string | null>("pick_folder") : null;
@@ -336,16 +350,17 @@ export async function pickFolder(): Promise<string | null> {
 
 /** Moves the data folder; the app stops tracking and phone sync, copies, checks, switches and
  *  starts them again. Shows in the jobs list with the copy's progress. */
-export async function storageMove(target: string): Promise<{ ok: boolean; home?: string; error?: string }> {
+export type MoveResult = { ok: boolean; home?: string; error?: string; reused_incomplete?: boolean };
+export async function storageMove(target: string): Promise<MoveResult> {
   const h = startJob(t("ui.storage.moving"), "storage-move");
   let un = () => {};
   try {
-    let r: { ok: boolean; home?: string; error?: string };
+    let r: MoveResult;
     if (!inTauri()) r = await mock.storageMove(target, (pct) => h.progress({ pct }));
     else {
       const { listen } = await import("@tauri-apps/api/event");
       un = await listen<number>("storage-progress", (e) => h.progress({ pct: e.payload }));
-      r = await invoke<{ ok: boolean; home?: string; error?: string }>("storage_move", { target });
+      r = await invoke<MoveResult>("storage_move", { target });
     }
     if (r.ok) h.done(); else h.fail(r.error ?? "");
     return r;

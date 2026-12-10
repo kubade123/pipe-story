@@ -3,7 +3,9 @@ the report, or (from M2) an LLM.
 
 * URLs: query strings and fragments dropped, ID-like path segments masked,
   internal hosts and IP hosts replaced.
-* Text: JWTs, bearer tokens, AWS keys and AWS_* values, KEY=value secrets,
+* Text: JWTs, bearer tokens, AWS keys and AWS_* values, bare vendor tokens (GitHub, OpenAI,
+  Anthropic, Slack, Stripe, Google, GitLab), PEM private keys, card numbers (Luhn), 16-digit
+  NIK, "PIN 1234", KEY=value secrets,
   emails, phone numbers, IP addresses and configured internal hostnames.
 
 Every replacement is counted per rule so the report can show how much was
@@ -42,6 +44,30 @@ R_SPOKEN_SECRET = re.compile(
     r"((?:\s+(?:is|was|=|:|itu|adalah|nya))*\s*[:=]?\s+)([^\s]+)",
     re.I,
 )
+# Bare vendor tokens (no "token:" or KEY= in front): (rule, placeholder, pattern). Add a row
+# and a case in tests/test_scrub.py::VENDOR for each new kind.
+VENDOR_TOKENS = [
+    ("github_token", "[github-token]", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")),
+    ("github_token", "[github-token]", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}")),
+    ("openai_key", "[api-key]", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}")),
+    ("anthropic_key", "[api-key]", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}")),
+    ("slack_token", "[slack-token]", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
+    ("stripe_key", "[api-key]", re.compile(r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}")),
+    ("google_key", "[api-key]", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
+    ("gitlab_token", "[gitlab-token]", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    # a PEM header, with its body up to the END line (or the end of the text) when there is one
+    (
+        "pem_key",
+        "[private-key]",
+        re.compile(r"-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|KEY BLOCK)-----(?:.*?-----END [A-Z0-9 ]*-----|.*)?", re.S),
+    ),
+]
+# "PIN 482193", "PIN saya 482193", "my PIN is: 4821"
+R_PIN = re.compile(
+    r"\b(pin)((?:\s+(?:is|was|adalah|itu|saya|aku|gue|gw|ku|nya|baru|my|new|code|kode|atm))*\s*[:=]?\s+)\d{4,8}\b", re.I
+)
+R_CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
+R_NIK = re.compile(r"(?<!\d)[1-9]\d{15}(?!\d)")  # Indonesian NIK: 16 digits
 R_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 # Not part of a longer dotted number (1.2.3.4.5), but a trailing ".md" or a sentence's
 # full stop still ends an address: "notes-10.20.30.40.md" must be scrubbed too.
@@ -58,6 +84,18 @@ R_HEX = re.compile(r"^[0-9a-f]{12,}$", re.I)
 def _valid_ipv4(s: str) -> bool:
     parts = s.split(".")
     return len(parts) == 4 and all(p.isdigit() and int(p) <= 255 for p in parts)
+
+
+def _luhn(s: str) -> bool:
+    d = [int(c) for c in s if c.isdigit()]
+    if not 13 <= len(d) <= 19:
+        return False
+    total = 0
+    for i, n in enumerate(reversed(d)):
+        if i % 2:
+            n = n * 2 - 9 if n > 4 else n * 2
+        total += n
+    return total % 10 == 0
 
 
 def _is_ipv6(s: str) -> bool:
@@ -164,15 +202,20 @@ class Scrubber:
         t = self._sub(R_URI_CREDS, "uri_credentials", lambda m: f"{m.group(1)}://[credentials]@", t)
         t = self._sub(R_JWT, "jwt", "[jwt]", t)
         t = self._sub(R_BEARER, "bearer_token", lambda m: f"{m.group(1)} [token]", t)
+        for rule, placeholder, rx in VENDOR_TOKENS:
+            t = self._sub(rx, rule, placeholder, t)
         t = self._sub(R_AWS_KEY, "aws_key", "[aws-key]", t)
         t = self._sub(R_AWS_VAR, "aws_var", lambda m: f"{m.group(1)}=[redacted]", t)
         t = self._sub(R_SECRET_KV, "key_value", lambda m: f"{m.group(1)}{m.group(2)}[redacted]", t)
         t = self._sub(R_SECRET_COLON, "key_value", self._colon_secret, t)
         t = self._sub(R_SPOKEN_SECRET, "spoken_secret", self._spoken_secret, t)
         t = self._sub(R_ENV, "key_value", lambda m: None if m.group(2) == "[redacted]" else f"{m.group(1)}=[redacted]", t)
+        t = self._sub(R_PIN, "pin", lambda m: f"{m.group(1)}{m.group(2)}[redacted]", t)
         t = self._sub(R_EMAIL, "email", "[email]", t)
         t = self._sub(R_IPV4, "ip", lambda m: "[ip]" if _valid_ipv4(m.group(0)) else None, t)
         t = self._sub(R_IPV6, "ip", lambda m: "[ip]" if _is_ipv6(m.group(0)) else None, t)
+        t = self._sub(R_CARD, "card", lambda m: "[card]" if _luhn(m.group(0)) else None, t)
+        t = self._sub(R_NIK, "nik", "[nik]", t)
         t = self._sub(R_PHONE, "phone", self._phone, t)
         if self.internal:
             t = self._sub(R_HOSTLIKE, "internal_host", lambda m: "[internal-host]" if self.is_internal_host(m.group(0)) else None, t)
