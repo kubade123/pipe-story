@@ -19,6 +19,7 @@
   import Picker from "./settings/Picker.svelte";
   import Required from "./settings/Required.svelte";
   import Row from "./settings/Row.svelte";
+  import ResumeToggle from "./ResumeToggle.svelte";
   import Storage from "./settings/Storage.svelte";
   import Souls from "./settings/Souls.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
@@ -449,6 +450,7 @@
                 <option value="dark">{t("ui.app.theme_dark")}</option>
               </select>
             </Row>
+            <ResumeToggle />
           </div>
           <div class="sgroup">
             <h2>{t("ui.settings.row.mornings")}</h2>

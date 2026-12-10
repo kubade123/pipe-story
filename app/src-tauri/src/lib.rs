@@ -39,6 +39,7 @@ pub mod location;
 pub mod morning;
 pub mod notes;
 pub mod nudge;
+pub mod open;
 pub mod storage;
 pub mod sync;
 pub mod tracking;
@@ -825,6 +826,7 @@ pub fn run() {
             storage::storage_move,
             storage::pick_folder,
             reveal_export,
+            open::open_target,
             open_data_folder,
             set_language,
             companion::companion_status,

@@ -1987,6 +1987,22 @@
    "finished": "{label}: done",
    "failed_toast": "{label}: failed"
   },
+  "lastseen": {
+   "title": "Where you left off",
+   "since": "Your last hour on {day}, until {time}",
+   "projects": "Projects and files",
+   "sites": "Sites in Chrome",
+   "apps": "Apps",
+   "next": "Next time",
+   "open": "Open",
+   "open_all": "Open all tabs",
+   "open_failed": "Could not open that.",
+   "dismiss": "Close for today",
+   "kind_project": "project",
+   "kind_file": "file",
+   "toggle": "Show “Where you left off” on Home",
+   "toggle_hint": "A card on the first day's open: what you did in your last hour, with buttons to open it again. Built on this PC from data that is already scrubbed; nothing is opened until you click."
+  },
   "storage": {
    "title": "Storage",
    "hint": "Where PipeStory keeps its data, and how long each kind is kept.",
