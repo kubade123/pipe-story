@@ -13,6 +13,7 @@
   import FieldError from "./settings/FieldError.svelte";
   import ListArea from "./settings/ListArea.svelte";
   import ModesFields from "./settings/ModesFields.svelte";
+  import BossFields from "./settings/BossFields.svelte";
   import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
   import { activeTable } from "./settings/llm";
@@ -305,6 +306,7 @@
             <h2>{t("ui.modes.settings.legend")}</h2>
             <div class="sblock"><ModesFields bind:values {errors} /></div>
           </div>
+          <div class="sgroup"><h2>{t("ui.boss.title")}</h2><BossFields bind:values /></div>
           <div class="sgroup">
             <h2>{t("ui.style.title")}</h2>
             <SubPage id="my-style" crumb={crumb("storytellers")} label={t("ui.style.title")} hint={t("ui.style.hint")}>

@@ -56,6 +56,7 @@ def defaults() -> dict:
     v["language"] = {"app": "auto", "stories": "same"}
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
+    v["boss"] = {"enabled": True}  # weekly boss fight (boss.py)
     return v
 
 
@@ -270,6 +271,7 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
     for k in ("always_channels", "never_channels"):
         mu[k] = [x[:120] for x in _clean_list(mu.get(k))]
     v["music"] = mu
+    v["boss"] = {"enabled": bool((v.get("boss") or {}).get("enabled", True))}
     llm = migrate_llm(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:

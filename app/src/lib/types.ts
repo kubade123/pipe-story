@@ -191,6 +191,8 @@ export interface Episode {
   phone_top_apps?: { name: string; time: string }[];
   /** 0.15 music: what played today (absent with `[music] show = "off"` or no music). */
   soundtrack?: Soundtrack | null;
+  /** weekly boss fight (absent when off, or before the week has 2 days of data) */
+  boss?: BossState | null;
   beats: Beat[];
   strip: StripSegment[];
   photos?: Photo[];
@@ -203,6 +205,19 @@ export interface Episode {
   markdown_path: string;
   generated_at: string;
 }
+
+export interface BossLine { kind: "hit" | "bonus" | "heal"; hp: number; time: string; minutes: number; what: string }
+export interface BossState {
+  boss: { cast_id: string; kind: string; ref: string; name: string };
+  hp: number;
+  max_hp: number;
+  week_start: string;
+  week_end: string;
+  today: { damage: number; heal: number; lines: BossLine[] };
+  result: "won" | "fled" | null;
+}
+/** the Home card: the boss as of this episode */
+export interface IndexBoss { name: string; cast_id: string; hp: number; result: "won" | "fled" | null }
 
 export interface IndexEntry {
   /** 0.17: the episode's id: the day, plus `-pN` for the day's later episodes (absent before 0.17: use `story_date`) */
@@ -234,6 +249,7 @@ export interface IndexEntry {
   /** the recurring cast of the day (not "You") */
   cast?: { cast_id: string; name: string; role: Role }[];
   acts?: number;
+  boss?: IndexBoss | null;
   /** phone: an episode or one of its acts is starred on the PC */
   starred?: boolean;
 }

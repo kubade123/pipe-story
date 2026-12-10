@@ -390,6 +390,10 @@ def build_input(
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
+    from .. import boss as bossmod  # noqa: PLC0415
+
+    if bossmod.enabled(cfg) and (bs := bossmod.for_input(bossmod.for_day(con, cfg, d))):
+        extra["boss"] = bs
     quiet = screen_sec + ph_sec < QUIET_DAY_SEC
     depth = depth if depth in DEPTHS and not quiet else "standard"  # a quiet day stays short: nothing to go deeper into
     # 0.18 lenses: facts computed here, a rotation so the same angle does not open every episode
@@ -762,6 +766,8 @@ def build_document(ep: dict, outcome: Outcome, inp: dict, metrics: dict, s: LLMS
             "secrets_sent": 0,
         }
     )
+    if inp.get("boss"):  # the weekly boss fight: facts with receipts, shown in the side panel
+        doc["boss"] = {k: v for k, v in inp["boss"].items() if k != "note"}
     return doc
 
 
@@ -860,7 +866,15 @@ def index_extras(e: dict) -> dict:
         "photo": photo,
         "cast": cast,
         "acts": len(e.get("acts") or []),
+        **({"boss": b} if (b := _boss_index(e)) else {}),
     }
+
+
+def _boss_index(e: dict) -> dict | None:
+    b = e.get("boss")
+    if not b:
+        return None
+    return {"name": b["boss"]["name"], "hp": b["hp"], "result": b.get("result"), "week_end": b.get("week_end")}
 
 
 def write_index(con, paths: Paths) -> Path:
@@ -895,6 +909,11 @@ def write_index(con, paths: Paths) -> Path:
                 **index_extras(e),
             }
         )
+    from .. import boss as bossmod  # noqa: PLC0415
+
+    if not bossmod.enabled(Config.load(paths.home)):  # Settings > Boss fight off: the Home card goes
+        for it in items:
+            it.pop("boss", None)
     p = paths.episodes / "index.json"
     _atomic_write(p, json.dumps({"schema": "pipestory.index/1", "episodes": items}, ensure_ascii=False, indent=1))
     return p
