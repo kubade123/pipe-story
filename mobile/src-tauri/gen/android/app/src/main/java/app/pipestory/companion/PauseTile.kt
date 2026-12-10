@@ -5,7 +5,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 /**
- * 0.24 Quick Settings tile "PipeStory": tap to pause or resume this phone's tracking (usage and
+ * Quick Settings tile "PipeStory": tap to pause or resume this phone's tracking (usage and
  * songs; the same phone pause as in the app, so the PC hears it with the next sync). The tile
  * shows the state: lit = tracking, dim = paused. The owner adds the tile; nothing is added for them.
  */

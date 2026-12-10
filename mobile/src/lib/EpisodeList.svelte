@@ -22,7 +22,7 @@
   const rows = $derived(library ? list.filter((e) => e.starred) : castId ? episodesWith(list, castId) : list);
   const castName = $derived(list.flatMap((e) => e.cast ?? []).find((c) => c.cast_id === castId)?.name ?? castId);
 
-  // 0.24 pull to refresh: a sync when the PC answers, else a short toast and the saved copy stays
+  // pull to refresh: a sync when the PC answers, else a short toast and the saved copy stays
   async function pull() {
     await load(true);
     if (raw) toast(t("phone.qol.pull.offline"));

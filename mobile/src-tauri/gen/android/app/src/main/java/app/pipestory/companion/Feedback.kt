@@ -6,7 +6,7 @@ import android.widget.Toast
 import java.lang.ref.WeakReference
 
 /**
- * 0.24 a short toast and a tap of vibration when a note is saved, queued or uploaded (a setting in
+ * a short toast and a tap of vibration when a note is saved, queued or uploaded (a setting in
  * Settings, on by default). Only while the app is open: a sync running in the background says
  * nothing. The text is the UI's, in its language (`setStrings`).
  */

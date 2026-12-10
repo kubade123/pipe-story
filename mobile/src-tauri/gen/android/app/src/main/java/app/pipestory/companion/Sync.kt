@@ -101,14 +101,14 @@ object Sync {
         val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
         if (audio != null && audio.exists()) n.put("audio_b64", Base64.encodeToString(audio.readBytes(), Base64.NO_WRAP))
         n.remove("audio_path")
-        // 0.24 a shared picture goes the same way (the PC drops it for the pipeline to add to the day)
+        // a shared picture goes the same way (the PC drops it for the pipeline to add to the day)
         val image = n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
         if (image != null && image.exists()) n.put("image_b64", Base64.encodeToString(image.readBytes(), Base64.NO_WRAP))
         n.remove("image_path")
         try {
           client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
         } catch (e: SyncException) {
-          // a PC from before 0.24 does not know pictures (400): the picture waits for an update, the rest goes on
+          // an older PC does not know pictures (400): the picture waits for an update, the rest goes on
           if (image != null && e.code == 400) continue
           throw e
         }
@@ -361,7 +361,7 @@ object Sync {
     return id
   }
 
-  /** 0.24 a shared picture (already scaled and stripped of metadata by [Share]): queued like a note. */
+  /** a shared picture (already scaled and stripped of metadata by [Share]): queued like a note. */
   fun queuePhoto(store: Store, storyDate: String, image: File, caption: String): String {
     val id = UUID.randomUUID().toString()
     val keep = File(store.notesDir, "$id.jpg")

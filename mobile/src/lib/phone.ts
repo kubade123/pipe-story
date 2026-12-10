@@ -41,7 +41,7 @@ export interface PhoneState {
   pc_pause?: { paused: boolean; forever?: boolean; until_ms?: number | null } | null;
   /** false = the PC is older than 0.16 and cannot be paused from the phone */
   pc_pause_supported?: boolean | null;
-  /** 0.24 toast + vibration on save, and PipeStory in the Share menu (older apps: absent = on) */
+  /** toast + vibration on save, and PipeStory in the Share menu (older apps: absent = on) */
   feedback?: boolean;
   share_target?: boolean;
 }
@@ -138,9 +138,9 @@ export const setNudge = (on: boolean, time: string) => call<PhoneState>("setNudg
 /** 0.17 true once after a tap on the reminder: open today's episode. */
 export const takeOpen = () => call<{ open: boolean }>("takeOpen");
 
-/** 0.24 something the Share menu handed over: a picture (with a small preview) or text/link. */
+/** something the Share menu handed over: a picture (with a small preview) or text/link. */
 export interface SharedItem { id: string; kind: "image" | "text"; text?: string; preview?: string }
-/** 0.24 once after the widget or the Share menu opened the app. */
+/** once after the widget or the Share menu opened the app. */
 export const takeLaunch = () => call<{ note: "record" | "text" | null; share: SharedItem | null }>("takeLaunch");
 export const shareSave = (id: string, storyDate: string, caption: string) => call<{ note_id: string; state: PhoneState }>("shareSave", { id, story_date: storyDate, caption });
 export const shareDiscard = () => call<{ ok: boolean }>("shareDiscard");

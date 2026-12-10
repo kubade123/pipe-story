@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 0.24 Share into PipeStory: a small confirm sheet. A shared picture becomes one of the day's own
+  // Share into PipeStory: a small confirm sheet. A shared picture becomes one of the day's own
   // pictures, shared text or a link becomes a text note. Nothing is saved until "Add" is tapped.
   import { defaultNoteDay, errText, shareDiscard, shareSave, type PhoneState, type SharedItem } from "./phone";
   import { t } from "$shared/i18n.svelte";

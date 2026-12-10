@@ -7,7 +7,7 @@ import { defaultNoteDay, getState, pair } from "../lib/phone";
 
 const touch = (y: number, x = 10) => ({ touches: [{ clientX: x, clientY: y }] });
 
-describe("0.24 quick ways in (browser stand-in)", () => {
+describe("quick ways in (browser stand-in)", () => {
   it("the share sheet saves a text note for yesterday only after Add, with the caption", async () => {
     await pair("pipestory-pair:v1?h=192.168.1.20&p=47823");
     const closed = vi.fn();

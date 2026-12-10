@@ -59,7 +59,7 @@
     }
   }
 
-  // 0.24 pull to refresh: asks the PC; off or elsewhere: a short toast, the last numbers stay
+  // pull to refresh: asks the PC; off or elsewhere: a short toast, the last numbers stay
   async function pull() {
     await refresh();
     if (problem) toast(t("phone.qol.pull.offline"));

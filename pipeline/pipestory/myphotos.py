@@ -294,7 +294,7 @@ def dismiss(home: Path, d: date, name: str) -> None:
 
 
 def ingest_phone(home: Path, cfg: Config, d: date | None = None) -> dict:
-    """0.24 "Share into PipeStory": the PC's sync service drops each shared picture as
+    """Share into PipeStory: the PC's sync service drops each shared picture as
     `media/<day>/phone-photos/<stem>.<ext>` + `<stem>.json` (JSON last). Each one is added to
     that day's own pictures (placed by the time the phone saved it) and then removed from the
     drop folder; the JSON is renamed `<stem>.done` so a repeated delivery is ignored. A picture

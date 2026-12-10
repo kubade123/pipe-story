@@ -113,7 +113,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
       .put("recording", recorder.recording)
-      // 0.24
+      // quick ways in
       .put("feedback", store.feedback)
       .put("share_target", store.shareTarget)
       .put("debug", BuildConfig.DEBUG)
@@ -446,7 +446,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     JSONObject().put("note_id", id).put("state", state())
   }
 
-  // ------------------------------------------------- 0.24 quick ways in --
+  // ------------------------------------------------- quick ways in --
 
   /**
    * Once after the widget or the Share menu opened the app: `{note: record|text|null, share: {id, kind,

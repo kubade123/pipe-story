@@ -17,7 +17,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 0.24 Share into PipeStory: Android's Share menu hands over a picture, some text or a link. The
+ * Share into PipeStory: Android's Share menu hands over a picture, some text or a link. The
  * picture is copied into the app's own storage right away, scaled down and re-encoded from pixels
  * only (so no location or camera data survives), and waits for the owner's confirmation (a small
  * sheet: which day, an optional caption). Nothing is queued before that. Only the app's own

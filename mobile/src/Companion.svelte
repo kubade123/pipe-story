@@ -34,7 +34,7 @@
   let drawer = $state(false);
   let list: IndexEntry[] = $state([]);
   let castId = $state("");
-  // 0.24 what the widget (record / write) and the Share menu opened the app for
+  // what the widget (record / write) and the Share menu opened the app for
   let shareItem: SharedItem | null = $state(null);
   let noteAuto: "record" | "text" | null = $state(null);
   let launchN = $state(0);

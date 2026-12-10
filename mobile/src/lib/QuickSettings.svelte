@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 0.24 Settings: the opt-outs for the Share menu entry and the save toast, and where to find the tile and widget.
+  // Settings: the opt-outs for the Share menu entry and the save toast, and where to find the tile and widget.
   import { setFeedback, setShareTarget, type PhoneState } from "./phone";
   import { t } from "$shared/i18n.svelte";
 

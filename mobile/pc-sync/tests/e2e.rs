@@ -344,7 +344,7 @@ fn pair_sync_read_unpair() {
         .unwrap()
         .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 
-    // 0.24 a picture shared from the phone is dropped for the pipeline (JSON last), a repeat is ignored
+    // a picture shared from the phone is dropped for the pipeline (JSON last), a repeat is ignored
     let pic = json!({"note_id": "cc33dd44ee55", "kind": "photo", "story_date": "2026-11-27", "recorded_utc": "2026-11-28T03:00:00Z", "image_mime": "image/jpeg", "image_b64": "/9j/4AAQ", "caption": "lunch\nwith the team"});
     for _ in 0..2 {
         assert_eq!(

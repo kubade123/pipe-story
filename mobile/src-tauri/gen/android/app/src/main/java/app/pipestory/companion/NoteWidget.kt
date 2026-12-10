@@ -9,7 +9,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 
 /**
- * 0.24 home-screen widget (2x1): two buttons, "Record note" (opens straight into voice recording)
+ * home-screen widget (2x1): two buttons, "Record note" (opens straight into voice recording)
  * and "Write note" (opens the text note). The owner puts it on the home screen; it shows nothing
  * but the two buttons. The text follows the app's language (`setStrings`).
  */

@@ -67,7 +67,7 @@
     }
   }
 
-  // 0.24 the home-screen widget: straight into recording, or into the text box
+  // the home-screen widget: straight into recording, or into the text box
   onMount(() => {
     if (auto === "record" && !st.recording) void start();
     else if (auto === "text") document.getElementById("notetext")?.focus();

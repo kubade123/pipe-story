@@ -59,7 +59,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 0.24 Share into PipeStory: pictures, text and links from Android's Share menu. An alias so
+        <!-- Share into PipeStory: pictures, text and links from Android's Share menu. An alias so
              Settings can switch it off (CompanionPlugin.setShareTarget). The sheet in the app asks
              which day and for an optional caption before anything is saved. -->
         <activity-alias
@@ -98,7 +98,7 @@
             </intent-filter>
         </service>
 
-        <!-- 0.24 Quick Settings tile: pause / resume this phone's tracking (the owner adds the tile) -->
+        <!-- Quick Settings tile: pause / resume this phone's tracking (the owner adds the tile) -->
         <service
             android:name=".PauseTile"
             android:label="@string/app_name"
@@ -110,7 +110,7 @@
             </intent-filter>
         </service>
 
-        <!-- 0.24 home-screen widget (2x1): Record note / Write note -->
+        <!-- home-screen widget (2x1): Record note / Write note -->
         <receiver android:name=".NoteWidget" android:label="@string/widget_label" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -674,7 +674,7 @@ fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     (200, json!({ "stored": true }))
 }
 
-/// 0.24 "Share into PipeStory": a picture the phone shared (already downscaled, no metadata) is
+/// "Share into PipeStory": a picture the phone shared (already downscaled, no metadata) is
 /// dropped next to the notes as `media/<day>/phone-photos/phone-<recorded>-<hex>.<ext>` + `.json`
 /// (JSON last, through a rename); `pipestory notes process` (every run) adds it to the day's own
 /// pictures. A picture the pipeline cannot use is dropped there, never retried by the phone.

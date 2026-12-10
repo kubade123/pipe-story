@@ -1,5 +1,5 @@
 <script lang="ts">
-  // 0.24 pull to refresh: drag the list down from the top, let go, and `onrefresh` runs. It never
+  // pull to refresh: drag the list down from the top, let go, and `onrefresh` runs. It never
   // blocks: the screen stays usable while it works, and a PC that is off only costs a short toast.
   import type { Snippet } from "svelte";
   import { t } from "$shared/i18n.svelte";

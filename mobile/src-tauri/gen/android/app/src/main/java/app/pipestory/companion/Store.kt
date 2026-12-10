@@ -123,12 +123,12 @@ class Store(context: Context) {
     get() = prefs.getString("nudge_time", null) ?: "21:00"
     set(v) = prefs.edit().putString("nudge_time", v).apply()
 
-  /** 0.24 a toast and a tap of vibration when a note is saved or uploaded (on by default). */
+  /** a toast and a tap of vibration when a note is saved or uploaded (on by default). */
   var feedback: Boolean
     get() = prefs.getBoolean("feedback", true)
     set(v) = prefs.edit().putBoolean("feedback", v).apply()
 
-  /** 0.24 PipeStory in Android's Share menu (on by default; the component is switched in CompanionPlugin). */
+  /** PipeStory in Android's Share menu (on by default; the component is switched in CompanionPlugin). */
   var shareTarget: Boolean
     get() = prefs.getBoolean("share_target", true)
     set(v) = prefs.edit().putBoolean("share_target", v).apply()
