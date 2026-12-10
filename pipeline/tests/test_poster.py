@@ -1,4 +1,4 @@
-"""Poster episode (0.24): the genre rules, taglines, older episodes, the pipeline output."""
+"""Poster episode (0.25): the genre rules, taglines, older episodes, the pipeline output."""
 
 import base64
 import json

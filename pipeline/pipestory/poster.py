@@ -1,4 +1,4 @@
-"""Poster episode (0.24): every episode gets a genre and a one-line tagline; the app
+"""Poster episode (0.25): every episode gets a genre and a one-line tagline; the app
 draws the movie poster from them (HTML/CSS/SVG, no AI image, no network).
 
 The genre is picked here, deterministically, from the day's facts (`facts_for`), by the
@@ -154,7 +154,7 @@ def _write_json(p: Path, doc: dict) -> None:
 
 
 def ensure(home: Path, eid: str, con=None) -> dict:
-    """The poster of episode `eid` (a date, or date-pN); an episode written before 0.24 gets
+    """The poster of episode `eid` (a date, or date-pN); an episode written before 0.25 gets
     one computed now (no LLM; the tagline is the genre's template) and stored with it."""
     from . import db, parts  # noqa: PLC0415
     from .config import Config, Paths  # noqa: PLC0415
@@ -191,7 +191,7 @@ def ensure(home: Path, eid: str, con=None) -> dict:
 
 
 def backfill(con, paths, cfg) -> int:
-    """Episodes written before 0.24 get their genre (and the genre's template tagline): the list
+    """Episodes written before 0.25 get their genre (and the genre's template tagline): the list
     on Home and the phone then shows their posters too. Cheap, no LLM; a day without data is skipped."""
     rows = con.execute("SELECT story_date, part, episode_json FROM gold_episodes WHERE mode = 'story' AND genre IS NULL").fetchall()
     n = 0

@@ -497,7 +497,7 @@ def cmd_search(home, a) -> int:
 
 
 def cmd_poster(home, a) -> int:
-    """0.24 poster episode: `ensure` (genre + tagline of an older episode, computed on open), `save` (PNG as base64 on stdin)."""
+    """0.25 poster episode: `ensure` (genre + tagline of an older episode, computed on open), `save` (PNG as base64 on stdin)."""
     from . import poster
 
     if a.action == "ensure":

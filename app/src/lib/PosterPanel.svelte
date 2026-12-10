@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The poster at the top of an episode (0.24): compact, can be collapsed (remembered), with
+  // The poster at the top of an episode (0.25): compact, can be collapsed (remembered), with
   // "Save poster" (a PNG in the exports folder; the phone only shows it). An episode from before
-  // 0.24 gets its genre computed on open by the pipeline (no LLM).
+  // 0.25 gets its genre computed on open by the pipeline (no LLM).
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import Poster from "./Poster.svelte";

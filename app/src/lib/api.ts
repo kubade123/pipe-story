@@ -230,7 +230,7 @@ export async function readNoteAudio(date: string, file: string): Promise<{ mime:
 
 // ------------------------------------------------------------------ poster --
 
-/** 0.24: the genre and tagline of an older episode, computed on open (no LLM). */
+/** 0.25: the genre and tagline of an older episode, computed on open (no LLM). */
 export const posterEnsure = async (id: string) => (await cli<{ ok: boolean; poster?: Poster; message?: string }>(["poster", "ensure", "--id", id])).data;
 
 /** "Save poster": the PNG (a data URL) into the exports folder. In a plain browser it is downloaded instead. */

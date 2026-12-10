@@ -183,5 +183,5 @@ def connect(path: Path, read_only: bool = False) -> duckdb.DuckDBPyConnection:
         for stmt in SCHEMA:
             con.execute(stmt)
         _migrate_episode_key(con)
-        con.execute("ALTER TABLE gold_episodes ADD COLUMN IF NOT EXISTS genre VARCHAR")  # 0.24 poster genre
+        con.execute("ALTER TABLE gold_episodes ADD COLUMN IF NOT EXISTS genre VARCHAR")  # 0.25 poster genre
     return con

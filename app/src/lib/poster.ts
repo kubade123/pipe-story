@@ -1,4 +1,4 @@
-// Poster episode (0.24): the look of each genre, title wrapping and the credits line.
+// Poster episode (0.25): the look of each genre, title wrapping and the credits line.
 // The genre and tagline come from the pipeline (episode.poster); this only draws them.
 import { tl } from "./i18n.svelte";
 import type { CastMember, Poster } from "./types";

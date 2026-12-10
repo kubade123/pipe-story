@@ -149,7 +149,7 @@ export interface Soundtrack {
   top_artists: string[];
 }
 
-/** 0.24: the episode's movie-poster data, picked by the pipeline (absent before 0.24: computed on open). */
+/** 0.25: the episode's movie-poster data, picked by the pipeline (absent before 0.25: computed on open). */
 export interface Poster {
   genre: "thriller" | "comedy" | "drama" | "action" | "mystery" | "horror" | "slice_of_life" | "documentary";
   tagline: string;

@@ -194,7 +194,7 @@ A failure is one retry with the violations listed, then the template.
 ### Output
 `gold_episodes.episode_json` gains `depth`, `can_go_deeper`, `lenses`, `question`, `in_your_words`; the Markdown gets "In your own words", "Another way to see today" (a `###` per lens, the guess in italics) and "A question to sit with tonight" before "Director's commentary"; the app shows them after the acts (see [PRD](PRD.md) §3.1). Images never go to any model; screenshot metadata/GPS stripping, `owner_photos` rules and OCR rules are unchanged.
 
-## 17. 0.24: Poster episode (genre, tagline, movie poster)
+## 0.25: Poster episode (genre, tagline, movie poster)
 
 Every episode has a genre and a poster. `pipeline/pipestory/poster.py` picks the genre
 (deterministic, no LLM) from the day's facts: the first matching rule wins.

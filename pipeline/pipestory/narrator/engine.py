@@ -873,7 +873,7 @@ def index_extras(e: dict) -> dict:
 def write_index(con, paths: Paths) -> Path:
     from .. import poster as postermod  # noqa: PLC0415
 
-    postermod.backfill(con, paths, Config.load(paths.home))  # episodes from before 0.24 get a genre
+    postermod.backfill(con, paths, Config.load(paths.home))  # episodes from before 0.25 get a genre
     rows = con.execute(
         "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json, part, window_start_utc, window_end_utc "
         "FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC, part DESC"

@@ -16,7 +16,7 @@ const cast = [
   { name: "Slack", role: "sidekick" as const },
 ];
 
-describe("poster episode (0.24)", () => {
+describe("poster episode (0.25)", () => {
   it("credits line from the cast, in both languages", () => {
     expect(credits(cast, "en")).toBe("Starring You, with ClickHouse as the villain, Spotify as the temptation");
     expect(credits([{ name: "Lo", role: "hero" }, { name: "ClickHouse", role: "villain" }], "id")).toBe("Dibintangi Lo, dengan ClickHouse sebagai villain");

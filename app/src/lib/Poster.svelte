@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The episode as a movie poster (0.24): HTML-free SVG, drawn from data the pipeline
+  // The episode as a movie poster (0.25): HTML-free SVG, drawn from data the pipeline
   // already holds (genre, tagline, title, date, cast, a chosen screenshot). No AI image,
   // no network. The photo is blurred and toned to the genre's two colours so nothing on
   // it can be read. Everything is an SVG attribute (no CSS classes) so the same markup
