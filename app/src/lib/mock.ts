@@ -28,6 +28,21 @@ const defaults: SettingsValues = {
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
 const notes: Record<string, unknown>[] = [];
+const DEMO_RESUME = {
+  show: true, today: "2026-11-29", date: "2026-11-28", ended: "23:12",
+  items: [
+    { kind: "project", name: "pipe-story", app: "VS Code", path: "C:\\dev\\pipe-story" },
+    { kind: "file", name: "partition.py", app: "VS Code", path: "C:\\dev\\pipe-story\\partition.py" },
+    { kind: "file", name: "quarterly-plan.docx", app: "Word" },
+  ],
+  sites: [
+    { domain: "duckdb.org", title: "Window functions – DuckDB", url: "https://duckdb.org/docs/sql/window_functions" },
+    { domain: "github.com", title: "Partition pruning by story day", url: "https://github.com/acme/pipe-story/pull/42" },
+    { domain: "stackoverflow.com", title: "Why is my query scanning every partition?", url: "https://stackoverflow.com/questions/list" },
+  ],
+  apps: [{ key: "Code.exe", name: "VS Code" }, { key: "chrome.exe", name: "Chrome" }, { key: "WindowsTerminal.exe", name: "Windows Terminal" }],
+  next_time: "The partition fix returns",
+};
 const DEMO_TITLES: Record<string, string> = { "2026-11-28": "The Tab That Ate the Morning", "2026-11-25": "Hello, main.rs", "2026-11-29": "The Model That Finally Trained" };
 const stars = new Set<string>();
 
@@ -203,6 +218,7 @@ export const mock = {
         stars: { episode: stars.has(args[3]), acts: [] } };
     else if (cmd === "lookback" && sub === "agotoday")
       data = { date: "today", ago: configured ? [{ date: "2026-10-29", episode_no: 1, title: "A Month in the Making", dek: "", voice: "roast", kind: "month", n: 1 }] : [] };
+    else if (cmd === "resume") data = configured ? DEMO_RESUME : { show: false, today: "2026-11-29" };
     else if (cmd === "search") {
       const q = String(sub ?? "").toLowerCase();
       const found = [

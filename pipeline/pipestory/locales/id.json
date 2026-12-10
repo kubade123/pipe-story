@@ -1982,6 +1982,22 @@
    "finished": "{label}: selesai",
    "failed_toast": "{label}: gagal"
   },
+  "lastseen": {
+   "title": "Terakhir lo di sini",
+   "since": "Sejam terakhir lo di {day}, sampai {time}",
+   "projects": "Proyek dan file",
+   "sites": "Situs di Chrome",
+   "apps": "Aplikasi",
+   "next": "Lain kali",
+   "open": "Buka",
+   "open_all": "Buka semua tab",
+   "open_failed": "Gagal bukanya.",
+   "dismiss": "Tutup buat hari ini",
+   "kind_project": "proyek",
+   "kind_file": "berkas",
+   "toggle": "Tampilkan “Terakhir lo di sini” di Beranda",
+   "toggle_hint": "Kartu di hari baru: apa yang lo kerjain di jam terakhir, plus tombol buat buka lagi. Dibuat di PC ini dari data yang sudah disensor; nggak ada yang kebuka sebelum lo klik."
+  },
   "storage": {
    "title": "Penyimpanan",
    "hint": "Di mana PipeStory menyimpan datanya, dan berapa lama tiap jenis data disimpan.",

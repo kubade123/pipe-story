@@ -4,6 +4,7 @@
   // the Library (starred + saved), one cast member's episodes, or search results.
     import FeedCard from "./FeedCard.svelte";
   import NewEpisode from "./NewEpisode.svelte";
+  import ResumeCard from "./ResumeCard.svelte";
   import Icon from "./Icon.svelte";
   import { agoToday, onThisDay, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
   import { eid, episodesWith, highlight, searchEpisodes, weekBars } from "./feed";
@@ -118,6 +119,7 @@
       {/if}
     {/if}
 
+    {#if kind === "home"}<ResumeCard />{/if}
     {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}
 
     {#if kind === "home" || kind === "library"}

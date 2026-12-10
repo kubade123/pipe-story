@@ -847,6 +847,7 @@ def _main(argv: list[str] | None, home) -> int:
     nu.add_argument("--json", action="store_true")
     nu.add_argument("--now", help="pretend it is this UTC time (tests)")
     nu.add_argument("--no-toast", action="store_true")
+    sub.add_parser("resume", help="the 'pick up where you left off' card: the last hour of the last active day (JSON, local only)")
     se = sub.add_parser("search", help="search all episodes: title, story, apps, photo captions, notes and transcripts (JSON)")
     se.add_argument("query", nargs="+")
     se.add_argument("--limit", type=int, default=30)
@@ -889,6 +890,11 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_morning(home, a)
     if a.cmd == "nudge":
         return cmd_nudge(home, a)
+    if a.cmd == "resume":
+        from . import resume
+
+        _out(resume.build(home))
+        return 0
     if a.cmd == "search":
         return cmd_search(home, a)
     if a.cmd == "soul":
