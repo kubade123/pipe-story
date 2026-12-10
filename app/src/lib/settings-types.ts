@@ -71,6 +71,8 @@ export interface SettingsValues {
   voice?: { enabled?: boolean; whisper_model?: "tiny" | "base" | "small"; keep_audio_days?: number; max_minutes?: number };
   /** app: "auto" (Windows' language) or a code; stories: "same" (as the app) or a code. */
   language?: { app: string; stories: string };
+  /** 0.24 the system-wide quick-note shortcut */
+  quicknote?: { enabled?: boolean; hotkey?: string };
   modes?: { show_balance?: boolean; learning_domains?: string[] };  // M7
   /** 0.15 music: the episode's soundtrack */
   music?: MusicValues;

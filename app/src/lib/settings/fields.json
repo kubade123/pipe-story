@@ -22,6 +22,7 @@
   "internal_hostnames": {"input": "pv-int", "section": "privacy", "label": "ui.settings.privacy.internal"},
   "app.nudge_time": {"input": "a-nudge-time", "section": "app", "label": "ui.settings.app.nudge_at"},
   "app.morning_time": {"input": "a-morning", "section": "app", "label": "ui.settings.app.morning", "required": true},
+  "quicknote.hotkey": {"input": "qn-hotkey", "section": "app", "label": "ui.quicknote.hotkey"},
   "voice.whisper_model": {"input": "v-model", "section": "voice", "label": "ui.settings.voice.model"},
   "voice.keep_audio_days": {"input": "v-keep", "section": "voice", "label": "ui.settings.voice.keep", "required": true},
   "screenshots.ocr_to_storyteller": {"input": "s-ocr", "section": "screenshots", "label": "ui.settings.shots.ocr"},
