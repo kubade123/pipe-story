@@ -10,8 +10,10 @@ describe("palette ranking", () => {
 
   it("a word at the start beats a word inside, which beats letters in order", () => {
     expect(wordScore("run", "run episode now")).toBeGreaterThan(wordScore("run", "rerun episode"));
-    expect(wordScore("run", "rerun episode")).toBeGreaterThan(wordScore("rn", "run episode now") * 0 + 0);
-    expect(wordScore("rpe", "run episode now")).toBeGreaterThan(0);
+    expect(wordScore("rn", "run episode now")).toBeGreaterThan(0);
+    expect(wordScore("rne", "run episode now")).toBeGreaterThan(0);
+    expect(wordScore("rpe", "run episode now")).toBe(0); // too spread out
+    expect(wordScore("pause", "lagu untuk kamu yang masih melek jam satu")).toBe(0);
     expect(wordScore("xyz", "run episode now")).toBe(0);
     expect(wordScore("r", "run")).toBeGreaterThan(0); // one letter: only as a prefix or inside
     expect(wordScore("x", "run")).toBe(0);

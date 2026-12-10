@@ -49,6 +49,7 @@ export function wordScore(word: string, text: string): number {
   }
   if (i < word.length || word.length < 2) return 0;
   const span = last - first + 1;
+  if (span > word.length * 2) return 0; // spread out over a long text: not a match
   return Math.max(1, 30 - (span - word.length) * 2 - first / 2);
 }
 
