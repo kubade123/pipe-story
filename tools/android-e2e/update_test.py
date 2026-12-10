@@ -112,8 +112,9 @@ class Run:
                                        self.ok("Download & install" in p.text(), "Download & install")])
         p.tap("[data-action=update-notes]")
         notes = p.eval("document.querySelector('[data-testid=update-notes]').innerText") or ""
-        # the first bold headline of this version's notes (docs/releases/v<ver>-android-preview.en.md)
-        md = (ROOT / "docs" / "releases" / f"v{good['version']}-android-preview.en.md").read_text(encoding="utf-8")
+        # the first bold headline of the notes the feed carries (run-update-test.sh writes them when the
+        # repo has no docs/releases/v<ver>-android-preview.*: release notes are made at release time now)
+        md = good["notes"]
         headline = re.search(r"\*\*(.+?)\*\*", md).group(1).rstrip(".")
         self.shot("update-whats-new", [self.ok(headline in notes, f"What's new (release notes: {headline!r})"),
                                        self.ok("*" not in notes and "*" not in p.text(), "no Markdown asterisks shown"),

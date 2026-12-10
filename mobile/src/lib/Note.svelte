@@ -115,6 +115,6 @@
       {/each}
     </ul>
   {/if}
-  {#if ok}<p class="ok" role="status">{tm(ok)}</p>{/if}
+  {#if ok}<p class="ok" role="status" data-testid="note-saved">{tm(ok)}</p>{/if}
   {#if note}<p class="err" role="alert">{note}</p>{/if}
 </section>
