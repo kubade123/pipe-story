@@ -15,6 +15,11 @@ KEYTOOL=$(command -v keytool || echo "$JAVA_HOME/bin/keytool")
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 VERSION=$(python3 -c "import json; print(json.load(open('mobile/src-tauri/tauri.conf.json'))['version'])")
 NOTES=docs/releases/v$VERSION-android-preview
+if [ ! -f "$NOTES.en.md" ]; then  # notes are generated at release time: use sample ones
+  mkdir -p "$FEED/notes"; NOTES=$FEED/notes/v$VERSION-android-preview
+  printf '# v%s\n\n- **Sample headline.** Something changed.\n' "$VERSION" > "$NOTES.en.md"
+  printf '# v%s\n\n- **Judul contoh.** Ada yang berubah.\n' "$VERSION" > "$NOTES.id.md"
+fi
 
 cp "$NEW" "$FEED/PipeStory.apk"
 "$BT/apksigner" verify --print-certs "$FEED/PipeStory.apk" > "$FEED/certs.txt"

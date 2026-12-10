@@ -355,8 +355,9 @@ class Run:
         p.fill("#noteday", day)
         p.fill("#notetext", "The long scroll was after a hard day; the 95 minutes was lunch with the team.")
         p.click("Save text note")
-        p.wait("document.body.innerText.includes('Saved.')", "the saved note")
-        self.shot("note", self.has("Your voice completes the story", "Record", "Text note", "Saved. It goes to your PC with the next sync."))
+        # a stable test id, not the words (they changed in #44: "Saved on phone · waiting for PC")
+        p.wait("!!document.querySelector('[data-testid=note-saved]')", "the saved note")
+        self.shot("note", self.has("Your voice completes the story", "Record", "Text note", "Saved on phone"))
 
         # 4. sync
         p.tap("[data-tab=sync]")
