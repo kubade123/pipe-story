@@ -2,7 +2,7 @@
   // Settings > App: the system-wide quick-note shortcut (on/off, and which keys). Press "Change", then
   // the new keys. Saved in [quicknote] of pipestory.toml; the app registers it with Windows after saving.
   import { t } from "../i18n.svelte";
-  import { DEFAULT_HOTKEY, hotkeyFromEvent, quicknote } from "../quicknote.svelte";
+  import { DEFAULT_HOTKEY, hotkeyFromEvent, quicknote } from "../quickNoteStore.svelte";
   import type { SettingsValues } from "../settings-types";
   import Row from "./Row.svelte";
 

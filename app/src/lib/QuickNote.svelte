@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The quick-note window (the system-wide shortcut, quicknote.svelte.ts): type a note, or hold the
+  // The quick-note window (the system-wide shortcut, quickNoteStore.svelte.ts): type a note, or hold the
   // button to record a voice note, for the current story day; it saves through the usual notes path
   // (pipestory notes add) and closes. Nothing leaves the PC.
   import { onMount } from "svelte";
   import { notesAddText, notesAddVoice, notesList, notesProcess, writeNoteAudio } from "./api";
   import { extFor, MAX_SECONDS, mmss, newStem, startRecording, toBase64, toWav16k, type Recorder } from "./audio";
   import { msg, t, tm, type Msg } from "./i18n.svelte";
-  import { closeQuickNote } from "./quicknote.svelte";
+  import { closeQuickNote } from "./quickNoteStore.svelte";
 
   let date = $state("");
   let text = $state("");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyQuicknoteSetting, DEFAULT_HOTKEY, hotkeyFromEvent, quicknote, validHotkey } from "../lib/quicknote.svelte";
+import { applyQuicknoteSetting, DEFAULT_HOTKEY, hotkeyFromEvent, quicknote, validHotkey } from "../lib/quickNoteStore.svelte";
 
 const press = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) =>
   hotkeyFromEvent({ code, key: "", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });

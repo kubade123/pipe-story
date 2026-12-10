@@ -25,7 +25,7 @@
   import ShortcutsHelp from "./lib/ShortcutsHelp.svelte";
   import { keyAction } from "./lib/keys";
   import { savedMode, savedScroll, savedSettingsTab, saveMode, saveScroll, saveSettingsTab } from "./lib/remember";
-  import { applyQuicknoteSetting, quicknote } from "./lib/quicknote.svelte";
+  import { applyQuicknoteSetting, quicknote } from "./lib/quickNoteStore.svelte";
   import { SETTINGS_SECTIONS } from "./lib/palette";
   import Jobs from "./lib/Jobs.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";

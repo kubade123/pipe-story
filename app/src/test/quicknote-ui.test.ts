@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), ...api }));
 const close = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("../lib/quicknote.svelte", async (orig) => ({ ...(await orig<typeof import("../lib/quicknote.svelte")>()), closeQuickNote: close }));
+vi.mock("../lib/quickNoteStore.svelte", async (orig) => ({ ...(await orig<typeof import("../lib/quickNoteStore.svelte")>()), closeQuickNote: close }));
 
 import QuickNote from "../lib/QuickNote.svelte";
 import Settings from "../lib/Settings.svelte";
@@ -96,7 +96,7 @@ describe("Settings > App: quick note shortcut", () => {
 
   it("shows why Windows refused a shortcut", async () => {
     api.configShow.mockResolvedValue({ ...structuredClone(base), values: { ...base.values, quicknote: { enabled: true, hotkey: "Alt+J" } } });
-    const { quicknote } = await import("../lib/quicknote.svelte");
+    const { quicknote } = await import("../lib/quickNoteStore.svelte");
     quicknote.error = "Alt+J is taken by another program";
     render(Settings, { tab: "app" });
     expect((await screen.findByTestId("quicknote-error")).textContent).toContain("taken by another program");
