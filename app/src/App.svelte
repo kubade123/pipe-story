@@ -3,7 +3,7 @@
   // Record a note, notifications, your menu), a left sidebar (Home, Library, Looking
   // back, Stats (0.11: its own page), Notes, the recurring Cast, Settings, Health, phone status) that becomes
   // a drawer on narrow windows, and the pages.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import EpisodeView from "./lib/Episode.svelte";
   import DayView from "./lib/DayView.svelte";
   import { modeRegenerate, modeShow } from "./lib/modes/api";
@@ -21,6 +21,12 @@
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import PauseBanner from "./lib/PauseBanner.svelte";
   import AutostartAsk from "./lib/AutostartAsk.svelte";
+  import CommandPalette from "./lib/CommandPalette.svelte";
+  import ShortcutsHelp from "./lib/ShortcutsHelp.svelte";
+  import { keyAction } from "./lib/keys";
+  import { savedMode, savedScroll, savedSettingsTab, saveMode, saveScroll, saveSettingsTab } from "./lib/remember";
+  import { applyQuicknoteSetting, quicknote } from "./lib/quicknote.svelte";
+  import { SETTINGS_SECTIONS } from "./lib/palette";
   import Jobs from "./lib/Jobs.svelte";
   import { upd, watchUpdates } from "./lib/update-state.svelte";
   import { updateResume } from "./lib/updates";
@@ -61,9 +67,13 @@
   let pop: "" | "bell" | "me" = $state("");
   let phone = $state<CompanionStatus | null>(null);
   let seen = $state("");
+  let palette = $state(false); // Ctrl+K
+  let help = $state(false); // ?
+  let backView: View = "home"; // Esc on an episode goes back to where it was opened from
 
   // M7: the tab a day is read in (kept while moving between days); Balance can be hidden in Settings
-  let mode: ModeId = $state("story");
+  let mode: ModeId = $state(savedMode(["story", "data", "portfolio", "learner", "balance"] as const, "story")); // remembered
+  $effect(() => saveMode(mode));
   let showBalance = $state(true);
   const MODES = $derived<ModeId[]>(["story", "data", "portfolio", "learner", ...(showBalance ? (["balance"] as ModeId[]) : [])]);
 
@@ -89,10 +99,17 @@
     const cfg = await configShow().catch(() => null);
     if (cfg) applyLanguage(cfg.values.language?.app);
     if (cfg) showBalance = cfg.values.modes?.show_balance !== false;
+    if (cfg) applyQuicknoteSetting(cfg.values.quicknote);
     await loadSouls();
   }
 
+  /** where you are on an episode, kept for when you come back (this session) */
+  function rememberScroll() {
+    if (view === "reader" && selected) saveScroll(selected, scrollY);
+  }
+
   function go(v: View) {
+    rememberScroll();
     view = v;
     drawer = false;
     pop = "";
@@ -100,13 +117,18 @@
   }
 
   async function open(date: string) {
+    rememberScroll();
+    if (view !== "reader") backView = view;
     selected = date;
     error = null;
     drawer = false;
     try {
       current = await getEpisode(date);
       view = "reader";
-      scrollTo({ top: 0 });
+      // back to where you stopped reading this episode (the page may still be growing: look again once)
+      const y = savedScroll(date);
+      scrollTo({ top: y });
+      if (y) tick().then(() => requestAnimationFrame(() => setTimeout(() => { if (selected === date && Math.abs(scrollY - y) > 8) scrollTo({ top: y }); }, 150)));
     } catch (e) {
       current = null;
       error = String(e);
@@ -131,7 +153,7 @@
   }
 
   function openSettings(tab = "") {
-    settingsTab = tab;
+    settingsTab = tab || savedSettingsTab(SETTINGS_SECTIONS); // the section you used last
     go("settings");
   }
 
@@ -228,6 +250,7 @@
           view = "setup";
         }
         showBalance = cfg.values.modes?.show_balance !== false;
+        applyQuicknoteSetting(cfg.values.quicknote);
         askAutostart = cfg.exists && cfg.values.app?.autostart_asked === false;
       } catch {
         /* the episode view still works */
@@ -248,6 +271,7 @@
     const unlisten = [
       onAppEvent<{ view: string }>("navigate", (p) => navigate(p.view)),
       onAppEvent("souls-changed", () => loadSouls()),
+      onAppEvent<{ quicknote_error?: string | null }>("app-settings", (p) => (quicknote.error = p?.quicknote_error ?? "")),
       onAppEvent<{ action: string }>("morning", async (p) => {
         if (p.action !== "built") return;
         await refresh();
@@ -256,14 +280,26 @@
     const onScroll = () => {
       const d = document.documentElement, max = d.scrollHeight - innerHeight;
       if (progress) progress.style.transform = `scaleX(${view === "reader" && max > 0 ? scrollY / max : 0})`;
+      if (view === "reader" && !scrollTimer) scrollTimer = setTimeout(() => { scrollTimer = undefined; rememberScroll(); }, 200);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { drawer = false; pop = ""; } };
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+    const onKey = (e: KeyboardEvent) => {
+      const a = view === "setup" ? null : keyAction(e, { reader: view === "reader" && !!current, overlay: palette || help });
+      const closedSomething = e.key === "Escape" && (drawer || !!pop);
+      if (e.key === "Escape") { drawer = false; pop = ""; }
+      if (a === "palette") { e.preventDefault(); help = false; palette = !palette; }
+      else if (a === "help") { e.preventDefault(); help = true; }
+      else if (a === "prev" && prevEp) { e.preventDefault(); open(eid(prevEp)); }
+      else if (a === "next" && nextEp) { e.preventDefault(); open(eid(nextEp)); }
+      else if (a === "back" && !closedSomething) { e.preventDefault(); go(backView); }
+    };
     const onDoc = (e: MouseEvent) => { if (pop && !(e.target as HTMLElement).closest?.(".pop, [data-pop]")) pop = ""; };
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("keydown", onKey);
     addEventListener("click", onDoc);
     return () => {
       removeEventListener("scroll", onScroll);
+      clearTimeout(scrollTimer);
       removeEventListener("keydown", onKey);
       removeEventListener("click", onDoc);
       unlisten.forEach((u) => u.then((f) => f()));
@@ -296,6 +332,7 @@
       oninput={() => { if (query.trim().length >= 2) view = "search"; }} />
   </form>
   <span class="grow"></span>
+  <button type="button" class="iconbtn" data-action="palette" aria-label={t("ui.palette.open")} title={t("ui.palette.open")} aria-haspopup="dialog" onclick={() => { drawer = false; pop = ""; palette = true; }}><Icon name="command" /></button>
   <button type="button" class="iconbtn only-narrow" data-action="search-open" aria-label={t("ui.nav.search")} onclick={() => { drawer = false; go("search"); }}><Icon name="search" /></button>
   <Jobs />
   <button type="button" class="write" data-action="record" onclick={openNote}><Icon name="mic" size="sm" /><span class="lbl">{t("ui.app.record")}</span></button>
@@ -327,6 +364,7 @@
         <button type="button" role="menuitem" onclick={() => openSettings("profile")}><Icon name="user" size="sm" />{t("ui.settings.tab.profile")}</button>
         <button type="button" role="menuitem" onclick={() => openSettings("storytellers")}><Icon name="comment" size="sm" />{t("ui.settings.tab.storytellers")}</button>
         <button type="button" role="menuitem" onclick={() => openSettings()}><Icon name="settings" size="sm" />{t("ui.app.settings")}</button>
+        <button type="button" role="menuitem" data-action="shortcuts" onclick={() => { pop = ""; help = true; }}><Icon name="help" size="sm" />{t("ui.palette.shortcuts")}</button>
         <button type="button" role="menuitem" onclick={() => go("health")}><Icon name="health" size="sm" />{t("ui.health.title")}</button>
         <hr />
         <button type="button" role="menuitem" data-action="theme" onclick={() => applyTheme(nextTheme[theme.value])}><Icon name="sun" size="sm" />{t("ui.app.theme_label", { theme: themeLabel(theme.value) })}</button>
@@ -397,7 +435,7 @@
     {:else if view === "health"}
       <div class="gutter"><Health onepisode={async (d) => { await refresh(); const date = d ?? episodes[0]?.story_date; if (date) await open(date); }} /></div>
     {:else if view === "settings"}
-      <Settings onsaved={settingsSaved} tab={settingsTab} onhealth={() => go("health")} ontab={(x) => (settingsTab = x)} />
+      <Settings onsaved={settingsSaved} tab={settingsTab} onhealth={() => go("health")} ontab={(x) => { settingsTab = x; saveSettingsTab(x); }} />
     {:else if view === "reader" && current}
       {@const ep = current}
       <Reader episode={ep} index={episodes} onopen={open} oncast={openCast}>
@@ -430,4 +468,9 @@
     {/if}
   </main>
 </div>
+{#if palette}
+  <CommandPalette {episodes} onclose={() => (palette = false)} onopen={open} onnav={(v) => go(v)} onsettings={openSettings} onrecord={openNote} onhelp={() => { palette = false; help = true; }}
+    onbuilt={async () => { await refresh(); await navigate("episode:today"); }} />
+{/if}
+{#if help}<ShortcutsHelp onclose={() => (help = false)} quicknote={quicknote.enabled ? quicknote.hotkey : ""} />{/if}
 {/if}
