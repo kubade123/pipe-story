@@ -8,6 +8,24 @@ use std::process::Command;
 
 const RISKY: &[&str] = &[
     "exe",
+    "msc",
+    "chm",
+    "appref-ms",
+    "settingcontent-ms",
+    "scf",
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
+    "xll",
+    "ps1xml",
+    "psd1",
+    "mht",
+    "mhtml",
+    "website",
+    "diagcab",
+    "search-ms",
+    "library-ms",
     "bat",
     "cmd",
     "com",
@@ -128,6 +146,19 @@ mod tests {
         assert!(check_path(&note).is_ok());
         assert!(check_path(&dir).is_ok());
         assert!(check_path(&tool).is_err());
+        for ext in [
+            "msc",
+            "chm",
+            "appref-ms",
+            "iso",
+            "vhdx",
+            "search-ms",
+            "library-ms",
+        ] {
+            let f = dir.join(format!("x.{ext}"));
+            std::fs::write(&f, "x").unwrap();
+            assert!(check_path(&f).is_err(), "{ext}");
+        }
         assert!(check_path(&dir.join("gone.txt")).is_err());
         assert!(check_path(Path::new("relative.txt")).is_err());
         std::fs::remove_dir_all(&dir).ok();

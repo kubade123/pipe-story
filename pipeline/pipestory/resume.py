@@ -41,6 +41,7 @@ REDACTED = "[redacted]"
 RISKY_EXT = {
     "exe", "bat", "cmd", "com", "msi", "msp", "scr", "pif", "lnk", "url", "vbs", "vbe", "js", "jse", "wsf", "wsh", "ps1", "psm1",
     "reg", "jar", "hta", "cpl", "dll", "sys", "appx", "msix", "application", "gadget", "inf", "sh",
+    "msc", "chm", "appref-ms", "settingcontent-ms", "scf", "iso", "img", "vhd", "vhdx", "xll", "ps1xml", "psd1", "mht", "mhtml", "website", "diagcab", "search-ms", "library-ms",
 }  # fmt: skip
 # apps that are the desktop itself, not something you "were in"
 SKIP_APPS = {"explorer.exe", "searchhost.exe", "lockapp.exe", "shellexperiencehost.exe", "applicationframehost.exe", "startmenuexperiencehost.exe"}
