@@ -8,7 +8,8 @@
   import type { StatsPage as Page } from "$shared/stats/types";
   import { setIconSource } from "$shared/icons.svelte";
   import { fmtWhen, t } from "$shared/i18n.svelte";
-  import { errText, inApp, statsIcons, statsIndex, type StatsIndex } from "./phone";
+  import { errText, inApp, statsIcons, statsIndex, toast, type StatsIndex } from "./phone";
+  import PullRefresh from "./PullRefresh.svelte";
   import { cacheSource } from "./stats";
 
   let { onepisode }: { onepisode?: (date: string) => void } = $props();
@@ -58,6 +59,12 @@
     }
   }
 
+  // pull to refresh: asks the PC; off or elsewhere: a short toast, the last numbers stay
+  async function pull() {
+    await refresh();
+    if (problem) toast(t("phone.qol.pull.offline"));
+  }
+
   const source = cacheSource(getIndex);
 
   onMount(() => {
@@ -68,6 +75,7 @@
   });
 </script>
 
+<PullRefresh onrefresh={pull}>
 <div data-screen="stats" data-version={version}>
   {#key version}
     <StatsPage {source} {onepisode}>
@@ -83,6 +91,7 @@
     </StatsPage>
   {/key}
 </div>
+</PullRefresh>
 
 <style>
   .st-asof { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; }

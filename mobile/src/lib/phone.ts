@@ -6,6 +6,7 @@ import type { Episode, IndexEntry, MyPhotos, Note, NotesSource } from "$shared/t
 import { fmtWhen, i18n, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
 import type { StatsPage } from "$shared/stats/types";
+import { flash } from "./toast.svelte";
 
 export interface PhoneState {
   paired: boolean;
@@ -40,6 +41,9 @@ export interface PhoneState {
   pc_pause?: { paused: boolean; forever?: boolean; until_ms?: number | null } | null;
   /** false = the PC is older than 0.16 and cannot be paused from the phone */
   pc_pause_supported?: boolean | null;
+  /** toast + vibration on save, and PipeStory in the Share menu (older apps: absent = on) */
+  feedback?: boolean;
+  share_target?: boolean;
 }
 
 export type PauseScope = "both" | "pc" | "phone";
@@ -133,6 +137,17 @@ export const pauseRefresh = () => call<PhoneState>("pauseRefresh");
 export const setNudge = (on: boolean, time: string) => call<PhoneState>("setNudge", { on, time });
 /** 0.17 true once after a tap on the reminder: open today's episode. */
 export const takeOpen = () => call<{ open: boolean }>("takeOpen");
+
+/** something the Share menu handed over: a picture (with a small preview) or text/link. */
+export interface SharedItem { id: string; kind: "image" | "text"; text?: string; preview?: string }
+/** once after the widget or the Share menu opened the app. */
+export const takeLaunch = () => call<{ note: "record" | "text" | null; share: SharedItem | null }>("takeLaunch");
+export const shareSave = (id: string, storyDate: string, caption: string) => call<{ note_id: string; state: PhoneState }>("shareSave", { id, story_date: storyDate, caption });
+export const shareDiscard = () => call<{ ok: boolean }>("shareDiscard");
+export const setShareTarget = (on: boolean) => call<PhoneState>("setShareTarget", { on });
+export const setFeedback = (on: boolean) => call<PhoneState>("setFeedback", { on });
+/** A short message over the screen (Android's toast; a plain one in the browser preview). */
+export const toast = (text: string) => call<{ ok: boolean }>("toast", { text }).catch(() => null);
 export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
@@ -144,7 +159,7 @@ export const recordCancel = (noteId?: string) => call<{ recording: boolean; stat
 export const saveNote = (storyDate: string, text: string) =>
   call<{ note_id: string; state: PhoneState }>("saveNote", { kind: "text", story_date: storyDate, text });
 /** Notes saved on the phone that the PC has not confirmed yet. */
-export interface PendingNote { note_id: string; kind: "text" | "voice"; story_date: string; recorded_utc: string; duration_sec: number; text: string }
+export interface PendingNote { note_id: string; kind: "text" | "voice" | "photo"; story_date: string; recorded_utc: string; duration_sec: number; text: string }
 export const pendingNotes = () => call<{ notes: PendingNote[] }>("pendingNotes").then((r) => r.notes);
 export const requestNotifications = () => call<{ notifications: boolean }>("requestNotifications");
 export const setStrings = (strings: Record<string, string>) => call<{ ok: boolean }>("setStrings", { strings });
@@ -161,7 +176,9 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
   // what Android shows itself: the "episode ready" notification and the QR scanner prompt
   await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt"),
     update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title"),
-    nudge_title: t("phone.notify.nudge_title"), nudge_channel: t("phone.notify.nudge_channel") }).catch(() => null);
+    nudge_title: t("phone.notify.nudge_title"), nudge_channel: t("phone.notify.nudge_channel"),
+    tile_on: t("phone.qol.native.tile_on"), tile_paused: t("phone.qol.native.tile_paused"), widget_record: t("phone.qol.native.widget_record"), widget_write: t("phone.qol.native.widget_write"),
+    fb_saved: t("phone.qol.native.fb_saved"), fb_queued: t("phone.qol.native.fb_queued"), fb_uploaded: t("phone.qol.native.fb_uploaded") }).catch(() => null);
   return lang;
 }
 
@@ -201,7 +218,7 @@ async function demoFile<T>(name: string): Promise<T | null> {
   return f ? ((await f()).default as T) : null;
 }
 
-const mock: PhoneState & { notes: unknown[] } = {
+const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolean } = {
   paired: previewPaired,
   pc_name: previewPaired ? "DESKTOP-PS" : null,
   pc_address: previewPaired ? "192.168.1.20:47823" : null,
@@ -232,7 +249,7 @@ const mock: PhoneState & { notes: unknown[] } = {
 
 async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const st = () => {
-    const { notes: _n, ...s } = mock;
+    const { notes: _n, shared: _s, launched: _l, ...s } = mock;
     return structuredClone(s) as PhoneState;
   };
   const demo = async () => (await import("../../../app/src/test/fixture-episode.json")).default as unknown as Episode;
@@ -259,7 +276,8 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "episodes": {
       if (!mock.paired) return { episodes: [] } as T;
       const idx = previewPaired ? await demoFile<{ episodes: IndexEntry[] }>("index") : null;
-      if (idx) return { episodes: idx.episodes.map((e) => ({ ...e, starred: ["2026-11-28", "2026-11-25"].includes(e.story_date) })) } as T;
+      const down = args.refresh && previewPaired && new URLSearchParams(location.search).has("offline") ? { error: 'i18n:phone.err.unreachable_timeout|{"address":"192.168.1.20:47823"}' } : {};
+      if (idx) return { ...down, episodes: idx.episodes.map((e) => ({ ...e, starred: ["2026-11-28", "2026-11-25"].includes(e.story_date) })) } as T;
       const e = await demo();
       return { episodes: [{ story_date: e.story_date, episode_no: e.episode_no, title: e.title, dek: e.dek, date_label: e.date_label, voice: e.voice, validation_status: e.validation_status, markdown_path: "", file: "" }] } as T;
     }
@@ -322,6 +340,36 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return st() as T;
     case "takeOpen":
       return { open: false } as T;
+    case "takeLaunch": {
+      // `?share=image|text` and `?widget=record|text` preview what the Share menu and the widget open
+      const q = new URLSearchParams(location.search);
+      const share = q.get("share") && !mock.shared ? q.get("share") : null;
+      if (share) mock.shared = share === "text"
+        ? { id: "s1", kind: "text", text: "Tonton ini: https://example.org/artikel-menarik" }
+        : { id: "s1", kind: "image", text: "", preview: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#6b7a99"/><circle cx="270" cy="70" r="30" fill="#f2d16b"/><path d="M0 240 L110 110 L190 190 L250 140 L360 240Z" fill="#3d4a66"/></svg>') };
+      const note = q.get("widget") && !mock.launched ? q.get("widget") : null;
+      mock.launched = true;
+      return { note, share: mock.shared ?? null } as T;
+    }
+    case "shareSave": {
+      const it = mock.shared as { kind: string; text?: string } | undefined;
+      mock.notes.push({ note_id: `s${mock.notes.length}`, kind: it?.kind === "image" ? "photo" : "text", story_date: args.story_date, recorded_utc: new Date().toISOString(), duration_sec: 0, text: args.caption || it?.text || "" });
+      mock.queued_notes++;
+      mock.shared = undefined;
+      return { note_id: "n1", state: st() } as T;
+    }
+    case "shareDiscard":
+      mock.shared = undefined;
+      return { ok: true } as T;
+    case "setShareTarget":
+      mock.share_target = Boolean(args.on);
+      return st() as T;
+    case "setFeedback":
+      mock.feedback = Boolean(args.on);
+      return st() as T;
+    case "toast":
+      flash(String(args.text ?? ""));
+      return { ok: true } as T;
     case "setMusic":
       mock.music = Boolean(args.on);
       if (!mock.music) mock.queued_songs = 0;

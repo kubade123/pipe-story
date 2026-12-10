@@ -601,9 +601,12 @@ fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
         || hex.len() < 8
         || !hex.bytes().all(|c| c.is_ascii_hexdigit())
         || !valid_date(&day)
-        || !matches!(kind.as_str(), "text" | "voice")
+        || !matches!(kind.as_str(), "text" | "voice" | "photo")
     {
         return err(400, "bad note_id, kind or story_date");
+    }
+    if kind == "photo" {
+        return phone_photo(sh, dev, b, &id, &hex, &recorded, &day);
     }
     let stem = format!("note-{compact}-{}", &hex[..hex.len().min(16)]);
     let dir = sh.home.join("media").join(&day);
@@ -668,6 +671,65 @@ fn notes(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
         &sh.home,
         &format!("note {stem} ({kind}) for {day} from {dev}"),
     );
+    (200, json!({ "stored": true }))
+}
+
+/// "Share into PipeStory": a picture the phone shared (already downscaled, no metadata) is
+/// dropped next to the notes as `media/<day>/phone-photos/phone-<recorded>-<hex>.<ext>` + `.json`
+/// (JSON last, through a rename); `pipestory notes process` (every run) adds it to the day's own
+/// pictures. A picture the pipeline cannot use is dropped there, never retried by the phone.
+fn phone_photo(
+    sh: &Shared,
+    dev: &str,
+    b: &Value,
+    id: &str,
+    hex: &str,
+    recorded: &str,
+    day: &str,
+) -> (u16, Value) {
+    let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("");
+    let Some(compact) = compact_utc(recorded) else {
+        return err(400, "bad recorded_utc");
+    };
+    let ext = match s("image_mime") {
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/gif" => "gif",
+        _ => return err(400, "unsupported picture type"),
+    };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(s("image_b64")) else {
+        return err(400, "picture is not base64");
+    };
+    if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 {
+        return err(400, "empty or too big picture");
+    }
+    let stem = format!("phone-{compact}-{}", &hex[..hex.len().min(16)]);
+    let dir = sh.home.join("media").join(day).join("phone-photos");
+    let meta = dir.join(format!("{stem}.json"));
+    if meta.exists() || dir.join(format!("{stem}.done")).exists() {
+        return (200, json!({ "stored": true, "duplicate": true }));
+    }
+    let name = format!("{stem}.{ext}");
+    if let Err(e) = store::write_atomic(&dir.join(&name), &bytes) {
+        return err(500, &format!("cannot save the picture: {e}"));
+    }
+    let doc = json!({
+        "v": 1,
+        "note_id": id,
+        "device_id": dev,
+        "kind": "photo",
+        "recorded_utc": recorded,
+        "story_date": day,
+        "image": name,
+        "caption": clean_text_keep_lines(s("caption"), 140).replace('\n', " "),
+    });
+    if let Err(e) = store::write_json(&meta, &doc) {
+        return err(500, &format!("cannot save the picture: {e}"));
+    }
+    touch(sh, dev, |d| {
+        d["notes_received"] = json!(d["notes_received"].as_u64().unwrap_or(0) + 1)
+    });
+    log(&sh.home, &format!("picture {stem} for {day} from {dev}"));
     (200, json!({ "stored": true }))
 }
 

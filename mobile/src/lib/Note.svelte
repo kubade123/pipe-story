@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { defaultNoteDay, errText, pendingNotes, recordCancel, recordStart, recordStop, saveNote, type PendingNote, type PhoneState } from "./phone";
   import { type Msg, msg, t, tm } from "$shared/i18n.svelte";
 
-  let { state: st, onstate, forDay = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null } = $props();
+  let { state: st, onstate, forDay = null, auto = null }: { state: PhoneState; onstate?: (s: PhoneState) => void; forDay?: string | null; auto?: "record" | "text" | null } = $props();
   // from an episode: that episode's day; else the current story day (docs/NOTES_FORMAT.md §3)
   let day = $state(untrack(() => forDay) ?? defaultNoteDay()); // the parent re-creates this screen when forDay changes
   let text = $state("");
@@ -67,6 +67,12 @@
     }
   }
 
+  // the home-screen widget: straight into recording, or into the text box
+  onMount(() => {
+    if (auto === "record" && !st.recording) void start();
+    else if (auto === "text") document.getElementById("notetext")?.focus();
+  });
+
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   onDestroy(() => { if (recording) cancel(); });
 </script>
@@ -105,7 +111,7 @@
     <h2>{t("phone.note.pending", { count: pending.length })}</h2>
     <ul class="card pending" data-testid="pending">
       {#each pending as n (n.note_id)}
-        <li><strong>{n.story_date}</strong> · {n.kind === "voice" ? `${t("phone.note.voice")} ${mmss(n.duration_sec)}` : n.text}<br /><span class="hint">{t("phone.note.waiting")}</span></li>
+        <li><strong>{n.story_date}</strong> · {n.kind === "voice" ? `${t("phone.note.voice")} ${mmss(n.duration_sec)}` : n.kind === "photo" ? `${t("phone.qol.picture")}${n.text ? `: ${n.text}` : ""}` : n.text}<br /><span class="hint">{t("phone.note.waiting")}</span></li>
       {/each}
     </ul>
   {/if}

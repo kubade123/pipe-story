@@ -101,11 +101,23 @@ object Sync {
         val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
         if (audio != null && audio.exists()) n.put("audio_b64", Base64.encodeToString(audio.readBytes(), Base64.NO_WRAP))
         n.remove("audio_path")
-        client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
+        // a shared picture goes the same way (the PC drops it for the pipeline to add to the day)
+        val image = n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
+        if (image != null && image.exists()) n.put("image_b64", Base64.encodeToString(image.readBytes(), Base64.NO_WRAP))
+        n.remove("image_path")
+        try {
+          client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
+        } catch (e: SyncException) {
+          // an older PC does not know pictures (400): the picture waits for an update, the rest goes on
+          if (image != null && e.code == 400) continue
+          throw e
+        }
         f.delete()
         audio?.delete()
+        image?.delete()
         notes++
       }
+      if (notes > 0) Feedback.uploaded(store, notes)
       // 0.10: app icons for the PC's lists; an icon that fails never fails the sync
       val icons = try { AppIcons.sync(context, store, client) } catch (e: SyncException) {
         if (e.code == 401) throw e
@@ -349,6 +361,18 @@ object Sync {
     return id
   }
 
+  /** a shared picture (already scaled and stripped of metadata by [Share]): queued like a note. */
+  fun queuePhoto(store: Store, storyDate: String, image: File, caption: String): String {
+    val id = UUID.randomUUID().toString()
+    val keep = File(store.notesDir, "$id.jpg")
+    require(image.renameTo(keep)) { I18n.msg("share_gone") }
+    val n = JSONObject().put("note_id", id).put("kind", "photo").put("story_date", storyDate)
+      .put("recorded_utc", isoUtc(System.currentTimeMillis()))
+      .put("image_path", keep.absolutePath).put("image_mime", "image/jpeg").put("caption", caption)
+    store.enqueue("note", "${System.currentTimeMillis()}-$id", n)
+    return id
+  }
+
   /** Notes waiting for the PC, oldest first (the audio stays on the phone until the PC has it). */
   fun pendingNotes(store: Store): JSONArray {
     val out = JSONArray()
@@ -356,7 +380,7 @@ object Sync {
       val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
       out.put(JSONObject().put("note_id", n.optString("note_id")).put("kind", n.optString("kind"))
         .put("story_date", n.optString("story_date")).put("recorded_utc", n.optString("recorded_utc"))
-        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", "").take(200)))
+        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", n.optString("caption", "")).take(200)))
     }
     return out
   }
@@ -367,6 +391,7 @@ object Sync {
       val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
       if (n.optString("note_id") != id) continue
       n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it).delete() }
+      n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it).delete() }
       f.delete()
     }
   }

@@ -2301,6 +2301,46 @@
    "none": "Belum ada statistik dari PC-mu. Datang di sinkron berikutnya, saat PC menyala dan PipeStory terbuka (PipeStory 0.21 atau lebih baru).",
    "not_synced": "Hari ini tidak ada di ponselmu. Ponsel menyimpan 14 hari, 8 minggu, dan 4 bulan terakhir.",
    "timeout": "PC tidak menjawab dalam 20 detik"
+  },
+  "qol": {
+   "share": {
+    "title_image": "Masukin gambar ini ke cerita lo",
+    "title_text": "Masukin ini ke cerita lo",
+    "day": "Buat hari yang mana?",
+    "today": "Hari ini",
+    "yesterday": "Kemarin",
+    "caption_picture": "Keterangan (boleh kosong)",
+    "caption_text": "Kata-kata lo sendiri (boleh kosong)",
+    "add": "Masukin ke cerita",
+    "cancel": "Batal",
+    "picture_hint": "Gambarnya dikecilin dan lokasi plus data kameranya dibuang. Cuma dikirim ke PC lo.",
+    "text_hint": "Disimpan jadi note teks buat hari itu.",
+    "gone": "Itemnya udah ilang. Bagikan lagi ya."
+   },
+   "pull": {
+    "pull": "Tarik buat refresh",
+    "release": "Lepas buat refresh",
+    "syncing": "Lagi sinkron…",
+    "offline": "PC offline, pakai data tersimpan"
+   },
+   "settings": {
+    "title": "Jalan pintas",
+    "share": "Tampilkan PipeStory di menu Bagikan",
+    "share_hint": "Bagikan gambar, teks, atau link dari app mana pun ke cerita lo. Lo pilih harinya dulu sebelum apa pun disimpan.",
+    "feedback": "Toast dan getar pas note disimpan",
+    "feedback_hint": "Pesan singkat dan getaran pas note disimpan, nunggu PC, atau udah terkirim.",
+    "tile_hint": "Tambahin tile PipeStory di Pengaturan Cepat buat jeda atau lanjut pelacakan HP, dan widget note PipeStory di layar utama."
+   },
+   "picture": "Gambar",
+   "native": {
+    "tile_on": "Merekam",
+    "tile_paused": "Dijeda",
+    "widget_record": "Rekam note",
+    "widget_write": "Tulis note",
+    "fb_saved": "Note tersimpan",
+    "fb_queued": "Tersimpan di HP. Dikirim ke PC pas PC nyala.",
+    "fb_uploaded": "Terkirim ke PC lo"
+   }
   }
  },
  "tray": {

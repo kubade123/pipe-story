@@ -299,6 +299,12 @@ def process(home: Path, cfg: Config, d: date | None = None, log=print, progress=
 
     vc = voice_cfg(cfg)
     res = {"notes": 0, "transcribed": 0, "retimed": 0, "insights": 0, "needs_conversion": [], "needs_model": False, "errors": []}
+    try:  # pictures shared from the phone join the day's own pictures
+        from . import myphotos  # noqa: PLC0415
+
+        myphotos.ingest_phone(home, cfg, d)
+    except Exception as e:  # noqa: BLE001 - a bad picture never stops the notes
+        res["errors"].append(f"phone pictures: {e}")
     for n in scan(home, d):
         if n.get("problems"):
             res["errors"].append(f"{n['stem']}: {'; '.join(n['problems'])}")

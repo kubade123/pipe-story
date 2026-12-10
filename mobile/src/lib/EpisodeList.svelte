@@ -5,7 +5,8 @@
   import FeedCard from "$shared/FeedCard.svelte";
   import { eid, episodesWith } from "$shared/feed";
   import type { IndexEntry } from "$shared/types";
-  import { episodes, errText, getState, openUsageAccess, type PhoneState } from "./phone";
+  import { episodes, errText, getState, openUsageAccess, toast, type PhoneState } from "./phone";
+  import PullRefresh from "./PullRefresh.svelte";
   import { t } from "$shared/i18n.svelte";
   import ReachHelp from "./ReachHelp.svelte";
 
@@ -20,6 +21,12 @@
 
   const rows = $derived(library ? list.filter((e) => e.starred) : castId ? episodesWith(list, castId) : list);
   const castName = $derived(list.flatMap((e) => e.cast ?? []).find((c) => c.cast_id === castId)?.name ?? castId);
+
+  // pull to refresh: a sync when the PC answers, else a short toast and the saved copy stays
+  async function pull() {
+    await load(true);
+    if (raw) toast(t("phone.qol.pull.offline"));
+  }
 
   async function load(refresh: boolean) {
     loading = true;
@@ -44,6 +51,7 @@
   });
 </script>
 
+<PullRefresh onrefresh={pull}>
 <section class="screen feedscreen" data-screen={library ? "library" : "episodes"} aria-label={library ? t("ui.nav.library") : t("ui.nav.home")}>
   <div class="row head">
     <h1>{library ? t("ui.nav.library") : castId ? castName : t("ui.nav.home")}</h1>
@@ -71,3 +79,4 @@
     <p class="hint">{library ? t("ui.lookback.proud_empty") : t("phone.no_episodes")}</p>
   {/if}
 </section>
+</PullRefresh>

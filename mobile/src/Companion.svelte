@@ -18,8 +18,9 @@
   import SyncView from "./lib/SyncView.svelte";
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import PhoneStats from "./lib/PhoneStats.svelte";
+  import ShareSheet from "./lib/ShareSheet.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
-  import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
+  import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, takeLaunch, type SharedItem, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { fmtWhen, t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
 
@@ -33,6 +34,10 @@
   let drawer = $state(false);
   let list: IndexEntry[] = $state([]);
   let castId = $state("");
+  // what the widget (record / write) and the Share menu opened the app for
+  let shareItem: SharedItem | null = $state(null);
+  let noteAuto: "record" | "text" | null = $state(null);
+  let launchN = $state(0);
 
   const cast = $derived(castOf(list, 6));
   // M7: the modes the PC has built for the open day, shown read-only as tabs
@@ -60,7 +65,18 @@
   }
 
   // 0.17 a tap on "Your story for today is ready": sync, then today's episode (else the newest)
+  async function checkLaunch() {
+    try {
+      const r = await takeLaunch();
+      if (r.share && !shareItem) shareItem = r.share;
+      if (r.note) { noteAuto = r.note; launchN++; go("note"); }
+    } catch {
+      /* nothing was shared */
+    }
+  }
+
   async function openToday() {
+    await checkLaunch();
     try {
       if (!(await takeOpen()).open) return;
       await syncNow().catch(() => null);
@@ -91,7 +107,7 @@
     reading = null;
     drawer = false;
     castId = cast;
-    if (x !== "note") noteDay = null;
+    if (x !== "note") { noteDay = null; noteAuto = null; }
     tab = x;
     scrollTo({ top: 0 });
   }
@@ -169,7 +185,7 @@
   {:else if tab === "stats"}
     <PhoneStats onepisode={open} />
   {:else if tab === "note"}
-    {#key noteDay}<Note state={st} forDay={noteDay} onstate={(s) => (st = s)} />{/key}
+    {#key `${noteDay}/${launchN}`}<Note state={st} forDay={noteDay} auto={noteAuto} onstate={(s) => (st = s)} />{/key}
   {:else if tab === "sync"}
     <SyncView state={st} onstate={(s) => (st = s)} />
   {:else}
@@ -207,6 +223,8 @@
       <button type="button" class="rest" aria-label={t("ui.common.close")} onclick={() => (drawer = false)}></button>
     </div>
   {/if}
+
+  {#if shareItem}<ShareSheet item={shareItem} onstate={(s) => (st = s)} onclose={() => (shareItem = null)} />{/if}
 
   <nav class="tabbar" aria-label={t("ui.app.sections")}>
     {#each TABS as x (x.id)}

@@ -59,6 +59,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Share into PipeStory: pictures, text and links from Android's Share menu. An alias so
+             Settings can switch it off (CompanionPlugin.setShareTarget). The sheet in the app asks
+             which day and for an optional caption before anything is saved. -->
+        <activity-alias
+            android:name=".ShareAlias"
+            android:targetActivity=".MainActivity"
+            android:label="@string/share_label"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"
@@ -76,6 +97,26 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Quick Settings tile: pause / resume this phone's tracking (the owner adds the tile) -->
+        <service
+            android:name=".PauseTile"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_tile_on"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- home-screen widget (2x1): Record note / Write note -->
+        <receiver android:name=".NoteWidget" android:label="@string/widget_label" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info" />
+        </receiver>
 
         <!-- 0.17 daily reminder: the alarm, and re-arming it after a reboot -->
         <receiver android:name=".NudgeReceiver" android:exported="false" />
