@@ -65,7 +65,7 @@ pub fn write_keys(home: &Path, kv: &[(&str, Value)]) -> Value {
     for (k, x) in kv {
         v[*k] = x.clone();
     }
-    if !crate::location::ensure_dir(home) {
+    if !crate::datafolder::ensure_dir(home) {
         return v;
     }
     let tmp = prefs_path(home).with_extension("json.tmp");

@@ -41,7 +41,7 @@ pub fn read_state(home: &Path) -> Value {
 pub fn write_state_key(home: &Path, key: &str, v: Value) {
     let mut st = read_state(home);
     st[key] = v;
-    if !crate::location::ensure_dir(home) {
+    if !crate::datafolder::ensure_dir(home) {
         return;
     }
     let tmp = state_path(home).with_extension("json.tmp");
@@ -136,7 +136,7 @@ pub fn rotate_log(path: &Path, max: u64, keep: u32) {
 pub fn app_log(home: &Path, msg: &str) {
     use std::io::Write;
     let dir = home.join("logs");
-    if !crate::location::ensure_dir(&dir) {
+    if !crate::datafolder::ensure_dir(&dir) {
         return;
     }
     rotate_log(&dir.join("app.log"), LOG_MAX, LOG_KEEP);
