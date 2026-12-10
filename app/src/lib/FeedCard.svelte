@@ -42,7 +42,7 @@
   </div>
   <button type="button" class="cbody" onclick={() => onopen(eid(e))}>
     <span class="txt"><span class="h">{e.title}</span><span class="d">{e.dek}</span></span>
-    <Thumb photo={e.photo} date={e.story_date} {shots} />
+    <Thumb photo={e.photo} date={e.story_date} {shots} poster={e.poster} title={e.title} no={e.episode_no} lang={e.language} />
   </button>
   <div class="meta">
     {#if onstar}

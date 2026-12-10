@@ -358,5 +358,10 @@
    "caption": "new: metrics_v2.sql"
   }
  ],
- "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-25-ep03.md"
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-25-ep03.md",
+ "poster": {
+  "genre": "slice_of_life",
+  "tagline": "A quiet day, a small story.",
+  "tagline_source": "template"
+ }
 }

@@ -47,7 +47,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 4
+   "acts": 4,
+   "poster": {
+    "genre": "action",
+    "tagline": "It broke. Then it broke through."
+   }
   },
   {
    "story_date": "2026-11-28",
@@ -95,7 +99,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 4
+   "acts": 4,
+   "poster": {
+    "genre": "comedy",
+    "tagline": "Forty tabs. No plan. All the confidence."
+   }
   },
   {
    "story_date": "2026-11-27",
@@ -137,7 +145,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 4
+   "acts": 4,
+   "poster": {
+    "genre": "thriller",
+    "tagline": "Some days fight back."
+   }
   },
   {
    "story_date": "2026-11-26",
@@ -179,7 +191,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 5
+   "acts": 5,
+   "poster": {
+    "genre": "horror",
+    "tagline": "Masih kebuka lewat tengah malam."
+   }
   },
   {
    "story_date": "2026-11-25",
@@ -227,7 +243,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 4
+   "acts": 4,
+   "poster": {
+    "genre": "slice_of_life",
+    "tagline": "A quiet day, a small story."
+   }
   },
   {
    "story_date": "2026-11-24",
@@ -277,7 +297,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 4
+   "acts": 4,
+   "poster": {
+    "genre": "mystery",
+    "tagline": "One link led to another. Nothing was what it seemed."
+   }
   },
   {
    "story_date": "2026-11-23",
@@ -317,7 +341,11 @@
      "role": "sidekick"
     }
    ],
-   "acts": 1
+   "acts": 1,
+   "poster": {
+    "genre": "documentary",
+    "tagline": "A day spent learning how things work."
+   }
   }
  ]
 }

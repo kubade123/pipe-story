@@ -149,6 +149,14 @@ export interface Soundtrack {
   top_artists: string[];
 }
 
+/** 0.24: the episode's movie-poster data, picked by the pipeline (absent before 0.24: computed on open). */
+export interface Poster {
+  genre: "thriller" | "comedy" | "drama" | "action" | "mystery" | "horror" | "slice_of_life" | "documentary";
+  tagline: string;
+  rule?: string;
+  tagline_source?: "narrator" | "template";
+}
+
 export interface Episode {
   schema: string;
   story_date: string;
@@ -195,6 +203,7 @@ export interface Episode {
   strip: StripSegment[];
   photos?: Photo[];
   validation_status: "passed" | "retried" | "template";
+  poster?: Poster;
   fallback_reason: string | null;
   provider: string | null;
   model: string | null;
@@ -231,6 +240,7 @@ export interface IndexEntry {
   screen_min?: number | null;
   /** the thumbnail: the day's chosen screenshot, else its first snapshot card */
   photo?: IndexPhoto | null;
+  poster?: Poster | null;
   /** the recurring cast of the day (not "You") */
   cast?: { cast_id: string; name: string; role: Role }[];
   acts?: number;

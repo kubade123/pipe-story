@@ -829,6 +829,35 @@
     "nodata": "no data"
    }
   },
+  "poster": {
+   "genre": {
+    "thriller": "Thriller",
+    "comedy": "Comedy",
+    "drama": "Drama",
+    "action": "Action",
+    "mystery": "Mystery",
+    "horror": "Horror",
+    "slice_of_life": "Slice of life",
+    "documentary": "Documentary"
+   },
+   "starring": "Starring {hero}",
+   "starring_with": "Starring {hero}, with {rest}",
+   "as": "{name} as {role}",
+   "role": {
+    "villain": "the villain",
+    "temptation": "the temptation",
+    "sidekick": "the sidekick",
+    "place": "the setting",
+    "extra": "a guest"
+   },
+   "hide": "Hide poster",
+   "show": "Show poster",
+   "label": "Episode poster",
+   "save": "Save poster",
+   "saving": "Saving...",
+   "saved": "Poster saved to {path}",
+   "save_failed": "Could not save the poster: {error}"
+  },
   "polaroid": {
    "missing": "Couldn't load this photo",
    "loading": "Loading photo…",

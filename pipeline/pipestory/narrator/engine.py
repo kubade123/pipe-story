@@ -519,6 +519,11 @@ DEPTH_GUIDE = {
 def user_message(inp: dict) -> str:
     lang = i18n.get("meta.english_name", inp.get("language") or "en")
     guide = "" if inp.get("quiet_day") else DEPTH_GUIDE.get(inp.get("depth") or "standard", "") + "\n\n"
+    if inp.get("poster_genre"):
+        guide += (
+            f"Poster: today's episode is a {inp['poster_genre'].replace('_', ' ')} movie. Also write `tagline`: one line (at most 12 words) "
+            "for its poster, in that genre, in the story's language. No numbers, times or app names in it.\n\n"
+        )
     return f"Write today's episode in {lang}. Answer with the JSON object only.\n\n{guide}INPUT:\n" + json.dumps(inp, ensure_ascii=False, indent=1)
 
 
@@ -794,8 +799,8 @@ def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
     con.execute("DELETE FROM gold_episodes WHERE story_date = ? AND mode = 'story' AND part = ?", [d, part])
     con.execute(
         "INSERT INTO gold_episodes (story_date, mode, episode_no, title, voice, episode_json, episode_markdown, validation_status, validation_notes, "
-        "provider, model, prompt_version, input_hash, markdown_path, user_rating, starred, generated_at, part, window_start_utc, window_end_utc) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "provider, model, prompt_version, input_hash, markdown_path, user_rating, starred, generated_at, part, window_start_utc, window_end_utc, genre) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             d,
             "story",
@@ -817,6 +822,7 @@ def write_outputs(con, paths: Paths, cfg: Config, doc: dict) -> None:
             part,
             parse_utc(w["start"]) if w.get("start") else None,
             parse_utc(w["end"]) if w.get("end") else None,
+            (doc.get("poster") or {}).get("genre"),
         ],
     )
     con.execute("COMMIT")
@@ -858,12 +864,16 @@ def index_extras(e: dict) -> dict:
         "screen": screen.get("value") if screen else None,
         "screen_min": screen.get("min") if screen else None,
         "photo": photo,
+        "poster": e.get("poster"),
         "cast": cast,
         "acts": len(e.get("acts") or []),
     }
 
 
 def write_index(con, paths: Paths) -> Path:
+    from .. import poster as postermod  # noqa: PLC0415
+
+    postermod.backfill(con, paths, Config.load(paths.home))  # episodes from before 0.24 get a genre
     rows = con.execute(
         "SELECT story_date, episode_no, title, voice, validation_status, markdown_path, episode_json, part, window_start_utc, window_end_utc "
         "FROM gold_episodes WHERE mode = 'story' ORDER BY story_date DESC, part DESC"
@@ -1015,9 +1025,16 @@ def build_episode(
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
                 return EpisodeResult(doc, "restored", Path(doc["markdown_path"]))
         log(f"writing episode {no} for {d}{f' ({window.label(cfg)})' if window else ''} in the {voice} voice ...")
+        from .. import poster as postermod  # noqa: PLC0415
+
+        pfacts = postermod.facts_for(con, cfg, d, metrics, load_beats(con, d, window))
+        inp["poster_genre"] = postermod.pick_genre(pfacts)[0]  # after the input hash: a genre alone does not rewrite an episode
         outcome, s, pv = narrate(paths, cfg, d, inp, approve_cloud, log, soul)
         ep = tidy(outcome.episode, inp)
+        tagline = ep.pop("tagline", None) if outcome.status != "template" else None
+        poster_doc = postermod.make(pfacts, lang, d, tagline)
         doc = build_document(ep, outcome, inp, metrics, s, pv, ihash, soul)
+        doc["poster"] = poster_doc
         if window:
             doc["window_utc"] = {"start": fmt_utc(window.start), "end": fmt_utc(window.end)}
             doc["window_label"] = window.label(cfg)
