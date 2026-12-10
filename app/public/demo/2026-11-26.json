@@ -1,0 +1,410 @@
+{
+ "episode_no": 4,
+ "dek": "Selamat malam, pendengar setia. Request malam ini datang dari meja kerja yang lampunya belum padam sejak sore.",
+ "hook": "Pukul 02:57 sesuatu yang baru muncul di layar. Ini cerita tentang bagaimana hari sampai ke titik itu, dan apa yang terjadi sesudahnya.",
+ "previously_on": "Sebelumnya, di \"Something New on Screen\": 5h 43m on screen, and a story hiding in it.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "Kamu",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "file:etl.py",
+   "name": "etl.py",
+   "role": "villain",
+   "line": "terus menarikmu kembali"
+  },
+  {
+   "cast_id": "app:code.exe",
+   "name": "VS Code",
+   "role": "sidekick",
+   "line": "setia menemani seharian"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-26-setup",
+   "kicker": "Babak I · Rencananya",
+   "heading": "Orang yang punya rencana",
+   "paragraphs": [
+    "Hari dimulai pukul 14:00 di VS Code. Ada jendela bernama \"partition.py - ingest-svc\" yang setia menemani.",
+    "Kamu bertahan di situ sampai 15:35: 1 jam 35 menit fokus sebelum dunia sempat menyela. Latarnya: \"Evaluasi\" dari Hindia."
+   ],
+   "highlights": [
+    "1 jam 35 menit fokus"
+   ],
+   "receipts": [
+    "VS Code 1 jam 35 menit"
+   ]
+  },
+  {
+   "beat_id": "2026-11-26-interlude",
+   "kicker": "Jeda · Menghilang",
+   "heading": "Hilang, bukan dilupakan",
+   "paragraphs": [
+    "Pukul 18:04 layar mendadak sepi. Yang terakhir tampil: VS Code.",
+    "Kamu kembali pukul 22:30, 4 jam 26 menit kemudian, dan langsung ke VS Code. PipeStory nggak tahu kamu ke mana. Bagian itu milikmu."
+   ],
+   "highlights": [
+    "4 jam 26 menit kemudian"
+   ],
+   "receipts": [
+    "pergi 4 jam 26 menit"
+   ]
+  },
+  {
+   "beat_id": "2026-11-26-turn",
+   "kicker": "Babak III · Titik balik",
+   "heading": "Kembali beraksi",
+   "paragraphs": [
+    "Pukul 22:30 ada yang berubah. Kamu membuka VS Code dan nggak melepasnya sampai 02:57.",
+    "4 jam 27 menit fokus dalam satu tarikan, yang terpanjang hari ini."
+   ],
+   "highlights": [
+    "4 jam 27 menit fokus"
+   ],
+   "receipts": [
+    "VS Code 4 jam 27 menit",
+    "3 kali pindah aplikasi"
+   ]
+  },
+  {
+   "beat_id": "2026-11-26-post_credits",
+   "kicker": "Adegan pasca-kredit",
+   "heading": "Cuma ngecek sebentar",
+   "paragraphs": [
+    "Kebanyakan cerita berakhir di kemenangan. Ceritamu punya adegan pasca-kredit: 3 jam 57 menit setelah 23:00, dari 23:00 sampai 02:57.",
+    "PipeStory mencatatnya sebagai hari ini, karena harimu berakhir pukul 04:00, bukan tengah malam. Usaha yang bagus."
+   ],
+   "highlights": [
+    "3 jam 57 menit setelah 23:00"
+   ],
+   "receipts": [
+    "setelah 23:00 3 jam 57 menit"
+   ]
+  },
+  {
+   "beat_id": "2026-11-26-breakthrough",
+   "kicker": "Babak IV · Terobosan",
+   "heading": "Ada yang baru di layar",
+   "paragraphs": [
+    "Tarikan panjang yang dimulai pukul 22:30 berakhir pukul 02:57: 4 jam 27 menit di VS Code.",
+    "Apa pun yang sedang kamu hadapi, kamu benar-benar menghadapinya."
+   ],
+   "highlights": [
+    "4 jam 27 menit di VS Code"
+   ],
+   "receipts": [
+    "VS Code 4 jam 27 menit"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "Akankah etl.py beraksi lagi?",
+  "body": "Targetmu minggu ini: ship the partition fix. Para pemain sudah lengkap, dan ceritanya berlanjut besok.",
+  "prediction": "Tebakanku: minimal satu tab yang nggak perlu, dan satu kemenangan yang perlu."
+ },
+ "learned": [
+  "Fokus terpanjangmu hari ini 4 jam 27 menit."
+ ],
+ "title": "Lagu untuk kamu yang masih melek jam satu",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-26",
+ "weekday": "Kamis",
+ "date_label": "Kamis, 26 November",
+ "mode": "story",
+ "voice": "mbak-senja",
+ "language": "id",
+ "soul": {
+  "slug": "mbak-senja",
+  "name": "Mbak Senja",
+  "hash": "3f9a21c47b0e",
+  "version": 3,
+  "emoji": false
+ },
+ "quiet_day": false,
+ "validation_status": "passed",
+ "validation_notes": [],
+ "fallback_reason": "none: no storyteller is selected (Settings > Storyteller), so this is the built-in template episode",
+ "provider": "ollama",
+ "model": "llama3.1:8b",
+ "prompt_version": "base-9+roast-4+id-1",
+ "input_hash": "e7a4fd21ed72ac0a",
+ "generated_at": "2026-11-30T18:42:32Z",
+ "stats": [
+  {
+   "id": "screen",
+   "label": "di layar",
+   "value": "7 j 1 m",
+   "min": 421
+  },
+  {
+   "id": "focus",
+   "label": "fokus terpanjang",
+   "value": "4 j 27 m",
+   "min": 267
+  },
+  {
+   "id": "late",
+   "label": "setelah 23:00",
+   "value": "3 j 57 m",
+   "min": 237
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "VS Code",
+   "time": "5 j 32 m"
+  },
+  {
+   "name": "Windows Terminal",
+   "time": "1 j 9 m"
+  },
+  {
+   "name": "Chrome",
+   "time": "20 m"
+  }
+ ],
+ "phone_top_apps": [],
+ "phone_strip": [],
+ "beats": [
+  {
+   "beat_id": "2026-11-26-setup",
+   "type": "setup",
+   "start": "14:00",
+   "end": "15:35"
+  },
+  {
+   "beat_id": "2026-11-26-interlude",
+   "type": "interlude",
+   "start": "18:04",
+   "end": "22:30"
+  },
+  {
+   "beat_id": "2026-11-26-turn",
+   "type": "turn",
+   "start": "22:30",
+   "end": "02:57"
+  },
+  {
+   "beat_id": "2026-11-26-post_credits",
+   "type": "post_credits",
+   "start": "23:00",
+   "end": "02:57"
+  },
+  {
+   "beat_id": "2026-11-26-breakthrough",
+   "type": "breakthrough",
+   "start": "02:57",
+   "end": "02:57"
+  }
+ ],
+ "cast_details": {
+  "file:etl.py": {
+   "kind": "file",
+   "appearances": 1,
+   "first_seen": "2026-11-26",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "2h 58m",
+    "returns": 2
+   }
+  },
+  "app:code.exe": {
+   "kind": "app",
+   "appearances": 4,
+   "first_seen": "2026-11-23",
+   "episodes_in_this_role": 4,
+   "today": {
+    "time": "5h 32m"
+   }
+  }
+ },
+ "strip": [
+  [
+   600.0,
+   695.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   785.0,
+   844.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   1110.0,
+   1206.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   1206.0,
+   1226.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   1226.0,
+   1295.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   1295.0,
+   1377.0,
+   "Code.exe",
+   "active"
+  ]
+ ],
+ "key_facts": [
+  "screen time 7 jam 1 menit",
+  "longest focus 4 jam 27 menit in VS Code from 22:30",
+  "strongest beat: breakthrough at 02:57"
+ ],
+ "coverage_pct": 100.0,
+ "commentary": [],
+ "secrets_sent": 0,
+ "photos": [
+  {
+   "beat_id": "2026-11-26-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "14:00",
+   "big": "1 j 35 m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "1 j 35 m di VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-26-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "18:04",
+   "big": "bentar",
+   "lines": [
+    {
+     "label": "terakhir: VS Code",
+     "icon": null,
+     "value": null,
+     "app": "VS Code"
+    }
+   ],
+   "caption": "pergi 4 j 26 m"
+  },
+  {
+   "beat_id": "2026-11-26-turn",
+   "kind": "focus",
+   "source": "card",
+   "time": "22:30",
+   "big": "4 j 27 m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Windows Terminal",
+     "icon": null,
+     "value": null
+    },
+    {
+     "label": "Chrome",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "4 j 27 m di VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-26-post_credits",
+   "kind": "moon",
+   "source": "card",
+   "time": "23:00",
+   "big": "3 j 57 m",
+   "lines": [
+    {
+     "label": "aktivitas terakhir 02:57",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "3 j 57 m setelah 23:00"
+  },
+  {
+   "beat_id": "2026-11-26-breakthrough",
+   "kind": "focus",
+   "source": "card",
+   "time": "02:57",
+   "big": "4 j 27 m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "4 j 27 m di VS Code",
+   "app": "Code.exe"
+  }
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-26-ep04.md",
+ "soundtrack": {
+  "show": "story",
+  "listened": "14m",
+  "tracks": [
+   {
+    "title": "Evaluasi",
+    "artist": "Hindia",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "14:15",
+    "end": "14:20",
+    "minutes": 5,
+    "beat_id": "2026-11-26-setup",
+    "kind": "music"
+   },
+   {
+    "title": "Bertaut",
+    "artist": "Nadin Amizah",
+    "app": "Spotify",
+    "app_key": "Spotify.exe",
+    "device": "pc",
+    "start": "14:20",
+    "end": "14:25",
+    "minutes": 5,
+    "beat_id": "2026-11-26-setup",
+    "kind": "music"
+   },
+   {
+    "title": "Sial",
+    "artist": "Mahalini",
+    "app": "YouTube Music",
+    "app_key": "com.google.android.apps.youtube.music",
+    "device": "phone",
+    "start": "21:40",
+    "end": "21:44",
+    "minutes": 4,
+    "beat_id": "2026-11-26-interlude",
+    "kind": "music"
+   }
+  ],
+  "top_artists": [
+   "Hindia",
+   "Nadin Amizah",
+   "Mahalini"
+  ]
+ }
+}

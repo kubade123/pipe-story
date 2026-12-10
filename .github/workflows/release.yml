@@ -1,0 +1,282 @@
+name: release
+
+# A release is a tag (docs/RELEASING.md):
+#   v0.10.0-preview / v0.10.0                 desktop (Windows), preview / stable channel
+#   v0.9.0-android-preview / v0.9.0-android   Android companion, preview / stable channel
+# The tag must equal the version in every file (tools/bump_version.py check-tag). The job
+# builds from the tagged commit, signs the NSIS installer with the updater key (GitHub
+# secrets TAURI_SIGNING_PRIVATE_KEY + _PASSWORD; minisign, not Windows code signing),
+# checks the signature against the public key in tauri.conf.json, publishes the GitHub
+# release, then writes the channel's update feed (latest.json / android-latest.json on the
+# `updates-<channel>` release) and downloads everything again to check the SHA-256.
+
+on:
+  push:
+    tags:
+      - "v*"
+  # started by release-now (a tag pushed with GITHUB_TOKEN triggers nothing): run it with
+  # --ref <tag>, so GITHUB_REF_NAME is the tag exactly as on a tag push
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: "27.2.12479018"
+
+jobs:
+  meta:
+    name: tag = version in every file
+    runs-on: ubuntu-latest
+    outputs:
+      product: ${{ steps.v.outputs.product }}
+      version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.v.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          set -euo pipefail
+          j=$(python3 tools/bump_version.py check-tag "$GITHUB_REF_NAME")
+          echo "$j"
+          for k in product version channel; do echo "$k=$(echo "$j" | python3 -c "import json,sys; print(json.load(sys.stdin)['$k'])")" >> "$GITHUB_OUTPUT"; done
+
+  desktop:
+    name: desktop build + updater signature
+    needs: meta
+    if: needs.meta.outputs.product == 'desktop'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            collector
+            app/src-tauri
+          save-if: false
+      - name: collector (release)
+        working-directory: collector
+        run: cargo build --release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: pipeline + PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./pipeline[build,anthropic]" cryptography
+          ./tools/ci/pyinstaller.ps1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: NSIS installer (sidecars staged)
+        working-directory: app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci
+          ../tools/ci/stage_sidecars.ps1 -Pipeline ..\dist\pipestory -Collector ..\collector\target\release\pipestory-collector.exe
+          npx tauri build --bundles nsis
+      - name: Versions inside the build, updater signature (checked against tauri.conf.json's public key)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'no TAURI_SIGNING_PRIVATE_KEY secret (docs/RELEASING.md)' }
+          $out = 'out'; New-Item -ItemType Directory -Force $out | Out-Null
+          $inst = Get-ChildItem app\src-tauri\target\release\bundle\nsis -Filter "*_$($env:VERSION)_*-setup.exe" | Select-Object -First 1
+          if (-not $inst) { throw "no installer for $env:VERSION" }
+          $exe = Get-Item app\src-tauri\target\release\pipestory-app.exe
+          Write-Host "pipestory-app.exe ProductVersion $($exe.VersionInfo.ProductVersion)"
+          if (-not $exe.VersionInfo.ProductVersion.StartsWith($env:VERSION)) { throw 'the app does not report the tag version' }
+          $cli = (& dist\pipestory\pipestory.exe --version) -join ' '
+          Write-Host $cli
+          if ($cli -notmatch [regex]::Escape($env:VERSION)) { throw 'pipestory.exe does not report the tag version' }
+          Copy-Item $inst.FullName "$out\PipeStory-setup.exe"
+          Push-Location app
+          npx tauri signer sign --app-version $env:VERSION ..\out\PipeStory-setup.exe
+          Pop-Location
+          python tools\verify_updater_sig.py out\PipeStory-setup.exe out\PipeStory-setup.exe.sig --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'the signature does not match the public key in tauri.conf.json' }
+      - name: Package pipestory-<version>-windows.zip
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $pkg = "pkg\pipestory-$($env:VERSION)-windows"
+          $dev = Join-Path $pkg 'developer-tools'
+          New-Item -ItemType Directory -Force $dev | Out-Null
+          Copy-Item out\PipeStory-setup.exe $pkg
+          Copy-Item docs\TESTING-M7.md, docs\TESTING-0.7.md, docs\TESTING-0.9.md, docs\RELEASING.md $pkg
+          Copy-Item collector\target\release\pipestory-collector.exe, dist\pipestory\pipestory.exe, scripts\m2-check.ps1 $dev
+          Copy-Item dist\pipestory\pipeline $dev -Recurse
+          Compress-Archive -Path "$pkg\*" -DestinationPath "out\pipestory-$($env:VERSION)-windows.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop
+          path: out/*
+          if-no-files-found: error
+
+  android:
+    name: android build (signed release APK)
+    needs: meta
+    if: needs.meta.outputs.product == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Rust toolchain + Android targets
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+          save-if: false
+      - name: Android NDK and platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Release signing key (from secrets; never committed)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: pipestory
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::error::no ANDROID_KEYSTORE_B64 secret"; exit 1; fi
+          d=mobile/src-tauri/gen/android
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          { echo "storeFile=$RUNNER_TEMP/release.jks"; echo "storePassword=$KS_PASS"; echo "keyAlias=$KEY_ALIAS"; echo "keyPassword=$KEY_PASS"; } > "$d/keystore.properties"
+      - name: Release APK (arm64, armv7, x86_64)
+        working-directory: mobile
+        run: npm ci --prefix ../app && npm ci && npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
+      - name: Collect, verify signature and version
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          rm -f mobile/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.jks"
+          mkdir -p out
+          cp "$(find mobile/src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)" out/PipeStory.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs out/PipeStory.apk | tee out/PipeStory.apk.cert.txt
+          "$bt/aapt2" dump badging out/PipeStory.apk | grep -E "^package|sdkVersion|targetSdkVersion|uses-permission" | tee out/PipeStory.apk.badging.txt
+          code=$(python3 -c "import sys; sys.path.insert(0,'tools'); from bump_version import version_code; print(version_code('$VERSION'))")
+          grep -q "versionCode='$code' versionName='$VERSION'" out/PipeStory.apk.badging.txt || { echo "::error::the APK is not $VERSION ($code)"; exit 1; }
+          python3 tools/android-e2e/check_apk.py out/PipeStory.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release + update feed, then verify the downloads
+    needs: [meta, desktop, android]
+    if: always() && needs.meta.result == 'success' && (needs.desktop.result == 'success' || needs.android.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      PRODUCT: ${{ needs.meta.outputs.product }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      CHANNEL: ${{ needs.meta.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the notes are made from the PR titles since the previous tag
+      - name: Release notes (written ones win; else made from the merged PR titles)
+        run: python3 tools/gen_release_notes.py "$TAG"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.meta.outputs.product }}
+          path: out
+      - name: Release notes, SHA-256
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum * | grep -v '\.txt$' | tee ../SHA256SUMS
+          cd ..
+          python3 tools/release_feed.py notes "docs/releases/$TAG" > body.md
+          { echo; echo "Built by the release workflow from \`${GITHUB_SHA::7}\` (tag \`$TAG\`)."; echo; echo 'SHA-256:'; echo '```'; cat SHA256SUMS; echo '```'; } >> body.md
+          cp SHA256SUMS out/SHA256SUMS
+      - name: GitHub release
+        run: |
+          set -euo pipefail
+          pre=""; [ "$CHANNEL" = preview ] && pre="--prerelease"
+          latest="--latest=false"; [ "$CHANNEL" = stable ] && [ "$PRODUCT" = desktop ] && latest="--latest"
+          files=$(ls out/* | grep -v 'badging.txt$')
+          gh release create "$TAG" $files --title "$(python3 tools/release_feed.py title "docs/releases/$TAG")" --notes-file body.md $pre $latest --verify-tag
+      - name: Update feed (latest.json / android-latest.json on updates-<channel>)
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          rel="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          if [ "$PRODUCT" = desktop ]; then
+            name=latest.json
+            python3 tools/release_feed.py desktop --version "$VERSION" --url "$base/PipeStory-setup.exe" --sig out/PipeStory-setup.exe.sig \
+              --notes "docs/releases/$TAG" --release-url "$rel" --out "$name"
+          else
+            name=android-latest.json
+            python3 tools/release_feed.py android --version "$VERSION" --apk out/PipeStory.apk --url "$base/PipeStory.apk" \
+              --apksigner-certs out/PipeStory.apk.cert.txt --notes "docs/releases/$TAG" --release-url "$rel" --out "$name"
+          fi
+          # a stable release also reaches preview users, unless preview already has something newer
+          chans="$CHANNEL"
+          if [ "$CHANNEL" = stable ]; then
+            gh release download updates-preview -p "$name" -O current-preview.json 2>/dev/null || true
+            python3 tools/release_feed.py newer current-preview.json "$VERSION" && chans="stable preview"
+          fi
+          for c in $chans; do
+            if ! gh release view "updates-$c" > /dev/null 2>&1; then
+              gh release create "updates-$c" --prerelease --latest=false --target "$GITHUB_SHA" --title "Update feed ($c)" \
+                --notes "Read by the PipeStory apps to find updates on the $c channel (docs/RELEASING.md). Not a download: get PipeStory from its own release."
+            fi
+            gh release upload "updates-$c" "$name" --clobber
+            echo "feed: https://github.com/$GITHUB_REPOSITORY/releases/download/updates-$c/$name"
+          done
+      - name: Download everything again and compare SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p check && cd check
+          gh release download "$TAG"
+          sha256sum -c ../SHA256SUMS --ignore-missing
+          for f in $(cut -d' ' -f3 ../SHA256SUMS); do test -f "$f" || { echo "::error::$f was not published"; exit 1; }; done
+          name=latest.json; [ "$PRODUCT" = android ] && name=android-latest.json
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/updates-$CHANNEL/$name" -o feed.json
+          python3 - "$PRODUCT" "$VERSION" <<'PY'
+          import hashlib, json, sys, urllib.request
+          product, version = sys.argv[1], sys.argv[2]
+          f = json.load(open("feed.json"))
+          assert f["version"] == version, f
+          if product == "android":
+              data = urllib.request.urlopen(f["url"]).read()
+              assert hashlib.sha256(data).hexdigest() == f["sha256"], "the feed's SHA-256 does not match the published APK"
+              print("android feed OK:", f["versionCode"], f["sha256"])
+          else:
+              p = f["platforms"]["windows-x86_64"]
+              data = urllib.request.urlopen(p["url"]).read()
+              want = open("PipeStory-setup.exe", "rb").read()
+              assert data == want, "the feed's installer differs from the release asset"
+              print("desktop feed OK:", p["url"])
+          PY

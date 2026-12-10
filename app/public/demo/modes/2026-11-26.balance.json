@@ -1,0 +1,112 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-26",
+ "mode": "balance",
+ "episode_no": 4,
+ "title": "Ada yang Baru di Layar",
+ "date_label": "Kamis, 26 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-2+tones-1+id-1",
+ "input_hash": "6f3dfa310d62c178",
+ "generated_at": "2026-11-30T19:56:05Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "screen_sec": 25260,
+ "screen": "7 j 1 m",
+ "first_activity": "14:00",
+ "last_activity": "02:57",
+ "breaks": 2,
+ "break_list": [
+  {
+   "start": "18:04",
+   "end": "22:30",
+   "duration": "4 j 26 m"
+  },
+  {
+   "start": "15:35",
+   "end": "17:05",
+   "duration": "1 j 30 m"
+  }
+ ],
+ "longest_break": "4 j 26 m",
+ "stretch_sec": 16020,
+ "stretch": "4 j 27 m",
+ "stretch_from": "22:30",
+ "stretch_to": "02:57",
+ "stretches_over_90": 2,
+ "after_23_sec": 14220,
+ "after_23": "3 j 57 m",
+ "late_nights_7d": 1,
+ "focus": "7 j 1 m",
+ "focus_pct": 100,
+ "app_switches": 3,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   600.0,
+   695.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   785.0,
+   844.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   1110.0,
+   1206.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   1206.0,
+   1226.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   1226.0,
+   1295.0,
+   "WindowsTerminal.exe",
+   "active"
+  ],
+  [
+   1295.0,
+   1377.0,
+   "Code.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [
+  "long_stretch",
+  "late_night"
+ ],
+ "reflection": "7 j 1 m di layar dengan 2 jeda; 100% waktu aktif terfokus.",
+ "suggestions": [
+  {
+   "rule_id": "long_stretch",
+   "text": "Rentang terlamamu tanpa jeda adalah 4 j 27 m. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan."
+  },
+  {
+   "rule_id": "late_night",
+   "text": "Kamu masih bekerja 3 j 57 m setelah 23:00. Besok boleh mulai sedikit lebih siang, kalau memungkinkan."
+  }
+ ]
+}

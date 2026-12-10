@@ -1,0 +1,83 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-23",
+ "mode": "balance",
+ "episode_no": 1,
+ "title": "The Edges of Today",
+ "date_label": "Senin, 23 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "nothing for the storyteller to write",
+ "provider": null,
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-2+tones-1+id-1",
+ "input_hash": "b0376ac4b55ed68d",
+ "generated_at": "2026-11-30T19:56:00Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "screen_sec": 2460,
+ "screen": "41 m",
+ "first_activity": "11:05",
+ "last_activity": "17:46",
+ "breaks": 1,
+ "break_list": [
+  {
+   "start": "11:40",
+   "end": "17:40",
+   "duration": "6 j"
+  }
+ ],
+ "longest_break": "6 j",
+ "stretch_sec": 2100,
+ "stretch": "35 m",
+ "stretch_from": "11:05",
+ "stretch_to": "11:40",
+ "stretches_over_90": 0,
+ "after_23_sec": 0,
+ "after_23": "0 m",
+ "late_nights_7d": 0,
+ "focus": "41 m",
+ "focus_pct": 100,
+ "app_switches": 2,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   425.0,
+   452.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   452.0,
+   460.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   460.0,
+   475.0,
+   "slack.exe",
+   "idle"
+  ],
+  [
+   820.0,
+   826.0,
+   "chrome.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [],
+ "reflection": "41 m di layar dengan 1 jeda; 100% waktu aktif terfokus.",
+ "suggestions": []
+}

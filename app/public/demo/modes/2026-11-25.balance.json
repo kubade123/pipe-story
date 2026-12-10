@@ -1,0 +1,131 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-25",
+ "mode": "balance",
+ "episode_no": 3,
+ "title": "Something New on Screen",
+ "date_label": "Rabu, 25 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-2+tones-1+id-1",
+ "input_hash": "c0f5fa2baece12d1",
+ "generated_at": "2026-11-30T19:56:04Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "screen_sec": 20580,
+ "screen": "5 j 43 m",
+ "first_activity": "09:40",
+ "last_activity": "16:35",
+ "breaks": 2,
+ "break_list": [
+  {
+   "start": "11:51",
+   "end": "12:51",
+   "duration": "1 j"
+  },
+  {
+   "start": "15:33",
+   "end": "15:45",
+   "duration": "12 m"
+  }
+ ],
+ "longest_break": "1 j",
+ "stretch_sec": 9720,
+ "stretch": "2 j 42 m",
+ "stretch_from": "12:51",
+ "stretch_to": "15:33",
+ "stretches_over_90": 2,
+ "after_23_sec": 0,
+ "after_23": "0 m",
+ "late_nights_7d": 0,
+ "focus": "5 j 43 m",
+ "focus_pct": 100,
+ "app_switches": 6,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   340.0,
+   406.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   406.0,
+   416.0,
+   "slack.exe",
+   "active"
+  ],
+  [
+   416.0,
+   428.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   428.0,
+   471.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   471.0,
+   531.0,
+   null,
+   "locked"
+  ],
+  [
+   531.0,
+   546.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   546.0,
+   693.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   693.0,
+   705.0,
+   null,
+   "locked"
+  ],
+  [
+   705.0,
+   749.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   749.0,
+   755.0,
+   "WindowsTerminal.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [
+  "long_stretch"
+ ],
+ "reflection": "5 j 43 m di layar dengan 2 jeda; 100% waktu aktif terfokus.",
+ "suggestions": [
+  {
+   "rule_id": "long_stretch",
+   "text": "Rentang terlamamu tanpa jeda adalah 2 j 42 m. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan."
+  }
+ ]
+}

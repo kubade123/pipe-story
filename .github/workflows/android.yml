@@ -1,0 +1,458 @@
+name: android
+
+# Android companion (docs/ANDROID_COMPANION.md): the PC sync service, the phone app
+# (debug + signed release APK) and an emulator end-to-end test against the sync
+# service and the pipeline (fake LLM). CI never calls a real LLM.
+
+# Two tiers, like ci.yml (docs/CI.md):
+#   FAST, every push to a pull request that touches the phone app, the desktop app (sync
+#     service, shared UI) or this test: sync service + phone UI unit tests (no APK build).
+#     Gate: the check "android-fast" (required).
+#   FULL, opt-in: label "full-ci", manual run, nightly, pushes to release/**:
+#     plus the APK build, the emulator e2e, the update e2e and the release cold starts (API 26 + 16 KB on
+#     labelled pull requests and nightly, all six on release/** and manual runs).
+#     Result: the commit status "android/full" (informational, not required).
+# Only changes to mobile/ or the files the phone UI shares (app/src/lib, demo data, locales, the sync
+# module) run anything here; desktop-only, pipeline-only and docs-only pull requests pass "android-fast" empty.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main, "release/**"]
+  schedule:
+    - cron: "17 20 * * *"  # nightly FULL (03:17 in UTC+7)
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: "fast = sync + phone UI tests only; full = everything"
+        type: choice
+        options: [full, fast]
+        default: full
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run (pushes to main always finish).
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NDK_VERSION: "27.2.12479018"
+
+jobs:
+  plan:
+    # The tier (FAST or FULL), whether the phone app is affected, the cold-start matrix;
+    # marks "android/full" pending on the commit.
+    name: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      full: ${{ steps.p.outputs.full }}
+      android: ${{ steps.p.outputs.android }}
+      coldstart: ${{ steps.p.outputs.coldstart }}
+      expect_fast: ${{ steps.p.outputs.expect_fast }}
+      expect_full: ${{ steps.p.outputs.expect_full }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            android:
+              - 'mobile/**'
+              - 'app/src/lib/**'
+              - 'app/src/app.css'
+              - 'app/src/test/fixture-episode.json'
+              - 'app/public/demo/**'
+              - 'app/src-tauri/src/sync/**'
+              - 'app/package*.json'
+              - 'pipeline/pipestory/locales/**'
+              - 'tools/android-e2e/**'
+              - '.github/workflows/android.yml'
+              - '.github/actions/android-emulator-deps/**'
+      - name: tier and jobs
+        id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          TIER: ${{ inputs.tier }}
+          F_ANDROID: ${{ steps.f.outputs.android }}
+        run: |
+          # FULL is opt-in: the label full-ci, a manual run, the nightly run, pushes to release/** and
+          # tags. Marking a pull request ready for review does NOT start it.
+          full=false
+          if [ "$EVENT" = pull_request ]; then grep -q '"full-ci"' <<< "$LABELS" && full=true
+          elif [ "$EVENT" = workflow_dispatch ]; then [ "$TIER" != fast ] && full=true
+          elif [ "$EVENT" = schedule ]; then full=true
+          elif [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then full=true; fi
+          android=$F_ANDROID; [ "$EVENT" != pull_request ] && android=true
+          # cold starts: the oldest (API 26) and the 16 KB page image on pull requests and the
+          # merge queue; all six on main, release/** and manual runs. cache: images PRs use.
+          if [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; then
+            cs='{"include":[{"api":26,"target":"google_apis","cache":true},{"api":30,"target":"default","cache":false},{"api":34,"target":"default","cache":true},{"api":35,"target":"google_apis","cache":false},{"api":36,"target":"google_apis","cache":false},{"api":36,"target":"google_apis_ps16k","cache":true}]}'
+          else
+            cs='{"include":[{"api":26,"target":"google_apis","cache":true},{"api":36,"target":"google_apis_ps16k","cache":true}]}'
+          fi
+          # FAST = the sync service + phone UI unit tests; the APK build is FULL only
+          fast="plan"; [ "$android" = true ] && fast="plan sync"
+          all="$fast"; [ "$full" = true ] && [ "$android" = true ] && all="$all apk emulator update coldstart"
+          { echo "full=$full"; echo "android=$android"; echo "coldstart=$cs"
+            echo "expect_fast=$fast"; echo "expect_full=$all"; } | tee -a "$GITHUB_OUTPUT"
+          echo "### android: $([ "$full" = true ] && echo FULL || echo FAST) tier"$'\n'"jobs: $all" >> "$GITHUB_STEP_SUMMARY"
+
+  sync:
+    name: sync service + phone UI (cargo test, vitest)
+    needs: plan
+    if: needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/pc-sync
+          # the 10 GB cache budget: only main saves, pull requests restore main's cache
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo fmt (sync module + pipestory-sync)
+        working-directory: mobile/pc-sync
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: mobile/pc-sync
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test (TLS pinning, pairing, inbox, unpair, limits)
+        working-directory: mobile/pc-sync
+        run: cargo test
+      - name: pipestory-sync (Linux build for the emulator job)
+        working-directory: mobile/pc-sync
+        run: cargo build --release && mkdir -p ../../dist-sync && cp target/release/pipestory-sync ../../dist-sync/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-sync-linux
+          path: dist-sync/pipestory-sync
+          if-no-files-found: error
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            mobile/package-lock.json
+            app/package-lock.json
+      - name: phone UI (npm ci, svelte-check, vitest, vite build)
+        working-directory: mobile
+        # the shared journal components in app/src/lib compile with app/tsconfig.json
+        run: npm ci --prefix ../app && npm ci && npm run check && npm test && npm run build
+
+  apk:
+    name: android APKs (debug, signed release)
+    needs: plan
+    if: needs.plan.outputs.android == 'true' && needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            mobile/package-lock.json
+            app/package-lock.json
+      - name: Rust toolchain + Android targets
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Android NDK and platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          for i in 1 2 3 4; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-37.0" "build-tools;36.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 && break
+            tail -5 "$RUNNER_TEMP/sdk.log"; echo "::warning::sdkmanager attempt $i failed"; [ $i = 4 ] && exit 1; sleep $((i * 20))
+          done
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: npm ci (phone app + the shared journal components' app/ config)
+        working-directory: mobile
+        run: npm ci --prefix ../app && npm ci
+      - name: Debug APK (x86_64 for the emulator, arm64 for phones)
+        working-directory: mobile
+        run: npx tauri android build --debug --apk --target x86_64 --target aarch64
+      - name: Kotlin unit tests (update feed parsing, version compare, APK verdict)
+        working-directory: mobile/src-tauri/gen/android
+        run: ./gradlew --no-daemon :app:testUniversalDebugUnitTest
+      - name: Release signing key (from secrets; never committed)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # the alias is not secret (a secret "pipestory" would mask the word in every log)
+          KEY_ALIAS: pipestory
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::warning::no ANDROID_KEYSTORE_B64 secret: the release APK is not signed"; exit 0; fi
+          d=mobile/src-tauri/gen/android
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          { echo "storeFile=$RUNNER_TEMP/release.jks"; echo "storePassword=$KS_PASS"; echo "keyAlias=$KEY_ALIAS"; echo "keyPassword=$KEY_PASS"; } > "$d/keystore.properties"
+      - name: Release APK (arm64, armv7, x86_64)
+        working-directory: mobile
+        run: |
+          npx tauri android build --apk --target aarch64 --target armv7 --target x86_64
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' | head -1)" "$RUNNER_TEMP/release.apk"
+      - name: The OLD APK for the update test (0.0.1, versionCode 1, x86_64, same release key)
+        # only the update e2e (FULL tier) installs it
+        if: needs.plan.outputs.full == 'true'
+        working-directory: mobile
+        run: |
+          mkdir -p ../dist-apk-old
+          if [ ! -f src-tauri/gen/android/keystore.properties ]; then echo "::warning::no release key: no old APK for the update test"; exit 0; fi
+          npx tauri android build --apk --target x86_64 --config '{"version":"0.0.1","bundle":{"android":{"versionCode":1}}}'
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -path '*release*' -name '*.apk' -newer "$RUNNER_TEMP/release.apk" | head -1)" ../dist-apk-old/PipeStory-old.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump badging ../dist-apk-old/PipeStory-old.apk | grep -E "^package"
+      - name: Collect, verify signature, checksums
+        run: |
+          set -euo pipefail
+          rm -f mobile/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.jks"
+          out=dist-apk; mkdir -p $out
+          find mobile/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
+          cp "$RUNNER_TEMP/release.apk" $out/PipeStory.apk
+          cp "$(find mobile/src-tauri/gen/android/app/build/outputs/apk -path '*debug*' -name '*.apk' | head -1)" $out/PipeStory-debug.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs $out/PipeStory.apk | tee $out/PipeStory.apk.cert.txt
+          "$bt/aapt2" dump badging $out/PipeStory.apk | grep -E "^package|sdkVersion|targetSdkVersion|uses-permission" | tee $out/PipeStory.apk.badging.txt
+          if grep -qE "ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|READ_CONTACTS|READ_SMS|RECEIVE_SMS|READ_CALL_LOG|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES" $out/PipeStory.apk.badging.txt; then
+            echo "::error::the APK asks for a permission the companion must never have"; exit 1; fi
+          # arm64-v8a present, 64-bit libraries 16 KB aligned (Android 15+ 16 KB-page devices)
+          python3 tools/android-e2e/check_apk.py $out/PipeStory.apk
+          (cd $out && sha256sum PipeStory.apk PipeStory-debug.apk | tee SHA256SUMS)
+          ls -l $out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-android-apk
+          path: |
+            dist-apk/PipeStory.apk
+            dist-apk/SHA256SUMS
+            dist-apk/PipeStory.apk.cert.txt
+            dist-apk/PipeStory.apk.badging.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-android-apk-old
+          path: dist-apk-old/PipeStory-old.apk
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipestory-android-debug-apk
+          path: dist-apk/PipeStory-debug.apk
+          if-no-files-found: error
+
+  emulator:
+    # drives the signed RELEASE APK, the one that is published (v0.5.0 crashed only in release)
+    name: android emulator e2e, release APK (pair, sync, note, episode; fake LLM)
+    needs: [plan, sync, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-sync-linux
+          path: sync-bin
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Pipeline + test driver
+        run: python -m pip install --upgrade pip && python -m pip install ./pipeline "websocket-client==1.8.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: 34
+          target: default
+          save: true
+      - name: Emulator (API 34) + end-to-end test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          # plain AOSP image: the companion needs no Google Play services, and on a fresh
+          # google_apis emulator their ANRs took the app down with them
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/android-e2e/run-emulator-test.sh apk/PipeStory.apk sync-bin/pipestory-sync android-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: android-screenshots
+          if-no-files-found: warn
+
+  update:
+    # 0.9: updates without the Play Store (tools/android-e2e/update_test.py): the OLD APK
+    # installed, a local feed with this commit's release APK; a wrong checksum and another
+    # signing key are refused, the one-time "Install unknown apps" step is explained, then
+    # Android's installer confirms and the new versionCode is installed.
+    name: android update e2e (old APK -> new, refused tampered APKs)
+    needs: [plan, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk
+          path: apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk-old
+          path: apk-old
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test driver
+        run: python -m pip install --upgrade pip && python -m pip install "websocket-client==1.8.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: 34
+          target: default
+          save: true
+      - name: Emulator (API 34) + update test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/android-e2e/run-update-test.sh apk-old/PipeStory-old.apk apk/PipeStory.apk android-update-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-update-screenshots
+          path: android-update-screenshots
+          if-no-files-found: warn
+
+  coldstart:
+    # the signed release APK must start (and stay up) from cold on the oldest and newest
+    # Android versions, including a 16 KB page-size image (Android 15+ devices)
+    name: "release cold start (API ${{ matrix.api }} ${{ matrix.target }})"
+    needs: [plan, apk]
+    if: needs.plan.outputs.full == 'true' && needs.plan.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # pull requests: API 26 (google_apis: the AOSP API 26 image has no WebView) and API 36
+      # 16 KB pages; main, release/** and manual runs add API 30, 34, 35, 36 (plan job)
+      matrix: ${{ fromJSON(needs.plan.outputs.coldstart) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipestory-android-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-emulator-deps
+        with:
+          api: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          save: ${{ matrix.cache }}
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          ram-size: 4096M  # 16 KB-page images need more; at 2 GB the low-memory killer took the WebView
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/android-e2e/coldstart.sh apk/PipeStory.apk coldstart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coldstart-api${{ matrix.api }}-${{ matrix.target }}
+          path: coldstart
+
+  android-fast:
+    # The FAST signal: sync service + phone UI tests (when the phone app is affected). Required check.
+    name: android-fast
+    needs: [plan, sync]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_fast || 'plan' }}
+        run: python3 tools/ci/gate.py
+
+  android-full:
+    # FULL tier verdict, written to the commit status "android/full" (the required one).
+    # On FAST-only runs this job is skipped and "android/full" stays pending (set by plan).
+    name: android-full (sets status android/full)
+    needs: [plan, sync, apk, emulator, update, coldstart]
+    if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: verdict
+        id: v
+        continue-on-error: true
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EXPECT: ${{ needs.plan.outputs.expect_full }}
+        run: python3 tools/ci/gate.py
+      - name: android/full
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          OK: ${{ steps.v.outcome == 'success' }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OK" = true ]; then s=success; d="FULL tier passed"; else s=failure; d="FULL tier failed: see the android-full job"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=$s -f context=android/full -f description="$d" -f target_url="$URL" > /dev/null
+      - name: result
+        if: steps.v.outcome != 'success'
+        run: exit 1

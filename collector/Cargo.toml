@@ -1,0 +1,56 @@
+[package]
+name = "pipestory-collector"
+version = "0.8.0"
+edition = "2021"
+description = "PipeStory screen-activity collector (M1, standalone)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "pipestory_collector"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pipestory-collector"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Power",
+  "Win32_System_StationsAndDesktops",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+  # M5 screenshots: capture and Windows.Media.Ocr
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Dwm",
+  "Win32_Storage_Xps",
+  "Win32_System_WinRT",
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  # 0.13 music: Windows "now playing" (GlobalSystemMediaTransportControlsSessionManager)
+  "Media_Control",
+  "Security_Cryptography",
+  "Storage_Streams",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

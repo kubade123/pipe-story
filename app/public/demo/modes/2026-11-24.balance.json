@@ -1,0 +1,101 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-24",
+ "mode": "balance",
+ "episode_no": 2,
+ "title": "The Tab That Ate the Morning",
+ "date_label": "Selasa, 24 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+balance-2+tones-1+id-1",
+ "input_hash": "a907cbd80eb6804b",
+ "generated_at": "2026-11-30T19:56:02Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "screen_sec": 17100,
+ "screen": "4 j 45 m",
+ "first_activity": "09:15",
+ "last_activity": "14:45",
+ "breaks": 1,
+ "break_list": [
+  {
+   "start": "12:05",
+   "end": "12:50",
+   "duration": "45 m"
+  }
+ ],
+ "longest_break": "45 m",
+ "stretch_sec": 10200,
+ "stretch": "2 j 50 m",
+ "stretch_from": "09:15",
+ "stretch_to": "12:05",
+ "stretches_over_90": 2,
+ "after_23_sec": 0,
+ "after_23": "0 m",
+ "late_nights_7d": 0,
+ "focus": "4 j 45 m",
+ "focus_pct": 100,
+ "app_switches": 2,
+ "fragmented_hours": 0,
+ "fragmented_at": [],
+ "phone": null,
+ "phone_sec": 0,
+ "pickups": null,
+ "phone_after_23_sec": 0,
+ "phone_after_23": null,
+ "strip": [
+  [
+   315.0,
+   356.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   356.0,
+   435.0,
+   "chrome.exe",
+   "active"
+  ],
+  [
+   435.0,
+   485.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   485.0,
+   530.0,
+   null,
+   "locked"
+  ],
+  [
+   530.0,
+   645.0,
+   "Code.exe",
+   "active"
+  ]
+ ],
+ "phone_strip": [],
+ "rules": [
+  "long_stretch",
+  "few_breaks"
+ ],
+ "reflection": "4 j 45 m di layar dengan 1 jeda; 100% waktu aktif terfokus.",
+ "suggestions": [
+  {
+   "rule_id": "long_stretch",
+   "text": "Rentang terlamamu tanpa jeda adalah 2 j 50 m. Jalan sebentar di sekitar menit ke-90 bisa menyegarkan."
+  },
+  {
+   "rule_id": "few_breaks",
+   "text": "Hanya 1 jeda sungguhan hari ini. Lima menit jauh dari layar pun berarti."
+  }
+ ]
+}

@@ -1,0 +1,323 @@
+{
+ "schema": "pipestory.index/1",
+ "episodes": [
+  {
+   "story_date": "2026-11-29",
+   "episode_no": 7,
+   "title": "The Model That Finally Trained",
+   "dek": "Six hours in model.py, two coffees, and a loss curve that finally bent the right way.",
+   "date_label": "Sunday, 29 November",
+   "voice": "roast",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-29-ep07.md",
+   "file": "2026-11-29.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": false,
+   "screen": "6h",
+   "screen_min": 360,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "2h 19m",
+    "caption": "2h 19m in VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-29-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     },
+     {
+      "label": "Chrome"
+     },
+     {
+      "label": "Slack"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:model.py",
+     "name": "model.py",
+     "role": "villain"
+    },
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 4
+  },
+  {
+   "story_date": "2026-11-28",
+   "episode_no": 6,
+   "title": "The Tab That Ate the Morning",
+   "dek": "One link led to twelve, and the morning went with them. The afternoon took it back.",
+   "date_label": "Saturday, 28 November",
+   "voice": "coach",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-28-ep06.md",
+   "file": "2026-11-28.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": false,
+   "screen": "4h 22m",
+   "screen_min": 262,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "3h 44m",
+    "caption": "3h 44m in VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-28-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     },
+     {
+      "label": "Outlook"
+     },
+     {
+      "label": "Teams"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:partition.py",
+     "name": "partition.py",
+     "role": "villain"
+    },
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 4
+  },
+  {
+   "story_date": "2026-11-27",
+   "episode_no": 5,
+   "title": "Three Meetings and a Merge",
+   "dek": "It was a Friday full of calls. Somewhere between them, etl.py got its fix.",
+   "date_label": "Friday, 27 November",
+   "voice": "noir",
+   "validation_status": "template",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep05.md",
+   "file": "2026-11-27.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": false,
+   "screen": "6h 10m",
+   "screen_min": 370,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "10m",
+    "caption": "10m in Outlook",
+    "app": "OUTLOOK.EXE",
+    "beat_id": "2026-11-27-setup",
+    "lines": [
+     {
+      "label": "Outlook"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:etl.py",
+     "name": "etl.py",
+     "role": "villain"
+    },
+    {
+     "cast_id": "app:ms-teams.exe",
+     "name": "Teams",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 4
+  },
+  {
+   "story_date": "2026-11-26",
+   "episode_no": 4,
+   "title": "Lagu untuk kamu yang masih melek jam satu",
+   "dek": "Selamat malam, pendengar setia. Request malam ini datang dari meja kerja yang lampunya belum padam sejak sore.",
+   "date_label": "Kamis, 26 November",
+   "voice": "mbak-senja",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-26-ep04.md",
+   "file": "2026-11-26.json",
+   "language": "id",
+   "soul_name": "Mbak Senja",
+   "quiet_day": false,
+   "screen": "7 j 1 m",
+   "screen_min": 421,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "1 j 35 m",
+    "caption": "1 j 35 m di VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-26-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:etl.py",
+     "name": "etl.py",
+     "role": "villain"
+    },
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 5
+  },
+  {
+   "story_date": "2026-11-25",
+   "episode_no": 3,
+   "title": "Hello, main.rs",
+   "dek": "A new file, a new language and four hours of focus that felt like forty minutes.",
+   "date_label": "Wednesday, 25 November",
+   "voice": "coach",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-25-ep03.md",
+   "file": "2026-11-25.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": false,
+   "screen": "5h 43m",
+   "screen_min": 343,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "2h 11m",
+    "caption": "2h 11m in VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-25-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     },
+     {
+      "label": "Chrome"
+     },
+     {
+      "label": "Slack"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:main.rs",
+     "name": "main.rs",
+     "role": "villain"
+    },
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 4
+  },
+  {
+   "story_date": "2026-11-24",
+   "episode_no": 2,
+   "title": "Wikipedia, Again",
+   "dek": "You opened one article about partitions and surfaced three hours later knowing a lot about bridges.",
+   "date_label": "Tuesday, 24 November",
+   "voice": "roast",
+   "validation_status": "passed",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-24-ep02.md",
+   "file": "2026-11-24.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": false,
+   "screen": "4h 45m",
+   "screen_min": 285,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "2h 50m",
+    "caption": "2h 50m in VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-24-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     },
+     {
+      "label": "Chrome"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "file:partition.py",
+     "name": "partition.py",
+     "role": "villain"
+    },
+    {
+     "cast_id": "domain:en.wikipedia.org",
+     "name": "en.wikipedia.org",
+     "role": "temptation"
+    },
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 4
+  },
+  {
+   "story_date": "2026-11-23",
+   "episode_no": 1,
+   "title": "The Edges of Today",
+   "dek": "A quiet day on screen. The rest of the story is yours to tell.",
+   "date_label": "Monday, 23 November",
+   "voice": "roast",
+   "validation_status": "template",
+   "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-23-ep01.md",
+   "file": "2026-11-23.json",
+   "language": "en",
+   "soul_name": null,
+   "quiet_day": true,
+   "screen": "41m",
+   "screen_min": 41,
+   "photo": {
+    "kind": "focus",
+    "source": "card",
+    "big": "35m",
+    "caption": "35m in VS Code",
+    "app": "Code.exe",
+    "beat_id": "2026-11-23-setup",
+    "lines": [
+     {
+      "label": "VS Code"
+     },
+     {
+      "label": "Slack"
+     }
+    ]
+   },
+   "cast": [
+    {
+     "cast_id": "app:code.exe",
+     "name": "VS Code",
+     "role": "sidekick"
+    }
+   ],
+   "acts": 1
+  }
+ ]
+}

@@ -1,0 +1,513 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-25",
+ "mode": "data",
+ "episode_no": 3,
+ "title": "Something New on Screen",
+ "date_label": "Rabu, 25 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "no storyteller is selected",
+ "provider": "none",
+ "model": "template",
+ "prompt_version": "modes-base-1+data-2+tones-1+id-1",
+ "input_hash": "b046e6f03645a162",
+ "generated_at": "2026-11-30T19:56:02Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "metrics": [
+  {
+   "key": "screen",
+   "label": "Waktu layar",
+   "kind": "dur",
+   "device": "pc",
+   "today": "5 j 43 m",
+   "today_value": 343.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "active",
+   "label": "Waktu aktif",
+   "kind": "dur",
+   "device": "pc",
+   "today": "5 j 43 m",
+   "today_value": 343.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "focus",
+   "label": "Waktu fokus",
+   "kind": "dur",
+   "device": "pc",
+   "today": "5 j 43 m",
+   "today_value": 343.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "longest_focus",
+   "label": "Fokus terlama",
+   "kind": "dur",
+   "device": "pc",
+   "today": "2 j 42 m",
+   "today_value": 162.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "switches",
+   "label": "Pindah aplikasi",
+   "kind": "count",
+   "device": "pc",
+   "today": "6",
+   "today_value": 6,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "pages",
+   "label": "Halaman dibuka",
+   "kind": "count",
+   "device": "pc",
+   "today": "3",
+   "today_value": 3,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "sites",
+   "label": "Situs dibuka",
+   "kind": "count",
+   "device": "pc",
+   "today": "2",
+   "today_value": 2,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "rabbit_holes",
+   "label": "Lubang kelinci",
+   "kind": "count",
+   "device": "pc",
+   "today": "0",
+   "today_value": 0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "after_23",
+   "label": "Setelah 23:00",
+   "kind": "dur",
+   "device": "pc",
+   "today": "0 m",
+   "today_value": 0.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  },
+  {
+   "key": "first",
+   "label": "Aktivitas pertama",
+   "kind": "clock",
+   "device": "pc",
+   "today": "09:40",
+   "today_value": 340.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_min": null
+  },
+  {
+   "key": "last",
+   "label": "Aktivitas terakhir",
+   "kind": "clock",
+   "device": "pc",
+   "today": "16:35",
+   "today_value": 755.0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_min": null
+  },
+  {
+   "key": "notes",
+   "label": "Catatan",
+   "kind": "count",
+   "device": "pc",
+   "today": "0",
+   "today_value": 0,
+   "avg_7d": null,
+   "avg_30d": null,
+   "days_7d": 2,
+   "days_30d": 2,
+   "anomaly": null,
+   "change_7d_pct": null,
+   "change_30d_pct": null
+  }
+ ],
+ "anomalies": [],
+ "baseline_days": {
+  "7d": 2,
+  "30d": 2
+ },
+ "charts": {
+  "hourly": [
+   {
+    "hour": 4,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 5,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 6,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 7,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 8,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 9,
+    "pc_min": 20,
+    "phone_min": 0
+   },
+   {
+    "hour": 10,
+    "pc_min": 60,
+    "phone_min": 0
+   },
+   {
+    "hour": 11,
+    "pc_min": 51,
+    "phone_min": 0
+   },
+   {
+    "hour": 12,
+    "pc_min": 9,
+    "phone_min": 0
+   },
+   {
+    "hour": 13,
+    "pc_min": 60,
+    "phone_min": 0
+   },
+   {
+    "hour": 14,
+    "pc_min": 60,
+    "phone_min": 0
+   },
+   {
+    "hour": 15,
+    "pc_min": 48,
+    "phone_min": 0
+   },
+   {
+    "hour": 16,
+    "pc_min": 35,
+    "phone_min": 0
+   },
+   {
+    "hour": 17,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 18,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 19,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 20,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 21,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 22,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 23,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 0,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 1,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 2,
+    "pc_min": 0,
+    "phone_min": 0
+   },
+   {
+    "hour": 3,
+    "pc_min": 0,
+    "phone_min": 0
+   }
+  ],
+  "trend": [
+   {
+    "date": "2026-10-27",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-10-28",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-10-29",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-10-30",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-10-31",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-01",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-02",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-03",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-04",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-05",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-06",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-07",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-08",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-09",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-10",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-11",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-12",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-13",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-14",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-15",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-16",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-17",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-18",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-19",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-20",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-21",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-22",
+    "screen_min": null,
+    "phone_min": null
+   },
+   {
+    "date": "2026-11-23",
+    "screen_min": 41,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-24",
+    "screen_min": 285,
+    "phone_min": 0
+   },
+   {
+    "date": "2026-11-25",
+    "screen_min": 343,
+    "phone_min": 0
+   }
+  ],
+  "apps": [
+   {
+    "name": "VS Code",
+    "minutes": 300,
+    "device": "pc"
+   },
+   {
+    "name": "Outlook",
+    "minutes": 15,
+    "device": "pc"
+   },
+   {
+    "name": "Chrome",
+    "minutes": 12,
+    "device": "pc"
+   },
+   {
+    "name": "Slack",
+    "minutes": 10,
+    "device": "pc"
+   },
+   {
+    "name": "Windows Terminal",
+    "minutes": 6,
+    "device": "pc"
+   }
+  ],
+  "phone_apps": []
+ },
+ "empty": false,
+ "commentary": "Patokanmu terbentuk setelah 3 hari; untuk sekarang, angka hari ini saja."
+}

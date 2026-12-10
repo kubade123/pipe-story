@@ -1,0 +1,74 @@
+name: release-now
+
+# One command releases both products (docs/CI.md, docs/RELEASING.md):
+#   gh workflow run release-now.yml -f bump=minor          # or: -f bump=patch -f channel=stable
+# It bumps desktop + Android with tools/bump_version.py, commits the bump to main, pushes
+# the tags and starts release.yml on each tag (a tag pushed with GITHUB_TOKEN does not
+# trigger release.yml, so it is dispatched). Notes: written docs/releases/<tag>.{en,id}.md
+# are used, else release.yml makes them from the merged PR titles.
+# OPTIONAL path: the simplest release is tools/release_now.py on your own machine. This
+# workflow only works if the repository secret RELEASE_TOKEN is set (a token that may push
+# to main: main requires ci-fast + android-fast, which GITHUB_TOKEN cannot satisfy).
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "which part of the version goes up"
+        type: choice
+        options: [minor, patch]
+        default: minor
+      channel:
+        description: "preview or stable"
+        type: choice
+        options: [preview, stable]
+        default: preview
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release-now
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAVE_PAT: ${{ secrets.RELEASE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - name: bump, commit, tag
+        id: v
+        env:
+          BUMP: ${{ inputs.bump }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          python3 tools/bump_version.py check
+          suffix=""; [ "$CHANNEL" = preview ] && suffix="-preview"
+          next() { python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(f"{a}.{b+1}.0" if sys.argv[2]=="minor" else f"{a}.{b}.{c+1}")' "$1" "$BUMP"; }
+          dv=$(next "$(python3 tools/bump_version.py check | sed -n 's/^desktop: //p')")
+          av=$(next "$(python3 tools/bump_version.py check | sed -n 's/^android: //p')")
+          dtag="v$dv$suffix"; atag="v$av-android$suffix"
+          for t in "$dtag" "$atag"; do
+            ! git ls-remote --exit-code --tags origin "refs/tags/$t" >/dev/null || { echo "::error::tag $t already exists"; exit 1; }
+          done
+          python3 tools/bump_version.py desktop "$dv"
+          python3 tools/bump_version.py android "$av"
+          python3 tools/bump_version.py check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release desktop $dv / Android $av"
+          git push origin HEAD:main
+          git tag "$dtag"; git tag "$atag"
+          git push origin "$dtag" "$atag"
+          echo "tags=$dtag $atag" >> "$GITHUB_OUTPUT"
+      - name: start release.yml on each tag
+        # with RELEASE_TOKEN the tag push already triggered release.yml; with GITHUB_TOKEN it did not
+        if: env.HAVE_PAT != 'true'
+        run: for t in ${{ steps.v.outputs.tags }}; do gh workflow run release.yml --ref "$t"; done

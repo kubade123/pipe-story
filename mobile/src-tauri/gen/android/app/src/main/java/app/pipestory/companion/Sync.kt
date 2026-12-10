@@ -1,0 +1,412 @@
+package app.pipestory.companion
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** One sync: read new phone usage into the queue, upload the queue, refresh episodes. */
+object Sync {
+  private val lock = Any()
+  private const val MAX_BATCH = 2000
+  private const val KEEP_FRESH = 3 // newest episodes refetched every sync (a voice may have changed)
+
+  fun isoUtc(ms: Long): String =
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
+
+  /** Read usage since the last read into the offline queue (nothing is sent here). */
+  fun collect(context: Context, store: Store): Int {
+    val now = System.currentTimeMillis()
+    if (store.paused) {
+      store.usageReadMs = now // the paused time is skipped, never read later
+      return 0
+    }
+    if (!UsageReader.hasAccess(context)) return 0
+    val (read, next) = UsageReader.read(context, store.usageReadMs, now)
+    // 0.16: time inside a pause (also one that ran out since the last read) is cut out
+    val wins = store.pauseWindows
+    val sessions = read.flatMap { s -> PauseRules.clip(s.start, s.end, wins).map { (a, b) -> s.copy(start = a, end = b) } }
+      .filter { it.end - it.start >= 5_000L }
+    sessions.chunked(MAX_BATCH).forEach { enqueueSessions(store, it) }
+    AppIcons.remember(store, sessions.map { it.pkg }.toSet())
+    store.usageReadMs = next
+    return sessions.size
+  }
+
+  fun enqueueSessions(store: Store, sessions: List<Session>) {
+    if (sessions.isEmpty()) return
+    val batch = UUID.randomUUID().toString()
+    val events = JSONArray()
+    sessions.forEach {
+      events.put(JSONObject().put("id", it.id(store.deviceId)).put("package", it.pkg).put("label", it.label ?: JSONObject.NULL)
+        .put("start_ms", it.start).put("end_ms", it.end))
+    }
+    store.enqueue("usage", "${System.currentTimeMillis()}-$batch", JSONObject().put("batch_id", batch).put("events", events))
+  }
+
+  /** `force`: the owner asked (Sync, pull to refresh): probe now even if the PC was found down a moment ago. */
+  fun run(context: Context, force: Boolean = false): JSONObject = synchronized(lock) {
+    val store = Store(context)
+    val out = JSONObject()
+    if (!store.paired) return out.put("error", I18n.msg("not_paired"))
+    // phone usage goes into the queue even when the PC cannot be reached
+    try { out.put("read_sessions", collect(context, store)) } catch (e: Exception) { }
+    val client: PinnedClient
+    try {
+      // the address that answers (the PC may have moved between its adapters' addresses)
+      val host = PcState.pick(store, force)
+      if (host != store.host) store.setHosts(host, store.hosts)
+      client = PinnedClient(host, store.port, store.pin!!)
+    } catch (e: SyncException) {
+      store.lastError = e.message
+      return out.put("error", e.message)
+    }
+    try {
+      // 0.16 pause first: what the PC changed applies before anything is sent
+      pauseSync(store, client)
+      dropPaused(store)
+      var sent = 0
+      for (f in store.queued("usage")) {
+        val r = client.call("POST", "/v1/usage", store.token, JSONObject(f.readText()))
+        sent += r.optInt("accepted", 0)
+        f.delete()
+      }
+      val songs = sendMedia(store, client)
+      var notes = 0
+      for (f in store.queued("note")) {
+        val n = JSONObject(f.readText())
+        val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
+        if (audio != null && audio.exists()) n.put("audio_b64", Base64.encodeToString(audio.readBytes(), Base64.NO_WRAP))
+        n.remove("audio_path")
+        client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
+        f.delete()
+        audio?.delete()
+        notes++
+      }
+      // 0.10: app icons for the PC's lists; an icon that fails never fails the sync
+      val icons = try { AppIcons.sync(context, store, client) } catch (e: SyncException) {
+        if (e.code == 401) throw e
+        0
+      } catch (e: Exception) { 0 }
+      // 0.24 to-dos: queued ticks go out, the PC's list comes back; never fails the sync (an older PC has none)
+      try { Todos.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
+      val fresh = refreshEpisodes(store, client)
+      // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
+      try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
+      PcState.markUp(client.host)
+      store.lastSyncMs = System.currentTimeMillis()
+      store.lastError = null
+      out.put("sent_sessions", sent).put("sent_notes", notes).put("sent_icons", icons).put("sent_songs", songs).put("episodes", fresh)
+    } catch (e: SyncException) {
+      if (e.code == 0) PcState.markDown() // a failed connection; -1 = PcState already knew
+      if (e.code == 401) {
+        store.forgetPairing()
+        store.lastError = I18n.msg("unpaired_on_pc")
+      } else store.lastError = e.message
+      out.put("error", store.lastError)
+    } catch (e: Exception) {
+      store.lastError = I18n.msg("sync_failed", "error" to e.message)
+      out.put("error", store.lastError)
+    }
+    out
+  }
+
+  // ------------------------------------------------------------------ pause --
+
+  /**
+   * 0.16: pause or resume from the phone. `scope` both / pc / phone. The phone's side
+   * applies here at once; the PC hears it on the next sync (queued, so it also works
+   * while the PC is off).
+   */
+  fun setPause(store: Store, scope: String, pause: Boolean, minutes: Int?): Long {
+    val now = System.currentTimeMillis()
+    val until = PauseRules.untilFor(minutes, now)
+    val body = PauseRules.command(scope, pause, until, now)
+    if (scope != "pc") {
+      if (pause) store.pausePhone(now, until) else store.resumePhone()
+    }
+    if (store.paired) store.enqueue("pause", "$now-${UUID.randomUUID()}", body)
+    return until
+  }
+
+  /**
+   * Send queued pause changes, then read the PC's pause (`GET /v1/pause`). A PC before
+   * 0.16 answers 404: the changes are dropped (the phone's own side already applied) and
+   * nothing else changes.
+   */
+  fun pauseSync(store: Store, client: PinnedClient) {
+    try {
+      for (f in store.queued("pause")) {
+        val r = try {
+          client.call("POST", "/v1/pause", store.token, JSONObject(f.readText()))
+        } catch (e: SyncException) {
+          if (e.code == 400) { f.delete(); continue } else throw e
+        }
+        f.delete()
+        adopt(store, r)
+      }
+      adopt(store, client.call("GET", "/v1/pause", store.token))
+      store.pcPauseSupported = true
+    } catch (e: SyncException) {
+      if (e.code != 404) throw e
+      store.pcPauseSupported = false
+      store.pcPause = null
+      store.queued("pause").forEach { it.delete() }
+    }
+  }
+
+  private fun adopt(store: Store, r: JSONObject) {
+    store.pcPause = r.optJSONObject("pc")
+    val phone = r.optJSONObject("phone") ?: return
+    when (val a = PauseRules.adopt(phone, store.pauseSeenMs, System.currentTimeMillis())) {
+      is PauseRules.Adopt.Pause -> { store.pausePhone(a.from, a.until); MediaListener.refresh() }
+      PauseRules.Adopt.Resume -> store.resumePhone()
+      PauseRules.Adopt.Keep -> {}
+    }
+    store.pauseSeenMs = maxOf(store.pauseSeenMs, phone.optLong("updated_ms", 0L))
+  }
+
+  /** App open / a pause change: only the pause, quickly (no usage, notes or episodes). */
+  fun pauseNow(context: Context, force: Boolean = false): JSONObject = synchronized(lock) {
+    val store = Store(context)
+    val out = JSONObject()
+    if (!store.paired) return out
+    try {
+      val client = PinnedClient(PcState.pick(store, force), store.port, store.pin!!)
+      pauseSync(store, client)
+      dropPaused(store)
+    } catch (e: SyncException) {
+      if (e.code == 0) PcState.markDown() // a failed connection; -1 = PcState already knew
+      if (e.code == 401) { store.forgetPairing(); store.lastError = I18n.msg("unpaired_on_pc") }
+      out.put("error", e.message)
+    } catch (e: Exception) {
+      out.put("error", e.message)
+    }
+    out
+  }
+
+  /** Queued usage and songs from inside a pause the phone learned of later are dropped. */
+  fun dropPaused(store: Store) {
+    val wins = store.pauseWindows
+    if (wins.isEmpty()) return
+    for ((kind, key) in listOf("usage" to "events", "media" to "tracks")) {
+      for (f in store.queued(kind)) {
+        val body = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+        val items = body.optJSONArray(key) ?: continue
+        val keep = JSONArray()
+        for (i in 0 until items.length()) {
+          val o = items.getJSONObject(i)
+          val (s, e) = o.optLong("start_ms") to o.optLong("end_ms")
+          if (kind == "media") { if (!PauseRules.overlaps(s, e, wins)) keep.put(o); continue }
+          PauseRules.clip(s, e, wins).filter { it.second - it.first >= 5_000L }.forEach { (a, b) ->
+            keep.put(JSONObject(o.toString()).put("start_ms", a).put("end_ms", b).put("id", if (a == s) o.optString("id") else "${o.optString("id")}-$a".take(64)))
+          }
+        }
+        if (keep.length() != items.length() || (0 until keep.length()).any { keep.getJSONObject(it).optLong("start_ms") != items.getJSONObject(it).optLong("start_ms") }) {
+          if (keep.length() == 0) f.delete() else f.writeText(body.put(key, keep).toString())
+        }
+      }
+    }
+  }
+
+  /**
+   * 0.15 music: the queued songs (`media-*.json`). A PC from before 0.15 answers 404 and
+   * a PC with "Music on your phone" off says `music: false`: then the songs are dropped
+   * (the PC would not use them) and everything else syncs as before.
+   */
+  private fun sendMedia(store: Store, client: PinnedClient): Int {
+    var sent = 0
+    val files = store.queued("media")
+    if (!store.music) {
+      files.forEach { it.delete() } // turned off: nothing collected earlier leaves the phone
+      return 0
+    }
+    for (f in files) {
+      val (code, body) = try {
+        200 to client.call("POST", "/v1/media", store.token, JSONObject(f.readText()))
+      } catch (e: SyncException) {
+        if (e.code == 404 || e.code == 401) e.code to null else throw e
+      }
+      when (MediaSync.outcome(code, body?.let { if (it.has("music")) it.optBoolean("music") else null })) {
+        MediaOutcome.SENT -> { sent += body?.optInt("accepted", 0) ?: 0; store.pcMusic = true; f.delete() }
+        MediaOutcome.PC_OFF -> { store.pcMusic = false; store.queued("media").forEach { it.delete() }; return sent }
+        MediaOutcome.OLD_PC -> { store.pcMusic = null; store.queued("media").forEach { it.delete() }; return sent }
+        MediaOutcome.RETRY -> throw SyncException(I18n.msg("pc_answered", "code" to code), code)
+      }
+    }
+    return sent
+  }
+
+  private fun refreshEpisodes(store: Store, client: PinnedClient): Int {
+    val list = client.call("GET", "/v1/episodes", store.token).optJSONArray("episodes") ?: JSONArray()
+    var n = 0
+    val cutoff = Offline.cutoff(System.currentTimeMillis())
+    val names = linkedSetOf<String>()
+    for (i in 0 until list.length()) {
+      val entry = list.getJSONObject(i)
+      val date = entry.optString("story_date")
+      // 0.17: a day can have several episodes; `id` is the day, plus `-pN` for the later ones (an older PC sends none)
+      val id = entry.optString("id", date).ifEmpty { date }
+      if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date) || !Regex("^\\d{4}-\\d{2}-\\d{2}(-p[2-9])?$").matches(id)) continue
+      val f = File(store.episodesDir, "$id.json")
+      val m = File(store.episodesDir, "$date.modes.json")
+      val fresh = i < KEEP_FRESH
+      if (!(f.exists() && m.exists()) || fresh) {
+        f.writeText(client.call("GET", "/v1/episodes/$id", store.token).toString())
+        refreshModes(store, client, date)
+        n++
+      }
+      // 0.21.2 offline: the last 60 days keep their photos, notes and voice-note audio on the phone
+      if (date >= cutoff) {
+        val ep = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+        Photos.prefetch(store, client, date, ep, refresh = fresh)
+        Notes.prefetch(store, client, date, refresh = fresh)
+        StatsSync.photoNames(ep, names)
+      }
+    }
+    // the list last: a sync that stops half way leaves the stored list (and its episodes) as they were
+    File(store.episodesDir, "index.json").writeText(JSONObject().put("episodes", list).toString())
+    StatsSync.warmIcons(store, client, emptySet(), names, emptySet())
+    Offline.trim(store)
+    val newest = if (list.length() > 0) list.getJSONObject(0) else null
+    if (newest != null && store.newestEpisode != null && newestId(newest) != store.newestEpisode) notifyEpisode(store, newest)
+    store.newestEpisode = newest?.let { newestId(it) }
+    return n
+  }
+
+  private fun newestId(e: JSONObject): String = e.optString("id", e.optString("story_date")).ifEmpty { e.optString("story_date") }
+
+  /** M7: the mode pages the PC built for a day (an older PC without them: kept as none). */
+  fun refreshModes(store: Store, client: PinnedClient, date: String) {
+    try {
+      File(store.episodesDir, "$date.modes.json").writeText(client.call("GET", "/v1/episodes/$date/modes", store.token).toString())
+    } catch (e: Exception) {
+      // the PC's app is older than M7, or the page is not there: the phone shows the story only
+    }
+  }
+
+  /** "Episode N is ready", only if the user allowed notifications. */
+  private fun notifyEpisode(store: Store, ep: JSONObject) {
+    val ctx = storeContext ?: return
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("episodes", I18n.text(store, "channel", "New episodes"), NotificationManager.IMPORTANCE_DEFAULT))
+    val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val n = NotificationCompat.Builder(ctx, "episodes")
+      .setSmallIcon(android.R.drawable.ic_menu_agenda)
+      .setContentTitle(I18n.text(store, "notify_title", "Episode {n} is ready", "n" to ep.optInt("episode_no")))
+      .setContentText(ep.optString("title"))
+      .setContentIntent(open).setAutoCancel(true).build()
+    nm.notify(1, n)
+  }
+
+  @Volatile var storeContext: Context? = null
+
+  fun schedule(context: Context) {
+    val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
+    val req = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(c).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.KEEP, req)
+  }
+
+  fun unschedule(context: Context) {
+    WorkManager.getInstance(context).cancelUniqueWork("pipestory-sync")
+  }
+
+  // ------------------------------------------------------------------ notes --
+
+  fun queueNote(store: Store, kind: String, storyDate: String, text: String?, audio: File?, seconds: Int?): String {
+    val id = UUID.randomUUID().toString()
+    val n = JSONObject().put("note_id", id).put("kind", kind).put("story_date", storyDate)
+      .put("recorded_utc", isoUtc(System.currentTimeMillis())) // docs/NOTES_FORMAT.md v1
+    text?.let { n.put("text", it) }
+    if (audio != null) {
+      val keep = File(store.notesDir, "$id.m4a")
+      audio.renameTo(keep)
+      n.put("audio_path", keep.absolutePath).put("audio_mime", "audio/mp4").put("duration_sec", seconds ?: 0)
+    }
+    store.enqueue("note", "${System.currentTimeMillis()}-$id", n)
+    return id
+  }
+
+  /** Notes waiting for the PC, oldest first (the audio stays on the phone until the PC has it). */
+  fun pendingNotes(store: Store): JSONArray {
+    val out = JSONArray()
+    for (f in store.queued("note")) {
+      val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+      out.put(JSONObject().put("note_id", n.optString("note_id")).put("kind", n.optString("kind"))
+        .put("story_date", n.optString("story_date")).put("recorded_utc", n.optString("recorded_utc"))
+        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", "").take(200)))
+    }
+    return out
+  }
+
+  /** Discard a note the owner just made, if the PC does not have it yet. */
+  fun dropQueuedNote(store: Store, id: String) {
+    for (f in store.queued("note")) {
+      val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+      if (n.optString("note_id") != id) continue
+      n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it).delete() }
+      f.delete()
+    }
+  }
+
+  // -------------------------------------------------------------- self-test --
+
+  /**
+   * Debug builds only (CI): the phone part of the `phone-evening-scroll` scenario for
+   * one local day, queued like real usage. `offsetMin` is the PC's UTC offset.
+   */
+  fun simulateDay(store: Store, date: String, offsetMin: Int): Int {
+    val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    fun at(hm: String, nextDay: Boolean = false): Long =
+      fmt.parse("$date $hm")!!.time + (if (nextDay) 86_400_000L else 0L) - offsetMin * 60_000L
+    val ig = "com.instagram.android" to "Instagram"
+    val yt = "com.google.android.youtube" to "YouTube"
+    val tt = "com.zhiliaoapp.musically" to "TikTok"
+    val wa = "com.whatsapp" to "WhatsApp"
+    val plan = listOf(
+      Triple(wa, "07:35", 4), Triple(ig, "07:40", 6), Triple(ig, "12:35", 14), Triple(wa, "12:50", 5),
+      Triple(yt, "20:05", 25), Triple(ig, "20:31", 18), Triple(tt, "20:50", 30), Triple(ig, "21:21", 12),
+      Triple(yt, "21:34", 35), Triple(tt, "22:10", 20), Triple(wa, "22:31", 4), Triple(ig, "22:36", 15),
+      Triple(tt, "22:52", 40), Triple(yt, "23:33", 25), Triple(ig, "23:59", 20),
+    )
+    val sessions = plan.map { (app, hm, min) ->
+      val s = at(hm)
+      Session(app.first, app.second, s, s + min * 60_000L)
+    }
+    enqueueSessions(store, sessions)
+    AppIcons.remember(store, sessions.map { it.pkg }.toSet())
+    return sessions.size
+  }
+}
+
+class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+  override fun doWork(): Result {
+    Sync.storeContext = applicationContext
+    val r = Sync.run(applicationContext, force = true)
+    return if (r.has("error") && Store(applicationContext).paired) Result.retry() else Result.success()
+  }
+}

@@ -1,0 +1,28 @@
+{
+ "schema": "pipestory.mode/1",
+ "story_date": "2026-11-23",
+ "mode": "portfolio",
+ "episode_no": 1,
+ "title": "The Edges of Today",
+ "date_label": "Senin, 23 November",
+ "voice": "roast",
+ "language": "id",
+ "softened": false,
+ "soul": null,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "nothing for the storyteller to write",
+ "provider": null,
+ "model": "template",
+ "prompt_version": "modes-base-1+portfolio-1+tones-1+id-1",
+ "input_hash": "7e0e090c2137b427",
+ "generated_at": "2026-11-30T19:55:59Z",
+ "notes_used": 0,
+ "secrets_sent": 0,
+ "entries": [],
+ "context": {},
+ "periods": {
+  "week": "2026-W48",
+  "month": "2026-11"
+ }
+}

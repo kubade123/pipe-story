@@ -1,0 +1,338 @@
+{
+ "episode_no": 5,
+ "dek": "It was a Friday full of calls. Somewhere between them, etl.py got its fix.",
+ "hook": "At 16:15 something new appeared on screen. This is the story of how the day got there, and what happened next.",
+ "previously_on": "Last time, in \"Something New on Screen\": 7h 1m on screen, and a story hiding in it.",
+ "cast": [
+  {
+   "cast_id": "you",
+   "name": "You",
+   "role": "hero",
+   "line": "data engineer"
+  },
+  {
+   "cast_id": "file:etl.py",
+   "name": "etl.py",
+   "role": "villain",
+   "line": "kept pulling you back"
+  },
+  {
+   "cast_id": "app:ms-teams.exe",
+   "name": "Teams",
+   "role": "sidekick",
+   "line": "there for you all day"
+  }
+ ],
+ "acts": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "kicker": "Act I · The plan",
+   "heading": "A person with a plan",
+   "paragraphs": [
+    "The day started at 09:50 in Outlook. A window called \"Calendar - Outlook\" kept you company.",
+    "You stayed with it until 10:00: 10m of focus before the world got a word in."
+   ],
+   "highlights": [
+    "10m of focus"
+   ],
+   "receipts": [
+    "Outlook 10m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "kicker": "Interlude · The disappearance",
+   "heading": "Gone, not forgotten",
+   "paragraphs": [
+    "At 12:26 the screen went quiet. The last thing on it was Outlook.",
+    "You came back at 13:11, 45m later, and went straight to Zoom. PipeStory does not know where you went. That part is yours."
+   ],
+   "highlights": [
+    "45m later"
+   ],
+   "receipts": [
+    "away 45m"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-turn",
+   "kicker": "Act III · The turn",
+   "heading": "The comeback",
+   "paragraphs": [
+    "At 15:43 something changed. You opened VS Code and did not let go until 16:15.",
+    "32m of focus in one arc, the longest of the day."
+   ],
+   "highlights": [
+    "32m of focus"
+   ],
+   "receipts": [
+    "VS Code 32m",
+    "0 app switches"
+   ]
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "kicker": "Act IV · The breakthrough",
+   "heading": "Something new on screen",
+   "paragraphs": [
+    "The long arc that started at 15:43 ended at 16:15: 32m in VS Code.",
+    "Whatever you were wrestling with, you wrestled it for real."
+   ],
+   "highlights": [
+    "32m in VS Code"
+   ],
+   "receipts": [
+    "VS Code 32m"
+   ]
+  }
+ ],
+ "next_time": {
+  "heading": "Will etl.py strike again?",
+  "body": "Your goal this week: ship the partition fix. The cast is assembled and the story continues tomorrow.",
+  "prediction": "My prediction: at least one tab you did not need, and one win you did."
+ },
+ "learned": [
+  "Your longest focus today was 32m."
+ ],
+ "title": "Three Meetings and a Merge",
+ "schema": "pipestory.episode/1",
+ "story_date": "2026-11-27",
+ "weekday": "Friday",
+ "date_label": "Friday, 27 November",
+ "mode": "story",
+ "voice": "noir",
+ "language": "en",
+ "soul": null,
+ "quiet_day": false,
+ "validation_status": "template",
+ "validation_notes": [],
+ "fallback_reason": "Ollama was not running at 08:30",
+ "provider": "ollama",
+ "model": "template",
+ "prompt_version": "base-9+roast-4+en-1",
+ "input_hash": "140500dc47a4d9d4",
+ "generated_at": "2026-11-30T18:42:10Z",
+ "stats": [
+  {
+   "id": "screen",
+   "label": "on screen",
+   "value": "6h 10m",
+   "min": 370
+  },
+  {
+   "id": "focus",
+   "label": "longest focus",
+   "value": "32m",
+   "min": 32
+  },
+  {
+   "id": "switches",
+   "label": "app switches",
+   "value": "3"
+  }
+ ],
+ "top_apps": [
+  {
+   "name": "Teams",
+   "time": "3h 30m"
+  },
+  {
+   "name": "Zoom",
+   "time": "1h 34m"
+  },
+  {
+   "name": "VS Code",
+   "time": "56m"
+  },
+  {
+   "name": "Outlook",
+   "time": "10m"
+  }
+ ],
+ "phone_top_apps": [],
+ "phone_strip": [],
+ "beats": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "type": "setup",
+   "start": "09:50",
+   "end": "10:00"
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "type": "interlude",
+   "start": "12:26",
+   "end": "13:11"
+  },
+  {
+   "beat_id": "2026-11-27-turn",
+   "type": "turn",
+   "start": "15:43",
+   "end": "16:15"
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "type": "breakthrough",
+   "start": "16:15",
+   "end": "16:15"
+  }
+ ],
+ "cast_details": {
+  "file:etl.py": {
+   "kind": "file",
+   "appearances": 2,
+   "first_seen": "2026-11-26",
+   "episodes_in_this_role": 2,
+   "today": {
+    "time": "56m",
+    "returns": 2
+   }
+  },
+  "app:ms-teams.exe": {
+   "kind": "app",
+   "appearances": 1,
+   "first_seen": "2026-11-27",
+   "episodes_in_this_role": 1,
+   "today": {
+    "time": "3h 30m"
+   }
+  }
+ },
+ "strip": [
+  [
+   350.0,
+   360.0,
+   "OUTLOOK.EXE",
+   "active"
+  ],
+  [
+   360.0,
+   390.0,
+   "ms-teams.exe",
+   "passive"
+  ],
+  [
+   390.0,
+   414.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   414.0,
+   506.0,
+   "ms-teams.exe",
+   "passive"
+  ],
+  [
+   506.0,
+   551.0,
+   null,
+   "locked"
+  ],
+  [
+   551.0,
+   615.0,
+   "Zoom.exe",
+   "passive"
+  ],
+  [
+   615.0,
+   625.0,
+   "ms-teams.exe",
+   "active"
+  ],
+  [
+   625.0,
+   703.0,
+   "ms-teams.exe",
+   "passive"
+  ],
+  [
+   703.0,
+   735.0,
+   "Code.exe",
+   "active"
+  ],
+  [
+   735.0,
+   765.0,
+   "Zoom.exe",
+   "passive"
+  ]
+ ],
+ "key_facts": [
+  "screen time 6h 10m",
+  "longest focus 32m in VS Code from 15:43",
+  "strongest beat: breakthrough at 16:15"
+ ],
+ "coverage_pct": 100.0,
+ "commentary": [],
+ "secrets_sent": 0,
+ "photos": [
+  {
+   "beat_id": "2026-11-27-setup",
+   "kind": "focus",
+   "source": "card",
+   "time": "09:50",
+   "big": "10m",
+   "lines": [
+    {
+     "label": "Outlook",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "10m in Outlook",
+   "app": "OUTLOOK.EXE"
+  },
+  {
+   "beat_id": "2026-11-27-interlude",
+   "kind": "away",
+   "source": "card",
+   "time": "12:26",
+   "big": "brb",
+   "lines": [
+    {
+     "label": "last seen: Outlook",
+     "icon": null,
+     "value": null,
+     "app": "Outlook"
+    }
+   ],
+   "caption": "45m away"
+  },
+  {
+   "beat_id": "2026-11-27-turn",
+   "kind": "focus",
+   "source": "card",
+   "time": "15:43",
+   "big": "32m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "32m in VS Code",
+   "app": "Code.exe"
+  },
+  {
+   "beat_id": "2026-11-27-breakthrough",
+   "kind": "focus",
+   "source": "card",
+   "time": "16:15",
+   "big": "32m",
+   "lines": [
+    {
+     "label": "VS Code",
+     "icon": null,
+     "value": null
+    }
+   ],
+   "caption": "32m in VS Code",
+   "app": "Code.exe"
+  }
+ ],
+ "markdown_path": "C:\\Users\\you\\AppData\\Local\\PipeStory\\stories\\2026-11-27-ep05.md"
+}

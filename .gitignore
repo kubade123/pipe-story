@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+collector/target/
+
+# self-test reports (tools/story-eval, tools/selftest.sh): local only
+selftest-report/
+mobile/pc-sync/target/

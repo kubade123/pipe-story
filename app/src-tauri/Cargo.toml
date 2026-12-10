@@ -1,0 +1,37 @@
+[package]
+name = "pipestory-app"
+version = "0.24.0"
+description = "PipeStory: journal app, tray, collector supervisor and morning trigger"
+edition = "2021"
+publish = false
+
+[lib]
+name = "pipestory_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# 0.10 auto-update (src/updates.rs): signed NSIS packages from the GitHub release feed
+tauri-plugin-updater = "2.14"
+semver = "1"
+serde_json = "1"
+# Phone companion sync service (src/sync/; same versions as mobile/pc-sync/Cargo.toml)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["ring"] }
+ring = "0.17"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+base64 = "0.22"
+if-addrs = "0.13"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# 0.14 real icons (src/icons.rs): PNG in/out, and Chrome's local Favicons database (a copy)
+png = "0.18"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
