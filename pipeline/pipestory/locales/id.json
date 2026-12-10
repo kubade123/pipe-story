@@ -2160,6 +2160,39 @@
    "forever": "selamanya",
    "now": "langsung",
    "used": "Terpakai {size}"
+  },
+  "todos": {
+   "title": "To-do lo",
+   "yesterday": "Janji kemarin",
+   "empty": "Belum ada to-do. Bilang \"besok gua harus…\" di catatan, nanti muncul di sini.",
+   "add_placeholder": "Tambah to-do…",
+   "add": "Tambah",
+   "tick": "Tandai selesai",
+   "edit": "Ubah",
+   "delete": "Hapus",
+   "save": "Simpan",
+   "cancel": "Batal",
+   "due": "Tenggat {date}",
+   "due_today": "Tenggat hari ini",
+   "due_tomorrow": "Tenggat besok",
+   "overdue": "Tenggatnya {date}",
+   "from_note": "Dari catatan lo: \"{quote}\"",
+   "seems_done": "Kayaknya udah",
+   "suggested_why": "Kayaknya udah: {why}",
+   "confirm": "Iya, udah",
+   "not_yet": "Belum",
+   "state_done": "Udah",
+   "state_not_yet": "Belum",
+   "state_suggested": "Kayaknya udah",
+   "y_empty": "Nggak ada janji dari kemarin.",
+   "done_count": "{count} udah",
+   "open_count": {
+    "one": "{count} belum",
+    "other": "{count} belum"
+   },
+   "load_failed": "Gagal memuat to-do lo: {error}",
+   "phone_cached": "Tersimpan di HP ini",
+   "phone_pending": "Nunggu PC"
   }
  },
  "souls": {

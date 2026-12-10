@@ -8,7 +8,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, ingest, model, music, notes, photos, story
+from . import db, ingest, model, music, notes, photos, story, todos
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -131,6 +131,7 @@ def run(
             rec.step("run", lambda: StepResult(0, 0, f"{d} already built; use --force to rebuild", "skipped"))
             log(f"{d} is already built (use --force to rebuild)")
             rec.step("notes", lambda: notes_step(con, cfg, home, log))
+            rec.step("todos", lambda: todos.build(con, cfg, home, d, log))
             if episode:
                 rec.step("episode", lambda: episode_step(con, home, d, False, ep_opts, log))
             return 1 if rec.failed else 0
@@ -167,6 +168,7 @@ def run(
         rec.step("retention", lambda: retention(con, cfg, d))
         rec.step("retention_audio", lambda: notes.retention(cfg, home, d))
         rec.step("retention_shots", lambda: retention_shots(cfg, home, d))
+        rec.step("todos", lambda: todos.build(con, cfg, home, d, log))
         if episode:
             rec.step("episode", lambda: episode_step(con, home, d, force, ep_opts, log))
         if rec.failed:

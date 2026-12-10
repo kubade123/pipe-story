@@ -123,6 +123,8 @@ object Sync {
         if (e.code == 401) throw e
         0
       } catch (e: Exception) { 0 }
+      // 0.24 to-dos: queued ticks go out, the PC's list comes back; never fails the sync (an older PC has none)
+      try { Todos.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
       val fresh = refreshEpisodes(store, client)
       // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
       try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }

@@ -10,6 +10,7 @@
   import { MAX_BYTES, fileBase64, photoKey, pictureFiles, toPhoto } from "./photos";
   import Soundtrack from "./Soundtrack.svelte";
   import BossCard from "./BossCard.svelte";
+  import TodoYesterday from "./TodoYesterday.svelte";
   import { readMinutes, storytellerMark } from "./feed";
   import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
@@ -490,6 +491,7 @@
     {/if}
 
     <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
+    {#if !notes}<TodoYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
 
     <aside class="next" aria-label={S("ui.episode.next_label")}>
       <div class="eyebrow">{S("story.md.next")}</div>

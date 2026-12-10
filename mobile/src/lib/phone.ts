@@ -7,6 +7,8 @@ import { fmtWhen, i18n, resolve, setLang, t, tmsg } from "$shared/i18n.svelte";
 import type { ModePage, PageMode } from "$shared/modes/types";
 import type { StatsPage } from "$shared/stats/types";
 import { flash } from "./toast.svelte";
+import type { Todo } from "$shared/todos";
+import { todosMock } from "$shared/todos-mock";
 
 export interface PhoneState {
   paired: boolean;
@@ -93,6 +95,11 @@ export const episode = (date: string) => call<Episode>("episode", { date });
 /** 0.16.1: the owner's own pictures of a day, and one picture (a data URL; cached on the phone after the first fetch). */
 export const myPhotos = (date: string) => call<MyPhotos>("photos", { date });
 export const photoData = (date: string, kind: "shot" | "mine", file: string) => call<{ src: string }>("photo", { date, kind, file }).then((r) => r.src);
+/** 0.24 to-dos from notes: the list saved on the phone (works offline) with the ticks still waiting for the PC applied.
+ *  `refresh` syncs first. A tick shows at once and is sent on the next sync (the PC wins when it changed the item later). */
+export interface PhoneTodos { todos: Todo[]; pending: number; synced_ms: number; error?: string }
+export const todos = (refresh = false) => call<PhoneTodos>("todos", { refresh });
+export const todoTick = (id: string, done: boolean) => call<PhoneTodos>("todoTick", { id, done });
 /** M7: the mode pages the PC built for a day (read-only on the phone). */
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 
@@ -218,7 +225,7 @@ async function demoFile<T>(name: string): Promise<T | null> {
   return f ? ((await f()).default as T) : null;
 }
 
-const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolean } = {
+const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolean; todoPending: number } = {
   paired: previewPaired,
   pc_name: previewPaired ? "DESKTOP-PS" : null,
   pc_address: previewPaired ? "192.168.1.20:47823" : null,
@@ -245,11 +252,12 @@ const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolea
   pc_pause: null,
   pc_pause_supported: previewPaired ? true : null,
   notes: [],
+  todoPending: 0,
 };
 
 async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const st = () => {
-    const { notes: _n, shared: _s, launched: _l, ...s } = mock;
+    const { notes: _n, shared: _s, launched: _l, todoPending: _p, ...s } = mock;
     return structuredClone(s) as PhoneState;
   };
   const demo = async () => (await import("../../../app/src/test/fixture-episode.json")).default as unknown as Episode;
@@ -273,6 +281,15 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       mock.queued_notes = 0;
       mock.notes.length = 0;
       return { result: { sent_sessions: 0, sent_notes: 0, episodes: 1 }, state: st() } as T;
+    case "todos":
+    case "todoTick": {
+      if (name === "todoTick") {
+        todosMock(["todos", "set", "--id", String(args.id), "--status", args.done ? "done" : "open"]);
+        mock.todoPending++;
+      } else if (args.refresh) mock.todoPending = 0;
+      const todos = (todosMock(["todos", "list"]) as { todos: Todo[] }).todos;
+      return { todos, pending: mock.todoPending, synced_ms: Date.now() - 12 * 60000 } as T;
+    }
     case "episodes": {
       if (!mock.paired) return { episodes: [] } as T;
       const idx = previewPaired ? await demoFile<{ episodes: IndexEntry[] }>("index") : null;

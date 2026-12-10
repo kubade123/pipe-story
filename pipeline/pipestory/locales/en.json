@@ -2160,6 +2160,39 @@
    "forever": "forever",
    "now": "right away",
    "used": "{size} used"
+  },
+  "todos": {
+   "title": "Your to-dos",
+   "yesterday": "Yesterday's promises",
+   "empty": "No to-dos yet. Say \"tomorrow I need to…\" in a note and it lands here.",
+   "add_placeholder": "Add a to-do…",
+   "add": "Add",
+   "tick": "Mark done",
+   "edit": "Edit",
+   "delete": "Delete",
+   "save": "Save",
+   "cancel": "Cancel",
+   "due": "Due {date}",
+   "due_today": "Due today",
+   "due_tomorrow": "Due tomorrow",
+   "overdue": "Was due {date}",
+   "from_note": "From your note: \"{quote}\"",
+   "seems_done": "Looks done already",
+   "suggested_why": "Looks done: {why}",
+   "confirm": "Yes, done",
+   "not_yet": "Not yet",
+   "state_done": "Done",
+   "state_not_yet": "Not yet",
+   "state_suggested": "Looks done",
+   "y_empty": "No promises from yesterday.",
+   "done_count": "{count} done",
+   "open_count": {
+    "one": "{count} open",
+    "other": "{count} open"
+   },
+   "load_failed": "Couldn't load your to-dos: {error}",
+   "phone_cached": "Saved on this phone",
+   "phone_pending": "Waiting for the PC"
   }
  },
  "souls": {
