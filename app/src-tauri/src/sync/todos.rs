@@ -30,10 +30,14 @@ const KEYS: [&str; 10] = [
 ];
 
 pub fn valid_id(s: &str) -> bool {
+    // `td-<hex>` from a note, `td-m<hex>` added by hand
+    let Some(rest) = s.strip_prefix("td-") else {
+        return false;
+    };
+    let rest = rest.strip_prefix('m').unwrap_or(rest);
     s.len() <= 32
-        && s.starts_with("td-")
-        && s.len() > 3
-        && s[3..]
+        && !rest.is_empty()
+        && rest
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
@@ -177,11 +181,13 @@ mod tests {
 
     #[test]
     fn bad_changes_are_refused() {
+        assert!(valid_id("td-m1f3a9c0b2") && valid_id("td-1f3a9c0b2e"));
         let h = home("b");
         for b in [
             json!({}),
             json!({"changes":[{"id":"../x","status":"done","updated_ms":5}]}),
             json!({"changes":[{"id":"td-aa","status":"dropped","updated_ms":5}]}),
+            json!({"changes":[{"id":"td-","status":"done","updated_ms":5}]}),
             json!({"changes":[{"id":"td-aa","status":"done"}]}),
         ] {
             assert!(receive(&h, &b).is_err(), "{b}");

@@ -12,7 +12,7 @@ import java.io.File
  * tick stays. A PC before 0.24 answers 404: the stored list and the queued ticks are kept.
  */
 object Todos {
-  private val ID = Regex("^td-[0-9a-f]{1,29}$")
+  private val ID = Regex("^td-m?[0-9a-f]{1,28}$")
 
   fun validId(id: String) = ID.matches(id)
 
