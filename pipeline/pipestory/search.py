@@ -35,10 +35,12 @@ def _docs(home: Path) -> list[tuple[str, str, str]]:
     for e in lookback.episodes(home):
         d = e["story_date"]
         rows.append((d, "title", " — ".join(x for x in (e.get("title"), e.get("dek")) if x)))
-        story = [e.get("hook"), e.get("previously_on"), e.get("next_time")]
+        nt = e.get("next_time")
+        nt = [nt.get("heading"), nt.get("body")] if isinstance(nt, dict) else [nt]
+        story = [e.get("hook"), e.get("previously_on"), *nt]
         for a in e.get("acts", []):
             story += [a.get("heading"), *(a.get("paragraphs") or [])]
-        rows.append((d, "story", "\n".join(x for x in story if x)))
+        rows.append((d, "story", "\n".join(x for x in story if isinstance(x, str) and x)))
         apps = [a.get("name") for a in e.get("top_apps", [])] + [c.get("name") for c in e.get("cast", []) if str(c.get("cast_id", "")).startswith(("app:", "domain:"))]
         rows.append((d, "app", ", ".join(x for x in dict.fromkeys(apps) if x)))
     root = home / "media"

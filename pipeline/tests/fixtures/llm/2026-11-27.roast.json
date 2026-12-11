@@ -1,7 +1,7 @@
 {
  "episode_no": 1,
  "dek": "In which our data engineer loses a morning to Reddit, wins the afternoon in VS Code, and refuses to let the day end.",
- "hook": "At 10:31 on Friday, a grown data engineer with a Rust file open and a goal for the week clicked on Reddit \"just to check something\". Thirteen minutes later there were seven pages, five sites and one article about Byzantine faults. But let's rewind to 08:00, when everything was still going to plan.",
+ "hook": "At 10:31 on Friday, a grown data engineer with a Rust file open and a goal for the week clicked on Reddit, just to check something. Thirteen minutes later there were seven pages, five sites and one article about Byzantine faults. But let's rewind to 08:00, when everything was still going to plan.",
  "previously_on": "Nothing. This is the pilot. Every legend needs an origin story, and this one starts with main.rs.",
  "cast": [
   {

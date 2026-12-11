@@ -200,6 +200,15 @@ def episode_beats(home: Path, d: date | str) -> list[dict]:
     return [b for b in doc.get("beats") or [] if b.get("beat_id") in acts]
 
 
+def _taken_on(taken_local: str | None, d: date | str, day_start: str) -> bool:
+    """True when the picture's local time falls on story day `d` (the day starts at `day_start`)."""
+    try:
+        t = datetime.strptime((taken_local or "")[:16], "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return True  # no usable time: keep the old behaviour (first act)
+    return (t - timedelta(minutes=_hm(day_start))).date().isoformat() == str(d)
+
+
 def placed(home: Path, cfg: Config, d: date | str, beats: list[dict] | None = None) -> list[dict]:
     """Every picture of the day with its act (`beat_id`): the owner's choice when that
     act still exists, else by time. Ordered by act time, then taken time."""
@@ -210,8 +219,12 @@ def placed(home: Path, cfg: Config, d: date | str, beats: list[dict] | None = No
         q = dict(p)
         hm = (p.get("taken_local") or "")[11:16] or None
         own = p.get("beat_id") if p.get("beat_id") in ids else None
-        q["beat_id"] = own or place(hm, beats, cfg.day_start)
-        q["placed_by"] = "owner" if own else "time"
+        # a clock time means something only on the story day the picture was taken
+        if own or _taken_on(p.get("taken_local"), d, cfg.day_start):
+            q["beat_id"] = own or place(hm, beats, cfg.day_start)
+            q["placed_by"] = "owner" if own else "time"
+        else:
+            q["beat_id"], q["placed_by"] = None, None
         out.append(q)
     out.sort(key=lambda p: (p.get("taken_local") or "", p["photo_id"]))
     return out

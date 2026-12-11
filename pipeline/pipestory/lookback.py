@@ -370,6 +370,8 @@ def _cards(home: Path, d1: date, d2: date) -> list[dict]:
 
 def export(home: Path, d1: date, d2: date, fmt: str, out_dir: Path | None = None) -> dict:
     """A range of episodes as a printable PDF book, or a Markdown/JSON archive (zip)."""
+    if d1 > d2:
+        raise ValueError(f"'from' ({d1}) is after 'to' ({d2}); swap the two dates")
     eps = _in_range(home, d1, d2)
     if not eps:
         raise ValueError(f"no episodes between {d1} and {d2}")
