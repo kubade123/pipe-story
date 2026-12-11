@@ -40,6 +40,7 @@ pub mod morning;
 pub mod notes;
 pub mod nudge;
 pub mod open;
+pub mod quicknote;
 pub mod storage;
 pub mod sync;
 pub mod tracking;
@@ -724,6 +725,7 @@ pub fn run() {
             on_second_launch(app, argv)
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(StartupDate(startup))
         .manage(companion::Companion::default())
@@ -822,6 +824,7 @@ pub fn run() {
             notes::read_note_audio,
             notes::read_shot,
             notes::read_photo,
+            quicknote::close_quicknote,
             data_folder,
             storage::storage_move,
             storage::pick_folder,

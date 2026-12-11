@@ -36,6 +36,7 @@
     pause: "M9 5.5v13M15 5.5v13",
     plus: "M12 5v14M5 12h14",
     minus: "M5 12h14",
+    command: "M9 9h6v6H9zM9 9V7a2 2 0 1 0-2 2zM15 9V7a2 2 0 1 1 2 2zM9 15v2a2 2 0 1 1-2-2zM15 15v2a2 2 0 1 0 2-2z",
   };
 </script>
 

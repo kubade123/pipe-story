@@ -23,6 +23,25 @@ from .i18n import t
 from .narrator.providers import PROVIDER_KEYS, migrate_llm
 from .timeutil import Tz, parse_day_start
 
+DEFAULT_HOTKEY = "Ctrl+Alt+N"
+_HOTKEY_MODS = ("Ctrl", "Alt", "Shift", "Super")
+_R_HOTKEY_KEY = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space)$")
+
+
+def clean_hotkey(s: str) -> str | None:
+    """"ctrl+alt+n" -> "Ctrl+Alt+N" (modifiers in a fixed order); None when it is not a usable
+    system-wide shortcut: it needs Ctrl, Alt or Win plus one letter, digit, F-key or Space."""
+    parts = [p.strip() for p in str(s or "").split("+")]
+    if len(parts) < 2:
+        return None
+    key = parts[-1]
+    key = "Space" if key.lower() == "space" else key.upper()
+    mods = {p.capitalize() if p.lower() != "ctrl" else "Ctrl" for p in parts[:-1]}
+    if not mods <= set(_HOTKEY_MODS) or not mods & {"Ctrl", "Alt", "Super"} or len(mods) != len(parts) - 1 or not _R_HOTKEY_KEY.match(key):
+        return None
+    return "+".join([m for m in _HOTKEY_MODS if m in mods] + [key])
+
+
 LIST_KEYS = [
     "passive_apps",
     "passive_title_patterns",
@@ -54,6 +73,7 @@ def defaults() -> dict:
     v["screenshots"] = {"enabled": False, "max_per_day": 200, "polaroid_filter": True, "exclude_apps": [], "exclude_title_patterns": [], "ocr_to_storyteller": "local_only",
                        "keep_unchosen_days": 0, "keep_chosen_days": 0}
     v["language"] = {"app": "auto", "stories": "same"}
+    v["quicknote"] = {"enabled": True, "hotkey": DEFAULT_HOTKEY}  # 0.24
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
     v["boss"] = {"enabled": True}  # weekly boss fight (boss.py)
@@ -272,6 +292,14 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
         mu[k] = [x[:120] for x in _clean_list(mu.get(k))]
     v["music"] = mu
     v["boss"] = {"enabled": bool((v.get("boss") or {}).get("enabled", True))}
+    qn = dict(v.get("quicknote") or {})  # 0.24: the system-wide quick-note shortcut
+    qn["enabled"] = bool(qn.get("enabled", True))
+    hk = clean_hotkey(qn.get("hotkey") or DEFAULT_HOTKEY)
+    if hk is None:
+        err["quicknote.hotkey"] = t("cli.err.hotkey")
+        hk = str(qn.get("hotkey") or DEFAULT_HOTKEY)
+    qn["hotkey"] = hk
+    v["quicknote"] = qn
     llm = migrate_llm(v.get("llm") or {})
     prov = str(llm.get("provider") or "ollama")
     if prov not in PROVIDERS:
@@ -410,7 +438,7 @@ def reset(home: Path) -> dict:
         backup = toml.with_name(f"pipestory.toml.broken-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
         shutil.copy2(toml, backup)
     d = defaults()
-    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice", "screenshots", "language")}))
+    write_atomic(toml, to_toml({k: d[k] for k in ("timezone", "day_start", "work_allowlist_domains", "profile", "llm", "narrator", "app", "voice", "screenshots", "language", "quicknote")}))
     return {"ok": True, "path": str(toml), "backup": str(backup) if backup else None}
 
 

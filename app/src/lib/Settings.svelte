@@ -10,6 +10,7 @@
   import { LANGS, msg, normalize, resolve, t, tm, type Msg } from "./i18n.svelte";
   import { MUSIC_DEFAULTS, type ConfigShow, type SettingsValues } from "./settings-types";
   import MusicFields from "./settings/MusicFields.svelte";
+  import QuickNoteRows from "./settings/QuickNoteRows.svelte";
   import FieldError from "./settings/FieldError.svelte";
   import ListArea from "./settings/ListArea.svelte";
   import ModesFields from "./settings/ModesFields.svelte";
@@ -79,6 +80,7 @@
       v.app ??= { autostart: true, morning_time: "08:30" };
       v.app.nudge ??= true;
       v.app.nudge_time ??= "21:00";
+      v.quicknote = { enabled: v.quicknote?.enabled !== false, hotkey: v.quicknote?.hotkey || "Ctrl+Alt+N" };
       v.voice ??= { enabled: true, whisper_model: "small", keep_audio_days: 30, max_minutes: 10 };
       v.language ??= { app: "auto", stories: "same" };
       v.notify ??= { toast: true };
@@ -474,6 +476,7 @@
               <span class="switch"><input id="a-toast" type="checkbox" bind:checked={values.notify!.toast} /><i></i></span>
             </Row>
           </div>
+          <QuickNoteRows bind:values {errors} />
           <Updates />
         </div>
 

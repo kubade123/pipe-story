@@ -84,6 +84,7 @@ class Config:
     modes: dict = field(default_factory=dict)  # M7: [modes] show_balance, learning_domains
     music: dict = field(default_factory=dict)  # 0.15 [music]: pc, phone, counts, show, always/never_channels (music.py)
     boss: dict = field(default_factory=dict)  # [boss] enabled (boss.py)
+    quicknote: dict = field(default_factory=dict)  # 0.24 [quicknote] enabled, hotkey (the global quick-note shortcut)
     language: dict = field(default_factory=dict)  # [language] app = "auto"|code, stories = "same"|code (docs/I18N.md)
     load_warnings: list = field(default_factory=list, repr=False, compare=False)
 

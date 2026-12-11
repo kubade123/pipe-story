@@ -282,6 +282,14 @@ pub fn apply_settings(app: &AppHandle) -> Value {
         .filter(|s| valid_hhmm(s).is_some())
         .unwrap_or("08:30")
         .to_string();
+    let quick = cfg.pointer("/values/quicknote").cloned().unwrap_or(json!({}));
+    let quick_on = quick.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+    let quick_key = quick
+        .get("hotkey")
+        .and_then(Value::as_str)
+        .unwrap_or(crate::quicknote::DEFAULT_HOTKEY)
+        .to_string();
+    let quick_res = crate::quicknote::apply(app, quick_on, &quick_key);
     let auto_res = set_autostart(autostart);
     let task_res = install_task(&morning);
     let aumid_res = register_aumid(&home);
@@ -291,6 +299,8 @@ pub fn apply_settings(app: &AppHandle) -> Value {
         "autostart_enabled": auto_res.as_ref().ok().copied(),
         "autostart_error": auto_res.err(),
         "morning_time": morning,
+        "quicknote": quick_on,
+        "quicknote_error": quick_res.err(),
         "task_error": task_res.err(),
         "aumid_error": aumid_res.err(),
     });
