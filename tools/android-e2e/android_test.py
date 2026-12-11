@@ -451,6 +451,7 @@ class Run:
         self.shot("library", self.has("Library", "Episodes you starred on your PC"))
         p.tap("[data-tab=settings]")
         self.screen("settings")
+        p.eval("document.querySelectorAll('[data-screen=settings] details').forEach(d => { d.open = true; })")  # Settings sections are collapsible
         self.expect(p.eval("document.querySelector('[data-testid=usage-access]').innerText") == "on", "Usage Access shows on")
         self.shot("settings", self.has("Pause phone tracking", "Usage Access", "What is collected", "Never collected", "Unpair from this PC"))
         p.eval("document.querySelector('[data-testid=collected]').scrollIntoView({block: 'start'})")
@@ -468,6 +469,7 @@ class Run:
         self.expect(ep["language"] == "id" and (ep.get("soul") or {}).get("name") == "Mbak Senja", "the PC wrote the episode in Indonesian with the soul")
         p.eval("(() => { const s = document.querySelector('#phonelang'); s.value = 'id'; s.dispatchEvent(new Event('change', {bubbles: true})); })()")
         p.wait("document.querySelector('[data-screen=settings] h1')?.innerText === 'Pengaturan'", "the phone in Indonesian")
+        p.eval("document.querySelectorAll('[data-screen=settings] details').forEach(d => { d.open = true; })")
         self.shot("id-settings", self.has("Pengaturan", "Bahasa", "Jeda pencatatan HP", "Akses Penggunaan", "Apa yang dikumpulkan", "Putuskan dari PC ini"))
         p.tap("[data-tab=episodes]")
         self.screen("episodes")

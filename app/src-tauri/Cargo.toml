@@ -29,6 +29,8 @@ ring = "0.17"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 base64 = "0.22"
 if-addrs = "0.13"
+# 0.20 phone thumbnails (src/sync/api.rs): JPEG and PNG only
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # 0.14 real icons (src/icons.rs): PNG in/out, and Chrome's local Favicons database (a copy)
 png = "0.18"

@@ -5,10 +5,9 @@
   import FeedCard from "$shared/FeedCard.svelte";
   import { eid, episodesWith } from "$shared/feed";
   import type { IndexEntry } from "$shared/types";
-  import { episodes, errText, getState, openUsageAccess, toast, type PhoneState } from "./phone";
+  import { episodes, errText, getState, openUsageAccess, toast, unreachable, type PhoneState } from "./phone";
   import PullRefresh from "./PullRefresh.svelte";
   import { t } from "$shared/i18n.svelte";
-  import ReachHelp from "./ReachHelp.svelte";
 
   let { state: st, onopen, error = "", onstate, library = false, castId = "", onlist }: {
     state: PhoneState; onopen: (date: string) => void; error?: string; onstate: (s: PhoneState) => void;
@@ -19,6 +18,8 @@
   let msg = $state("");
   let raw = $state("");
 
+  // the PC is off or elsewhere: one line (the full checklist is on the Sync screen)
+  const off = $derived(unreachable(raw) || (!raw && unreachable(st.last_error)));
   const rows = $derived(library ? list.filter((e) => e.starred) : castId ? episodesWith(list, castId) : list);
   const castName = $derived(list.flatMap((e) => e.cast ?? []).find((c) => c.cast_id === castId)?.name ?? castId);
 
@@ -64,8 +65,10 @@
       <button type="button" class="btn" onclick={() => openUsageAccess()}>{t("phone.usage.open")}</button>
     </div>
   {/if}
-  {#if msg}<p class="hint err" role="alert">{msg}</p>{/if}
-  <ReachHelp message={raw} onretry={loading ? undefined : () => load(true)} />
+  {#if off}
+    <p class="offline" role="status" data-testid="pc-off"><span>{t("phone.pc_off")}</span>
+      <button type="button" class="btn small" data-action="pc-retry" disabled={loading} onclick={() => load(true)}>{t("phone.reach.retry")}</button></p>
+  {:else if msg}<p class="hint err" role="alert">{msg}</p>{/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if library}<p class="hint">{t("phone.library_hint")}</p>{/if}
   {#if rows.length}
@@ -80,3 +83,9 @@
   {/if}
 </section>
 </PullRefresh>
+
+<style>
+  .offline { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--rule-2);
+    border-radius: 12px; background: var(--bg-2); font-size: 14px; color: var(--ink); }
+  .offline span { flex: 1 1 180px; min-width: 0; }
+</style>

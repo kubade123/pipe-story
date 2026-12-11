@@ -94,7 +94,30 @@ export const episodes = (refresh = false) => call<{ episodes: IndexEntry[]; erro
 export const episode = (date: string) => call<Episode>("episode", { date });
 /** 0.16.1: the owner's own pictures of a day, and one picture (a data URL; cached on the phone after the first fetch). */
 export const myPhotos = (date: string) => call<MyPhotos>("photos", { date });
-export const photoData = (date: string, kind: "shot" | "mine", file: string) => call<{ src: string }>("photo", { date, kind, file }).then((r) => r.src);
+/** The picture as a URL the web view loads straight from the phone's files (`thumb`: the small copy). A data URL
+ *  through the bridge is the fallback (the browser preview, or a web view that cannot load the file). */
+export async function photoData(date: string, kind: "shot" | "mine", file: string, size: "thumb" | "full" = "full"): Promise<string> {
+  const thumb = size === "thumb";
+  const r = await call<{ src?: string; path?: string }>("photo", { date, kind, file, thumb });
+  if (r.src) return r.src;
+  const url = await fileUrl(r.path!);
+  if (await loads(url)) return url;
+  return (await call<{ src: string }>("photo", { date, kind, file, thumb, inline: true })).src;
+}
+
+/** A path on the phone as a URL for the web view (Tauri's asset protocol). */
+async function fileUrl(path: string): Promise<string> {
+  const core = await import("@tauri-apps/api/core");
+  return core.convertFileSrc(path);
+}
+
+/** Does the web view manage to load this image? (CSP or scope trouble must never leave a blank picture.) */
+const loads = (url: string) => new Promise<boolean>((ok) => {
+  const img = new Image();
+  img.onload = () => ok(true);
+  img.onerror = () => ok(false);
+  img.src = url;
+});
 /** 0.24 to-dos from notes: the list saved on the phone (works offline) with the ticks still waiting for the PC applied.
  *  `refresh` syncs first. A tick shows at once and is sent on the next sync (the PC wins when it changed the item later). */
 export interface PhoneTodos { todos: Todo[]; pending: number; synced_ms: number; error?: string }
@@ -112,7 +135,10 @@ export const phoneNotes: NotesSource = {
     return r.notes.map((n) => ({ ...n, time: n.recorded_utc ? clock(n.recorded_utc) : "" }));
   },
   words: (date, stem) => call("noteWords", { date, stem }),
-  audio: (date, file) => call("noteAudio", { date, file }),
+  audio: async (date, file, inline = false) => {
+    const r = await call<{ mime: string; data?: string; path?: string }>("noteAudio", { date, file, inline });
+    return r.path ? { mime: r.mime, url: await fileUrl(r.path) } : { mime: r.mime, data: r.data };
+  },
 };
 const clock = (utc: string) => {
   const d = new Date(utc);
@@ -240,7 +266,7 @@ const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolea
   queued_notes: 0,
   last_sync_utc: previewPaired ? new Date(Date.now() - 12 * 60000).toISOString() : null,
   // `?paired&offline` previews the phone after a sync that could not reach the PC (the saved copy, as of)
-  last_error: previewPaired && new URLSearchParams(location.search).has("offline") ? "i18n:phone.err.unreachable" : null,
+  last_error: previewPaired && new URLSearchParams(location.search).has("offline") ? 'i18n:phone.err.unreachable_timeout|{"address":"192.168.1.20:47823"}' : null,
   recording: false,
   debug: true,
   version: "0.5.0",

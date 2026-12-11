@@ -377,7 +377,7 @@
     "influences": {
      "apps": "Aplikasi yang membentuk hari ini: {list}.",
      "sites": "Di web: {list}.",
-     "phone": "Di ponsel: {list}.",
+     "phone": "Di HP: {list}.",
      "music": "Musik diputar selama {listened}.",
      "music_artist": "Musik diputar selama {listened}, kebanyakan {artist}.",
      "notes": "Kamu bersuara pukul {times}, dan itu ikut membentuk ceritanya."
@@ -485,9 +485,9 @@
     "after_23": "Setelah 23:00",
     "first": "Aktivitas pertama",
     "last": "Aktivitas terakhir",
-    "phone": "Waktu ponsel",
-    "pickups": "Ponsel diambil",
-    "phone_after_23": "Ponsel setelah 23:00",
+    "phone": "Waktu HP",
+    "pickups": "HP diambil",
+    "phone_after_23": "HP setelah 23:00",
     "notes": "Catatan"
    },
    "p": {
@@ -524,7 +524,7 @@
     "late_night": "Kamu masih bekerja {after_23} setelah 23:00. Besok boleh mulai sedikit lebih siang, kalau memungkinkan.",
     "few_breaks": "Hanya {breaks} jeda sungguhan hari ini. Lima menit jauh dari layar pun berarti.",
     "fragmented": "{fragmented_hours} jam penuh dengan pindah-pindah aplikasi. Menutup satu-dua obrolan selama sejam bisa mengembalikan fokus.",
-    "phone_late": "Ponsel menemanimu {phone_after_23} setelah 23:00. Menaruhnya di ruangan lain malam ini mungkin membantu.",
+    "phone_late": "HP menemanimu {phone_after_23} setelah 23:00. Menaruhnya di ruangan lain malam ini mungkin membantu.",
     "good": "Hari yang seimbang: ada jeda, fokus, dan malam yang bebas. Pertahankan iramanya.",
     "reflect": "{screen} di layar dengan {breaks} jeda; {focus_pct}% waktu aktif terfokus.",
     "reflect_soft": "Hari yang berat. {screen} di layar dengan {breaks} jeda; pelan-pelan saja malam ini."
@@ -532,7 +532,7 @@
   },
   "stats_page": {
    "empty": {
-    "day": "Tidak ada yang tercatat hari ini: tidak ada sesi PC dan tidak ada sesi ponsel yang tersinkron.",
+    "day": "Tidak ada yang tercatat hari ini: tidak ada sesi PC dan tidak ada sesi HP yang tersinkron.",
     "week": "Minggu ini belum ada yang tercatat.",
     "month": "Bulan ini belum ada yang tercatat."
    },
@@ -557,9 +557,9 @@
     }
    },
    "day": {
-    "total_both": "{total} di depan layar: {pc} di PC dan {phone} di ponsel.",
-    "total_pc": "{total} di PC; ponselnya diam (atau belum sinkron).",
-    "total_phone": "{total} di ponsel; PC-nya diam.",
+    "total_both": "{total} di depan layar: {pc} di PC dan {phone} di HP.",
+    "total_pc": "{total} di PC; HP-nya diam (atau belum sinkron).",
+    "total_phone": "{total} di HP; PC-nya diam.",
     "peak": "Puncaknya sekitar pukul {hour}, kebanyakan {app}.",
     "span": "Layar pertama pukul {first}, terakhir pukul {last}."
    },
@@ -601,8 +601,8 @@
    },
    "chapter": {
     "line": "{time} di depan layar, kebanyakan {app}.",
-    "phone_most": "Sebagian besar di ponsel ({phone}).",
-    "phone_some": "{phone} di antaranya di ponsel.",
+    "phone_most": "Sebagian besar di HP ({phone}).",
+    "phone_some": "{phone} di antaranya di HP.",
     "empty": "Jauh dari layar."
    },
    "part": {
@@ -1110,7 +1110,7 @@
     "morning_hint": "Atau begitu kamu login, membuka kunci atau membangunkan PC setelah jam itu. Kalau aplikasinya tidak jalan, tugas terjadwal Windows yang mengerjakannya.",
     "nudge": "Kabari aku kalau cerita hari ini sudah siap",
     "nudge_at": "Pengingat harian pukul",
-    "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka, dibuat dulu kalau belum ada. Ponselmu punya pengingat sendiri di Pengaturannya."
+    "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka, dibuat dulu kalau belum ada. HP-mu punya pengingat sendiri di Pengaturannya."
    },
    "day": {
     "legend": "Hari dan narator",
@@ -1512,13 +1512,13 @@
     "none_stood_out": "Tidak ada yang menonjol dari biasanya.",
     "hourly": "Jam demi jam",
     "hourly_label": "Menit di layar per jam sejak {from}: PC{phone}. Jam tersibuk {peak}.",
-    "with_phone": " dan ponsel",
+    "with_phone": " dan HP",
     "trend": "30 hari terakhir",
     "trend_label": "Waktu layar per hari selama 30 hari terakhir; hari ini {today}.",
     "apps": "Aplikasi teratas",
-    "phone_apps": "Di ponsel",
+    "phone_apps": "Di HP",
     "pc": "PC",
-    "phone": "Ponsel",
+    "phone": "HP",
     "minutes": "{n} mnt",
     "no_data": "tidak ada data",
     "empty": "Tidak ada yang tercatat hari ini.",
@@ -1561,7 +1561,7 @@
     "evidence_time": "{time} di layar",
     "evidence_span": "{from}–{to}",
     "evidence_at": "pukul {at}",
-    "phone_work": "Juga {time} aplikasi kerja di ponsel.",
+    "phone_work": "Juga {time} aplikasi kerja di HP.",
     "rollup": "Rangkuman",
     "rollup_dek": "Entri yang kamu konfirmasi sebagai poin CV dan draf LinkedIn. PipeStory tidak pernah memposting apa pun: salin dan ubah sendiri.",
     "week": "Minggu ini",
@@ -1619,7 +1619,7 @@
      "web": "dibaca",
      "file_type": "pertama kali",
      "note": "catatanmu",
-     "phone": "ponsel"
+     "phone": "HP"
     },
     "error": "Jawaban tidak bisa disimpan: {error}",
     "topics": {
@@ -1644,8 +1644,8 @@
     "after_23": "setelah 23:00",
     "focus": "terfokus",
     "fragmented": "jam pindah-pindah",
-    "phone": "di ponsel",
-    "pickups": "kali ambil ponsel",
+    "phone": "di HP",
+    "pickups": "kali ambil HP",
     "late_nights": "malam larut minggu ini",
     "stretch_span": "{from}–{to}",
     "ideas": "Ide-ide lembut",
@@ -1821,7 +1821,7 @@
    },
    "none": "Belum ada yang dipilih.",
    "remove": "Hapus {name}",
-   "phone": "Ponsel",
+   "phone": "HP",
    "pattern": {
     "other": "pola · cocok {count}"
    },
@@ -1839,7 +1839,7 @@
    "add_custom": "Tambah sendiri: {value}",
    "custom_apps": "aplikasi yang belum pernah terlihat, atau pola dengan *",
    "custom_sites": "situs yang belum dikunjungi, atau pola seperti *.bank.example",
-   "bad_app": "Pakai nama file programnya (KeePassXC.exe), aplikasi ponsel (com.example.app) atau pola dengan * (KeePass*.exe).",
+   "bad_app": "Pakai nama file programnya (KeePassXC.exe), aplikasi HP (com.example.app) atau pola dengan * (KeePass*.exe).",
    "bad_site": "Pakai nama situs seperti mybank.example atau pola seperti *.bank.example (tanpa spasi).",
    "loading": "Mencari aplikasi dan situs web kamu…",
    "no_match": "Tidak ada yang cocok. Tekan Enter untuk menambahkannya apa adanya.",
@@ -1849,13 +1849,13 @@
     "other": "{count} lagi: ketik untuk mempersempit daftar."
    },
    "busy": "Sedang ada proses build, jadi aplikasi yang kamu pakai belum muncul. Buka lagi sebentar lagi.",
-   "hint_apps": "Dari aplikasi yang kamu pakai 90 hari terakhir, program di PC ini dan ponselmu. Daftar ini tidak pernah keluar dari PC ini.",
+   "hint_apps": "Dari aplikasi yang kamu pakai 90 hari terakhir, program di PC ini dan HP-mu. Daftar ini tidak pernah keluar dari PC ini.",
    "hint_sites": "Dari situs web di riwayat Chrome kamu (nama situs saja). Daftar ini tidak pernah keluar dari PC ini."
   },
   "stats": {
    "kicker": "Waktu layarmu",
    "title": "Statistik",
-   "dek": "PC dan ponsel jadi satu, dibandingkan dengan kebiasaanmu sendiri. Dihitung di PC ini dari yang sudah dicatat PipeStory.",
+   "dek": "PC dan HP jadi satu, dibandingkan dengan kebiasaanmu sendiri. Dihitung di PC ini dari yang sudah dicatat PipeStory.",
    "range_label": "Hari yang mana",
    "period_label": "Periode",
    "period": {
@@ -1883,7 +1883,7 @@
     "week": "Tidak ada yang tercatat minggu ini.",
     "month": "Tidak ada yang tercatat bulan ini."
    },
-   "empty_hint": "Pelacakan dijeda, PC mati, atau ponsel belum sinkron? Halaman Kesehatan menunjukkan apa yang diterima PipeStory.",
+   "empty_hint": "Pelacakan dijeda, PC mati, atau HP belum sinkron? Halaman Kesehatan menunjukkan apa yang diterima PipeStory.",
    "screen_time": "Waktu layar",
    "screen_time_total": "Total waktu layar",
    "per_day": "{time} sehari",
@@ -1895,13 +1895,13 @@
     "other": "kebiasaanmu terlihat setelah {count} hari ada data"
    },
    "pc": "PC",
-   "phone": "Ponsel",
+   "phone": "HP",
    "sessions": "Sesi",
    "sessions_per_day": "sehari",
    "devices": "Perangkat",
    "devices_pc": "{count} PC",
    "devices_phone": {
-    "other": "{count} ponsel"
+    "other": "{count} HP"
    },
    "first_last": "Pertama / terakhir",
    "first_last_usual": "Biasanya pertama / terakhir",
@@ -1911,7 +1911,7 @@
    "streak_hint": "hari berturut-turut dengan fokus 45 menit+",
    "hourly": "Jam demi jam",
    "daily": "Hari demi hari",
-   "chart_label": "Waktu layar {total}, PC dan ponsel ditumpuk. {peak}",
+   "chart_label": "Waktu layar {total}, PC dan HP ditumpuk. {peak}",
    "chapters": "Hari dalam tiga bagian",
    "chapter": {
     "morning": "Pagi",
@@ -1921,8 +1921,8 @@
    "apps": "Aplikasi teratas",
    "dev": {
     "pc": "PC",
-    "phone": "Ponsel",
-    "both": "PC + ponsel"
+    "phone": "HP",
+    "both": "PC + HP"
    },
    "sessions_n": {
     "other": "{count} sesi"
@@ -1950,7 +1950,7 @@
     "files": "File",
     "other": "Lainnya"
    },
-   "privacy": "Semua di sini dihitung di PC ini dari yang sudah dicatat PipeStory: aplikasi desktop, situs Chrome (domain saja) dan ponselmu yang tersinkron. Aplikasi dan situs yang diabaikan tidak ikut, dan tidak ada yang dikirim ke mana pun."
+   "privacy": "Semua di sini dihitung di PC ini dari yang sudah dicatat PipeStory: aplikasi desktop, situs Chrome (domain saja) dan HP-mu yang tersinkron. Aplikasi dan situs yang diabaikan tidak ikut, dan tidak ada yang dikirim ke mana pun."
   },
   "boss": {
    "title": "Boss fight mingguan",
@@ -2206,7 +2206,8 @@
  },
  "phone": {
   "synced_with": "tersinkron dengan",
-  "stored_asof": "Tersimpan di ponsel ini, per {when}. PC-mu tidak terjangkau.",
+  "stored_asof": "Tersimpan di HP ini, per {when}. PC-mu tidak terjangkau.",
+  "pc_off": "PC-mu belum terjangkau. Yang tampil ini salinan di HP.",
   "all_episodes": "Semua episode",
   "add_note": "Tambah catatan ke episode ini",
   "tab": {
@@ -2311,10 +2312,16 @@
    "app": "Aplikasi",
    "debug": "debug",
    "unpair": "Putuskan dari PC ini",
-   "music_collected": "kalau Musik nyala: lagu, artis, album dan aplikasi yang diputar, dan kapan.",
+   "music_collected": "Kalau Musik nyala: lagu, artis, album dan aplikasi yang diputar, dan kapan.",
    "nudge": "Pengingat harian",
    "nudge_at": "Ingatkan aku pukul",
-   "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka."
+   "nudge_hint": "Satu notifikasi sehari: \"Cerita hari ini sudah siap\". Kalau diketuk, episode hari ini terbuka.",
+   "nudge_time_hint": "Jam berapa pengingatnya muncul.",
+   "sec_general": "Umum",
+   "sec_tracking": "Pencatatan",
+   "sec_notify": "Notifikasi dan jalan pintas",
+   "sec_updates": "Pembaruan aplikasi",
+   "sec_about": "Tentang dan privasi"
   },
   "reach": {
    "title": "HP tidak bisa menjangkau PC-mu.",
@@ -2349,6 +2356,8 @@
    "no_access": "mati (tanpa Akses Penggunaan)",
    "now": "Sinkron sekarang",
    "sent": "Terkirim {sessions} sesi aplikasi dan {notes} catatan; {episodes} episode diperbarui.",
+   "oldest": "Catatan terlama disimpan {ago}",
+   "send_now": "Kirim sekarang",
    "hint": "HP sinkron sendiri kira-kira tiap 30 menit saat tersambung Wi-Fi dan baterainya tidak lemah. Tidak ada yang hilang saat PC mati: semuanya menunggu di sini."
   },
   "err": {
@@ -2375,7 +2384,7 @@
    "record_first": "Rekam catatan dulu.",
    "empty_note": "Catatannya kosong.",
    "no_camera": "Kamera hanya tersedia di aplikasi Android.",
-   "stats_missing": "Statistik itu belum ada di ponsel ini. Sinkronkan dulu."
+   "stats_missing": "Statistik itu belum ada di HP ini. Sinkronkan dulu."
   },
   "library_hint": "Episode yang kamu beri bintang di PC (episodenya atau salah satu babaknya).",
   "drawer": {
@@ -2439,7 +2448,7 @@
    "refresh": "Segarkan",
    "offline": "PC-mu tidak terjangkau, jadi ini angka terakhir yang dikirimnya.",
    "none": "Belum ada statistik dari PC-mu. Datang di sinkron berikutnya, saat PC menyala dan PipeStory terbuka (PipeStory 0.21 atau lebih baru).",
-   "not_synced": "Hari ini tidak ada di ponselmu. Ponsel menyimpan 14 hari, 8 minggu, dan 4 bulan terakhir.",
+   "not_synced": "Hari ini tidak ada di HP-mu. HP menyimpan 14 hari, 8 minggu, dan 4 bulan terakhir.",
    "timeout": "PC tidak menjawab dalam 20 detik"
   },
   "qol": {

@@ -167,6 +167,12 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                     &sh.home,
                     &p["/v1/episodes/".len()..p.len() - "/photos".len()],
                 ),
+                // 0.20 a small copy (about 480 px, JPEG) for the phone's lists and reader
+                ("GET", p) if p.starts_with("/v1/episodes/") && p.contains("/thumb/") => {
+                    let rest = &p["/v1/episodes/".len()..];
+                    let (date, tail) = rest.split_once("/thumb/").unwrap_or(("", ""));
+                    thumb(&sh.home, date, tail)
+                }
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.contains("/photo/") => {
                     let rest = &p["/v1/episodes/".len()..];
                     let (date, tail) = rest.split_once("/photo/").unwrap_or(("", ""));
@@ -902,6 +908,46 @@ fn photo(home: &Path, date: &str, tail: &str) -> (u16, Value) {
     }
 }
 
+/// Longest side of a phone thumbnail, in pixels.
+const THUMB_PX: u32 = 480;
+
+/// A picture as a JPEG whose longest side is at most `max_px`. `None` when it cannot be decoded
+/// (a GIF, a broken file): the caller then sends the original.
+fn shrink(bytes: &[u8], max_px: u32) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let small = if img.width().max(img.height()) > max_px {
+        img.thumbnail(max_px, max_px)
+    } else {
+        img
+    };
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 78);
+    small.to_rgb8().write_with_encoder(enc).ok()?;
+    Some(out)
+}
+
+/// 0.20: `<date>/thumb/<shot|mine>/<file>` -> `{mime, data}` like [`photo`], shrunk to a JPEG of
+/// about 480 px (about 40 KB instead of a few MB). Same strict names as [`photo`].
+fn thumb(home: &Path, date: &str, tail: &str) -> (u16, Value) {
+    let (code, full) = photo(home, date, tail);
+    if code != 200 {
+        return (code, full);
+    }
+    let Some(bytes) = full["data"]
+        .as_str()
+        .and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
+    else {
+        return (code, full);
+    };
+    match shrink(&bytes, THUMB_PX) {
+        Some(small) => (
+            200,
+            json!({ "mime": "image/jpeg", "thumb": true, "data": base64::engine::general_purpose::STANDARD.encode(small) }),
+        ),
+        None => (code, full),
+    }
+}
+
 /// `note-YYYYMMDDTHHMMSSZ-<8..32 hex>` (same rule as notes.rs).
 fn valid_note_stem(s: &str) -> bool {
     let Some(rest) = s.strip_prefix("note-") else {
@@ -1079,6 +1125,27 @@ fn modes(home: &Path, date: &str) -> (u16, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thumbnails_are_small_jpegs() {
+        let home = std::env::temp_dir().join(format!("pipestory-th-{}", std::process::id()));
+        let d = home.join("media").join("2026-11-28").join("mine");
+        std::fs::create_dir_all(&d).unwrap();
+        let big = image::RgbImage::from_fn(1600, 1200, |x, y| image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8]));
+        big.save(d.join("mine-0123456789ab.png")).unwrap();
+        std::fs::write(d.join("mine-00000000000a.png"), b"not a picture").unwrap();
+        let (c, v) = thumb(&home, "2026-11-28", "mine/mine-0123456789ab.png");
+        assert_eq!((c, v["mime"].as_str(), v["thumb"].as_bool()), (200, Some("image/jpeg"), Some(true)));
+        let bytes = base64::engine::general_purpose::STANDARD.decode(v["data"].as_str().unwrap()).unwrap();
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((img.width(), img.height()), (480, 360));
+        assert!(bytes.len() < 200_000);
+        // a file that cannot be decoded is served as it is; a bad name is refused like `photo`
+        let (c, v) = thumb(&home, "2026-11-28", "mine/mine-00000000000a.png");
+        assert_eq!((c, v["thumb"].is_null()), (200, true));
+        assert_eq!(thumb(&home, "2026-11-28", "mine/../x").0, 400);
+        assert_eq!(thumb(&home, "2026-11-28", "mine/mine-ffffffffffff.png").0, 404);
+    }
 
     #[test]
     fn photo_serving_is_strict() {
