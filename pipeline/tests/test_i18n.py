@@ -252,7 +252,8 @@ def test_recap_template_in_indonesian(home):
         ("pukul sembilan pagi", True),  # 09:12
         ("setengah 3 sore", True),  # 14:30 ~ 14:50
         ("jam 12 malam", True),  # 00:00 ~ 23:40
-        ("hampir 2 jam, lebih dari 2 jam, sekitar dua jam", True),  # 129 min
+        ("lebih dari 2 jam, sekitar dua jam", True),  # 129 min
+        ("hampir 2 jam", False),  # 129 min is over 2 hours, not almost
         ("jam 11 malam", False),  # 23:00 is 40 min from 23:40
         ("jam 7 pagi", False),
         ("jam 10 lewat 15 malam", False),

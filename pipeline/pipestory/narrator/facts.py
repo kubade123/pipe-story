@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -37,7 +38,8 @@ NUMW = rf"(?:{NUMW_ID}|{NUMW_EN})"
 # units in both languages (an English episode never says "menit", so this is harmless)
 H = r"(?:h|hr|hrs|hours?|jam|j)"
 M = r"(?:m|min|mins|minutes?|menit|mnt)"
-S = r"(?:s|sec|secs|seconds?|detik|dtk)"
+# a bare "s" only after a digit: "5s", "5 s" are seconds, "ones" / "tens" are not
+S = r"(?:(?<=\d)\s?s|sec|secs|seconds?|detik|dtk)"
 COUNT_NOUNS = (
     r"tabs?|pages?|sites?|domains?|switch(?:es)?|apps?|times|arcs?|visits?|files?|episodes?|windows?|segments?|"
     r"stretch(?:es)?|sessions?|returns?|projects?|rabbit[- ]holes?|chains?|days?|beats?|acts?|"
@@ -191,8 +193,12 @@ def allowed_facts(inp: dict) -> Allowed:
     return a
 
 
+R_ALMOST = re.compile(r"(?<![\w-])(?:hampir|nyaris|almost|nearly)\s+(?:sekitar\s+|about\s+)?$", re.I)
+R_OVER = re.compile(r"(?<![\w-])(?:lebih\s+dari|melebihi|di\s+atas|over|more\s+than)\s+(?:sekitar\s+|about\s+)?$", re.I)
+
+
 def extract(text: str, lang: str = "en"):
-    """-> (times, durations[(minutes, tolerance, raw)], pcts, counts[(n, raw)]) with
+    """-> (times, durations[(minutes, tolerance, raw, lean)], pcts, counts[(n, raw)]) with
     spans consumed in that order so '2h 25m' is not also read as counts."""
     pt = patterns(lang)
     t = text
@@ -232,10 +238,24 @@ def extract(text: str, lang: str = "en"):
             return (90.0, 6.0, w) if "setengah" in w else (60.0, 30.0, w)
         return (1.0, 1.0, w)
 
-    durs = eat(pt.hm, hm)
-    durs += eat(pt.se, se)
-    durs += eat(pt.min, lambda m: (pt.num(m.group(1)), 1.0, m.group(0).strip()))
-    durs += eat(pt.sec, lambda m: (pt.num(m.group(1)) / 60.0, 1.0, m.group(0).strip()))
+    def lean(m):
+        """'hampir X' / 'almost X' lean below X, 'lebih dari X' / 'over X' above it."""
+        before = text[max(0, m.start() - 20) : m.start()]
+        if R_ALMOST.search(before):
+            return -1
+        return 1 if R_OVER.search(before) else 0
+
+    def with_lean(fn):
+        def go(m):
+            r = fn(m)
+            return None if r is None else (*r, lean(m))
+
+        return go
+
+    durs = eat(pt.hm, with_lean(hm))
+    durs += eat(pt.se, with_lean(se))
+    durs += eat(pt.min, with_lean(lambda m: (pt.num(m.group(1)), 1.0, m.group(0).strip())))
+    durs += eat(pt.sec, with_lean(lambda m: (pt.num(m.group(1)) / 60.0, 1.0, m.group(0).strip())))
     pcts = eat(pt.pct, lambda m: (pt.num(m.group(1)), m.group(0).strip()))
     counts = eat(pt.word_count, lambda m: (int(_num(m.group(1))), m.group(0).strip()))
     for m in pt.number.finditer(t):
@@ -350,8 +370,9 @@ def check_text(path: str, text: str, a: Allowed) -> list[str]:
                 errs.append(f"{path}: time '{tm.raw}' is not near a time in the data")
         elif tm not in a.times:
             errs.append(f"{path}: time {tm} is not in the data")
-    for mins, tol, raw in durs:
-        if not any(abs(mins - x) <= tol for x in a.minutes):
+    for mins, tol, raw, lean in durs:
+        # "almost X" needs a value just below X, "over X" one above it
+        if not any(abs(mins - x) <= tol and (lean == 0 or (x < mins if lean < 0 else x > mins)) for x in a.minutes):
             errs.append(f"{path}: duration '{raw}' is not in the data")
     for v, raw in pcts:
         if int(round(v)) not in a.pcts and int(v) not in a.pcts:
@@ -427,6 +448,63 @@ def owner_words(inp: dict) -> dict[str, list[str]]:
 
 
 MAX_QUOTE_WORDS = 40
+MIN_QUOTE_WORDS = 2
+
+
+def _said(quote: str, pool: list[str]) -> bool:
+    """The quote's words appear in one text as whole words (not inside 'part')."""
+    q = f" {_plain(quote)} "
+    return any(q in f" {_plain(t)} " for t in pool)
+
+
+@lru_cache(maxsize=1)
+def _template_quotes() -> frozenset[str]:
+    """Ironic quoted phrases the built-in template itself writes ("for a minute"): not speech."""
+    from .. import i18n  # noqa: PLC0415
+
+    out: set[str] = set()
+
+    def walk(v):
+        if isinstance(v, str):
+            out.update(_plain(m.group(0)[1:-1]) for m in re.finditer(r"\"[^\"]*\"", v))
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    for code in i18n.available():
+        walk(i18n._raw(code))
+    return frozenset(out)
+
+
+def quote_errors(ep: dict, inp: dict) -> list[str]:
+    """A "quoted" phrase in the story must be the person's own words (a note, a voice
+    note transcript or a caption of their own picture) or a window title from the data. Songs are checked by music_errors;
+    one-word quotes are scare quotes, not speech."""
+    corpus = owner_words(inp)
+    # a window title or app name the data holds may also be quoted: it is on the screen, not invented speech
+    shown = [t for b in inp.get("beats") or [] for t in [*(b.get("titles") or []), *(b.get("apps") or [])] if isinstance(t, str)]
+    shown += [c.get("name") for c in inp.get("cast") or [] if isinstance(c.get("name"), str)]
+    # the profile is the person's own settings text (goal, inside jokes): also their words
+    prof = inp.get("profile") or {}
+    mine = [x for v in prof.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+    # an earlier episode's title or next-time line may be quoted back
+    before = [str(v) for p in inp.get("previous_episodes") or [] for k in ("title", "dek", "next_time") if (v := p.get(k))]
+    pool = corpus["note"] + corpus["photo"] + shown + mine + before
+    errs = []
+    for path, text in text_fields(ep):
+        if re.split(r"[.\[]", path)[0] not in ("hook", "acts", "lenses", "previously_on", "next_time"):
+            continue
+        songs = {_song_norm(m.group(1)) for rx in (R_SONG_BY, R_SONG_WORD) for m in rx.finditer(text)}
+        for m in R_QUOTED.finditer(text):
+            inner = m.group(0)[1:-1]
+            if len(_plain(inner).split()) < MIN_QUOTE_WORDS or _song_norm(inner) in songs or _plain(inner) in _template_quotes():
+                continue
+            if not _said(inner, pool):
+                errs.append(f"{path}: the quote {m.group(0)} is not word for word in the person's own notes, transcripts or captions; quote only what they wrote or said, or drop the quotation marks")
+    return errs
 
 
 def lens_errors(ep: dict, inp: dict) -> list[str]:
@@ -460,12 +538,15 @@ def lens_errors(ep: dict, inp: dict) -> list[str]:
         src = w.get("source")
         if not quote:
             continue
+        if len(quote.split()) < MIN_QUOTE_WORDS:
+            errs.append(f"in_your_words[{i}].quote {w.get('quote')!r}: quote at least {MIN_QUOTE_WORDS} words, or leave this entry out")
+            continue
         if len(quote.split()) > MAX_QUOTE_WORDS:
             errs.append(f"in_your_words[{i}].quote: longer than {MAX_QUOTE_WORDS} words; quote a short phrase")
         pool = corpus.get(src or "", [])
         if not pool:
             errs.append(f"in_your_words[{i}]: INPUT has no {src} words to quote; leave this entry out")
-        elif not any(quote in _plain(t) for t in pool):
+        elif not _said(quote, pool):
             errs.append(f"in_your_words[{i}].quote {w.get('quote')!r} is not word for word in the person's own {src} text; copy it exactly or drop it")
     return errs
 
@@ -480,6 +561,7 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     errs += register_errors(ep, inp)
     errs += music_errors(ep, inp)
     errs += lens_errors(ep, inp)
+    errs += quote_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}
