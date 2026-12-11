@@ -460,3 +460,20 @@ def test_save_meme_png_only_takes_a_png(tmp_path):
     r = moments.save_meme_png(tmp_path, "2026-11-27-funny-0900", "data:image/png;base64," + png)
     assert r["ok"] and r["path"].endswith("exports/memes/meme-2026-11-27-funny-0900.png") or r["path"].endswith("meme-2026-11-27-funny-0900.png")
     assert not moments.save_meme_png(tmp_path, "x", base64.b64encode(b"nope").decode())["ok"]
+
+
+def test_meme_lines_follow_the_days_language_for_both_lines():
+    from pipestory import i18n
+
+    for lang in ("en", "id"):
+        i, m = _meme_inp(lang)
+        for kind in moments.KINDS:
+            w = moments.template_meme(m | {"kind": kind, "title": i18n.t(f"story.moments.kind.{kind}", lang)}, lang)
+            assert w["bottom"] == i18n.t(f"story.moments.meme.{kind}", lang)
+            assert w["top"] == i18n.t(f"story.moments.kind.{kind}", lang)
+            assert moments.language_errors(w, lang) == [], (lang, kind, w)
+    i, _ = _meme_inp("en")
+    assert any("English" in e for e in moments.check_meme({"top": "Pushed at last", "bottom": "Ini baik-baik aja kok."}, i))
+    i, _ = _meme_inp("id")
+    assert any("Indonesian" in e for e in moments.check_meme({"top": "Pushed at last", "bottom": "This is just fine"}, i))
+    assert not any("language" in e for e in moments.check_meme({"top": "Push jam 10:35", "bottom": "Akhirnya kelar, anjir"}, i))

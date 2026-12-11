@@ -13,15 +13,18 @@ export function memeText(s: string | null | undefined): string {
   return (s ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, MEME_MAX_CHARS).toLocaleUpperCase();
 }
 
-/** A text block's lines and size: the biggest size at which it fits `width` in at most `maxLines` lines. */
+/** A text block's lines and size: the biggest size at which it fits `width` in at most `maxLines` lines.
+ *  A word longer than a line is cut, so even one long unbroken word stays inside the picture. */
 export function memeLines(text: string, width = MEME_W - 60, maxLines = 3): { size: number; lines: string[] } {
   const t = memeText(text);
+  const cut = (chars: number) => t.split(" ").flatMap((w) => (w.length > chars ? w.match(new RegExp(`.{1,${chars}}`, "g")) ?? [w] : [w])).join(" ");
   for (let size = 72; size >= 30; size -= 4) {
-    const chars = Math.floor(width / (size * 0.62));
-    const lines = wrap(t, chars, maxLines + 1);
+    const chars = Math.floor(width / (size * 0.7));
+    const lines = wrap(cut(chars), chars, maxLines + 1);
     if (lines.length <= maxLines && lines.every((l) => l.length <= chars + 1)) return { size, lines };
   }
-  return { size: 30, lines: wrap(t, Math.floor(width / (30 * 0.62)), maxLines) };
+  const chars = Math.floor(width / (30 * 0.7));
+  return { size: 30, lines: wrap(cut(chars), chars, maxLines) };
 }
 
 /** The first picture that may be shown as it is: `safe` is the pipeline's per-picture answer; none = a plain background. */

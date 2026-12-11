@@ -6,7 +6,7 @@ vi.mock("../lib/api", () => api);
 
 import MomentLibrary from "../lib/MomentLibrary.svelte";
 import { PAGE, filterMoments, monthsOf, onThisDay } from "../lib/momentLibrary";
-import { memeLines, memeReady, memeText, pickMemePhoto } from "../lib/meme";
+import { MEME_H, MEME_W, memeLines, memeReady, memeText, pickMemePhoto } from "../lib/meme";
 import type { Moment } from "../lib/types";
 
 const M = (date: string, kind: Moment["kind"], title: string, extra: Partial<Moment> = {}): Moment => ({
@@ -56,6 +56,14 @@ describe("meme text", () => {
     const r = memeLines("lo buka dua puluh tab buat nyari satu jawaban doang");
     expect(r.lines.length).toBeLessThanOrEqual(3);
     expect(r.size).toBeGreaterThanOrEqual(30);
+  });
+  it("always fits the card: at most 3 lines, each inside the width, both blocks inside the height", () => {
+    for (const text of ["x", "lo buka dua puluh tab buat nyari satu jawaban doang", "W".repeat(48), "satu dua tiga empat lima enam tujuh delapan sembilan", "A ".repeat(24)]) {
+      const r = memeLines(text);
+      expect(r.lines.length).toBeLessThanOrEqual(3);
+      for (const l of r.lines) expect(l.length * r.size * 0.7).toBeLessThanOrEqual(MEME_W - 60 + r.size);
+      expect(2 * (r.lines.length * r.size * 1.05 + 30)).toBeLessThan(MEME_H);
+    }
   });
   it("shows a picture only when the pipeline says it is safe; otherwise none (plain background)", () => {
     const a = { beat_id: "b1", shot_id: "s1", image: "shots/a.png" };

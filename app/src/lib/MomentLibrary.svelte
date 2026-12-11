@@ -100,7 +100,7 @@
       {#if m.state === "starred"}<span class="star" aria-label={t("ui.moments.unstar")}>★</span>{/if}</span>
     <span class="meta"><span class="chip">{kindName(m.kind)}</span>{#if m.state === "discarded"}<span class="tag">{t("ui.moments.lib.discarded_tag")}</span>{/if}</span>
     <span class="ttl">{m.title}</span>
-    <span class="when">{extra || shortDate(m.story_date)}</span>
+    <span class="on">{extra || shortDate(m.story_date)}</span>
   </button>
 {/snippet}
 
@@ -111,7 +111,7 @@
     {@const song = m.media.find((x) => x.type === "song")}
     <div class="detail" data-testid="moment-detail" data-id={m.moment_id}>
       <button type="button" class="linkish" data-action="moment-close" onclick={() => (openId = "")}><span aria-hidden="true">←</span> {t("ui.common.back")}</button>
-      <div class="meta"><span class="chip k-{m.kind}">{kindName(m.kind)}</span><span class="when">{shortDate(m.story_date)} · {span(m)}</span></div>
+      <div class="meta"><span class="chip k-{m.kind}">{kindName(m.kind)}</span><span class="on">{shortDate(m.story_date)} · {span(m)}</span></div>
       <h1 class="page-title">{m.title}</h1>
       <p class="cap">{m.caption}</p>
       {#if voice && voice.type === "voice" && voice.quote}<p class="extra"><b>{t("ui.moments.voice")}</b> “{voice.quote}”</p>{/if}
@@ -203,9 +203,9 @@
   .k-starred .chip, .chip.k-starred { background: #fbe3a1; color: #4d3800; }
   .tag { font-size: 11px; color: var(--ink-3); }
   .ttl { padding: 0 10px; font: 700 14.5px/1.25 var(--serif, var(--sans)); }
-  .when { padding: 0 10px; font-size: 12px; color: var(--ink-2); }
+  .on { padding: 0 10px; font-size: 12px; color: var(--ink-2); }
   .detail .meta { padding: 10px 0 0; }
-  .detail .when { padding: 0; }
+  .detail .on { padding: 0; }
   .cap { font-size: 15.5px; line-height: 1.5; margin: 6px 0; }
   .extra { margin: 2px 0; font-size: 13.5px; color: var(--ink-2); }
   .media { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; }

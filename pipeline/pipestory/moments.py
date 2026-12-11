@@ -989,6 +989,22 @@ def meme_input(cfg: Config, m: dict, voice: str, lang: str, reg: str | None = No
     return inp
 
 
+R_ID_WORDS = re.compile(r"\b(yang|aja|nggak|gak|kok|banget|udah|sudah|lagi|doang|dan|ini|itu|tapi|buat|sama|dengan|kamu|lo|gue|aku)\b", re.I)
+R_EN_WORDS = re.compile(r"\b(the|and|is|was|this|that|with|your|you|just|but|for|then|again)\b", re.I)
+
+
+def language_errors(words: dict, lang: str) -> list[str]:
+    """Both lines are in the day's language: an English day takes no Indonesian words, an Indonesian day no run of English function words."""
+    errs = []
+    for k in ("top", "bottom"):
+        v = re.sub(r'"[^"]*"', " ", words.get(k) or "")
+        if lang == "en" and R_ID_WORDS.search(v):
+            errs.append(f"{k}: write in English, the language of this day")
+        if lang == "id" and len({m.lower() for m in R_EN_WORDS.findall(v)}) >= 2:
+            errs.append(f"{k}: write in Indonesian, the language of this day")
+    return errs
+
+
 def check_meme(words: dict, inp: dict) -> list[str]:
     """Same rules as captions (facts, avoided topics, register, no harsh words) plus: nothing the scrubber would change."""
     from .modes.common import text_errors  # noqa: PLC0415
@@ -996,6 +1012,7 @@ def check_meme(words: dict, inp: dict) -> list[str]:
     from .scrub import Scrubber  # noqa: PLC0415
 
     errs = text_errors(words, inp) + register_errors({"meme": [{"top": words.get("top") or "", "bottom": words.get("bottom") or ""}]}, inp)
+    errs += language_errors(words, inp.get("language", "en"))
     sc = Scrubber()
     for k in ("top", "bottom"):
         v = words.get(k) or ""

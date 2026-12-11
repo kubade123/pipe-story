@@ -270,7 +270,7 @@ export const mock = {
     else if (cmd === "moments" && sub === "list") data = { moments: [...DEMO_MOMENTS].sort((a, b) => String(b.story_date).localeCompare(String(a.story_date))) };
     else if (cmd === "moments" && sub === "meme") {
       const m = DEMO_MOMENTS.find((x) => x.moment_id === args[args.indexOf("--id") + 1]);
-      data = m ? { ok: true, top: String(m.title), bottom: "Ini baik-baik aja kok.", source: "template", photos: { [`p${DEMO_MOMENTS.indexOf(m)}`]: true } } : { ok: false, message: "no such moment" };
+      data = m ? { ok: true, top: String(m.title), bottom: "This is fine.", source: "template", photos: { [`p${DEMO_MOMENTS.indexOf(m)}`]: true } } : { ok: false, message: "no such moment" };
     }
     else if (cmd === "star") {
       if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
