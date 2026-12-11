@@ -43,7 +43,6 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   private val local = Executors.newSingleThreadExecutor()
   // Screens read what is stored on the phone on this pool; only sync and refresh use the network thread (bg).
   private val ui = Executors.newFixedThreadPool(2)
-  private val recorder = NoteRecorder(activity)
 
   /** The PC if the last sync or probe found it answering, else null at once: a screen never waits to find out. */
   private fun uiClient(): PinnedClient? =
@@ -55,6 +54,10 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
     if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
     Nudge.schedule(activity)
+    // B6: a recording the system killed (rec-*.m4a) is queued if it can be played, else cleaned up
+    local.execute { try { Recording.recover(activity, store) } catch (e: Exception) { } }
+    // a recording still running (the screen was recreated): keep the screen on again
+    if (Recording.recording) keepScreenOn(true)
     // the network changed (Wi-Fi back, another network): forget "PC is down" and look again in the background
     try {
       val cm = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -78,6 +81,12 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject(e.message)
       } catch (e: IllegalArgumentException) {
         invoke.reject(e.message)
+      } catch (e: StorageFullException) {
+        invoke.reject(I18n.msg("storage_full"))
+      } catch (e: java.io.IOException) {
+        // a full disk shows up as ENOSPC; anything else keeps its own text
+        if (e.message?.contains("ENOSPC") == true || e.message?.contains("No space", ignoreCase = true) == true) invoke.reject(I18n.msg("storage_full"))
+        else invoke.reject("${e.javaClass.simpleName}: ${e.message}")
       } catch (e: Exception) {
         invoke.reject("${e.javaClass.simpleName}: ${e.message}")
       }
@@ -103,6 +112,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("microphone", getPermissionState("microphone")?.toString() ?: "prompt")
       .put("queued_usage", store.queuedEvents("usage"))
       .put("queued_notes", store.queuedCount("note"))
+      .put("failed_notes", (store.failedDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).size)
       // 0.15 music
       .put("nudge", store.nudge)
       .put("nudge_time", store.nudgeTime)
@@ -112,7 +122,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("queued_songs", store.queuedEvents("media"))
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
-      .put("recording", recorder.recording)
+      .put("recording", Recording.recording)
+      .put("day_start", store.dayStart)
       // quick ways in
       .put("feedback", store.feedback)
       .put("share_target", store.shareTarget)
@@ -370,7 +381,6 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     state()
   }
 
-  /** Notification access is a special permission: the system settings page, PipeStory's entry if possible. */
   /** 0.17 `{on, time}`: the daily reminder. */
   @Command
   fun setNudge(invoke: Invoke) = work(invoke) {
@@ -390,6 +400,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     JSONObject().put("open", open)
   }
 
+  /** Notification access is a special permission: the system settings page, PipeStory's entry if possible. */
   @Command
   fun openNotificationAccess(invoke: Invoke) {
     activity.runOnUiThread {
@@ -414,6 +425,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
 
   // ------------------------------------------------------------- recording --
 
+  /** `{story_date}`: starts recording (asks for the microphone first). */
   @Command
   fun recordStart(invoke: Invoke) {
     if (getPermissionState("microphone") != PermissionState.GRANTED) {
@@ -430,28 +442,71 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun startRecording(invoke: Invoke) = work(invoke, local) {
-    recorder.start(store.notesDir)
-    JSONObject().put("recording", true)
+    val day = invoke.getArgs().optString("story_date", "")
+    if (!Recording.recording) Recording.start(activity, store, day.takeIf { Days.valid(it) } ?: Days.storyDay(System.currentTimeMillis(), store.dayStart))
+    keepScreenOn(true)
+    recStatus()
   }
+
+  /** While a note is recorded the screen stays on (the recording itself also survives the screen going off). */
+  private fun keepScreenOn(on: Boolean) {
+    activity.runOnUiThread {
+      val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+      if (on) activity.window?.addFlags(f) else activity.window?.clearFlags(f)
+    }
+  }
+
+  /** `{recording, elapsed_ms, max_ms, saved}`: the real recording time; `saved` = a note the notification or the limit saved (once). */
+  private fun recStatus(): JSONObject {
+    val saved = Recording.saved
+    Recording.saved = null
+    if (!Recording.recording) keepScreenOn(false)
+    return JSONObject().put("recording", Recording.recording).put("elapsed_ms", Recording.elapsedMs)
+      .put("max_ms", NoteRecorder.MAX_SEC * 1000L).put("day", Recording.day ?: JSONObject.NULL).put("saved", saved ?: JSONObject.NULL)
+  }
+
+  @Command
+  fun recordStatus(invoke: Invoke) = work(invoke, local) { recStatus() }
 
   /** `{story_date}`: stops and saves at once into the offline queue (nothing waits for the PC). */
   @Command
   fun recordStop(invoke: Invoke) = work(invoke, local) {
     val day = invoke.getArgs().optString("story_date", "")
-    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
-    val (f, s) = recorder.stop() ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
-    val id = Sync.queueNote(store, "voice", day, null, f, s)
-    Feedback.saved(store)
-    if (store.paired) bg.execute { Sync.run(activity) }
-    JSONObject().put("seconds", s).put("note_id", id).put("state", state())
+    require(Days.valid(day)) { I18n.msg("pick_day") }
+    keepScreenOn(false)
+    // already saved by the notification's Stop or the 10-minute limit: that note is the answer
+    val r = Recording.finish(activity, day) ?: Recording.saved?.also { Recording.saved = null } ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
+    JSONObject().put("seconds", r.optInt("seconds")).put("note_id", r.optString("note_id")).put("state", state())
   }
 
   /** `{note_id?}`: drop the recording in progress, or a saved note that has not reached the PC yet. */
   @Command
   fun recordCancel(invoke: Invoke) = work(invoke, local) {
-    recorder.cancel()
-    invoke.getArgs().optString("note_id", "").takeIf { it.isNotEmpty() }?.let { Sync.dropQueuedNote(store, it) }
-    JSONObject().put("recording", false).put("state", state())
+    val id = invoke.getArgs().optString("note_id", "")
+    if (id.isEmpty()) { Recording.cancel(activity); keepScreenOn(false) }
+    else Sync.dropQueuedNote(store, id)
+    JSONObject().put("recording", Recording.recording).put("state", state())
+  }
+
+  /** `{note_id}`: a note the PC refused goes back into the queue, then a sync. */
+  @Command
+  fun retryNote(invoke: Invoke) = work(invoke, local) {
+    NoteQueue.retry(store.failedDir, store.queueDir, invoke.getArgs().optString("note_id", ""))
+    if (store.paired) bg.execute { Sync.run(activity, force = true) }
+    JSONObject().put("state", state())
+  }
+
+  /** B9: after "Don't allow" Android asks no more: the app's own settings page (Permissions). */
+  @Command
+  fun openAppSettings(invoke: Invoke) {
+    activity.runOnUiThread {
+      try {
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+      } catch (e: Exception) {
+        activity.startActivity(Intent(Settings.ACTION_SETTINGS))
+      }
+      invoke.resolve(JSObject().put("opened", true))
+    }
   }
 
   /** The notes saved on the phone and not yet confirmed by the PC. */
@@ -463,7 +518,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun saveNote(invoke: Invoke) = work(invoke, local) {
     val a = invoke.getArgs()
     val day = a.optString("story_date", "")
-    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
+    require(Days.valid(day)) { I18n.msg("pick_day") }
     val t = a.optString("text", "").trim()
     require(t.isNotEmpty()) { I18n.msg("empty_note") }
     val id = Sync.queueNote(store, "text", day, t.take(5000), null, null)
@@ -480,8 +535,10 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
    */
   @Command
   fun takeLaunch(invoke: Invoke) = work(invoke, local) {
-    val note = NoteWidget.requested
+    // a tap on the recording notification opens the Note screen ("open"; nothing starts or stops)
+    val note = NoteWidget.requested ?: (if (Recording.openRequested) "open" else null)
     NoteWidget.requested = null
+    Recording.openRequested = false
     JSONObject().put("note", note ?: JSONObject.NULL).put("share", Share.peek() ?: JSONObject.NULL)
   }
 
@@ -490,7 +547,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun shareSave(invoke: Invoke) = work(invoke, local) {
     val a = invoke.getArgs()
     val day = a.optString("story_date", "")
-    require(Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(day)) { I18n.msg("pick_day") }
+    require(Days.valid(day)) { I18n.msg("pick_day") }
     val id = Share.save(store, a.optString("id", ""), day, a.optString("caption", ""))
     Feedback.saved(store)
     if (store.paired) bg.execute { Sync.run(activity) }
@@ -550,7 +607,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setStrings(invoke: Invoke) = work(invoke) {
     val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
     val e = store.prefs.edit()
-    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel", "tile_on", "tile_paused", "widget_record", "widget_write", "fb_saved", "fb_queued", "fb_uploaded")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel", "tile_on", "tile_paused", "widget_record", "widget_write", "fb_saved", "fb_queued", "fb_uploaded", "rec_channel", "rec_title", "rec_text", "rec_stop")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
     e.apply()
     NoteWidget.refresh(activity)
     JSONObject().put("ok", true)
@@ -628,6 +685,15 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     store.prefs.edit().apply { if (url.isBlank()) remove("upd.feed_override") else putString("upd.feed_override", url) }.commit()
     Updater.stage = "idle"; Updater.error = null
     Updater.state(activity, store)
+  }
+
+  /** Test hook only (TestHooks): queue a note body as is (CI: one the PC refuses, to see "could not send"). */
+  @Command
+  fun testQueueNote(invoke: Invoke) = work(invoke, local) {
+    require(TestHooks.enabled) { "Only in test builds." }
+    val n = invoke.getArgs().optJSONObject("note") ?: JSONObject()
+    store.enqueue("note", "${System.currentTimeMillis()}-${n.optString("note_id", "x")}", n)
+    JSONObject().put("state", state())
   }
 
   /** Test hook only (TestHooks): queue a simulated phone day (CI emulator test). */

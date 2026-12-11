@@ -48,6 +48,10 @@ pub const CALLS: &[&str] = &[
     "recordStart",
     "recordStop",
     "recordCancel",
+    "recordStatus",
+    "retryNote",
+    "openAppSettings",
+    "testQueueNote",
     "saveNote",
     // Share menu, widget, Settings switches, toast
     "takeLaunch",

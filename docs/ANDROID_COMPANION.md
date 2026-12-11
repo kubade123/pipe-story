@@ -173,7 +173,7 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 | Permission | When | Why we say |
 |---|---|---|
 | Usage Access (`PACKAGE_USAGE_STATS`, special access) | Settings / after pairing, opens the system page | "To count how long you used each app. PipeStory sees app names and times, never what is inside them." |
-| Microphone | when you press Record | "Only while you are recording a note." |
+| Microphone | when you press Record | "Only while you are recording a note." While recording, an ongoing notification ("Recording a note", with the time and Stop) keeps the microphone with the screen off (a `microphone` foreground service). |
 | Camera | when you press Scan | "Only to read the pairing QR code." |
 | Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
 | Notification access (special access, 0.11, only with Music on) | Settings › Music, opens the system page | "Android only lets an app see what is playing if it has notification access. PipeStory uses it for the playing song only: it never reads, keeps or sends your notifications or messages." |

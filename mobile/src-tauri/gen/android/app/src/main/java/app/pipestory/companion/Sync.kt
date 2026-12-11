@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Base64
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
@@ -107,28 +106,12 @@ object Sync {
         f.delete()
       }
       val songs = sendMedia(store, client)
-      var notes = 0
-      for (f in store.queued("note")) {
-        val n = JSONObject(f.readText())
-        val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
-        if (audio != null && audio.exists()) n.put("audio_b64", Base64.encodeToString(audio.readBytes(), Base64.NO_WRAP))
-        n.remove("audio_path")
-        // a shared picture goes the same way (the PC drops it for the pipeline to add to the day)
-        val image = n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
-        if (image != null && image.exists()) n.put("image_b64", Base64.encodeToString(image.readBytes(), Base64.NO_WRAP))
-        n.remove("image_path")
-        try {
-          client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
-        } catch (e: SyncException) {
-          // an older PC does not know pictures (400): the picture waits for an update, the rest goes on
-          if (image != null && e.code == 400) continue
-          throw e
-        }
-        f.delete()
-        audio?.delete()
-        image?.delete()
-        notes++
-      }
+      // a note the PC refuses (400/413) or whose audio is gone moves to failed/ and never blocks the rest
+      val notes = NoteQueue.send(store.queued("note"), store.failedDir) { n ->
+        client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
+      }.sent
+      // U6: the PC's day start ("04:00" unless changed there), for the phone's default note day
+      try { client.call("GET", "/v1/status", store.token).optString("day_start", "").takeIf { it.isNotEmpty() }?.let { store.dayStart = it } } catch (e: SyncException) { if (e.code == 401) throw e }
       if (notes > 0) Feedback.uploaded(store, notes)
       // 0.10: app icons for the PC's lists; an icon that fails never fails the sync
       val icons = try { AppIcons.sync(context, store, client) } catch (e: SyncException) {
@@ -354,25 +337,54 @@ object Sync {
     val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
     val req = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(c).build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.KEEP, req)
+    scheduleUsage(context)
   }
 
   fun unschedule(context: Context) {
     WorkManager.getInstance(context).cancelUniqueWork("pipestory-sync")
+    WorkManager.getInstance(context).cancelUniqueWork("pipestory-usage")
+  }
+
+  /**
+   * B10: reading phone usage is local, so it runs in its own job with no network or battery
+   * condition: days away from Wi-Fi never lose usage (UsageReader reads at most 7 days back).
+   */
+  fun scheduleUsage(context: Context) {
+    val req = PeriodicWorkRequestBuilder<UsageWorker>(6, TimeUnit.HOURS).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-usage", ExistingPeriodicWorkPolicy.KEEP, req)
+  }
+
+  /** Usage into the queue only (no network), under the sync lock. */
+  fun collectOnly(context: Context): Int = synchronized(lock) {
+    val store = Store(context)
+    if (!store.paired) 0 else collect(context, store)
   }
 
   // ------------------------------------------------------------------ notes --
 
-  fun queueNote(store: Store, kind: String, storyDate: String, text: String?, audio: File?, seconds: Int?): String {
+  /**
+   * Saves a note in the offline queue. The audio is renamed into notes/<id>.m4a first; if
+   * that or the queue file fails (storage full), the audio goes back to its old name (the
+   * start-up recovery queues it later) and nothing half-saved stays behind.
+   */
+  fun queueNote(store: Store, kind: String, storyDate: String, text: String?, audio: File?, seconds: Int?, recordedMs: Long = System.currentTimeMillis()): String {
     val id = UUID.randomUUID().toString()
     val n = JSONObject().put("note_id", id).put("kind", kind).put("story_date", storyDate)
-      .put("recorded_utc", isoUtc(System.currentTimeMillis())) // docs/NOTES_FORMAT.md v1
+      .put("recorded_utc", isoUtc(recordedMs)) // docs/NOTES_FORMAT.md v1
     text?.let { n.put("text", it) }
+    var keep: File? = null
     if (audio != null) {
-      val keep = File(store.notesDir, "$id.m4a")
-      audio.renameTo(keep)
-      n.put("audio_path", keep.absolutePath).put("audio_mime", "audio/mp4").put("duration_sec", seconds ?: 0)
+      val k = File(store.notesDir, "$id.m4a")
+      if (!audio.renameTo(k)) throw StorageFullException()
+      keep = k
+      n.put("audio_path", k.absolutePath).put("audio_mime", "audio/mp4").put("duration_sec", seconds ?: 0)
     }
-    store.enqueue("note", "${System.currentTimeMillis()}-$id", n)
+    try {
+      store.enqueue("note", "${System.currentTimeMillis()}-$id", n)
+    } catch (e: java.io.IOException) {
+      if (keep != null && audio != null && !keep.renameTo(audio)) keep.delete()
+      throw if (e is StorageFullException) e else StorageFullException()
+    }
     return id
   }
 
@@ -388,21 +400,23 @@ object Sync {
     return id
   }
 
-  /** Notes waiting for the PC, oldest first (the audio stays on the phone until the PC has it). */
+  /** Notes waiting for the PC, oldest first, then the ones the PC refused (`failed`). */
   fun pendingNotes(store: Store): JSONArray {
     val out = JSONArray()
-    for (f in store.queued("note")) {
+    val failed = (store.failedDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedBy { it.name }
+    for (f in store.queued("note") + failed) {
       val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
       out.put(JSONObject().put("note_id", n.optString("note_id")).put("kind", n.optString("kind"))
         .put("story_date", n.optString("story_date")).put("recorded_utc", n.optString("recorded_utc"))
-        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", n.optString("caption", "")).take(200)))
+        .put("duration_sec", n.optInt("duration_sec", 0)).put("text", n.optString("text", n.optString("caption", "")).take(200))
+        .put("failed", n.has("fail_code")).put("fail_reason", n.optString("fail_reason", "")))
     }
     return out
   }
 
-  /** Discard a note the owner just made, if the PC does not have it yet. */
+  /** Discard a note the owner just made (or one the PC refused), if the PC does not have it yet. */
   fun dropQueuedNote(store: Store, id: String) {
-    for (f in store.queued("note")) {
+    for (f in store.queued("note") + (store.failedDir.listFiles { x -> x.name.endsWith(".json") } ?: emptyArray())) {
       val n = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
       if (n.optString("note_id") != id) continue
       n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it).delete() }
@@ -438,6 +452,13 @@ object Sync {
     enqueueSessions(store, sessions)
     AppIcons.remember(store, sessions.map { it.pkg }.toSet())
     return sessions.size
+  }
+}
+
+class UsageWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+  override fun doWork(): Result {
+    try { Sync.collectOnly(applicationContext) } catch (e: Exception) { }
+    return Result.success()
   }
 }
 

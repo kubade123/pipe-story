@@ -31,6 +31,8 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // TestHooks: only CI's emulator builds (android.yml) can turn them on; the published APK cannot
+        buildConfigField("boolean", "TEST_HOOKS", if (System.getenv("PIPESTORY_TEST_HOOKS") == "1") "true" else "false")
     }
     signingConfigs {
         create("release") {

@@ -55,16 +55,31 @@ pub fn valid_package(s: &str) -> bool {
         && parts[0].as_bytes()[0].is_ascii_alphabetic()
 }
 
+/// A real calendar day as YYYY-MM-DD (`2026-13-45` and `2026-02-30` are refused).
 fn valid_date(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() == 10
+    let shape = b.len() == 10
         && b.iter().enumerate().all(|(i, c)| {
             if i == 4 || i == 7 {
                 *c == b'-'
             } else {
                 c.is_ascii_digit()
             }
-        })
+        });
+    if !shape {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap_or(0);
+    let (y, m, d) = (num(0..4), num(5..7), num(8..10));
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    y >= 1970 && (1..=days).contains(&d)
 }
 
 /// An episode id: the day, or the day and `-p2`..`-p9` (several episodes a day).
@@ -204,6 +219,11 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
             }
         }
     }
+}
+
+/// A known device token (checked before a big body is read, mod.rs `serve`).
+pub fn authorized(sh: &Shared, token: Option<&str>) -> bool {
+    authenticate(sh, token).is_some()
 }
 
 fn authenticate(sh: &Shared, token: Option<&str>) -> Option<String> {
@@ -365,8 +385,39 @@ pub fn music_phone_on(home: &Path) -> bool {
     false
 }
 
+/// The PC's `day_start` ("HH:MM", top of pipestory.toml; "04:00" when not set): the
+/// phone's default note day follows it.
+pub fn day_start(home: &Path) -> String {
+    let text = fs::read_to_string(home.join("pipestory.toml")).unwrap_or_default();
+    for line in text.lines() {
+        let l = line.trim().trim_start_matches('\u{feff}');
+        if l.starts_with('[') {
+            break; // only the top level
+        }
+        if let Some((k, v)) = l.split_once('=') {
+            if k.trim() == "day_start" {
+                let v = v
+                    .split('#')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .trim_matches(|c| c == '"' || c == '\'');
+                let ok = v.split_once(':').is_some_and(|(h, m)| {
+                    h.parse::<u32>().is_ok_and(|h| h < 24)
+                        && m.len() == 2
+                        && m.parse::<u32>().is_ok_and(|m| m < 60)
+                });
+                if ok {
+                    return format!("{:0>5}", v);
+                }
+            }
+        }
+    }
+    "04:00".into()
+}
+
 fn status(sh: &Shared, dev: &str) -> (u16, Value) {
-    let mut out = json!({ "pc_name": sh.pc_name, "pc_id": sh.pc_id, "server_time_ms": now_ms(), "server_time_utc": iso_utc(now_ms()), "music": music_phone_on(&sh.home) });
+    let mut out = json!({ "pc_name": sh.pc_name, "pc_id": sh.pc_id, "server_time_ms": now_ms(), "server_time_utc": iso_utc(now_ms()), "music": music_phone_on(&sh.home), "day_start": day_start(&sh.home) });
     touch(sh, dev, |d| {
         out["device_name"] = d.get("name").cloned().unwrap_or(Value::Null);
         out["last_upload_utc"] = d.get("last_upload_utc").cloned().unwrap_or(Value::Null);
@@ -1296,6 +1347,16 @@ mod tests {
         )
         .unwrap();
         assert!(music_phone_on(&home));
+        // U6: the phone's default note day follows the PC's day start
+        assert_eq!(day_start(&home), "04:00", "not set: the default");
+        std::fs::write(
+            &toml,
+            "day_start = \"5:30\" # late\n[music]\nday_start = \"09:00\"\n",
+        )
+        .unwrap();
+        assert_eq!(day_start(&home), "05:30");
+        std::fs::write(&toml, "day_start = \"25:00\"\n").unwrap();
+        assert_eq!(day_start(&home), "04:00", "a bad value: the default");
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -1317,6 +1378,14 @@ mod tests {
                 && !valid_package("1com.x")
         );
         assert!(valid_date("2026-11-27") && !valid_date("2026-11-27/../../x"));
+        // real dates only (B5): the shape alone is not enough
+        assert!(
+            !valid_date("2026-13-45") && !valid_date("2026-02-30") && !valid_date("2026-00-10")
+        );
+        assert!(
+            !valid_date("2026-11-00") && !valid_date("2026-04-31") && !valid_date("2025-02-29")
+        );
+        assert!(valid_date("2028-02-29") && valid_date("2026-12-31") && valid_date("2026-01-01"));
         assert!(valid_id("0f3a-11", 64) && !valid_id("../x", 64) && !valid_id("", 64));
         assert_eq!(
             compact_utc("2026-11-28T01:30:45Z").as_deref(),

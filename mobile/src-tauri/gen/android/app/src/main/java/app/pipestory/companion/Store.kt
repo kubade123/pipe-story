@@ -18,6 +18,8 @@ class Store(context: Context) {
   val queueDir = File(app.filesDir, "queue").apply { mkdirs() }
   val notesDir = File(app.filesDir, "notes").apply { mkdirs() }
   val episodesDir = File(app.filesDir, "episodes").apply { mkdirs() }
+  /** Notes the PC refused (400/413) or whose audio is gone: listed on the Note screen to retry or delete. */
+  val failedDir = File(app.filesDir, "failed").apply { mkdirs() }
   /** 0.13 Stats pages and icons from the PC (StatsSync). */
   val statsDir = File(app.filesDir, "stats").apply { mkdirs() }
   /** 0.24 the last to-do list from the PC (Todos). */
@@ -49,13 +51,14 @@ class Store(context: Context) {
   }
   val port: Int get() = prefs.getInt("port", 0)
   val pin: String? get() = prefs.getString("pin", null)
-  val token: String? get() = prefs.getString("token", null)
+  /** The device token, encrypted with a key in the Android Keystore (TokenBox); an older plain one is moved over. */
+  val token: String? get() = TokenBox.read(prefs)
   val pcName: String? get() = prefs.getString("pc_name", null)
 
   fun savePairing(host: String, port: Int, pin: String, token: String, pcName: String, pcId: String) {
     prefs.edit()
       .putString("host", host).putInt("port", port).putString("pin", pin.uppercase())
-      .putString("token", token).putString("pc_name", pcName).putString("pc_id", pcId)
+      .putString("pc_name", pcName).putString("pc_id", pcId)
       .putLong("paired_ms", System.currentTimeMillis())
       // start reading phone usage from the moment of pairing
       .putLong("usage_read_ms", prefs.getLong("usage_read_ms", System.currentTimeMillis()))
@@ -64,11 +67,13 @@ class Store(context: Context) {
       .remove("icons_sent").remove("icons_checked").remove("icons_listed")
       // 0.16: what the PC says about pause is asked again
       .remove("pc_pause").remove("pc_pause_ok").remove("pause_seen_ms").apply()
+    TokenBox.write(prefs, token)
   }
 
   fun forgetPairing() {
-    prefs.edit().remove("host").remove("hosts").remove("port").remove("pin").remove("token").remove("pc_name").remove("pc_id")
+    prefs.edit().remove("host").remove("hosts").remove("port").remove("pin").remove("token").remove(TokenBox.KEY).remove("pc_name").remove("pc_id")
       .remove("last_error").apply()
+    TokenBox.forget()
     StatsSync.clear(this) // another PC would have other numbers
   }
 
@@ -157,6 +162,11 @@ class Store(context: Context) {
     get() = prefs.getString("last_error", null)
     set(v) = prefs.edit().putString("last_error", v).apply()
 
+  /** U6: the PC's day start ("HH:MM", from /v1/status); the phone's default note day follows it. */
+  var dayStart: String
+    get() = prefs.getString("day_start", null) ?: "04:00"
+    set(v) = prefs.edit().putString("day_start", v.take(5)).apply()
+
   var newestEpisode: String?
     get() = prefs.getString("newest_episode", null)
     set(v) = prefs.edit().putString("newest_episode", v).apply()
@@ -187,8 +197,13 @@ class Store(context: Context) {
   fun enqueue(kind: String, id: String, body: JSONObject) {
     val f = File(queueDir, "$kind-$id.json")
     val tmp = File(queueDir, "$kind-$id.json.tmp")
-    tmp.writeText(body.toString())
-    tmp.renameTo(f)
+    try {
+      tmp.writeText(body.toString())
+    } catch (e: java.io.IOException) {
+      tmp.delete()
+      throw StorageFullException()
+    }
+    if (!tmp.renameTo(f)) { tmp.delete(); throw StorageFullException() }
     // the waiting-events counter moves with the queue (state() never re-reads the files)
     val n = EVENT_KEYS[kind]?.let { body.optJSONArray(it)?.length() } ?: return
     synchronized(Store::class.java) {

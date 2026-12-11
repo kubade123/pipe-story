@@ -46,6 +46,10 @@ export interface PhoneState {
   /** toast + vibration on save, and PipeStory in the Share menu (older apps: absent = on) */
   feedback?: boolean;
   share_target?: boolean;
+  /** the PC's day start ("HH:MM", from /v1/status; older apps: absent = 04:00) */
+  day_start?: string;
+  /** notes the PC refused (400/413) or whose audio is gone: listed on the Note screen */
+  failed_notes?: number;
 }
 
 export type PauseScope = "both" | "pc" | "phone";
@@ -174,7 +178,7 @@ export const takeOpen = () => call<{ open: boolean }>("takeOpen");
 /** something the Share menu handed over: a picture (with a small preview) or text/link. */
 export interface SharedItem { id: string; kind: "image" | "text"; text?: string; preview?: string }
 /** once after the widget or the Share menu opened the app. */
-export const takeLaunch = () => call<{ note: "record" | "text" | null; share: SharedItem | null }>("takeLaunch");
+export const takeLaunch = () => call<{ note: "record" | "text" | "open" | null; share: SharedItem | null }>("takeLaunch");
 export const shareSave = (id: string, storyDate: string, caption: string) => call<{ note_id: string; state: PhoneState }>("shareSave", { id, story_date: storyDate, caption });
 export const shareDiscard = () => call<{ ok: boolean }>("shareDiscard");
 export const setShareTarget = (on: boolean) => call<PhoneState>("setShareTarget", { on });
@@ -184,7 +188,15 @@ export const toast = (text: string) => call<{ ok: boolean }>("toast", { text }).
 export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
-export const recordStart = () => call<{ recording: boolean }>("recordStart");
+/** The recording right now (real time from the phone's recorder, not a JS timer). `saved`: a note the
+ *  notification's Stop or the 10-minute limit saved while no screen asked (given once). */
+export interface RecStatus { recording: boolean; elapsed_ms: number; max_ms: number; day: string | null; saved: { note_id: string; seconds: number; story_date: string } | null }
+export const recordStart = (storyDate: string) => call<RecStatus>("recordStart", { story_date: storyDate });
+export const recordStatus = () => call<RecStatus>("recordStatus");
+/** A note the PC refused goes back into the queue. */
+export const retryNote = (noteId: string) => call<{ state: PhoneState }>("retryNote", { note_id: noteId });
+/** After "Don't allow": the app's own settings page (Permissions -> Microphone). */
+export const openAppSettings = () => call<{ opened: boolean }>("openAppSettings");
 /** Stopping saves the voice note on the phone at once (queued for the PC; no PC needed). */
 export const recordStop = (storyDate: string) => call<{ seconds: number; note_id: string; state: PhoneState }>("recordStop", { story_date: storyDate });
 /** Drops the recording in progress, or (with `noteId`) a saved note the PC does not have yet. */
@@ -192,7 +204,7 @@ export const recordCancel = (noteId?: string) => call<{ recording: boolean; stat
 export const saveNote = (storyDate: string, text: string) =>
   call<{ note_id: string; state: PhoneState }>("saveNote", { kind: "text", story_date: storyDate, text });
 /** Notes saved on the phone that the PC has not confirmed yet. */
-export interface PendingNote { note_id: string; kind: "text" | "voice" | "photo"; story_date: string; recorded_utc: string; duration_sec: number; text: string }
+export interface PendingNote { note_id: string; kind: "text" | "voice" | "photo"; story_date: string; recorded_utc: string; duration_sec: number; text: string; failed?: boolean; fail_reason?: string }
 export const pendingNotes = () => call<{ notes: PendingNote[] }>("pendingNotes").then((r) => r.notes);
 export const requestNotifications = () => call<{ notifications: boolean }>("requestNotifications");
 export const setStrings = (strings: Record<string, string>) => call<{ ok: boolean }>("setStrings", { strings });
@@ -222,9 +234,25 @@ export const errText = (e: unknown) => tmsg(String(e ?? ""));
 export const unreachable = (raw: string | null | undefined) => /not reachable|phone\.err\.unreachable/i.test(raw ?? "");
 
 /** docs/NOTES_FORMAT.md §3: a note made outside an episode belongs to the current
- *  story day (local time minus the 04:00 day start): 01:30 on the 28th -> the 27th. */
-export function defaultNoteDay(now = new Date()): string {
-  return localDate(new Date(now.getTime() - 4 * 3600 * 1000));
+ *  story day (local time minus the PC's day start, 04:00 unless changed there): 01:30 on the 28th -> the 27th. */
+export function defaultNoteDay(now = new Date(), dayStart = "04:00"): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(dayStart.trim());
+  const min = m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : 240;
+  return localDate(new Date(now.getTime() - min * 60 * 1000));
+}
+
+/** The day before (YYYY-MM-DD). */
+export function dayBefore(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return localDate(new Date(y, m - 1, d - 1));
+}
+
+/** A real calendar day (2026-13-45 and 2026-02-30 are not). */
+export function validDay(day: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return false;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
 }
 
 export function localDate(d: Date): string {
@@ -251,7 +279,7 @@ async function demoFile<T>(name: string): Promise<T | null> {
   return f ? ((await f()).default as T) : null;
 }
 
-const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolean; todoPending: number } = {
+const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolean; todoPending: number; recStart?: number; recDay?: string } = {
   paired: previewPaired,
   pc_name: previewPaired ? "DESKTOP-PS" : null,
   pc_address: previewPaired ? "192.168.1.20:47823" : null,
@@ -277,13 +305,17 @@ const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolea
   pause_until_ms: null,
   pc_pause: null,
   pc_pause_supported: previewPaired ? true : null,
-  notes: [],
+  day_start: "04:00",
+  // `?failed` previews a note the PC refused
+  notes: typeof location !== "undefined" && new URLSearchParams(location.search).has("failed")
+    ? [{ note_id: "f1", kind: "voice", story_date: "2026-11-29", recorded_utc: "2026-11-29T11:02:00Z", duration_sec: 83, text: "", failed: true, fail_reason: "empty audio" }]
+    : [],
   todoPending: 0,
 };
 
 async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const st = () => {
-    const { notes: _n, shared: _s, launched: _l, todoPending: _p, ...s } = mock;
+    const { notes: _n, shared: _s, launched: _l, todoPending: _p, recStart: _r, recDay: _d, ...s } = mock;
     return structuredClone(s) as PhoneState;
   };
   const demo = async () => (await import("../../../app/src/test/fixture-episode.json")).default as unknown as Episode;
@@ -424,15 +456,27 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       mock.usage_access = true;
       return { opened: true } as T;
     case "recordStart":
-      mock.recording = true;
-      return { recording: true } as T;
+      if (mock.microphone === "denied") throw new Error("i18n:phone.err.no_mic");
+      if (!mock.recording) Object.assign(mock, { recording: true, recStart: Date.now() - (previewRecMs ?? 0), recDay: String(args.story_date ?? "") });
+      return fake<T>("recordStatus", {});
+    case "recordStatus":
+      return { recording: mock.recording, elapsed_ms: mock.recording ? Date.now() - (mock.recStart ?? Date.now()) : 0, max_ms: 600000, day: mock.recDay ?? null, saved: null } as T;
+    case "retryNote": {
+      const n = (mock.notes as { note_id: string; failed?: boolean }[]).find((x) => x.note_id === args.note_id);
+      if (n) n.failed = false;
+      return { state: st() } as T;
+    }
+    case "openAppSettings":
+      mock.microphone = "granted";
+      return { opened: true } as T;
     case "recordStop":
+      if (!mock.recording) throw new Error("i18n:phone.err.nothing_recorded");
       mock.recording = false;
       mock.notes.push({ note_id: `v${mock.notes.length}`, kind: "voice", story_date: args.story_date, recorded_utc: new Date().toISOString(), duration_sec: 12, text: "" });
       mock.queued_notes++;
       return { seconds: 12, note_id: `v${mock.notes.length - 1}`, state: st() } as T;
     case "recordCancel": {
-      mock.recording = false;
+      if (!args.note_id) mock.recording = false;
       const i = (mock.notes as { note_id: string }[]).findIndex((n) => n.note_id === args.note_id);
       if (i >= 0) { mock.notes.splice(i, 1); mock.queued_notes--; }
       return { recording: false, state: st() } as T;
@@ -484,4 +528,9 @@ async function fakeStats(name: string, args: Record<string, unknown>): Promise<u
   const generated = new Date(Date.now() - 25 * 60000).toISOString();
   return { index: { v: 1, generated_utc: generated, today, language: "en", pages }, synced_ms: Date.now() - 12 * 60000 };
 }
+// `?recording` previews a recording that has been running for 83 s (screenshots of the pill and the screen)
+const previewRecMs = typeof location !== "undefined" && new URLSearchParams(location.search).has("recording") ? 83_000 : null;
+if (previewRecMs !== null) Object.assign(mock, { recording: true, recStart: Date.now() - previewRecMs });
+// `?nomic` previews the microphone after "Don't allow"
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("nomic")) mock.microphone = "denied";
 const previewStatsNone = typeof location !== "undefined" && new URLSearchParams(location.search).has("nostats");

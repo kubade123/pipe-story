@@ -156,6 +156,9 @@ jobs:
     if: needs.plan.outputs.android == 'true' && needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      # these APKs are for the emulator tests: TestHooks can be turned on with adb (the published APK, release.yml, cannot)
+      PIPESTORY_TEST_HOOKS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
