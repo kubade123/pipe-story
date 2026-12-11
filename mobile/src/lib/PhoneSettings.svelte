@@ -100,6 +100,7 @@
   <ul class="collected hint" data-testid="collected">
     <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")} {t("phone.settings.music_collected")}</li>
     <li><b>{t("phone.settings.never")}</b> {t("phone.settings.never_text")}</li>
+    <li>{t("phone.settings.moments_collected")}</li>
     <li>{t("phone.settings.mic_camera")}</li>
     <li>{t("phone.settings.only_pc")}</li>
   </ul>

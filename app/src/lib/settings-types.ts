@@ -78,6 +78,8 @@ export interface SettingsValues {
   music?: MusicValues;
   /** weekly boss fight */
   boss?: { enabled: boolean };
+  /** moments of the day: on/off and the apps never to make a moment from */
+  moments?: { enabled: boolean; never_apps: string[] };
   [k: string]: unknown;
 }
 

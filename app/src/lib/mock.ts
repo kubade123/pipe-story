@@ -28,6 +28,7 @@ const defaults: SettingsValues = {
   screenshots: { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 },
   modes: { show_balance: true, learning_domains: [] },
   boss: { enabled: true },
+  moments: { enabled: true, never_apps: [] },
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
 const notes: Record<string, unknown>[] = [];
@@ -269,6 +270,7 @@ export const mock = {
     else if (cmd === "lookback" && sub === "summary")
       data = { kind: args[2].slice(2), key: args[3], label: args[3], from: "", to: "", title: "The Week the Tabs Lost", arc: "A demo recap.", writer: "template",
         episode_count: 2, screen_time: "9h", episodes: [], best_focus: null, biggest_comeback: null, recurring_cast: [], proud_moments: [] };
+    else if (cmd === "moments" && sub === "set") data = { ok: true };
     else if (cmd === "star") {
       if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
       data = { ok: true };

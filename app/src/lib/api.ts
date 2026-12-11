@@ -321,8 +321,12 @@ export const searchAll = async (query: string) => (await cli<{ query: string; re
 export const periodsList = async () => (await cli<Periods>(["lookback", "periods"])).data;
 export const shelfList = async () => (await cli<{ shelf: ShelfItem[] }>(["lookback", "shelf"])).data.shelf;
 export const summaryFor = async (kind: "week" | "month" | "year", key: string) => (await cli<Summary>(["lookback", "summary", `--${kind}`, key])).data;
+/** Stars an episode or an act; a starred act is also a moment (the answer then has the day's `moments`). */
 export const setStar = async (date: string, beat: string | null, on: boolean) =>
-  (await cli<{ ok: boolean }>(["star", "--date", date, ...(beat ? ["--beat", beat] : []), ...(on ? [] : ["--off"])])).data;
+  (await cli<{ ok: boolean; moments?: import("./types").Moment[] }>(["star", "--date", date, ...(beat ? ["--beat", beat] : []), ...(on ? [] : ["--off"])])).data;
+/** A moment's state: starred, discarded ("buang") or back to auto. Answers with the day's shown moments. */
+export const momentSet = async (id: string, state: "auto" | "starred" | "discarded") =>
+  (await cli<{ ok: boolean; message?: string; moments?: import("./types").Moment[] }>(["moments", "set", "--id", id, "--state", state])).data;
 export const exportRange = async (from: string, to: string, format: "pdf" | "md" | "json") =>
   (await cli<{ ok: boolean; path?: string; episodes?: number; pages?: number; message?: string }>(["export", "--from", from, "--to", to, "--format", format])).data;
 

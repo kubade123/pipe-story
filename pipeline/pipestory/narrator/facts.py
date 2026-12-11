@@ -66,9 +66,18 @@ class Patterns:
             self.time = re.compile(r"(?<!\d)(?<!\d:)([01]?\d|2[0-4]):([0-5]\d)(?!\d|:\d)")
             self.number = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\w]|\.\d|,\d{3})")
         half = r"(?:\s+setengah)?"
-        self.hm = re.compile(rf"(?<![\w.,])({num}){half}\s*{H}\.?(?:,?\s*(?:and\s+|dan\s+)?({num})\s*{M})?(?![\w])", re.I)
-        self.se = re.compile(r"(?<![\w-])(setengah\s+jam|sejam(?:\s+setengah)?|semenit)(?![\w])", re.I)
-        self.min = re.compile(rf"(?<![\w.,])({num})\s*{M}(?![\w])", re.I)
+        # "dua jam setengah" = 2.5 h too (not "jam setengah 3", a clock time)
+        half_after = rf"(?:\s+setengah(?!\s+(?:\d|{NUMW_ID})))?"
+        self.hm = re.compile(rf"(?<![\w.,])({num}){half}\s*{H}\.?(?:,?\s*(?:and\s+|dan\s+)?({num})\s*{M}|{half_after})(?![\w])", re.I)
+        self.se = re.compile(r"(?<![\w-])(setengah\s+jam|sejam(?:\s+setengah)?|semenit|seperempat\s+jam)(?![\w])", re.I)
+        # durations said with words and no digit: "an hour", "half an hour", "an hour and a half",
+        # "one and a half hours", "a quarter of an hour", "a couple of hours"
+        self.en_se = re.compile(
+            rf"(?<![\w-])(?:(an?\s+hour(?:\s+and\s+a\s+half)?)|(half\s+an\s+hour|an?\s+half[- ]hour|half[- ]hour)|"
+            rf"((?:a\s+)?quarter\s+(?:of\s+)?an\s+hour)|(an?\s+couple\s+(?:of\s+)?hours)|({num})\s+and\s+a\s+half\s+hours?)(?![\w])",
+            re.I,
+        )
+        self.min = re.compile(rf"(?<![\w.,])({num})\s*{M}(an)?(?![\w])", re.I)  # "sepuluh menitan" = about ten
         self.sec = re.compile(rf"(?<![\w.,])({num})\s*{S}(?![\w])", re.I)
         self.pct = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(?:%|percent\b|persen\b)", re.I)
         self.word_count = re.compile(rf"(?<![\w-])({NUMW})\s+(?:[a-z-]+\s+)?(?:{COUNT_NOUNS})\b", re.I)
@@ -223,7 +232,7 @@ def extract(text: str, lang: str = "en"):
 
     def hm(m):
         h = pt.num(m.group(1))
-        if re.search(r"setengah\s*(?:jam|j)\b", m.group(0), re.I):  # "dua setengah jam" = 2.5 h
+        if re.search(r"setengah\s*(?:jam|j)\b|(?:jam|j)\s+setengah$", m.group(0), re.I):  # "dua setengah jam" / "dua jam setengah" = 2.5 h
             h += 0.5
         if m.group(2):
             return (h * 60 + pt.num(m.group(2)), 1.0, m.group(0).strip())
@@ -234,6 +243,8 @@ def extract(text: str, lang: str = "en"):
         w = m.group(1).lower()
         if w.startswith("setengah"):
             return (30.0, 6.0, w)
+        if w.startswith("seperempat"):
+            return (15.0, 3.0, w)
         if w.startswith("sejam"):
             return (90.0, 6.0, w) if "setengah" in w else (60.0, 30.0, w)
         return (1.0, 1.0, w)
@@ -252,9 +263,22 @@ def extract(text: str, lang: str = "en"):
 
         return go
 
-    durs = eat(pt.hm, with_lean(hm))
+    def en_se(m):
+        raw = m.group(0).strip()
+        if m.group(1):
+            return (90.0, 6.0, raw) if "half" in m.group(1).lower() else (60.0, 30.0, raw)
+        if m.group(2):
+            return (30.0, 6.0, raw)
+        if m.group(3):
+            return (15.0, 3.0, raw)
+        if m.group(4):
+            return (120.0, 30.0, raw)
+        return ((pt.num(m.group(5)) + 0.5) * 60, 6.0, raw)
+
+    durs = eat(pt.en_se, with_lean(en_se))
+    durs += eat(pt.hm, with_lean(hm))
     durs += eat(pt.se, with_lean(se))
-    durs += eat(pt.min, with_lean(lambda m: (pt.num(m.group(1)), 1.0, m.group(0).strip())))
+    durs += eat(pt.min, with_lean(lambda m: (pt.num(m.group(1)), 5.0 if m.group(2) else 1.0, m.group(0).strip())))
     durs += eat(pt.sec, with_lean(lambda m: (pt.num(m.group(1)) / 60.0, 1.0, m.group(0).strip())))
     pcts = eat(pt.pct, lambda m: (pt.num(m.group(1)), m.group(0).strip()))
     counts = eat(pt.word_count, lambda m: (int(_num(m.group(1))), m.group(0).strip()))

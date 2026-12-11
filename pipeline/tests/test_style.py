@@ -64,7 +64,7 @@ def test_episode_uses_the_style_but_never_stores_it(home):
     assert run(home, D, log=lambda *a: None) == 0
     doc = json.loads((home / "episodes" / f"{D}.json").read_text(encoding="utf-8"))
     assert doc["prompt_version"].endswith("+gue-lo+style")
-    payload = next((home / "logs" / "prompts" / str(D)).glob("*-payload.json")).read_text(encoding="utf-8")
+    payload = next(p for p in (home / "logs" / "prompts" / str(D)).glob("*-payload.json") if "-mode-" not in p.name).read_text(encoding="utf-8")
     assert "<<<STYLE" in payload  # what a cloud storyteller would receive is in the approved payload
     for f in [*(home / "episodes").rglob("*.json"), *(home / "stories").rglob("*.md")]:
         t = f.read_text(encoding="utf-8")

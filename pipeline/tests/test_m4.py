@@ -211,9 +211,11 @@ def test_note_texts_in_the_prompt_are_scrubbed(sim_home):
 
     simulate(sim_home, "privacy-trap", D, 1)
     run(sim_home, D, force=True, log=lambda *a: None, chrome_dir=chrome_dir(sim_home), ep_opts={"toast": False})
-    payload = next((sim_home / "logs" / "prompts" / D.isoformat()).glob("*-payload.json")).read_text(encoding="utf-8")
+    logs = (sim_home / "logs" / "prompts" / D.isoformat()).glob("*-payload.json")
+    payloads = {p.name: p.read_text(encoding="utf-8") for p in logs}
+    payload = next(v for k, v in payloads.items() if "-mode-" not in k)  # the episode's (the moments' is checked below too)
     assert "notes_today" in payload and "rotate them" in payload  # the note reached the narrator ...
-    assert find_secrets({"payload": payload}, PRIVACY_SECRETS) == []  # ... without any secret
+    assert find_secrets(payloads, PRIVACY_SECRETS) == []  # ... without any secret, in any request
 
 
 def test_audio_retention_keeps_transcripts(sim_home):

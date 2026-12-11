@@ -9,14 +9,15 @@
   import TodoCard from "./TodoCard.svelte";
   import BetYesterday from "./BetYesterday.svelte";
   import Icon from "./Icon.svelte";
-  import { agoToday, buildStatus, onAppEvent, onThisDay, runJob, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
+  import { agoToday, buildStatus, getEpisode, onAppEvent, onThisDay, runJob, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
+  import Moments from "./Moments.svelte";
   import { onMount } from "svelte";
   import type { BuildFailure } from "./settings-types";
   import { eid, episodesWith, highlight, searchEpisodes, weekBars } from "./feed";
   import { fmtDate, t } from "./i18n.svelte";
   import { episodeStarred, library, saveEpisode, starEpisode, starredDates } from "./library.svelte";
   import { roleLabel, shortDate } from "./text";
-  import type { IndexEntry } from "./types";
+  import type { IndexEntry, Moment } from "./types";
 
   type Kind = "home" | "library" | "cast" | "search";
   let {
@@ -106,6 +107,16 @@
     onThisDay(d).then((r) => (earlier = r.episodes)).catch(() => null);
   });
 
+  // "Moment of the day": the newest day's moments (read from its episode file)
+  let dayMoments: { date: string; lang: string; moments: Moment[] } | null = $state(null);
+  let momentsFor = "";
+  $effect(() => {
+    const d = index[0]?.story_date;
+    if (kind !== "home" || !d || d === momentsFor) return;
+    momentsFor = d;
+    Promise.resolve().then(() => getEpisode(d)).then((ep) => (dayMoments = { date: d, lang: ep.language ?? "en", moments: ep.moments ?? [] })).catch(() => (dayMoments = null));
+  });
+
   // "a month / a year ago today" cards on Home, only when such an episode exists
   $effect(() => {
     if (kind !== "home") return;
@@ -159,6 +170,10 @@
         {#if retryError}<p>{retryError}</p>{/if}
         <button type="button" class="btn primary" data-action="build-retry" disabled={retrying} onclick={tryAgain}>{retrying ? t("ui.health.try_again_busy") : t("ui.health.try_again")}</button>
       </section>
+    {/if}
+    {#if kind === "home" && dayMoments}
+      {#key dayMoments.date}<Moments moments={dayMoments.moments} date={dayMoments.date} lang={dayMoments.lang} compact {onopen}
+        onchange={(m) => { if (dayMoments) dayMoments = { ...dayMoments, moments: m }; }} />{/key}
     {/if}
     {#if kind === "home"}<ResumeCard />{/if}
     {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}

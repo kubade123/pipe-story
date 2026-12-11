@@ -56,6 +56,12 @@ def build_new(home: Path, now_utc: datetime | None = None, voice: str | None = N
         except EpisodeError as e:
             return base | {"ok": False, "action": "failed", "message": str(e)}
         doc = res.doc
+        try:  # today's moments so far (words only when they changed)
+            from .moments import build_day  # noqa: PLC0415
+
+            build_day(home, d, con=con, log=log)
+        except Exception as e:  # noqa: BLE001 - the episode is built either way
+            log(f"moments skipped: {type(e).__name__}: {e}")
         return base | {"action": "built", "id": doc["episode_id"], "part": part, "episode_no": doc["episode_no"], "title": doc["title"],
                        "window": w.label(cfg), "validation_status": doc["validation_status"]} | info
     finally:
