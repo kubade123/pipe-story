@@ -334,3 +334,62 @@ def test_a_short_scene_inside_a_long_one_is_kept():
     long_ = {"kind": "comeback", "score": 70, "start_utc": at("17:00"), "end_utc": at("02:00", 1), "start": "17:00", "end": "02:00"}
     late = {"kind": "late_night", "score": 60, "start_utc": at("23:30"), "end_utc": at("00:30", 1), "start": "23:30", "end": "00:30"}
     assert [g["kind"] for g in moments.pick([long_, late])] == ["comeback", "late_night"]
+
+
+# ------------------------------------------- register, language, number words ---
+
+
+def _w(m, title, caption):
+    return {"moments": [{"moment_id": m["moment_id"], "title": title, "caption": caption}]}
+
+
+def test_indonesian_words_use_the_episode_register():
+    i, m = inp("id")
+    i["register"] = "gue-lo"
+    assert moments.check_words(_w(m, "Akhirnya push", "Jam 10:35 lo push, kelar."), i) == []
+    errs = moments.check_words(_w(m, "Akhirnya push", "Jam 10:35 kamu push, kelar."), i)
+    assert any("kamu" in e for e in errs)
+    # the owner's own quoted words keep their pronouns
+    assert moments.check_words(_w(m, "Janji", 'Jam 10:35 lo bilang "aku push dulu".'), i) == []
+    i["register"] = "aku-kamu"
+    assert any("mixes registers" in e for e in moments.check_words(_w(m, "Gue bangga", "Push jam 10:35."), i))
+
+
+def test_the_template_follows_the_register_and_keeps_quotes():
+    m = {"moment_id": f"{D}-funny-2110", "kind": "funny", "start": "21:10", "end": "02:41",
+         "facts": {"pattern": "sleep_promise", "said": "aku mau tidur cepet", "said_at": "21:10", "still_active_at": "02:41"}}
+    gl = moments.template_words(m, "id", "gue-lo")
+    assert "lo bilang" in gl["caption"] and '"aku mau tidur cepet"' in gl["caption"] and "kamu" not in gl["caption"]
+    ak = moments.template_words(m, "id", "aku-kamu")
+    assert "kamu bilang" in ak["caption"]
+    i = moments.words_input(CFG, D, [m], "roast", "id", "gue-lo")
+    assert moments.check_words({"moments": [{"moment_id": m["moment_id"], **gl}]}, i) == []
+    assert moments.fake(i)["moments"][0]["caption"] == gl["caption"]
+
+
+@pytest.mark.parametrize("lang,ok,bad", [
+    ("en", "An hour and a half of focus, push at 10:35.", "Two and a half hours of focus, push at 10:35."),
+    ("en", "Two hours of focus, push at 10:35.", "Half an hour of focus, push at 10:35."),
+    ("en", "A couple of hours in VS Code, push at 10:35.", "A quarter of an hour, then a push at 10:35."),
+    ("id", "Sejam setengah fokus, push jam 10.35.", "Dua jam setengah fokus, push jam 10.35."),
+    ("id", "Satu setengah jam fokus, push jam 10.35.", "Setengah jam fokus, push jam 10.35."),
+    ("id", "Dua jam-an fokus, push jam 10.35.", "Seperempat jam fokus, push jam 10.35."),
+    ("id", "Sembilan puluh menitan fokus, push jam 10.35.", "Empat puluh menitan fokus, push jam 10.35."),
+])
+def test_durations_in_words_are_checked_like_digits(lang, ok, bad):
+    i, m = inp(lang)  # 1h 30m of focus
+    assert moments.check_words(_w(m, "Push", ok), i) == [], ok
+    assert any("duration" in e for e in moments.check_words(_w(m, "Push", bad), i)), bad
+
+
+def test_a_built_day_follows_its_episode_language_and_register(built):
+    toml = Paths(built).home / "pipestory.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + '\n[narrator]\nid_register = "gue-lo"\n', encoding="utf-8")
+    for p in Paths(built).episodes.glob(f"{D}*.json"):  # the episode was told in Indonesian
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        p.write_text(json.dumps(doc | {"language": "id", "voice": "roast"}), encoding="utf-8")
+    ms = moments.build_day(built, D, force=True, log=lambda *a: None)["moments"]
+    assert ms and all(m["language"] == "id" and m["register"] == "gue-lo" for m in ms)
+    from pipestory.narrator.facts import R_NOT_GUE_LO, R_QUOTED
+
+    assert not [m for m in ms if R_NOT_GUE_LO.search(R_QUOTED.sub(" ", m["title"] + " " + m["caption"]))]

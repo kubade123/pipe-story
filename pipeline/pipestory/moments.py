@@ -631,10 +631,27 @@ WORDS_SCHEMA = {
 R_HARSH = re.compile(r"\b(anjing|bangsat|bajingan|kontol|memek|ngentot|goblok|tolol|bego|idiot|stupid|fuck\w*|shit\w*|bitch|asshole|bodoh|babi)\b", re.I)
 
 
-def words_input(cfg: Config, d: date, picked: list[dict], voice: str, lang: str) -> dict:
+def voice_lang_register(home: Path, cfg: Config, d: date, docs: list[dict] | None = None) -> tuple[str, str, str | None]:
+    """The day's storyteller, language and Indonesian register: the same as the day's episode
+    (its document's language; the register the episode engine picks), so a moment never
+    talks differently from the episode it sits on."""
+    from .modes.common import language, voice_of_day  # noqa: PLC0415
+    from .narrator.engine import episode_register, owner_style  # noqa: PLC0415
+
+    docs = _docs(home, d) if docs is None else docs
+    voice = next((str(doc["voice"]) for doc in docs if doc.get("voice")), None) or voice_of_day(home, cfg, d)
+    lang = next((str(doc["language"]) for doc in docs if doc.get("language")), None) or language(cfg)
+    try:
+        st = owner_style(home, cfg, voice, lang)
+    except Exception:  # noqa: BLE001 - no style sample is fine
+        st = None
+    return voice, lang, episode_register(cfg, home, voice, lang, st)
+
+
+def words_input(cfg: Config, d: date, picked: list[dict], voice: str, lang: str, reg: str | None = None) -> dict:
     prof = cfg.profile or {}
     return {
-        "mode": "moments", "story_date": d.isoformat(), "voice": voice, "language": lang,
+        "mode": "moments", "story_date": d.isoformat(), "voice": voice, "language": lang, **({"register": reg} if reg else {}),
         "profile": {"avoid_topics": [w for w in (prof.get("avoid_topics") or []) if isinstance(w, str)]},
         "moments": [{"moment_id": m["moment_id"], "kind": m["kind"], "start": m["start"], "end": m["end"], "facts": m["facts"]} for m in picked],
     }
@@ -642,6 +659,7 @@ def words_input(cfg: Config, d: date, picked: list[dict], voice: str, lang: str)
 
 def check_words(words: dict, inp: dict) -> list[str]:
     from .modes.common import id_errors, text_errors  # noqa: PLC0415
+    from .narrator.facts import register_errors  # noqa: PLC0415
 
     items = words.get("moments") or []
     ids = {m["moment_id"] for m in inp["moments"]}
@@ -649,6 +667,7 @@ def check_words(words: dict, inp: dict) -> list[str]:
     if len({i.get("moment_id") for i in items}) < len(ids):
         errs.append(f"write every moment: {sorted(ids)}")
     errs += text_errors(words, inp)
+    errs += register_errors({"moments": [{"title": it.get("title") or "", "caption": it.get("caption") or ""} for it in items]}, inp)
     for i, it in enumerate(items):
         for k in ("title", "caption"):
             if R_HARSH.search(it.get(k) or ""):
@@ -656,8 +675,9 @@ def check_words(words: dict, inp: dict) -> list[str]:
     return errs
 
 
-def template_words(m: dict, lang: str) -> dict:
-    """Built-in words for one moment (story.moments.<pattern>), from its facts only."""
+def template_words(m: dict, lang: str, reg: str | None = None) -> dict:
+    """Built-in words for one moment (story.moments.<pattern>), from its facts only, in the
+    episode's register (the Indonesian text is aku/kamu; gue/lo through the episode's conversion)."""
     f = dict(m["facts"])
     pat = f.get("pattern", m["kind"])
     params = {k: (", ".join(v) if isinstance(v, list) else v) for k, v in f.items() if v is not None}
@@ -671,28 +691,34 @@ def template_words(m: dict, lang: str) -> dict:
     if title.startswith("story.moments") or "{" in title + caption:  # a pattern without words: the kind's generic ones
         title = i18n.t(f"story.moments.kind.{m['kind']}", lang)
         caption = i18n.t("story.moments.t.generic.caption", lang, start=m["start"], end=m["end"])
-    return {"title": title[:60], "caption": caption[:240]}
+    out = {"title": title[:60], "caption": caption[:240]}
+    if lang == "id" and reg == "gue-lo":
+        from .narrator.template import to_gue_lo  # noqa: PLC0415
+
+        # the owner's quoted words stay exactly as said
+        out = {k: "".join(x if i % 2 else to_gue_lo(x) for i, x in enumerate(re.split(r'("[^"]*")', v))) for k, v in out.items()}
+    return out
 
 
-def write_words(home: Path, cfg: Config, d: date, picked: list[dict], voice: str, lang: str, log) -> tuple[dict[str, dict], dict]:
+def write_words(home: Path, cfg: Config, d: date, picked: list[dict], voice: str, lang: str, log, reg: str | None = None) -> tuple[dict[str, dict], dict]:
     """moment_id -> {title, caption}; and how they were written (status, model)."""
     from .modes.common import write_words as ask  # noqa: PLC0415
 
     if not picked:
         return {}, {"status": "none"}
-    inp = words_input(cfg, d, picked, voice, lang)
+    inp = words_input(cfg, d, picked, voice, lang, reg)
     w = ask(Paths(home), cfg, d, "moments", inp, WORDS_SCHEMA, check_words, log=log)
     meta = {"status": w.status, "model": w.model, "provider": w.provider, "prompt_version": w.prompt_version}
     if w.fallback_reason:
         meta["fallback_reason"] = w.fallback_reason[:200]
     if w.words:
         return {it["moment_id"]: {"title": it["title"].strip(), "caption": it["caption"].strip()} for it in w.words["moments"]}, meta
-    return {m["moment_id"]: template_words(m, lang) for m in picked}, meta
+    return {m["moment_id"]: template_words(m, lang, reg) for m in picked}, meta
 
 
 def fake(inp: dict) -> dict:
     """The fake storyteller's answer (tests): the template words."""
-    return {"moments": [{"moment_id": m["moment_id"], **template_words(m, inp.get("language", "en"))} for m in inp["moments"]]}
+    return {"moments": [{"moment_id": m["moment_id"], **template_words(m, inp.get("language", "en"), inp.get("register"))} for m in inp["moments"]]}
 
 
 # ------------------------------------------------------------------ build --
@@ -718,7 +744,6 @@ def build_day(home: Path, d: date, con=None, log=print, force: bool = False) -> 
     keep the owner's stars/discards and added moments, save, and copy them into the
     day's episode documents. Returns the day file's content."""
     from . import db  # noqa: PLC0415
-    from .modes.common import language, voice_of_day  # noqa: PLC0415
 
     home = Path(home)
     cfg = Config.load(home)
@@ -738,24 +763,25 @@ def build_day(home: Path, d: date, con=None, log=print, force: bool = False) -> 
             c["moment_id"] = moment_id(d, c)
         # owner-added moments survive even if the act star is gone from the rules' view
         keep_user = [m for m in prev.get("moments", []) if m.get("added_by") == "owner" and m["moment_id"] not in {c["moment_id"] for c in starred}]
-        lang, voice = language(cfg), voice_of_day(home, cfg, d)
-        fhash = hashlib.sha256(json.dumps([[c["moment_id"], c["facts"]] for c in picked] + [voice, lang], sort_keys=True,
+        docs = _docs(home, d)
+        voice, lang, reg = voice_lang_register(home, cfg, d, docs)
+        fhash = hashlib.sha256(json.dumps([[c["moment_id"], c["facts"]] for c in picked] + [voice, lang, reg], sort_keys=True,
                                           ensure_ascii=False).encode()).hexdigest()[:16]
         if not force and prev.get("facts_hash") == fhash and all(c["moment_id"] in prev_by_id for c in picked):
             words = {c["moment_id"]: {"title": prev_by_id[c["moment_id"]]["title"], "caption": prev_by_id[c["moment_id"]]["caption"]} for c in picked}
             meta = prev.get("words_meta", {})
         else:
-            words, meta = write_words(home, cfg, d, picked, voice, lang, log)
+            words, meta = write_words(home, cfg, d, picked, voice, lang, log, reg)
         priv = Privacy(cfg)
         from . import notes as notesmod  # noqa: PLC0415
 
         notes_by_id = {n["note_id"]: n for n in notesmod.scan(home, d) if not n.get("problems")}
-        docs = _docs(home, d)
         moments = []
         for c in picked + starred:
             m = _public(c)
             m |= {"moment_id": c["moment_id"], "story_date": d.isoformat(), "episode_ids": _episode_ids(docs, c), "voice": voice, "language": lang}
-            w = words.get(c["moment_id"]) or template_words(c, lang)
+            m |= {"register": reg} if reg else {}
+            w = words.get(c["moment_id"]) or template_words(c, lang, reg)
             m |= {"title": w["title"], "caption": w["caption"], "words": "template" if c["kind"] == "starred" else meta.get("status", "template")}
             if c["kind"] == "starred":
                 m |= _act_words(docs, c.get("beat_id"), lang)
@@ -911,11 +937,11 @@ def add_from_beat(home: Path, d: date, beat_id: str) -> dict:
     beat = next((b for doc in docs for b in doc.get("beats", []) if b.get("beat_id") == beat_id), None)
     if not beat:
         return {"ok": False, "message": f"no act {beat_id} on {d}"}
-    lang = next((doc.get("language") for doc in docs if doc.get("language")), "en")
+    _, lang, reg = voice_lang_register(home, cfg, d, docs)
     c = {"kind": "starred", "start": beat.get("start") or "00:00", "end": beat.get("end") or beat.get("start") or "00:00", "score": 100,
          "facts": {"pattern": "starred_act", "beat": beat.get("type")}, "signals": ["owner_star"], "beat_id": beat_id}
     c["moment_id"] = moment_id(d, c)
-    words = _act_words(docs, beat_id, lang) or template_words(c, lang)
+    words = _act_words(docs, beat_id, lang) or template_words(c, lang, reg)
     from . import notes as notesmod  # noqa: PLC0415
 
     m = dict(c) | {"story_date": d.isoformat(), "episode_ids": [doc.get("episode_id") for doc in docs if any(b.get("beat_id") == beat_id for b in doc.get("beats", []))],

@@ -661,15 +661,15 @@
     },
     "sleep_promise": {
      "title": "Tidur cepet",
-     "caption": "Jam {said_at}: \"{said}\". Jam {still_active_at}: masih melek."
+     "caption": "Jam {said_at} kamu bilang \"{said}\". Jam {still_active_at} kamu masih melek."
     },
     "laughed": {
      "title": "Ketawa",
-     "caption": "Jam {at}: \"{said}\""
+     "caption": "Jam {at} kamu ketawa: \"{said}\""
     },
     "after_break": {
      "title": "Balik lagi",
-     "caption": "{away} ngilang, lalu {then_focus} fokus di {app} mulai {back_at}."
+     "caption": "{away} kamu ngilang, lalu {then_focus} fokus di {app} mulai {back_at}."
     },
     "after_rabbit_hole": {
      "title": "Keluar dari lubang",
@@ -697,11 +697,11 @@
     },
     "rabbit_hole": {
      "title": "Masuk lubang kelinci",
-     "caption": "{pages} halaman di {sites} situs dalam {duration}. Cuma lihat bentar, katanya."
+     "caption": "{pages} halaman di {sites} situs dalam {duration}. Katamu cuma lihat bentar."
     },
     "longest_focus": {
      "title": "Lagi di zona",
-     "caption": "{focus} fokus di {app}, paling lama hari ini."
+     "caption": "{focus} kamu fokus di {app}, paling lama hari ini."
     }
    }
   }
