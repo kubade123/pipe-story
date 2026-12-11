@@ -2,12 +2,11 @@
   // "Prediksi kemarin": how yesterday's prediction did against the data (kebukti / meleset /
   // ga bisa dicek) and the running score, narrator vs you. Light on purpose: one line, no lecture.
   import { onMount } from "svelte";
-  import { tl } from "./i18n.svelte";
+  import { t } from "./i18n.svelte";
   import type { FeedbackSource, FeedbackView } from "./bets";
   import { desktopFeedback } from "./feedback";
 
-  let { date, storyLang = null, source = desktopFeedback }: { date: string; storyLang?: string | null; source?: FeedbackSource } = $props();
-  const S = $derived(tl(storyLang));
+  let { date, source = desktopFeedback }: { date: string; source?: FeedbackSource } = $props();
   let r = $state<FeedbackView | null>(null);
 
   onMount(() => {
@@ -19,16 +18,16 @@
 </script>
 
 {#if y || hasScore}
-  <aside class="bety" data-testid="bet-yesterday" aria-label={S("ui.bets.yesterday")}>
+  <aside class="bety" data-testid="bet-yesterday" aria-label={t("ui.bets.yesterday")}>
     {#if y}
-      <h3>{S("ui.bets.yesterday")}: <span class="v" data-verdict={y.verdict}>{S(`ui.bets.${y.verdict}`)}</span></h3>
+      <h3>{t("ui.bets.yesterday")}: <span class="v" data-verdict={y.verdict}>{t(`ui.bets.${y.verdict}`)}</span></h3>
       <p class="pred">{y.prediction}</p>
-      {#if y.you_right != null}<p class="you" data-testid="bet-you">{y.you_right ? S("ui.bets.you_right") : S("ui.bets.you_wrong")}</p>{/if}
+      {#if y.you_right != null}<p class="you" data-testid="bet-you">{y.you_right ? t("ui.bets.you_right") : t("ui.bets.you_wrong")}</p>{/if}
     {/if}
     {#if hasScore && sc}
       <p class="score" data-testid="bet-score">
-        <span>{S("ui.bets.score_line", { who: S("ui.bets.narrator"), hit: sc.narrator.hit, of: sc.narrator.of })}</span>
-        {#if sc.you.of > 0}<span>{S("ui.bets.score_line", { who: S("ui.bets.you"), hit: sc.you.right, of: sc.you.of })}</span>{/if}
+        <span>{t("ui.bets.score_line", { who: t("ui.bets.narrator"), hit: sc.narrator.hit, of: sc.narrator.of })}</span>
+        {#if sc.you.of > 0}<span>{t("ui.bets.score_line", { who: t("ui.bets.you"), hit: sc.you.right, of: sc.you.of })}</span>{/if}
       </p>
     {/if}
   </aside>

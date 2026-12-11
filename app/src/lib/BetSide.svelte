@@ -2,12 +2,11 @@
   // Under the prediction: take a side ("setuju / ga setuju"). Only a prediction the data can
   // settle gets the buttons; tomorrow's episode says who was right.
   import { onMount } from "svelte";
-  import { tl } from "./i18n.svelte";
+  import { t } from "./i18n.svelte";
   import type { FeedbackSource, FeedbackView, Side } from "./bets";
   import { desktopFeedback } from "./feedback";
 
-  let { date, storyLang = null, source = desktopFeedback }: { date: string; storyLang?: string | null; source?: FeedbackSource } = $props();
-  const S = $derived(tl(storyLang));
+  let { date, source = desktopFeedback }: { date: string; source?: FeedbackSource } = $props();
   let v = $state<FeedbackView | null>(null);
   const checkable = $derived(!!v?.checkable);
   const side = $derived(v?.side ?? null);
@@ -22,12 +21,12 @@
 </script>
 
 {#if checkable}
-  <div class="betside" data-testid="bet-side" role="group" aria-label={S("ui.bets.prompt")}>
-    <span class="q">{S("ui.bets.prompt")}</span>
+  <div class="betside" data-testid="bet-side" role="group" aria-label={t("ui.bets.prompt")}>
+    <span class="q">{t("ui.bets.prompt")}</span>
     {#each ["agree", "disagree"] as const as s (s)}
-      <button type="button" class="chip" class:on={side === s} aria-pressed={side === s} data-testid="bet-{s}" onclick={() => pick(s)}>{S(`ui.bets.${s}`)}</button>
+      <button type="button" class="chip" class:on={side === s} aria-pressed={side === s} data-testid="bet-{s}" onclick={() => pick(s)}>{t(`ui.bets.${s}`)}</button>
     {/each}
-    {#if v?.pending}<span class="wait" data-testid="bet-pending">{S("ui.bets.waiting")}</span>{/if}
+    {#if v?.pending}<span class="wait" data-testid="bet-pending">{t("ui.bets.waiting")}</span>{/if}
   </div>
 {/if}
 

@@ -499,14 +499,14 @@
 
     <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
     {#if !notes}<TodoYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
-    {#if !notes || feedback}<BetYesterday date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
+    {#if !notes || feedback}<BetYesterday date={episode.story_date} source={feedback} />{/if}
 
     <aside class="next" aria-label={S("ui.episode.next_label")}>
       <div class="eyebrow">{S("story.md.next")}</div>
       <h3>{episode.next_time.heading}</h3>
       <p>{episode.next_time.body}</p>
       <div class="hand">{episode.next_time.prediction}</div>
-      {#if !notes || feedback}<BetSide date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
+      {#if !notes || feedback}<BetSide date={episode.story_date} source={feedback} />{/if}
     </aside>
 
     {#if episode.learned.length}
@@ -516,7 +516,7 @@
       </aside>
     {/if}
 
-    {#if !notes || feedback}<Rating date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
+    {#if !notes || feedback}<Rating date={episode.story_date} source={feedback} />{/if}
 
     {#if prev || next}
       <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>
