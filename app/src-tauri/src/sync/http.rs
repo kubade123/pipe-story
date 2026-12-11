@@ -4,6 +4,10 @@
 use std::io::{Read, Write};
 
 pub const MAX_HEADER: usize = 16 * 1024;
+/// A body up to this size is read before the token is checked (the API then answers 401);
+/// a bigger one only with a known token, so a stranger on the LAN cannot make the PC
+/// buffer megabytes.
+pub const SMALL_BODY: usize = 16 * 1024;
 
 #[derive(Debug)]
 pub struct Request {
@@ -18,12 +22,16 @@ pub enum ReadError {
     Closed,
     Bad(&'static str),
     TooLarge,
+    /// a big body without a known token: refused before it is read
+    Unauthorized,
 }
 
-/// Reads one request. `max_body(path)` caps the body per route.
+/// Reads one request. `max_body(path)` caps the body per route; `allowed(path, bearer)`
+/// must say yes before a body bigger than [SMALL_BODY] is read.
 pub fn read_request<R: Read>(
     r: &mut R,
     max_body: impl Fn(&str) -> usize,
+    allowed: impl Fn(&str, Option<&str>) -> bool,
 ) -> Result<Request, ReadError> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
@@ -77,6 +85,9 @@ pub fn read_request<R: Read>(
     }
     if len > max_body(&path) {
         return Err(ReadError::TooLarge);
+    }
+    if len > SMALL_BODY && !allowed(&path, bearer.as_deref()) {
+        return Err(ReadError::Unauthorized);
     }
     let mut body = buf[head_end + 4..].to_vec();
     if body.len() > len {
@@ -136,7 +147,7 @@ mod tests {
     #[test]
     fn parses_a_post() {
         let raw = b"POST /v1/usage HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer abc\r\nContent-Length: 5\r\n\r\nhello";
-        let r = read_request(&mut &raw[..], |_| 100).unwrap();
+        let r = read_request(&mut &raw[..], |_| 100, |_, _| true).unwrap();
         assert_eq!(
             (
                 r.method.as_str(),
@@ -152,27 +163,42 @@ mod tests {
     fn refuses_big_or_odd_requests() {
         let raw = b"POST /v1/notes HTTP/1.1\r\nContent-Length: 500\r\n\r\n";
         assert_eq!(
-            read_request(&mut &raw[..], |_| 100).unwrap_err(),
+            read_request(&mut &raw[..], |_| 100, |_, _| true).unwrap_err(),
             ReadError::TooLarge
         );
         let raw = b"PUT / HTTP/1.1\r\n\r\n";
         assert!(matches!(
-            read_request(&mut &raw[..], |_| 100),
+            read_request(&mut &raw[..], |_| 100, |_, _| true),
             Err(ReadError::Bad(_))
         ));
         let raw = b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n";
         assert!(matches!(
-            read_request(&mut &raw[..], |_| 100),
+            read_request(&mut &raw[..], |_| 100, |_, _| true),
             Err(ReadError::Bad(_))
         ));
         let raw = b"POST / HTTP/1.1\r\nContent-Length: 9\r\n\r\nshort";
         assert!(matches!(
-            read_request(&mut &raw[..], |_| 100),
+            read_request(&mut &raw[..], |_| 100, |_, _| true),
             Err(ReadError::Bad(_))
         ));
+        // a big body is read only with a known token
+        let raw = format!(
+            "POST /v1/notes HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+            SMALL_BODY + 1
+        );
+        assert_eq!(
+            read_request(&mut raw.as_bytes(), |_| 1 << 20, |_, b| b == Some("good")).unwrap_err(),
+            ReadError::Unauthorized
+        );
+        let raw = format!(
+            "POST /v1/notes HTTP/1.1\r\nAuthorization: Bearer good\r\nContent-Length: {}\r\n\r\n{}",
+            SMALL_BODY + 1,
+            "a".repeat(SMALL_BODY + 1)
+        );
+        assert!(read_request(&mut raw.as_bytes(), |_| 1 << 20, |_, b| b == Some("good")).is_ok());
         let big = vec![b'a'; MAX_HEADER + 10];
         assert_eq!(
-            read_request(&mut &big[..], |_| 100).unwrap_err(),
+            read_request(&mut &big[..], |_| 100, |_, _| true).unwrap_err(),
             ReadError::TooLarge
         );
     }

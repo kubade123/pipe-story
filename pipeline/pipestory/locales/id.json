@@ -2279,7 +2279,17 @@
     "one": "{count} catatan menunggu PC-mu",
     "other": "{count} catatan menunggu PC-mu"
    },
-   "save_text": "Simpan catatan teks"
+   "save_text": "Simpan catatan teks",
+   "today": "Hari ini",
+   "yesterday": "Kemarin",
+   "failed": "Gagal dikirim",
+   "failed_hint": "PC-mu menolak catatan ini. Coba lagi, atau hapus aja.",
+   "retry": "Coba lagi",
+   "delete": "Hapus",
+   "rec_pill": "Lagi rekam {elapsed}",
+   "rec_keeps": "Rekaman tetap jalan walau kamu pindah layar atau layar mati.",
+   "app_settings": "Buka pengaturan app",
+   "mic_settings_hint": "Nyalakan Mikrofon di bagian Izin, lalu balik ke sini."
   },
   "pair": {
    "title": "Pasangkan dengan PC-mu",
@@ -2399,7 +2409,8 @@
    "record_first": "Rekam catatan dulu.",
    "empty_note": "Catatannya kosong.",
    "no_camera": "Kamera hanya tersedia di aplikasi Android.",
-   "stats_missing": "Statistik itu belum ada di HP ini. Sinkronkan dulu."
+   "stats_missing": "Statistik itu belum ada di HP ini. Sinkronkan dulu.",
+   "storage_full": "Memori HP penuh. Kosongkan sedikit ruang, lalu coba lagi."
   },
   "library_hint": "Episode yang kamu beri bintang di PC (episodenya atau salah satu babaknya).",
   "drawer": {
@@ -2503,7 +2514,11 @@
     "widget_write": "Tulis note",
     "fb_saved": "Note tersimpan",
     "fb_queued": "Tersimpan di HP. Dikirim ke PC pas PC nyala.",
-    "fb_uploaded": "Terkirim ke PC lo"
+    "fb_uploaded": "Terkirim ke PC lo",
+    "rec_channel": "Rekam catatan",
+    "rec_title": "Lagi rekam note",
+    "rec_text": "Ketuk untuk buka. Hentikan untuk simpan di HP.",
+    "rec_stop": "Hentikan"
    }
   }
  },

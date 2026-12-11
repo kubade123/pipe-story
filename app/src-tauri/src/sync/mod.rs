@@ -430,7 +430,9 @@ fn serve(stream: TcpStream, ip: IpAddr, tls: Arc<rustls::ServerConfig>, sh: &Sha
         return;
     };
     let mut s = rustls::StreamOwned::new(conn, stream);
-    let (code, body) = match http::read_request(&mut s, api::max_body) {
+    let allowed =
+        |path: &str, bearer: Option<&str>| path == "/v1/pair" || api::authorized(sh, bearer);
+    let (code, body) = match http::read_request(&mut s, api::max_body, allowed) {
         Ok(req) => {
             let r = api::handle(sh, ip, &req);
             sh.saw(
@@ -454,6 +456,16 @@ fn serve(stream: TcpStream, ip: IpAddr, tls: Arc<rustls::ServerConfig>, sh: &Sha
             return;
         }
         Err(http::ReadError::TooLarge) => (413, json!({ "error": "request too large" })),
+        Err(http::ReadError::Unauthorized) => {
+            sh.saw(
+                ip,
+                "a big request without a known token: refused before reading it",
+            );
+            (
+                401,
+                json!({ "error": "This phone is not paired with this PC (or was unpaired). Pair again." }),
+            )
+        }
         Err(http::ReadError::Bad(m)) => (400, json!({ "error": m })),
     };
     let _ = http::write_response(&mut s, code, body.to_string().as_bytes());

@@ -2282,7 +2282,17 @@
     "one": "{count} note waiting for your PC",
     "other": "{count} notes waiting for your PC"
    },
-   "save_text": "Save text note"
+   "save_text": "Save text note",
+   "today": "Today",
+   "yesterday": "Yesterday",
+   "failed": "Could not send",
+   "failed_hint": "Your PC refused this note. Try again, or delete it.",
+   "retry": "Try again",
+   "delete": "Delete",
+   "rec_pill": "Recording {elapsed}",
+   "rec_keeps": "Recording keeps going if you switch screens or the screen turns off.",
+   "app_settings": "Open app settings",
+   "mic_settings_hint": "Turn on Microphone under Permissions, then come back."
   },
   "pair": {
    "title": "Pair with your PC",
@@ -2404,7 +2414,8 @@
    "record_first": "Record a note first.",
    "empty_note": "The note is empty.",
    "no_camera": "The camera is only available in the Android app.",
-   "stats_missing": "Those stats are not on this phone yet. Sync first."
+   "stats_missing": "Those stats are not on this phone yet. Sync first.",
+   "storage_full": "Phone storage is full. Free some space, then try again."
   },
   "library_hint": "Episodes you starred on your PC (the episode or one of its acts).",
   "drawer": {
@@ -2509,7 +2520,11 @@
     "widget_write": "Write note",
     "fb_saved": "Note saved",
     "fb_queued": "Saved on your phone. It goes to the PC when it is on.",
-    "fb_uploaded": "Sent to your PC"
+    "fb_uploaded": "Sent to your PC",
+    "rec_channel": "Recording a note",
+    "rec_title": "Recording a note",
+    "rec_text": "Tap to open. Stop saves it on your phone.",
+    "rec_stop": "Stop"
    }
   }
  },

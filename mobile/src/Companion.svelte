@@ -21,6 +21,7 @@
   import ShareSheet from "./lib/ShareSheet.svelte";
   import PhoneTodos from "./lib/PhoneTodos.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
+  import { mmss, pollRec, rec } from "./lib/rec.svelte";
   import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, takeLaunch, type SharedItem, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { fmtWhen, t } from "$shared/i18n.svelte";
   import { roleLabel } from "$shared/text";
@@ -70,7 +71,8 @@
     try {
       const r = await takeLaunch();
       if (r.share && !shareItem) shareItem = r.share;
-      if (r.note) { noteAuto = r.note; launchN++; go("note"); }
+      // "open": the recording notification was tapped (the recording goes on; nothing starts)
+      if (r.note) { noteAuto = r.note === "open" ? null : r.note; launchN++; go("note"); }
     } catch {
       /* nothing was shared */
     }
@@ -116,9 +118,10 @@
   onMount(() => {
     applyLanguage();
     refresh().then(openToday);
+    void pollRec();
     refreshPhoneUpdate(true);
     // back from the Usage Access (or Install unknown apps) settings page: show the new state
-    const onVis = () => { if (document.visibilityState === "visible") { refresh().then(openToday); refreshPhoneUpdate(); } };
+    const onVis = () => { if (document.visibilityState === "visible") { refresh().then(openToday); void pollRec(); refreshPhoneUpdate(); } };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") drawer = false; };
     document.addEventListener("visibilitychange", onVis);
     addEventListener("keydown", onKey);
@@ -233,6 +236,12 @@
 
   {#if shareItem}<ShareSheet item={shareItem} onstate={(s) => (st = s)} onclose={() => (shareItem = null)} />{/if}
 
+  {#if rec.recording && (tab !== "note" || reading)}
+    <!-- B1: the recording goes on on another screen; this leads back to it -->
+    <button type="button" class="recpill" class:up={reading} data-testid="rec-pill" onclick={() => go("note")}>
+      <span class="recdot" aria-hidden="true"></span>{t("phone.note.rec_pill", { elapsed: mmss(rec.elapsedMs / 1000) })}
+    </button>
+  {/if}
   <nav class="tabbar" aria-label={t("ui.app.sections")}>
     {#each BOTTOM as x (x.id)}
       <button type="button" data-tab={x.id} class:rec={x.id === "note"} aria-current={tab === x.id && !reading}
@@ -247,4 +256,8 @@
   .pausebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 16px 0; padding: 8px 12px; border: 1px solid var(--rule-2);
     background: var(--accent-soft); border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
   .pausebar span { flex: 1 1 180px; min-width: 0; }
+  .recpill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(68px + var(--nav-inset)); z-index: 21; display: flex; align-items: center;
+    min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--a-3); background: var(--paper); color: var(--ink);
+    font-size: 14px; font-weight: 600; box-shadow: var(--pop); white-space: nowrap; }
+  .recpill.up { bottom: calc(136px + var(--nav-inset)); } /* above the reader's "Add a note" bar */
 </style>

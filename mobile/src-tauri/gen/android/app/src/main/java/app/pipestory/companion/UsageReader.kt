@@ -23,7 +23,7 @@ data class Session(val pkg: String, val label: String?, val start: Long, val end
 object UsageReader {
   private const val MIN_MS = 5_000L
   private const val MERGE_GAP_MS = 2_000L
-  private const val MAX_BACK_MS = 3L * 24 * 3600 * 1000
+  private const val MAX_BACK_MS = 7L * 24 * 3600 * 1000
 
   fun hasAccess(context: Context): Boolean {
     val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager

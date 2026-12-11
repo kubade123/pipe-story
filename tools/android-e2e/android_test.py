@@ -304,6 +304,71 @@ class Run:
         print(f"  sync with the new PC again: {r}", flush=True)
         self.expect(not r.get("error") and (self.home / "icons" / "phone" / f"{pick}.png").exists(), f"{pick}'s icon arrives once the PC knows icons")
 
+    def voice_notes(self, day: str) -> None:
+        p = self.page
+        adb("shell", "pm", "grant", PKG, "android.permission.RECORD_AUDIO", check=False)
+        adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
+        p.tap("[data-tab=note]")
+        self.screen("note")
+        self.expect(p.eval("document.querySelector('#noteday').type") == "date", "the note day is a date picker")
+        self.shot("id-note-day-picker", self.has("Catatan ini tentang hari apa?", "Hari ini", "Kemarin"))
+        p.tap("[data-action=record]")
+        p.wait("!!document.querySelector('[data-testid=recording]') || !!document.querySelector('[role=alert]')", "the recording to start", 20)
+        alert = p.eval("document.querySelector('[role=alert]')?.innerText || ''")
+        if alert:
+            # the emulator has no microphone (-noaudio): the rest needs one
+            print(f"  recording did not start on this emulator: {alert}", flush=True)
+            self.shot("id-note-no-mic", [alert[:120]])
+        else:
+            time.sleep(3)
+            dump = adb("shell", "dumpsys", "activity", "services", f"{PKG}/.RecordService", check=False)
+            self.expect("RecordService" in dump and "isForeground=true" in dump, "the recording runs in a foreground service")
+            print("  " + "\n  ".join(l.strip() for l in dump.splitlines() if re.search(r"isForeground|[Tt]ype", l)), flush=True)
+            # dumpsys prints the type as a hex mask (microphone = 0x80) or by name, depending on the version
+            m = re.search(r"(?i)(?:foregroundServiceType|types?)=(?:0x)?([0-9a-f]{2,8})\b", dump)
+            if m:
+                self.expect(int(m.group(1), 16) & 0x80, f"of type microphone ({m.group(0)})")
+            else:
+                print("  (dumpsys shows no service type on this Android version; the manifest declares microphone)", flush=True)
+            adb("shell", "cmd", "statusbar", "expand-notifications", check=False)
+            time.sleep(2)
+            notif = adb("shell", "dumpsys", "notification", "--noredact", check=False)
+            self.shot("id-recording-notification", [self.expect("Lagi rekam note" in notif, "the notification says Lagi rekam note (the UI's language)")])
+            adb("shell", "cmd", "statusbar", "collapse", check=False)
+            time.sleep(1)
+            # B1: leaving the Note tab keeps the recording; the pill leads back
+            p.tap("[data-tab=episodes]")
+            p.wait("!!document.querySelector('[data-testid=rec-pill]')", "the recording pill")
+            self.shot("id-recording-pill", self.has("Lagi rekam"))
+            self.expect(p.phone("recordStatus", {})["recording"], "still recording after leaving the Note tab")
+            p.tap("[data-testid=rec-pill]")
+            self.screen("note")
+            p.wait("!!document.querySelector('[data-testid=recording]')", "the recording on the Note screen")
+            p.click("Hentikan")
+            p.wait("!!document.querySelector('[data-testid=saved-voice]')", "the saved voice note")
+            dump = adb("shell", "dumpsys", "activity", "services", f"{PKG}/.RecordService", check=False)
+            self.expect("isForeground=true" not in dump, "the service stopped with the recording")
+            self.shot("id-voice-saved", self.has("Terekam"))
+        # B4: a note the PC refuses (400) moves aside as "gagal dikirim"; the sync goes on
+        q = p.phone("testQueueNote", {"note": {"note_id": "e2e-refused", "kind": "bogus", "story_date": day, "recorded_utc": "2026-01-01T00:00:00Z"}})
+        print(f"  queued a note the PC refuses: queued_notes={q['state'].get('queued_notes')} failed_notes={q['state'].get('failed_notes')}", flush=True)
+        r = p.phone("syncNow", {})
+        print(f"  sync with a refused note: {r.get('result')} failed_notes={r['state'].get('failed_notes')}", flush=True)
+        pend = p.eval("window.__TAURI_INTERNALS__.invoke('phone', {call: 'pendingNotes', args: {}}).then(r => JSON.stringify(r))")
+        print(f"  pending on the phone: {pend}", flush=True)
+        self.expect(not r["result"].get("error"), "the sync goes on past a refused note")
+        self.expect('"e2e-refused"' in (pend or "") and '"failed":true' in (pend or ""), "the refused note is kept as failed")
+        p.tap("[data-tab=episodes]")
+        p.tap("[data-tab=note]")
+        self.screen("note")
+        p.wait("!!document.querySelector('[data-testid=failed-note]')", "the refused note in the list", 20)
+        p.eval("document.querySelector('[data-testid=failed-note]').scrollIntoView({block: 'center'})")
+        self.shot("id-note-failed", self.has("Gagal dikirim", "Coba lagi", "Hapus"))
+        p.click("Hapus")
+        p.wait("!document.querySelector('[data-testid=failed-note]')", "the refused note deleted")
+        p.tap("[data-tab=sync]")
+        self.screen("sync")
+
     # ------------------------------------------------------------------ steps --
     def main(self) -> None:
         a, p = self.a, self.page
@@ -491,6 +556,10 @@ class Run:
         p.tap("[data-tab=sync]")
         self.screen("sync")
         self.shot("id-sync", self.has("Sinkron", "Sinkron terakhir", "Menunggu", "Sinkron sekarang"))
+
+        # 8b. voice notes (in Indonesian): the day picker, a recording in the microphone service with its
+        # notification, the tab bar pill after leaving the Note tab, and a note the PC refuses
+        self.voice_notes(day)
 
         # 9. unpair on the PC: the phone's token stops working, it asks to pair again (in Indonesian)
         print(sh(a.sync_bin, "unpair", devs[0]["device_id"], "--home", str(self.home)), flush=True)

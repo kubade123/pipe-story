@@ -48,6 +48,12 @@ pub const CALLS: &[&str] = &[
     "recordStart",
     "recordStop",
     "recordCancel",
+    "recordStatus",
+    // the notes still on the phone (waiting for the PC, or refused by it)
+    "pendingNotes",
+    "retryNote",
+    "openAppSettings",
+    "testQueueNote",
     "saveNote",
     // Share menu, widget, Settings switches, toast
     "takeLaunch",

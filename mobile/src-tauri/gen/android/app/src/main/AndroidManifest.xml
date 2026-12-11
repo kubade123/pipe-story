@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- only while recording a note -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- the recording runs in a microphone foreground service (with a notification), so it keeps
+         real audio with the screen off (Android 14+ rules) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- 0.9 updates without the Play Store: hand a verified update to Android's installer
          (the user confirms; Android asks once to allow "Install unknown apps") -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -125,6 +129,12 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- a voice note being recorded: ongoing notification with the time and Stop (RecordService.kt) -->
+        <service
+            android:name=".RecordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- PackageInstaller's answer for an update (not exported: only the system sends it) -->
         <receiver android:name=".UpdateReceiver" android:exported="false" />

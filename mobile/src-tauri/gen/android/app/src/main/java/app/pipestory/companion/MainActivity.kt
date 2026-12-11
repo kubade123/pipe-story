@@ -22,6 +22,7 @@ class MainActivity : TauriActivity() {
   private fun take(i: Intent?) {
     if (i == null) return
     if (i.getBooleanExtra(Nudge.EXTRA_OPEN, false)) Nudge.openRequested = true
+    if (i.getBooleanExtra(RecordService.EXTRA_OPEN, false)) Recording.openRequested = true
     i.getStringExtra(NoteWidget.EXTRA_NOTE)?.let { NoteWidget.requested = it }
     Share.accept(applicationContext, i)
   }
