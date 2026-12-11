@@ -41,7 +41,9 @@ pub fn read_state(home: &Path) -> Value {
 pub fn write_state_key(home: &Path, key: &str, v: Value) {
     let mut st = read_state(home);
     st[key] = v;
-    let _ = std::fs::create_dir_all(home);
+    if !crate::datafolder::ensure_dir(home) {
+        return;
+    }
     let tmp = state_path(home).with_extension("json.tmp");
     if std::fs::write(&tmp, serde_json::to_vec_pretty(&st).unwrap_or_default()).is_ok() {
         let _ = std::fs::rename(&tmp, state_path(home));
@@ -109,10 +111,35 @@ pub fn stop_collector(exe: &Path) {
     let _ = c.status();
 }
 
+/// logs/app.log is rotated at ~5 MB (app.log.1 .. .3).
+const LOG_MAX: u64 = 5 * 1024 * 1024;
+const LOG_KEEP: u32 = 3;
+
+pub fn rotate_log(path: &Path, max: u64, keep: u32) {
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) < max {
+        return;
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    let Some(name) = name else { return };
+    for i in (1..=keep).rev() {
+        let from = if i == 1 {
+            path.to_path_buf()
+        } else {
+            path.with_file_name(format!("{name}.{}", i - 1))
+        };
+        if from.exists() {
+            let _ = std::fs::rename(&from, path.with_file_name(format!("{name}.{i}")));
+        }
+    }
+}
+
 pub fn app_log(home: &Path, msg: &str) {
     use std::io::Write;
     let dir = home.join("logs");
-    let _ = std::fs::create_dir_all(&dir);
+    if !crate::datafolder::ensure_dir(&dir) {
+        return;
+    }
+    rotate_log(&dir.join("app.log"), LOG_MAX, LOG_KEEP);
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -247,6 +274,32 @@ mod tests {
         assert_eq!(paused_at(Some("garbage"), now), None);
         assert_eq!(pause_label(Some(None)).unwrap(), "Paused until you resume");
         assert_eq!(pause_label(None), None);
+    }
+
+    #[test]
+    fn log_rotation_keeps_three() {
+        let dir = std::env::temp_dir().join(format!("ps-log-rot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("app.log");
+        rotate_log(&log, 10, 3); // missing file: nothing
+        for i in 0..6 {
+            std::fs::write(&log, format!("run{i}-xxxxxxxxxx")).unwrap();
+            rotate_log(&log, 10, 3);
+        }
+        std::fs::write(&log, "small").unwrap();
+        rotate_log(&log, 10, 3);
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "small");
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["app.log", "app.log.1", "app.log.2", "app.log.3"]);
+        assert!(std::fs::read_to_string(dir.join("app.log.1"))
+            .unwrap()
+            .starts_with("run5"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

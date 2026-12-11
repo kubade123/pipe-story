@@ -104,13 +104,13 @@ def test_cli_simulate_and_build(sim_home, capsys):
 
 def test_privacy_trap_full_prompt(sim_home):
     """The exact text the storyteller gets (system prompt + INPUT) for privacy-trap,
-    in every voice: none of the 16 seeded secrets, no IPv4/IPv6 literal."""
+    in every voice: none of the 24 seeded secrets, no IPv4/IPv6 literal."""
     from pipestory.config import Config
     from pipestory.narrator.engine import build_input, system_prompt, user_message
     from pipestory.scrub import R_IPV4, R_IPV6, _is_ipv6, _valid_ipv4
 
     m, problems, _ = build(sim_home, "privacy-trap")
-    assert problems == [] and len(m["secrets"]) == 16
+    assert problems == [] and len(m["secrets"]) == 24
     con = db.connect(Paths(sim_home).db)
     try:
         for voice in ("roast", "coach", "noir"):

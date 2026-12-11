@@ -34,7 +34,10 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
         }
         let p = paths::log_path(home);
         if let Some(dir) = p.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            // never recreate a data folder that is gone (the app shows its "folder not found" screen)
+            if paths::create_dir_in_home(home, dir).is_err() {
+                return;
+            }
         }
         if std::fs::metadata(&p).map(|m| m.len() > 1_000_000).unwrap_or(false) {
             let _ = std::fs::rename(&p, p.with_extension("log.old"));
@@ -59,6 +62,15 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
             return 0;
         }
         let home = paths::data_home();
+        if cmd == "run" {
+            if let Some(gone) = paths::missing_pointer() {
+                eprintln!(
+                    "data folder not found ({}); not starting. Plug the drive back in or choose another folder in PipeStory.",
+                    gone.display()
+                );
+                return 2;
+            }
+        }
         match cmd.as_str() {
             "run" => {
                 if console {
@@ -476,6 +488,14 @@ Config: <data folder>\\pipestory.toml (defaults are used if it is missing).";
         }
 
         fn flush(home: &Path, console: bool, spool: &mut Spool, b: &Builder) {
+            if spool.home_gone() {
+                // log once, then keep quiet until the folder is back
+                static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    eprintln!("data folder not found ({}); not writing until it is back", home.display());
+                }
+                return;
+            }
             if let Err(e) = spool.flush() {
                 log(
                     home,

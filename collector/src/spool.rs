@@ -32,6 +32,11 @@ impl Spool {
         })
     }
 
+    /// The data folder (the spool's parent) is not there any more.
+    pub fn home_gone(&self) -> bool {
+        self.dir.parent().is_some_and(|h| !h.as_os_str().is_empty() && !h.is_dir())
+    }
+
     pub fn push(&mut self, segs: Vec<Segment>) {
         self.pending.extend(segs);
     }
@@ -49,6 +54,10 @@ impl Spool {
     pub fn flush(&mut self) -> std::io::Result<usize> {
         if self.pending.is_empty() {
             return Ok(0);
+        }
+        // the data folder is gone: keep the segments in memory, write nothing, create nothing
+        if self.home_gone() {
+            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "data folder not found"));
         }
         let mut by_day: BTreeMap<String, String> = BTreeMap::new();
         for s in &self.pending {
@@ -68,6 +77,9 @@ impl Spool {
     }
 
     pub fn save_checkpoint(&self, open: Option<&OpenSegment>) -> std::io::Result<()> {
+        if self.home_gone() {
+            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "data folder not found"));
+        }
         let path = self.dir.join(CHECKPOINT);
         match open {
             None => match fs::remove_file(&path) {
@@ -100,6 +112,25 @@ mod tests {
         let d = std::env::temp_dir().join(format!("pipestory-test-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn a_gone_data_folder_is_never_recreated() {
+        let home = tmpdir("gone-home");
+        let mut sp = Spool::new(&home.join("spool")).unwrap();
+        sp.push(vec![seg("2026-11-27", "2026-11-27T01:00:00Z", Some("a.exe"))]);
+        let moved = home.with_extension("renamed");
+        let _ = fs::remove_dir_all(&moved);
+        fs::rename(&home, &moved).unwrap(); // the folder is renamed under the running collector
+        assert!(sp.home_gone());
+        assert_eq!(sp.flush().unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert!(sp.save_checkpoint(None).is_err());
+        assert_eq!(sp.pending(), 1, "the segment stays in memory");
+        assert!(crate::paths::create_dir_in_home(&home, &home.join("spool").join("media")).is_err());
+        assert!(!home.exists(), "nothing was created");
+        fs::rename(&moved, &home).unwrap(); // the drive is back: it flushes
+        assert_eq!(sp.flush().unwrap(), 1);
+        let _ = fs::remove_dir_all(&home);
     }
 
     fn seg(day: &str, start: &str, app: Option<&str>) -> Segment {

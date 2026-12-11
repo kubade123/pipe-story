@@ -26,6 +26,10 @@ const api = vi.hoisted(() => ({
   resumeTracking: vi.fn(),
   morningCheck: vi.fn(),
   applyAppSettings: vi.fn(),
+  dataFolderState: vi.fn(async () => ({ missing: false, path: "", default_path: "C:\\PipeStory" })),
+  dataFolderUse: vi.fn(),
+  dataFolderUseDefault: vi.fn(),
+  pickFolder: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
 
@@ -47,5 +51,21 @@ describe("first run", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(4);
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     expect(api.configShow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("data folder missing", () => {
+  it("shows the clear screen, never the first-run wizard", async () => {
+    api.dataFolderState.mockResolvedValueOnce({ missing: true, path: "D:\\PipeStory", default_path: "C:\\PipeStory" });
+    api.configShow.mockClear();
+    render(App);
+    const box = await screen.findByTestId("missing-folder");
+    expect(box.textContent).toContain("Data folder not found (drive unplugged?)");
+    expect(box.textContent).toContain("D:\\PipeStory");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose folder…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use default folder" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "First-time setup" })).toBeNull();
+    expect(api.configShow).not.toHaveBeenCalled(); // nothing else is read from the missing folder
   });
 });

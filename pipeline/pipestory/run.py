@@ -3,12 +3,13 @@ in ops_pipeline_runs; a failing step is recorded and the run continues."""
 
 from __future__ import annotations
 
+import re
 import traceback
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, ingest, model, music, notes, photos, story, todos
+from . import db, ingest, logs, model, music, notes, photos, story, todos
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -65,6 +66,38 @@ def retention(con, cfg: Config, d: date) -> StepResult:
         n += con.execute(f"SELECT count(*) FROM {t} WHERE story_date < ?", [cutoff]).fetchone()[0]
         con.execute(f"DELETE FROM {t} WHERE story_date < ?", [cutoff])
     return StepResult(n, 0, f"bronze rows older than {cutoff} deleted")
+
+
+_DAY_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl$")
+
+
+def retention_files(con, cfg: Config, home: Path, d: date) -> StepResult:
+    """Raw retention also covers the files the database rows came from: the collector's
+    `spool/<date>.jsonl` and the phone's `inbox/android/<device>/*-<date>.jsonl`, for days
+    that are older than the cutoff and already built (so already read into bronze)."""
+    cutoff = d - timedelta(days=int(cfg.retention_bronze_days))
+    n = 0
+    for root in (home / "spool", home / "inbox" / "android"):
+        for p in root.rglob("*.jsonl") if root.is_dir() else []:
+            m = _DAY_FILE.search(p.name)
+            if not m:
+                continue
+            try:
+                day = date.fromisoformat(m.group(1))
+            except ValueError:
+                continue
+            if day < cutoff and is_built(con, day):
+                try:
+                    p.unlink()
+                    n += 1
+                except OSError:
+                    pass
+    return StepResult(n, 0, f"raw files older than {cutoff} deleted: {n}")
+
+
+def retention_logs(home: Path, d: date) -> StepResult:
+    n = logs.prune_prompt_logs(Paths(home).prompt_logs, d)
+    return StepResult(n, 0, f"prompt logs older than {logs.PROMPT_DAYS} days deleted: {n}")
 
 
 def retention_shots(cfg: Config, home: Path, d: date) -> StepResult:
@@ -166,6 +199,8 @@ def run(
         rec.step("data_quality", lambda: model.data_quality(con, run_id, d, overlaps))
         rec.step("gold_daily_metrics", lambda: model.build_daily_metrics(con, cfg, scrubber, run_id, d, sources))
         rec.step("retention", lambda: retention(con, cfg, d))
+        rec.step("retention_files", lambda: retention_files(con, cfg, home, d))
+        rec.step("retention_logs", lambda: retention_logs(home, d))
         rec.step("retention_audio", lambda: notes.retention(cfg, home, d))
         rec.step("retention_shots", lambda: retention_shots(cfg, home, d))
         rec.step("todos", lambda: todos.build(con, cfg, home, d, log))

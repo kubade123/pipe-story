@@ -430,7 +430,7 @@ pub fn save(
     rnd: u32,
 ) -> std::io::Result<PathBuf> {
     let dir = shots_dir(home, day);
-    std::fs::create_dir_all(&dir)?;
+    crate::paths::create_dir_in_home(home, &dir)?;
     let stem = format!("shot-{}-{:08x}", t.format("%Y%m%dT%H%M%SZ"), rnd);
     std::fs::write(dir.join(format!("{stem}.jpg")), &p.jpeg)?;
     let meta = serde_json::json!({
@@ -743,6 +743,7 @@ mod tests {
         );
         // saved as JPEG + JSON
         let home = std::env::temp_dir().join(format!("pipestory-shots-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
         let d = chrono::NaiveDate::from_ymd_opt(2026, 11, 27).unwrap();
         let j = save(
             &home,

@@ -9,7 +9,8 @@ from pathlib import Path
 from datetime import date, timedelta
 
 from . import __version__, db
-from .config import Config, ConfigError, Paths, data_home
+from .i18n import t
+from .config import Config, ConfigError, DataFolderMissing, Paths, data_home
 from .timeutil import parse_utc
 
 
@@ -670,11 +671,15 @@ def log_crash(home, argv) -> str:
     import traceback
     from datetime import datetime
 
-    text = f"--- {datetime.now().isoformat(timespec='seconds')} pipestory {__version__} {' '.join(argv or sys.argv[1:])}\n{traceback.format_exc()}\n"
+    from .logs import rotate, safe_argv
+
+    # the command and option names only: what the owner typed (a search) stays out of the file
+    text = f"--- {datetime.now().isoformat(timespec='seconds')} pipestory {__version__} {safe_argv(argv if argv is not None else sys.argv[1:])}\n{traceback.format_exc()}\n"
     for d in ([home / "logs"] if home else []) + [Path.home()]:
         try:
             d.mkdir(parents=True, exist_ok=True)
             p = d / "pipeline.log"
+            rotate(p)
             with p.open("a", encoding="utf-8") as f:
                 f.write(text)
             return str(p)
@@ -759,6 +764,9 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("Stopped.", file=sys.stderr)
         return 130
+    except DataFolderMissing as e:
+        print(t("cli.storage.missing", path=str(e.path)), file=sys.stderr)
+        return 4
     except ConfigError as e:
         print(f"Settings problem: {e}", file=sys.stderr)
         print(f"Fix pipestory.toml in {home} (or delete it to use the defaults) and try again.", file=sys.stderr)

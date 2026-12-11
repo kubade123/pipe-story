@@ -33,6 +33,7 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 mod companion;
+pub mod datafolder;
 pub mod i18n;
 pub mod icons;
 pub mod location;
@@ -469,6 +470,30 @@ fn set_language(app: tauri::AppHandle, lang: String) -> String {
     now
 }
 
+/// `{missing, path, default_path}`: `missing` when location.json points to a folder that is not
+/// there. The app then shows its "data folder not found" screen instead of the first-run wizard.
+#[tauri::command]
+fn data_folder_state() -> Value {
+    let gone = datafolder::missing_pointer();
+    json!({
+        "missing": gone.is_some(),
+        "path": gone.map(|p| p.display().to_string()).unwrap_or_default(),
+        "default_path": location::default_home().display().to_string(),
+    })
+}
+
+/// The owner picked an existing folder (the drive's data, or a new one) as the data folder.
+#[tauri::command]
+fn data_folder_use(path: String) -> Result<(), String> {
+    datafolder::write_pointer(Some(std::path::Path::new(path.trim())))
+}
+
+/// The owner confirmed: go back to the built-in folder (a fresh start there).
+#[tauri::command]
+fn data_folder_use_default() -> Result<(), String> {
+    datafolder::write_pointer(None)
+}
+
 #[tauri::command]
 fn data_folder() -> String {
     data_home().display().to_string()
@@ -827,6 +852,9 @@ pub fn run() {
             notes::read_photo,
             quicknote::close_quicknote,
             data_folder,
+            data_folder_state,
+            data_folder_use,
+            data_folder_use_default,
             storage::storage_move,
             storage::pick_folder,
             reveal_export,
@@ -993,7 +1021,10 @@ mod tests {
 
     #[test]
     fn data_home_rules() {
-        // one test: it changes process environment variables
+        // it changes process environment variables
+        let _g = datafolder::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("ps-loc-{}", std::process::id()));
         let default = base.join("PipeStory");
         std::fs::create_dir_all(&default).unwrap();

@@ -23,11 +23,33 @@ fn pointer_home() -> Option<PathBuf> {
     (!h.is_empty()).then(|| PathBuf::from(h))
 }
 
+/// `location.json` names a folder that is not there: the collector must not create it.
+pub fn missing_pointer() -> Option<PathBuf> {
+    if std::env::var_os("PIPESTORY_HOME").is_some_and(|v| !v.is_empty()) {
+        return None;
+    }
+    let h = pointer_home()?;
+    (!h.is_dir() && h != default_home()).then_some(h)
+}
+
 pub fn data_home() -> PathBuf {
     if let Some(h) = std::env::var_os("PIPESTORY_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(h);
     }
     pointer_home().unwrap_or_else(default_home)
+}
+
+/// `create_dir_all(dir)` for a folder inside the data folder, but never the data folder itself:
+/// when `home` is gone (drive unplugged, folder renamed) this fails instead of starting a new,
+/// empty data folder.
+pub fn create_dir_in_home(home: &Path, dir: &Path) -> std::io::Result<()> {
+    if !home.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("data folder not found: {}", home.display()),
+        ));
+    }
+    std::fs::create_dir_all(dir)
 }
 
 pub fn config_path(home: &Path) -> PathBuf {

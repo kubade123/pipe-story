@@ -65,7 +65,9 @@ pub fn write_keys(home: &Path, kv: &[(&str, Value)]) -> Value {
     for (k, x) in kv {
         v[*k] = x.clone();
     }
-    let _ = std::fs::create_dir_all(home);
+    if !crate::datafolder::ensure_dir(home) {
+        return v;
+    }
     let tmp = prefs_path(home).with_extension("json.tmp");
     if std::fs::write(&tmp, serde_json::to_vec_pretty(&v).unwrap_or_default()).is_ok() {
         let _ = std::fs::rename(&tmp, prefs_path(home));
