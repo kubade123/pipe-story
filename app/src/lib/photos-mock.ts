@@ -120,6 +120,7 @@ export function photosMock(args: string[], stdin?: string): unknown {
 }
 
 export async function photoMock(date: string, file: string): Promise<string> {
+  if (file.startsWith("sim:") && file.slice(4) in SIM) return SIM[file.slice(4) as keyof typeof SIM];  // the demo moments' pictures
   const src = day(date).files.get(file);
   if (!src) throw new Error("no such picture");
   return src;

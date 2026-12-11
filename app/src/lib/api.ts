@@ -247,6 +247,29 @@ export async function readNoteAudio(date: string, file: string): Promise<{ mime:
   return invoke("read_note_audio", { date, file });
 }
 
+// ----------------------------------------------------------------- moments --
+
+/** Every moment, newest first (auto, starred and discarded; the page filters). */
+export const momentsList = async () =>
+  (await cli<{ moments: import("./types").Moment[] }>(["moments", "list", "--state", "auto", "--state", "starred", "--state", "discarded"])).data.moments;
+
+/** Words and picture safety for a moment's meme card (F1). `fresh`: write new words. */
+export const momentMeme = async (id: string, fresh = false) =>
+  (await cli<{ ok: boolean; top?: string; bottom?: string; source?: "narrator" | "template"; photos?: Record<string, boolean>; message?: string }>(
+    ["moments", "meme", "--id", id, ...(fresh ? ["--force"] : [])], undefined, 180_000)).data;
+
+/** "Save PNG" of a meme: into exports/memes (in a plain browser it is downloaded). */
+export async function memeSave(id: string, png: string): Promise<{ ok: boolean; path?: string; message?: string }> {
+  if (!inTauri()) {
+    const a = document.createElement("a");
+    a.href = png;
+    a.download = `meme-${id}.png`;
+    a.click();
+    return { ok: true, path: a.download };
+  }
+  return (await cli<{ ok: boolean; path?: string; message?: string }>(["moments", "meme-save", "--id", id], png)).data;
+}
+
 // ------------------------------------------------------------------ poster --
 
 /** 0.25: the genre and tagline of an older episode, computed on open (no LLM). */

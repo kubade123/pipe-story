@@ -546,6 +546,14 @@ def cmd_moments(home, a) -> int:
         r = moments.set_state(home, a.id or "", a.state[0] if a.state else "")
         _out(r)
         return 0 if r["ok"] else 1
+    elif a.action == "meme":
+        r = moments.meme(home, a.id or "", regen=a.force, log=lambda *x: print(*x, file=sys.stderr))
+        _out(r)
+        return 0 if r["ok"] else 1
+    elif a.action == "meme-save":
+        r = moments.save_meme_png(home, a.id or "", sys.stdin.read())
+        _out(r)
+        return 0 if r["ok"] else 1
     elif a.action in ("add", "drop"):
         d = resolve_date(a.date or "today", home)
         r = moments.add_from_beat(home, d, a.beat or "") if a.action == "add" else moments.drop_beat(home, d, a.beat or "")
@@ -972,7 +980,7 @@ def _main(argv: list[str] | None, home) -> int:
     st.add_argument("--beat")
     st.add_argument("--off", action="store_true")
     mo_ = sub.add_parser("moments", help="moments of the day: build, day, list (--from/--to/--kind/--state), get --id, set --id --state, add/drop --beat (JSON)")
-    mo_.add_argument("action", choices=["build", "day", "list", "get", "set", "add", "drop"])
+    mo_.add_argument("action", choices=["build", "day", "list", "get", "set", "add", "drop", "meme", "meme-save"])
     mo_.add_argument("--date")
     mo_.add_argument("--from", dest="date_from")
     mo_.add_argument("--to", dest="date_to")
@@ -981,7 +989,7 @@ def _main(argv: list[str] | None, home) -> int:
     mo_.add_argument("--id")
     mo_.add_argument("--beat")
     mo_.add_argument("--all", action="store_true", help="day: include discarded moments")
-    mo_.add_argument("--force", action="store_true", help="build: write the words again")
+    mo_.add_argument("--force", action="store_true", help="build: write the words again; meme: new words")
     ex = sub.add_parser("export", help="export a date range as a PDF book or a Markdown/JSON archive")
     ex.add_argument("--from", dest="date_from", required=True)
     ex.add_argument("--to", dest="date_to", required=True)

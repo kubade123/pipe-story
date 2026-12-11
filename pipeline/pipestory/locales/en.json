@@ -600,6 +600,15 @@
     "learned": "Learned",
     "starred": "Your pick"
    },
+   "meme": {
+    "best": "Shipped it. Like a pro.",
+    "funny": "This is fine.",
+    "comeback": "And then it clicked.",
+    "late_night": "One more thing, they said.",
+    "gaming": "Just one more round.",
+    "learned": "Today I learned.",
+    "starred": "Remember this one?"
+   },
    "t": {
     "focus_then_push": {
      "title": "Pushed it",
@@ -1788,6 +1797,7 @@
    "library": "Library",
    "stats": "Stats",
    "notes": "Notes",
+   "moments": "Moments",
    "cast": "Cast",
    "cast_more": {
     "one": "and {count} more in your episodes",
@@ -2400,7 +2410,49 @@
    "setting_hint": "Each day PipeStory picks 2-3 moments from what it already records. Nothing new is recorded. Health, money and private chat apps are never used.",
    "enabled": "Pick moments of the day",
    "never_apps": "Never make moments from these apps",
-   "never_apps_hint": "Still counted in your day and stats; just never turned into a moment card."
+   "never_apps_hint": "Still counted in your day and stats; just never turned into a moment card.",
+   "lib": {
+    "title": "Moments",
+    "lede": "Every moment PipeStory picked, newest first.",
+    "search": "Search title or caption",
+    "all_kinds": "All kinds",
+    "all_months": "All months",
+    "starred_only": "Starred only",
+    "show_discarded": "Show discarded",
+    "on_this_day": "On this day",
+    "years_ago": {
+     "one": "1 year ago",
+     "other": "{count} years ago"
+    },
+    "count": {
+     "one": "1 moment",
+     "other": "{count} moments"
+    },
+    "none": "No moments match.",
+    "empty": "No moments yet. They appear after the first built day.",
+    "more": "Show more",
+    "open": "Open",
+    "close": "Close",
+    "episode": "Open the episode",
+    "restore": "Restore",
+    "discarded_tag": "Discarded"
+   },
+   "meme": {
+    "make": "Make a meme",
+    "title": "Meme card",
+    "save": "Save PNG",
+    "copy": "Copy image",
+    "again": "New words",
+    "writing": "Writing…",
+    "saving": "Saving…",
+    "saved": "Saved: {path}",
+    "copied": "Copied.",
+    "failed": "Could not make the meme: {error}",
+    "plain": "This picture has text that could be private, so the meme uses a plain background.",
+    "template": "Built-in words (the storyteller did not answer).",
+    "top": "Top text",
+    "bottom": "Bottom text"
+   }
   },
   "home": {
    "build_failed": "Yesterday's episode ({date}) could not be built. {why}"

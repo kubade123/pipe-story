@@ -60,6 +60,31 @@ const DEMO_RESUME = {
 };
 const DEMO_TITLES: Record<string, string> = { "2026-11-28": "The Tab That Ate the Morning", "2026-11-25": "Hello, main.rs", "2026-11-29": "The Model That Finally Trained" };
 const stars = new Set<string>();
+// demo moments for the library (a year of days, a few pictures drawn by photos-mock)
+const DEMO_MOMENTS = (() => {
+  const kinds = ["best", "funny", "comeback", "late_night", "gaming", "learned"] as const;
+  const titles: Record<string, string[]> = {
+    best: ["Shipped before lunch", "The build went green"], funny: ["Twenty tabs, zero progress", "YouTube again, on the same file"], comeback: ["Back from the long break"],
+    late_night: ["Still here at midnight"], gaming: ["Just one more round"], learned: ["What a left join does"],
+  };
+  const pics = ["lunch", "chart", "game1", "game2"];
+  const out: Record<string, unknown>[] = [];
+  const n = new Date();
+  const lastYear = `${n.getFullYear() - 1}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;  // so "on this day" shows
+  const days = ["2026-11-29", "2026-11-28", "2026-11-25", "2026-11-12", "2026-10-30", "2026-10-02", "2026-09-17", "2026-08-05", "2026-06-21", "2026-03-09", lastYear, lastYear];
+  days.forEach((d, i) => {
+    const k = kinds[i % kinds.length];
+    const hm = `${String(9 + (i % 12)).padStart(2, "0")}:${i % 2 ? "15" : "40"}`;
+    const ttl = titles[k][i % titles[k].length];
+    out.push({
+      moment_id: `${d}-${k}-${hm.replace(":", "")}`, story_date: d, kind: k, start: hm, end: hm, title: ttl,
+      caption: `${ttl}. A short caption from the storyteller about that moment.`, score: 70, state: i === 2 ? "starred" : "auto",
+      media: [{ type: "photo", photo: { beat_id: `b${i}`, kind: "mine", source: "mine", time: hm, big: "", lines: [], caption: "", image: `sim:${pics[i % pics.length]}`, photo_id: `p${i}` } },
+        ...(k === "funny" ? [{ type: "voice", note_id: "n", from_sec: 0, to_sec: 6, quote: "anjir, kok bisa gini wkwk" }] : [])],
+    });
+  });
+  return out;
+})();
 
 export const DEMO_VOICE =
   "The loss curve finally bent today, after three days of nothing. Honestly I almost gave up on the whole run. Also, the forty minutes of YouTube was lunch, okay? Tomorrow I will write the runbook and clean up the notebooks.";
@@ -271,6 +296,11 @@ export const mock = {
       data = { kind: args[2].slice(2), key: args[3], label: args[3], from: "", to: "", title: "The Week the Tabs Lost", arc: "A demo recap.", writer: "template",
         episode_count: 2, screen_time: "9h", episodes: [], best_focus: null, biggest_comeback: null, recurring_cast: [], proud_moments: [] };
     else if (cmd === "moments" && sub === "set") data = { ok: true };
+    else if (cmd === "moments" && sub === "list") data = { moments: [...DEMO_MOMENTS].sort((a, b) => String(b.story_date).localeCompare(String(a.story_date))) };
+    else if (cmd === "moments" && sub === "meme") {
+      const m = DEMO_MOMENTS.find((x) => x.moment_id === args[args.indexOf("--id") + 1]);
+      data = m ? { ok: true, top: String(m.title), bottom: "This is fine.", source: "template", photos: { [`p${DEMO_MOMENTS.indexOf(m)}`]: true } } : { ok: false, message: "no such moment" };
+    }
     else if (cmd === "star") {
       if (args.includes("--off")) stars.delete(args[2]); else stars.add(args[2]);
       data = { ok: true };

@@ -11,6 +11,7 @@
   import Health from "./lib/Health.svelte";
   import Home from "./lib/Home.svelte";
   import Icon from "./lib/Icon.svelte";
+  import MomentLibrary from "./lib/MomentLibrary.svelte";
   import NotesPage from "./lib/NotesPage.svelte";
   import Reader from "./lib/Reader.svelte";
   import Settings from "./lib/Settings.svelte";
@@ -44,7 +45,7 @@
   import type { ConfigShow } from "./lib/settings-types";
   import type { Episode, IndexEntry, Soul, Voice } from "./lib/types";
 
-  type View = "home" | "library" | "lookback" | "stats" | "notes" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note" | "missing";
+  type View = "home" | "library" | "lookback" | "stats" | "notes" | "moments" | "cast" | "search" | "reader" | "health" | "settings" | "setup" | "note" | "missing";
 
   let view: View = $state("home");
   let missingInfo: DataFolderState | null = $state(null);
@@ -193,7 +194,7 @@
   function currentPage(): string {
     if (view === "reader" && selected) return `episode:${selected}`;
     if (view === "settings") return `settings:${settingsTab || "profile"}`;
-    return ["home", "library", "lookback", "stats", "notes", "health"].includes(view) ? view : "home";
+    return ["home", "library", "lookback", "stats", "notes", "moments", "health"].includes(view) ? view : "home";
   }
 
   /** From the tray, a toast click (second launch), the morning build or an update restart. */
@@ -210,7 +211,7 @@
       openSettings(target.slice(9));
       return;
     }
-    if (["home", "library", "lookback", "stats", "notes"].includes(target)) {
+    if (["home", "library", "lookback", "stats", "notes", "moments"].includes(target)) {
       go(target as View);
       return;
     }
@@ -332,6 +333,7 @@
     { id: "lookback", icon: "back", key: "ui.app.lookback", run: () => go("lookback") },
     { id: "stats", icon: "stats", key: "ui.nav.stats", run: () => go("stats") },
     { id: "notes", icon: "note", key: "ui.nav.notes", run: () => go("notes") },
+    { id: "moments", icon: "star", key: "ui.nav.moments", run: () => go("moments") },
   ];
 </script>
 
@@ -454,6 +456,8 @@
         <p class="lede">{noteDate ? t("ui.app.note_dek", { date: noteDate }) : ""}</p>
         {#if noteDate}{#key noteDate}<Commentary date={noteDate} />{/key}{/if}
       </section>
+    {:else if view === "moments"}
+      <MomentLibrary onopen={async (d) => { await refresh(); await open(d); }} />
     {:else if view === "notes"}
       <NotesPage index={episodes} onopen={open} onrecord={openNote} />
     {:else if view === "health"}
