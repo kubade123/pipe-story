@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pipestory"
-version = "0.28.0"
+version = "0.29.0"
 description = "PipeStory pipeline: spool + Chrome ingest, DuckDB medallion model, scrubber, daily report, narrator (M2)"
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.1", "jsonschema>=4.18", "fpdf2>=2.8"]  # fpdf2: the PDF book (M6)
