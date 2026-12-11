@@ -109,7 +109,7 @@
       {/if}
     </div>
     {#if st.ready && file}
-      <div class="body">
+      <div class="rbody">
         <div class="frame a{aspect}" data-testid="reel-frame">
           {#if url}
             <!-- svelte-ignore a11y_media_has_caption -->
@@ -121,7 +121,7 @@
             </button>
           {/if}
         </div>
-        <div class="side">
+        <div class="rside">
           <p class="note">{t("ui.reel.hint")}</p>
           <div class="row">
             <button type="button" class="btn" disabled={busy} onclick={save} data-testid="reel-save">{t("ui.reel.save")}</button>
@@ -156,7 +156,7 @@
   .seg { display: inline-flex; border: 1px solid var(--rule-2); border-radius: 999px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12.5px; border: 0; padding: 5px 12px; background: var(--paper); color: var(--ink-2); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-  .body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
+  .rbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
   .frame { background: #111; border-radius: 10px; overflow: hidden; display: grid; place-items: center; box-shadow: 0 6px 22px rgba(0, 0, 0, .25); }
   .frame.a9x16 { width: 220px; aspect-ratio: 9 / 16; }
   .frame.a16x9 { width: min(440px, 100%); aspect-ratio: 16 / 9; }
@@ -165,7 +165,7 @@
     background: linear-gradient(160deg, #5a2f7a, #1d1430); color: #fff; font: 600 13px/1.2 var(--sans); }
   .play:disabled { cursor: progress; opacity: .8; }
   .tri { width: 0; height: 0; border-left: 22px solid #fff; border-top: 14px solid transparent; border-bottom: 14px solid transparent; margin-left: 6px; }
-  .side { display: flex; flex-direction: column; gap: 10px; }
+  .rside { display: flex; flex-direction: column; gap: 10px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
   .btn { font: inherit; font-size: 13px; border: 1px solid var(--rule-2); border-radius: 999px; padding: 6px 14px; background: var(--paper); color: var(--ink); cursor: pointer; align-self: flex-start; }
   .btn.ghost { color: var(--ink-2); }
@@ -173,5 +173,5 @@
   .note, .status { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
   .status.err { color: var(--a-3); }
   progress { width: min(320px, 100%); }
-  @media (max-width: 560px) { .body { grid-template-columns: 1fr; } .frame.a9x16 { width: min(260px, 100%); } }
+  @media (max-width: 560px) { .rbody { grid-template-columns: 1fr; } .frame.a9x16 { width: min(260px, 100%); } }
 </style>
