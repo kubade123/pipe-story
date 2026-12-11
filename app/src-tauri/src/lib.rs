@@ -183,6 +183,7 @@ pub fn allowed(args: &[String]) -> bool {
                 | "new-episode"
                 | "run"
                 | "notes"
+                | "todos"
                 | "voice"
                 | "photos"
                 | "screenshots"

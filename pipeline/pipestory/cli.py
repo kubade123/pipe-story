@@ -441,6 +441,36 @@ def cmd_notes(home, a) -> int:
     return 0 if not res["errors"] else 1
 
 
+def cmd_todos(home, a) -> int:
+    """To-dos from notes (todos.py): list, yesterday (an episode's "Janji kemarin"), add, set, edit, delete."""
+    from . import todos
+
+    cfg = Config.load(home)
+    try:
+        d = resolve_date(a.date, home) if a.date else cfg.clock.today()
+        due = date.fromisoformat(a.due) if a.due else None
+        if a.action == "list":
+            _out({"todos": todos.listing(home, a.status)})
+            return 0
+        if a.action == "yesterday":
+            _out({"date": d.isoformat(), "todos": todos.yesterday(home, d)})
+            return 0
+        if a.action == "add":
+            _out({"ok": True, "todo": todos.add(home, a.text or "", d, due)})
+            return 0
+        if a.action == "set":
+            r = todos.set_status(home, a.id or "", a.status or "")
+        elif a.action == "delete":
+            r = todos.set_status(home, a.id or "", "dropped")
+        else:
+            r = todos.edit(home, a.id or "", a.text, due)
+    except ValueError as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    _out({"ok": bool(r), "todo": r})
+    return 0 if r else 1
+
+
 def cmd_voice(home, a) -> int:
     from . import notes, whisper
 
@@ -790,6 +820,13 @@ def _main(argv: list[str] | None, home) -> int:
     nt.add_argument("--retime", help="process: note_id of an older voice note to transcribe again for word timing")
     nt.add_argument("--json", action="store_true")
     nt.add_argument("--days", type=int, help="list: every note of the last N story days (the Notes page)")
+    td = sub.add_parser("todos", help="to-dos from your notes: list, yesterday (Janji kemarin), add, set (done/open), edit, delete (JSON)")
+    td.add_argument("action", choices=["list", "yesterday", "add", "set", "edit", "delete"])
+    td.add_argument("--date", help="yesterday: the episode day; add: the day it was made (default today)")
+    td.add_argument("--id")
+    td.add_argument("--text")
+    td.add_argument("--due", help="add / edit: due day YYYY-MM-DD (default: the next story day)")
+    td.add_argument("--status", help="list: only open/done; set: open, done or dropped")
     sg = sub.add_parser("storage", help="the data folder: info (sizes, retention), move --to FOLDER (progress lines), delete-old")
     sg.add_argument("action", choices=["info", "move", "delete-old"])
     sg.add_argument("--to", help="move: the new data folder (must be empty or new)")
@@ -929,6 +966,8 @@ def _main(argv: list[str] | None, home) -> int:
         return 0
     if a.cmd == "notes":
         return cmd_notes(home, a)
+    if a.cmd == "todos":
+        return cmd_todos(home, a)
     if a.cmd == "stats":
         return cmd_stats(home, a)
     if a.cmd in ("lookback", "star", "export"):

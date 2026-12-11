@@ -20,6 +20,8 @@ class Store(context: Context) {
   val episodesDir = File(app.filesDir, "episodes").apply { mkdirs() }
   /** 0.13 Stats pages and icons from the PC (StatsSync). */
   val statsDir = File(app.filesDir, "stats").apply { mkdirs() }
+  /** 0.24 the last to-do list from the PC (Todos). */
+  val todosDir = File(app.filesDir, "todos").apply { mkdirs() }
 
   /** `android-` + 16 hex, made once; never IMEI, phone number or accounts. */
   val deviceId: String

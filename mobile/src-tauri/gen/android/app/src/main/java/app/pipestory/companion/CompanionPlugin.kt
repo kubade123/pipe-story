@@ -248,6 +248,23 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Notes.audio(store, client, a.optString("date", ""), a.optString("file", ""))
   }
 
+  /** 0.24 to-dos: the stored list with waiting ticks applied (`refresh` asks the PC first); `{todos, pending, synced_ms}`. */
+  @Command
+  fun todos(invoke: Invoke) = work(invoke, if (invoke.getArgs().optBoolean("refresh", false)) bg else ui) {
+    var err: String? = null
+    if (invoke.getArgs().optBoolean("refresh", false) && store.paired) {
+      Sync.run(activity, force = true).optString("error", "").takeIf { it.isNotEmpty() }?.let { err = it }
+    }
+    Todos.read(store).also { r -> err?.let { r.put("error", it) } }
+  }
+
+  /** 0.24 `{id, done}`: tick on the phone at once; the PC hears it on the next sync. */
+  @Command
+  fun todoTick(invoke: Invoke) = work(invoke, local) {
+    val a = invoke.getArgs()
+    Todos.tick(store, a.optString("id", ""), a.optBoolean("done", true))
+  }
+
   /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
   @Command
   fun modes(invoke: Invoke) = work(invoke, ui) {

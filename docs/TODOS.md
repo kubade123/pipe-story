@@ -1,0 +1,11 @@
+# To-dos from notes ("To-do lo")
+
+Promises in your voice and text notes become to-dos. Code: `pipeline/pipestory/todos.py`.
+
+- **Extraction** (each note once, on every run): with a storyteller the model returns JSON and every to-do must quote words that are word for word in the (scrubbed) note, checked like the narrator's quotes; otherwise built-in rules for Indonesian and English ("besok gua harus…", "jangan lupa…", "gua mau…", "I need to…", "tomorrow I'll…"). Past tense ("udah", "kemarin", "yesterday", "already") and questions never become to-dos. Due day: "besok/tomorrow" and the default = the next story day, "lusa" = two days.
+- **Storage:** `<data folder>/todos.json` (source of truth, written only by the pipeline) and `silver_todos` (rebuilt from it each run). Ids are stable (note + quote), a note already read is remembered, deleting keeps the to-do as `dropped`: a rebuild or `run --force` never duplicates or resurrects one.
+- **Fields:** `id, text, note_id, quote, created_day, due_day, status (open|done|dropped), done_by (you|suggested), source (note|manual), suggested, updated_ms`.
+- **Evidence ("kayaknya udah"):** on the build of the due day (and later), an open to-do gets `suggested` when a later note says it is done ("udah", "selesai", "done"…) with the to-do's own words, or when a project, file, app or site named in the to-do had ≥ 10 minutes of activity that day. The app never marks anything done; the person confirms ("Iya, udah" → `done_by: suggested`) or says "Belum" (never suggested again).
+- **UI:** Home card "To-do lo" (tick, edit, delete, add), an episode section "Janji kemarin" (to-dos made the day before or due that day: done / not yet / looks done; missed ones are never counted or shamed), the narrator may mention a kept promise warmly (`kept_promises` in its input; never the missed ones).
+- **CLI:** `pipestory todos list|yesterday|add|set|edit|delete`.
+- **Phone:** `GET /v1/todos` and `POST /v1/todos {changes:[{id,status:open|done,updated_ms}]}` (a PC before 0.24 answers 404). The phone keeps the last list (works offline), a tick shows at once and is queued (one file per to-do), sent on the next sync. The service drops ticks in `todo_inbox/`; the pipeline merges them and the **latest `updated_ms` wins**, so a later change on the PC stays.

@@ -379,6 +379,11 @@ def build_input(
         extra["notes_today"] = notes_today
     if recent_notes:
         extra["recent_notes"] = recent_notes
+    from .. import todos  # noqa: PLC0415
+
+    kept = todos.kept_for_input(home or data_home(), d)  # promises kept yesterday; never the missed ones
+    if kept:
+        extra["kept_promises"] = kept
     if soften:
         extra["soften"] = True
     profile = _scrub_profile(cfg.profile or {}, scrubber)

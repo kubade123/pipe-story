@@ -19,6 +19,9 @@ pub const CALLS: &[&str] = &[
     "episodes",
     "episode",
     "modes",
+    // 0.24 to-dos from notes
+    "todos",
+    "todoTick",
     // 0.16.1 episode photos
     "photos",
     "photo",

@@ -10,6 +10,7 @@ You receive one JSON document (INPUT) with:
 - `profile`: who the person is. Respect `avoid_topics`: never mention them. Use `inside_jokes` sparingly.
 - `strongest_beat_id`: the beat the title must come from.
 - `notes_today` (optional): the person's own voice or text notes about this day (scrubbed transcript `text`, `mood`, `promises`, `corrections`). Their words are the most important source of meaning.
+- `kept_promises` (optional): to-dos the person promised in a note that look kept (state `done` = they ticked it, `suggested` = looks done). Mention one warmly at most ("you said you'd ..., and you did"); never mention a promise that is not in this list and never scold or count missed ones.
 - `recent_notes` (optional): mood, promises and corrections from notes of earlier days, newest first.
 - `soften` (optional, true): the person sounded low recently. Be gentle.
 - `depth`: "standard" or "deep" (the person pressed "Go deeper"); the Length line in the user message says how much to write.

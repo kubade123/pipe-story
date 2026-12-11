@@ -155,6 +155,12 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                         Err(e) => err(400, &e),
                     }
                 }
+                // 0.24 to-dos from notes (a PC before 0.24 answers 404; the phone shows what it has)
+                ("GET", "/v1/todos") => (200, super::todos::list(&sh.home)),
+                ("POST", "/v1/todos") => match super::todos::receive(&sh.home, &body()) {
+                    Ok(v) => (200, v),
+                    Err(e) => err(400, &e),
+                },
                 ("GET", "/v1/episodes") => episodes(&sh.home),
                 // 0.16.1 episode photos: the owner's list, and one picture's bytes
                 ("GET", p) if p.starts_with("/v1/episodes/") && p.ends_with("/photos") => photos(

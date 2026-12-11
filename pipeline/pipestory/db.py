@@ -86,6 +86,10 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS silver_voice_insights (
         note_id VARCHAR, story_date DATE, recorded_utc TIMESTAMP, kind VARCHAR, transcript_scrubbed VARCHAR,
         language VARCHAR, mood VARCHAR, promises JSON, corrections JSON, extractor VARCHAR, stt_model VARCHAR)""",
+    # to-dos from notes, rebuilt from todos.json (todos.py)
+    """CREATE TABLE IF NOT EXISTS silver_todos (
+        todo_id VARCHAR, text VARCHAR, note_id VARCHAR, quote VARCHAR, created_day DATE, due_day DATE,
+        status VARCHAR, done_by VARCHAR, source VARCHAR, suggested JSON)""",
     # M7 modes (DATA_MODEL.md §6 rule 8): what the day's work and learning were made of
     """CREATE TABLE IF NOT EXISTS silver_work_items (
         story_date DATE, item_id VARCHAR, kind VARCHAR, name VARCHAR, project VARCHAR, app VARCHAR,

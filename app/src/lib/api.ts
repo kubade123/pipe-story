@@ -19,6 +19,7 @@ import type {
   SettingsValues,
 } from "./settings-types";
 import { mock } from "./mock";
+import type { Todo, YTodo } from "./todos";
 import type { PickSources } from "./settings/pick";
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -274,6 +275,16 @@ export const onThisDay = async (date: string) =>
 /** 0.17 "a month / a year ago today": the episodes of exactly those days, if any. */
 export interface AgoItem extends Brief { kind: "month" | "year"; n: number }
 export const agoToday = async () => (await cli<{ date: string; ago: AgoItem[] }>(["lookback", "agotoday", "--date", "today"])).data.ago;
+
+// ------------------------------------------------------------------- to-dos --
+// 0.24 to-dos from notes (pipeline/pipestory/todos.py)
+
+export const todosList = async () => (await cli<{ todos: Todo[] }>(["todos", "list"])).data.todos;
+export const todosYesterday = async (date: string) => (await cli<{ todos: YTodo[] }>(["todos", "yesterday", "--date", date])).data.todos;
+export const todosAdd = async (text: string) => (await cli<{ ok: boolean }>(["todos", "add", "--text", text])).data;
+export const todosSet = async (id: string, status: "open" | "done") => (await cli<{ ok: boolean }>(["todos", "set", "--id", id, "--status", status])).data;
+export const todosEdit = async (id: string, text: string) => (await cli<{ ok: boolean }>(["todos", "edit", "--id", id, "--text", text])).data;
+export const todosDelete = async (id: string) => (await cli<{ ok: boolean }>(["todos", "delete", "--id", id])).data;
 
 /** 0.17 search over every episode: title, story, apps, photo captions, notes and transcripts. */
 export type HitKind = "title" | "story" | "app" | "caption" | "note";

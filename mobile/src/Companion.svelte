@@ -19,6 +19,7 @@
   import PhoneUpdate from "./lib/PhoneUpdate.svelte";
   import PhoneStats from "./lib/PhoneStats.svelte";
   import ShareSheet from "./lib/ShareSheet.svelte";
+  import PhoneTodos from "./lib/PhoneTodos.svelte";
   import { refreshPhoneUpdate } from "./lib/update-state.svelte";
   import { ago, anyPaused, myPhotos, phoneNotes, applyLanguage, defaultNoteDay, episode as loadEpisode, episodes as loadList, syncNow, takeOpen, takeLaunch, type SharedItem, errText, getState, modes as loadModes, pauseLine, pauseRefresh, setPause, type PhoneState } from "./lib/phone";
   import { fmtWhen, t } from "$shared/i18n.svelte";
@@ -179,6 +180,7 @@
       <button type="button" class="btn primary" data-action="add-note" onclick={() => { const d = reading?.story_date ?? null; go("note"); noteDay = d; }}><Icon name="mic" size="xs" />{t("phone.add_note")}</button>
     </div>
   {:else if tab === "episodes" || tab === "library"}
+    {#if tab === "episodes" && !castId}<PhoneTodos />{/if}
     {#key `${tab}/${castId}`}
       <EpisodeList state={st} onopen={open} error={readError} onstate={(s) => (st = s)} library={tab === "library"} {castId} onlist={(l) => (list = l)} />
     {/key}
