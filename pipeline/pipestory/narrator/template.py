@@ -7,6 +7,7 @@ translation file (pipestory/locales/<code>.json), the numbers from INPUT."""
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from .. import i18n
 
@@ -296,6 +297,13 @@ def template_episode(inp: dict) -> dict:
             "body": (T(Q + "goal", goal=goal) + " " if goal else "") + T(Q + "next_body"),
             "prediction": T(Q + "prediction"),
         }
+        # a bet the data can settle tomorrow: screen time or the first activity, by the day's parity
+        screen_min = day.get("screen_min") or 0
+        date_ = date.fromisoformat(inp["story_date"])
+        if day.get("first_activity") and screen_min >= 60 and date_.toordinal() % 2:
+            nxt |= {"prediction": T(Q + "bet.start_earlier"), "bet": {"kind": "start_earlier"}}
+        elif screen_min >= 60:
+            nxt |= {"prediction": T(Q + "bet.screen_less"), "bet": {"kind": "screen_less"}}
         longest = day.get("longest_focus")
         learned = [T(Q + "learned_focus", time=longest) if longest else T(Q + "learned_plain")]
 

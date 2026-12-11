@@ -20,6 +20,7 @@ import type {
 } from "./settings-types";
 import { mock } from "./mock";
 import type { Todo, YTodo } from "./todos";
+import type { BetsShow, Rating, RatingRow, RatingSummary, Reason, Side } from "./bets";
 import type { PickSources } from "./settings/pick";
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -285,6 +286,16 @@ export const todosAdd = async (text: string) => (await cli<{ ok: boolean }>(["to
 export const todosSet = async (id: string, status: "open" | "done") => (await cli<{ ok: boolean }>(["todos", "set", "--id", id, "--status", status])).data;
 export const todosEdit = async (id: string, text: string) => (await cli<{ ok: boolean }>(["todos", "edit", "--id", id, "--text", text])).data;
 export const todosDelete = async (id: string) => (await cli<{ ok: boolean }>(["todos", "delete", "--id", id])).data;
+
+// ------------------------------------------------- predictions and rating --
+// F2 predictions as bets (pipestory/bets.py) and I1 "Kerasa kayak hari gua?" (pipestory/ratings.py)
+
+export const betsShow = async (date: string) => (await cli<BetsShow>(["bets", "show", "--date", date])).data;
+export const betsSide = async (date: string, side: Side | "none") => (await cli<{ ok: boolean }>(["bets", "side", "--date", date, "--side", side])).data;
+export const ratingGet = async (date: string) => (await cli<{ rating: RatingRow | null }>(["ratings", "get", "--date", date])).data.rating;
+export const ratingSet = async (date: string, rating: Rating | "none", reasons: Reason[] = []) =>
+  (await cli<{ ok: boolean }>(["ratings", "set", "--date", date, "--rating", rating, "--reasons", reasons.join(",")])).data;
+export const ratingSummary = async () => (await cli<RatingSummary>(["ratings", "summary"])).data;
 
 /** 0.17 search over every episode: title, story, apps, photo captions, notes and transcripts. */
 export type HitKind = "title" | "story" | "app" | "caption" | "note";

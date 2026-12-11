@@ -6,6 +6,7 @@
   // computed on this PC by `pipestory stats` (pipeline/pipestory/stats.py); no storyteller call.
   import { onMount, type Snippet } from "svelte";
   import Icon from "../Icon.svelte";
+  import BetsStats from "../BetsStats.svelte";
   import { statsApp, statsShow } from "../api";
   import { fmtDate, fmtMinutes, i18n, t, tmsg } from "../i18n.svelte";
   import { monogram } from "../text";
@@ -386,6 +387,8 @@
           </div>
         </div>
       {/if}
+
+      {#if !source}<BetsStats />{/if}
 
       <p class="st-foot hint">{t("ui.stats.privacy")}</p>
     </div>
