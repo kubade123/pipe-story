@@ -477,3 +477,9 @@ def test_meme_lines_follow_the_days_language_for_both_lines():
     i, _ = _meme_inp("id")
     assert any("Indonesian" in e for e in moments.check_meme({"top": "Pushed at last", "bottom": "This is just fine"}, i))
     assert not any("language" in e for e in moments.check_meme({"top": "Push jam 10:35", "bottom": "Akhirnya kelar, anjir"}, i))
+
+
+def test_meme_template_words_are_cut_at_a_word_with_an_ellipsis():
+    w = moments.template_meme({"kind": "funny", "title": "lo buka dua puluh tab buat nyari satu jawaban doang"}, "id")
+    assert w["top"] == "lo buka dua puluh tab buat nyari satu jawaban…" and len(w["top"]) <= 48
+    assert moments.clip("short", 48) == "short" and moments.clip("x" * 60, 48) == "x" * 47 + "…"

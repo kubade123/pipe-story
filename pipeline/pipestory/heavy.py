@@ -14,7 +14,7 @@ the same way. A job checks `ctl.should_stop()` between steps; when the owner pau
 gate closes or the PC gets busy, `run_low` ends the child and the job goes back to its
 state (paused / queued) and starts over on the next tick.
 
-Plugging in a new kind (the reel renderer in a later change):
+Plugging in a new kind (reel.py does this for the story reel):
 
     @heavy.register("reel")
     def reel(job, ctl):
@@ -300,8 +300,9 @@ class Ctl:
         if why:
             raise Interrupted(why)
 
-    def run_low(self, cmd: list[str], poll: float = 0.5, **kw) -> int:
-        """Run a child process (ffmpeg...) at low priority; ends it when told to stop."""
+    def run_low(self, cmd: list[str], poll: float = 0.5, on_poll=None, **kw) -> int:
+        """Run a child process (ffmpeg...) at low priority; ends it when told to stop.
+        `on_poll()` is called between checks (e.g. to report the child's progress)."""
         proc = subprocess.Popen(cmd, creationflags=low_priority_flags(), stdin=subprocess.DEVNULL, **kw)
         if sys.platform != "win32":
             try:
@@ -313,6 +314,8 @@ class Ctl:
                 try:
                     return proc.wait(timeout=poll)
                 except subprocess.TimeoutExpired:
+                    if on_poll:
+                        on_poll()
                     why = self.should_stop()
                     if why:
                         proc.kill()
@@ -360,6 +363,8 @@ def tick(home: Path, idle=None, ac=None, now: datetime | None = None) -> dict:
         return "" if okk else w
 
     ctl = Ctl(home, jid, stop_check)
+    from . import reel  # noqa: F401, PLC0415 - registers the "reel" kind
+
     handler = HANDLERS.get(claimed[0]["kind"])
     end = {"state": "done"}
     try:

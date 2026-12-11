@@ -739,6 +739,32 @@ def cmd_morning(home, a) -> int:
     return 1 if res["action"] == "failed" else 0
 
 
+def cmd_reel(home, a) -> int:
+    """Story reel (reel.py): status, make (queue a heavy job), render (now, in this process), plan, save. JSON."""
+    from . import reel
+
+    d = resolve_date(a.date or "yesterday", home)
+    try:
+        if a.action == "status":
+            _out(reel.status(home, d))
+        elif a.action == "make":
+            _out(reel.queue(home, d, why="owner"))
+        elif a.action == "plan":
+            inp = reel.gather(home, d)
+            _out({"hash": reel.plan_hash(inp), "plans": {x: reel.make_plan(inp, x) for x in reel.ASPECTS}})
+        elif a.action == "render":
+            ff = reel.find_ffmpeg(home) or reel.setup_ffmpeg(home, lambda e: print("progress " + json.dumps(e), flush=True))
+            _out(reel.build(home, d, ff, aspects=[a.aspect] if a.aspect else None, force=a.force))
+        elif a.action == "save":
+            r = reel.save(home, d, a.aspect or "9x16")
+            _out(r)
+            return 0 if r["ok"] else 1
+    except reel.ReelError as e:
+        _out({"ok": False, "message": str(e)})
+        return 1
+    return 0
+
+
 def cmd_heavy(home, a) -> int:
     from . import heavy
 
@@ -1027,6 +1053,12 @@ def _main(argv: list[str] | None, home) -> int:
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
     mo.add_argument("--no-toast", action="store_true")
+    rl = sub.add_parser("reel", help="story reel of a day (30-60 s MP4, 9:16 + 16:9): status, make (queue it), render (now), plan, save (JSON)")
+    rl.add_argument("action", choices=["status", "make", "render", "plan", "save"])
+    rl.add_argument("--date")
+    rl.add_argument("--aspect", choices=["9x16", "16x9"])
+    rl.add_argument("--force", action="store_true", help="render: even when it is up to date")
+    rl.add_argument("--json", action="store_true")
     hv = sub.add_parser("heavy", help="heavy background jobs (low priority, only when idle or plugged in): list, tick, add, pause, resume, pause-all, resume-all, remove, config (JSON)")
     hv.add_argument("action", choices=["list", "tick", "add", "pause", "resume", "pause-all", "resume-all", "remove", "config"])
     hv.add_argument("--id", help="the job (pause, resume, remove)")
@@ -1090,6 +1122,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_nudge(home, a)
     if a.cmd == "heavy":
         return cmd_heavy(home, a)
+    if a.cmd == "reel":
+        return cmd_reel(home, a)
     if a.cmd == "build-status":
         from . import buildfail
 

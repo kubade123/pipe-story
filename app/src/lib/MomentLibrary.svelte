@@ -5,6 +5,7 @@
   // ("Show more") and a thumbnail is only fetched for the cards on screen.
   import { onMount } from "svelte";
   import Meme from "./Meme.svelte";
+  import Reel from "./Reel.svelte";
   import PhotoFace from "./PhotoFace.svelte";
   import { t, tm, type Msg, msg } from "./i18n.svelte";
   import { KINDS, PAGE, coverOf, filterMoments, monthsOf, onThisDay, type Filters } from "./momentLibrary";
@@ -131,6 +132,7 @@
         <button type="button" class="act" class:hot={m.kind === "funny"} data-action="moment-meme" aria-expanded={memeFor === m.moment_id} onclick={() => (memeFor = memeFor === m.moment_id ? "" : m.moment_id)}>{t("ui.moments.meme.make")}</button>
       </div>
       {#if memeFor === m.moment_id}{#key m.moment_id}<Meme moment={m} />{/key}{/if}
+      {#key m.story_date}<Reel date={m.story_date} />{/key}
       {#if error}<p class="status err" role="alert">{tm(error)}</p>{/if}
     </div>
   {:else}

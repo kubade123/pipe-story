@@ -203,6 +203,18 @@ function pickDemo() {
   };
 }
 
+// story reel (reel.py): demo days with moments have a ready reel; "make" queues one
+const reelQueued = new Set<string>();
+function reelMock(sub: string, date: string, aspect: string) {
+  const has = DEMO_MOMENTS.some((m) => m.story_date === date);
+  const ready = has && !reelQueued.has(date) && date !== "2026-11-28";
+  const files = ready ? { "9x16": { file: `reel-${date}-9x16.mp4`, bytes: 9_800_000, duration: 42 }, "16x9": { file: `reel-${date}-16x9.mp4`, bytes: 10_100_000, duration: 42 } } : {};
+  if (sub === "make") reelQueued.add(date);
+  if (sub === "save") return { ok: ready, path: `C:\\Users\\you\\AppData\\Local\\PipeStory\\exports\\reels\\reel-${date}-${aspect}.mp4` };
+  const job = reelQueued.has(date) ? { id: "r1", state: "queued", pct: null, step: "", error: "" } : null;
+  return { ok: true, date, has_moments: has, ready, stale: false, files, job, queued: sub === "make" };
+}
+
 export const mock = {
   demoAudio,
   buildFailure(): BuildFailure | null {
@@ -295,6 +307,7 @@ export const mock = {
     else if (cmd === "lookback" && sub === "summary")
       data = { kind: args[2].slice(2), key: args[3], label: args[3], from: "", to: "", title: "The Week the Tabs Lost", arc: "A demo recap.", writer: "template",
         episode_count: 2, screen_time: "9h", episodes: [], best_focus: null, biggest_comeback: null, recurring_cast: [], proud_moments: [] };
+    else if (cmd === "reel") data = reelMock(sub, args[args.indexOf("--date") + 1], args[args.indexOf("--aspect") + 1]);
     else if (cmd === "moments" && sub === "set") data = { ok: true };
     else if (cmd === "moments" && sub === "list") data = { moments: [...DEMO_MOMENTS].sort((a, b) => String(b.story_date).localeCompare(String(a.story_date))) };
     else if (cmd === "moments" && sub === "meme") {

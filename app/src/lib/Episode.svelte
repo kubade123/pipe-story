@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import Commentary from "./Commentary.svelte";
   import Moments from "./Moments.svelte";
+  import Reel from "./Reel.svelte";
   import DayStrip from "./DayStrip.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
@@ -375,6 +376,7 @@
     </header>
 
     {#key episode.story_date}<Moments {moments} date={episode.story_date} lang={episode.language ?? "en"} readonly={!!readMine} onchange={(m) => (moments = m)} />{/key}
+    {#if !readMine}{#key `${episode.story_date}:${moments.map((m) => m.moment_id + m.state).join()}`}<Reel date={episode.story_date} />{/key}{/if}
 
     <section class="coldopen" aria-label={S("ui.episode.opening")}>
       {#each hookParas as p, i (i)}<p>{p}</p>{/each}

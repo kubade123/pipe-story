@@ -162,7 +162,16 @@ def moments_step(con, home: Path, d: date, log) -> StepResult:
 
     r = moments.build_day(home, d, con=con, log=log)
     ms = r.get("moments", [])
-    return StepResult(0, len(ms), ("disabled" if r.get("disabled") else ", ".join(m["kind"] for m in ms) or "none") + f" [{(r.get('words_meta') or {}).get('status', '-')}]")
+    note = ""
+    try:  # the story reel (reel.py): queued as a heavy job when the moments are new or changed
+        from . import reel  # noqa: PLC0415
+
+        if reel.queue(home, d).get("queued"):
+            note = "; reel queued"
+    except Exception as e:  # noqa: BLE001 - the moments are built either way
+        log(f"reel not queued: {type(e).__name__}: {e}")
+    return StepResult(0, len(ms), ("disabled" if r.get("disabled") else ", ".join(m["kind"] for m in ms) or "none")
+                      + f" [{(r.get('words_meta') or {}).get('status', '-')}]" + note)
 
 
 def run(

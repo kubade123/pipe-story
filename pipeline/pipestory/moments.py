@@ -1025,9 +1025,19 @@ def check_meme(words: dict, inp: dict) -> list[str]:
     return errs
 
 
+def clip(s: str, n: int) -> str:
+    """At most n characters, cut at a word with '…' (never mid-word; one long word is cut inside)."""
+    s = " ".join((s or "").split())
+    if len(s) <= n:
+        return s
+    head = s[: n - 1]
+    sp = head.rfind(" ")
+    return (head[:sp] if sp > n // 3 else head).rstrip(" .,;:!?-") + "…"
+
+
 def template_meme(m: dict, lang: str, reg: str | None = None) -> dict:
     """Built-in meme words: the card's title on top, a line per kind below (story.moments.meme.<kind>)."""
-    out = {"top": (m.get("title") or i18n.t(f"story.moments.kind.{m['kind']}", lang))[:48], "bottom": i18n.t(f"story.moments.meme.{m['kind']}", lang)[:48]}
+    out = {"top": clip(m.get("title") or i18n.t(f"story.moments.kind.{m['kind']}", lang), 48), "bottom": clip(i18n.t(f"story.moments.meme.{m['kind']}", lang), 48)}
     if lang == "id" and reg == "gue-lo":
         from .narrator.template import to_gue_lo  # noqa: PLC0415
 
@@ -1057,10 +1067,16 @@ def photo_safety(home: Path, cfg: Config, m: dict) -> dict[str, bool]:
         if p.get("kind") != "shot":
             out[p.get("photo_id") or p.get("beat_id") or ""] = True
             continue
-        s = shots.get(p.get("shot_id"))
-        text = " ".join(((s or {}).get("ocr_text") or "").split())
-        out[p.get("shot_id") or ""] = bool(s) and not int(s.get("ocr_redactions") or 0) and sc.scrub_text(text) == text
+        out[p.get("shot_id") or ""] = shot_safe(shots.get(p.get("shot_id")), sc)
     return out
+
+
+def shot_safe(s: dict | None, sc) -> bool:
+    """May this screenshot record's picture be shown as it is (meme card, story reel)?"""
+    if not s:
+        return False
+    text = " ".join((s.get("ocr_text") or "").split())
+    return not int(s.get("ocr_redactions") or 0) and sc.scrub_text(text) == text
 
 
 def meme(home: Path, mid: str, regen: bool = False, log=lambda *a: None) -> dict:

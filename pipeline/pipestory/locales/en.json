@@ -687,6 +687,12 @@
      "caption": "{focus} of focus in {app}, the longest stretch of the day."
     }
    }
+  },
+  "reel": {
+   "untitled": "Today",
+   "episode": "Episode {n}",
+   "the_end": "The end.",
+   "soundtrack": "Soundtrack: {song}"
   }
  },
  "toast": {
@@ -842,6 +848,9 @@
    "wait_paused": "paused",
    "wait_privacy": "tracking is paused",
    "wait_busy": "the PC is in use and on battery"
+  },
+  "reel": {
+   "job": "Story reel {date}"
   }
  },
  "ui": {
@@ -2372,7 +2381,8 @@
    "you": "You",
    "score_line": "{who} {hit}/{of}",
    "empty": "No prediction could be checked yet. They show up the day after.",
-   "waiting": "Waiting for the PC", "unknown_count": "{count} that data could not settle"
+   "waiting": "Waiting for the PC",
+   "unknown_count": "{count} that data could not settle"
   },
   "rating": {
    "question": "Does this feel like your day?",
@@ -2456,6 +2466,25 @@
   },
   "home": {
    "build_failed": "Yesterday's episode ({date}) could not be built. {why}"
+  },
+  "reel": {
+   "title": "Story reel",
+   "hint": "A 30–60 s video of the day's moments, made on this PC.",
+   "make": "Make reel",
+   "making": "Making the reel… {pct}%",
+   "queued": "Waiting in Jobs: it is made when the PC is idle or plugged in.",
+   "paused": "Paused in Jobs.",
+   "failed": "The reel could not be made: {error}",
+   "play": "Play",
+   "save": "Save",
+   "saving": "Saving…",
+   "saved": "Saved: {path}",
+   "open_folder": "Open folder",
+   "stale": "The moments changed since this reel was made.",
+   "remake": "Make it again",
+   "tall": "Story 9:16",
+   "wide": "Wide 16:9",
+   "loading": "Loading…"
   }
  },
  "souls": {

@@ -168,6 +168,8 @@ jobs:
           python tools/bump_version.py check
           python -m pip install cryptography
           python -m pytest -q tools/tests
+      - name: ffmpeg (the story reel's one small real render in pytest)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
       - name: pytest
         working-directory: pipeline
         run: python -m pytest -q -n auto

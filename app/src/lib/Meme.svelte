@@ -108,8 +108,8 @@
     </svg>
   </div>
   <div class="side">
-    <label>{t("ui.moments.meme.top")}<input type="text" bind:value={top} maxlength="48" data-testid="meme-top" /></label>
-    <label>{t("ui.moments.meme.bottom")}<input type="text" bind:value={bottom} maxlength="48" data-testid="meme-bottom" /></label>
+    <label>{t("ui.moments.meme.top")}<input type="text" bind:value={top} maxlength="120" data-testid="meme-top" /></label>
+    <label>{t("ui.moments.meme.bottom")}<input type="text" bind:value={bottom} maxlength="120" data-testid="meme-bottom" /></label>
     {#if plain}<p class="note" data-testid="meme-plain">{t("ui.moments.meme.plain")}</p>{/if}
     {#if source === "template"}<p class="note">{t("ui.moments.meme.template")}</p>{/if}
     <div class="row">

@@ -85,7 +85,8 @@
    "ui.stats.range",
    "ui.stats.devices_pc",
    "ui.stats.dev.pc",
-   "ui.stats.cat.video"
+   "ui.stats.cat.video",
+   "ui.reel.tall"
   ]
  },
  "narrator": {
@@ -716,6 +717,12 @@
      "caption": "{focus} kamu fokus di {app}, paling lama hari ini."
     }
    }
+  },
+  "reel": {
+   "untitled": "Hari ini",
+   "episode": "Episode ke-{n}",
+   "the_end": "Tamat.",
+   "soundtrack": "Lagu hari ini: {song}"
   }
  },
  "toast": {
@@ -866,6 +873,9 @@
    "wait_paused": "dijeda",
    "wait_privacy": "pelacakan sedang dijeda",
    "wait_busy": "PC sedang dipakai dan memakai baterai"
+  },
+  "reel": {
+   "job": "Reel cerita {date}"
   }
  },
  "ui": {
@@ -2372,7 +2382,8 @@
    "you": "Lo",
    "score_line": "{who} {hit}/{of}",
    "empty": "Belum ada prediksi yang bisa dicek. Hasilnya muncul besoknya.",
-   "waiting": "Nunggu PC", "unknown_count": "{count} yang ga bisa diputusin data"
+   "waiting": "Nunggu PC",
+   "unknown_count": "{count} yang ga bisa diputusin data"
   },
   "rating": {
    "question": "Kerasa kayak hari gua?",
@@ -2454,6 +2465,25 @@
   },
   "home": {
    "build_failed": "Episode kemarin ({date}) belum berhasil disusun. {why}"
+  },
+  "reel": {
+   "title": "Reel cerita",
+   "hint": "Video 30–60 detik dari momen hari ini, dibuat di PC ini.",
+   "make": "Bikin reel",
+   "making": "Lagi bikin reel… {pct}%",
+   "queued": "Antre di Jobs: dibuat saat PC menganggur atau dicolokkan.",
+   "paused": "Dijeda di Jobs.",
+   "failed": "Reel gagal dibuat: {error}",
+   "play": "Putar",
+   "save": "Simpan",
+   "saving": "Menyimpan…",
+   "saved": "Tersimpan: {path}",
+   "open_folder": "Buka folder",
+   "stale": "Momennya berubah sejak reel ini dibuat.",
+   "remake": "Bikin ulang",
+   "tall": "Story 9:16",
+   "wide": "Lebar 16:9",
+   "loading": "Memuat…"
   }
  },
  "souls": {

@@ -855,6 +855,7 @@ pub fn run() {
             notes::write_note_audio,
             notes::read_note_audio,
             notes::read_shot,
+            notes::read_reel,
             notes::read_photo,
             quicknote::close_quicknote,
             data_folder,

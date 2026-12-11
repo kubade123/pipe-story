@@ -149,9 +149,34 @@ pub fn read_shot(date: String, file: String) -> Result<String, String> {
     ))
 }
 
+/// `reel-YYYY-MM-DD-9x16.mp4` / `-16x9.mp4` (story reel, pipeline/pipestory/reel.py)
+pub fn valid_reel_file(date: &str, name: &str) -> bool {
+    name == format!("reel-{date}-9x16.mp4") || name == format!("reel-{date}-16x9.mp4")
+}
+
+/// A day's story reel as base64 (the webview plays it from a Blob; it never reads files itself).
+#[tauri::command]
+pub fn read_reel(date: String, file: String) -> Result<String, String> {
+    if !valid_date(&date) || !valid_reel_file(&date, &file) {
+        return Err("bad reel name".into());
+    }
+    let p = data_home().join("reels").join(&date).join(&file);
+    let bytes = std::fs::read(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
 #[cfg(test)]
 mod shot_tests {
     use super::*;
+
+    #[test]
+    fn reel_names() {
+        assert!(valid_reel_file("2026-11-27", "reel-2026-11-27-9x16.mp4"));
+        assert!(valid_reel_file("2026-11-27", "reel-2026-11-27-16x9.mp4"));
+        assert!(!valid_reel_file("2026-11-27", "reel-2026-11-28-9x16.mp4"));
+        assert!(!valid_reel_file("2026-11-27", "../reel-2026-11-27-9.mp4"));
+        assert!(!valid_reel_file("2026-11-27", "reel-2026-11-27-4x3.mp4"));
+    }
 
     #[test]
     fn shot_names() {

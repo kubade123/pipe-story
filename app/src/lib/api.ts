@@ -253,6 +253,43 @@ export async function readNoteAudio(date: string, file: string): Promise<{ mime:
 export const momentsList = async () =>
   (await cli<{ moments: import("./types").Moment[] }>(["moments", "list", "--state", "auto", "--state", "starred", "--state", "discarded"])).data.moments;
 
+// -------------------------------------------------------------- story reel --
+
+export interface ReelFile { file: string; bytes?: number; duration?: number }
+export interface ReelStatus {
+  ok: boolean;
+  date: string;
+  has_moments: boolean;
+  ready: boolean;
+  stale: boolean;
+  files: Partial<Record<"9x16" | "16x9", ReelFile>>;
+  built_at?: string | null;
+  job: { id: string; state: "queued" | "running" | "paused" | "done" | "failed"; pct: number | null; step: string; error: string } | null;
+  queued?: boolean;
+  message?: string;
+}
+/** The day's story reel (pipeline reel.py): is there one, is it up to date, is it being made. */
+export const reelStatus = async (date: string) => (await cli<ReelStatus>(["reel", "status", "--date", date])).data;
+/** "Make reel": queue it in the heavy jobs (made when the PC is idle or plugged in). */
+export const reelMake = async (date: string) => (await cli<ReelStatus>(["reel", "make", "--date", date])).data;
+/** "Save": a copy in <data folder>/exports/reels/. */
+export const reelSave = async (date: string, aspect: "9x16" | "16x9") =>
+  (await cli<{ ok: boolean; path?: string; folder?: string; message?: string }>(["reel", "save", "--date", date, "--aspect", aspect])).data;
+/** The reel's MP4 as a Blob URL for the <video>. */
+export async function reelUrl(date: string, file: string): Promise<string> {
+  if (!inTauri()) throw new Error(t("ui.errors.needs_app"));
+  const b64 = await invoke<string>("read_reel", { date, file });
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
+}
+/** Show a saved export in Explorer (the file selected): the way to share it on Windows. */
+export async function revealExport(path: string): Promise<void> {
+  if (!inTauri()) return;
+  await invoke("reveal_export", { path });
+}
+
 /** Words and picture safety for a moment's meme card (F1). `fresh`: write new words. */
 export const momentMeme = async (id: string, fresh = false) =>
   (await cli<{ ok: boolean; top?: string; bottom?: string; source?: "narrator" | "template"; photos?: Record<string, boolean>; message?: string }>(
