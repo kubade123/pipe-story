@@ -313,7 +313,9 @@ export interface NoteTranscript {
 export interface NotesSource {
   list(date: string): Promise<Note[]>;
   words(date: string, stem: string): Promise<{ words: TranscriptWord[]; language: string | null }>;
-  audio(date: string, file: string): Promise<{ mime: string; data: string }>;
+  /** `data`: base64; or `url`, a file URL the player streams (no base64 through the bridge).
+   *  `inline`: ask for `data` even if a `url` is possible (the fallback when the URL does not play). */
+  audio(date: string, file: string, inline?: boolean): Promise<{ mime: string; data?: string; url?: string }>;
 }
 
 export interface NotesProcessResult {

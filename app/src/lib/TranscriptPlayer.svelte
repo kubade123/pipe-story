@@ -31,8 +31,8 @@
   async function load() {
     busy = "load";
     try {
-      const a = source ? await source.audio(date, note.audio!) : await readNoteAudio(date, note.audio!);
-      src = URL.createObjectURL(new Blob([fromBase64(a.data) as BlobPart], { type: a.mime }));
+      const a: { mime: string; data?: string; url?: string } = source ? await source.audio(date, note.audio!) : await readNoteAudio(date, note.audio!);
+      src = a.url ?? URL.createObjectURL(new Blob([fromBase64(a.data ?? "") as BlobPart], { type: a.mime }));
       tr = note.timed ? await loadWords() : null;
       opened = true;
       onopened();
@@ -41,6 +41,17 @@
     } finally {
       busy = "";
     }
+  }
+
+  // the phone streams the audio from a file URL; if the web view cannot play that, fetch it once as base64
+  let triedInline = false;
+  async function audioFailed() {
+    if (triedInline || !source || src.startsWith("blob:") || !note.audio) return;
+    triedInline = true;
+    try {
+      const a = await source.audio(date, note.audio, true);
+      if (a.data) src = URL.createObjectURL(new Blob([fromBase64(a.data) as BlobPart], { type: a.mime }));
+    } catch { /* the error row below stays */ }
   }
 
   /** The timed words: this PC's pipeline, or (phone) the PC through the sync service. */
@@ -137,7 +148,7 @@
 
   onDestroy(() => {
     if (raf) cancelAnimationFrame(raf);
-    if (src) URL.revokeObjectURL(src);
+    if (src.startsWith("blob:")) URL.revokeObjectURL(src);
   });
 </script>
 
@@ -146,7 +157,7 @@
     <button type="button" class="btn" data-testid="tp-open" onclick={load} disabled={busy === "load"}>▶ {t("ui.notes.listen")}</button>
   {:else}
     <div class="bar">
-      <audio bind:this={audio} controls {src} onplay={onplay} onpause={onpause} onended={onpause} onseeked={update} ontimeupdate={() => !playing && update()}></audio>
+      <audio bind:this={audio} controls {src} onerror={audioFailed} onplay={onplay} onpause={onpause} onended={onpause} onseeked={update} ontimeupdate={() => !playing && update()}></audio>
       {#if tr}
         <label class="speed">{t("ui.notes.speed")}
           <select onchange={rate}><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>

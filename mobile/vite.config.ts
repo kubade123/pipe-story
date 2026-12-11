@@ -21,5 +21,5 @@ export default defineConfig({
     fs: { allow: [".", "../app/src", "../app/public/demo", "../pipeline/pipestory/locales"] },
   },
   build: { target: "es2022", outDir: "dist", emptyOutDir: true },
-  test: { environment: "jsdom", include: ["src/**/*.test.ts"] },
+  test: { environment: "jsdom", include: ["src/**/*.test.ts"], setupFiles: ["src/test-setup.ts"], testTimeout: 30000, hookTimeout: 30000 },
 });

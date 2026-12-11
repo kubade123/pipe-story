@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import Thumb from "./Thumb.svelte";
   import { eid, storytellerMark } from "./feed";
-  import { t } from "./i18n.svelte";
+  import { fmtMinutes, t } from "./i18n.svelte";
   import { shortDate } from "./text";
   import type { IndexEntry } from "./types";
 
@@ -51,7 +51,7 @@
     {:else if starred}
       <span class="m mstar" aria-label={t("ui.episode.proud")} role="img"><Icon name="star" size="xs" /></span>
     {/if}
-    {#if e.screen}<span class="m" title={t("ui.feed.on_screen")}><Icon name="clock" size="xs" />{e.screen}</span>{/if}
+    {#if e.screen}<span class="m" title={t("ui.feed.on_screen")}><Icon name="clock" size="xs" />{e.screen_min != null ? fmtMinutes(e.screen_min) : e.screen}</span>{/if}
     {#if notes}<span class="m" title={t("ui.feed.notes", { count: notes })}><Icon name="comment" size="xs" />{notes}</span>{/if}
     <span class="chips">
       {#if e.quiet_day}<span class="chip quiet">{t("ui.episode.quiet_day")}</span>{/if}

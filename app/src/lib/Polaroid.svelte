@@ -40,7 +40,7 @@
   let input: HTMLInputElement | undefined = $state();
   function load() {
     failed = false;
-    photoSrc(date, photo)?.then((u) => (src = u)).catch(() => (failed = true));
+    photoSrc(date, photo, "thumb")?.then((u) => (src = u)).catch(() => (failed = true));
   }
   onMount(load);
 

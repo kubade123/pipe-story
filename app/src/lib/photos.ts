@@ -9,19 +9,21 @@ export const MAX_BYTES = 40 * 1024 * 1024;
 const cache = new Map<string, Promise<string>>();
 
 /** Where the pictures come from when the app is not the PC app (the phone fetches them from the PC). */
-export type PhotoLoader = (date: string, kind: "shot" | "mine", file: string) => Promise<string>;
+export type PhotoSize = "thumb" | "full";
+export type PhotoLoader = (date: string, kind: "shot" | "mine", file: string, size?: PhotoSize) => Promise<string>;
 let loader: PhotoLoader | null = null;
 export const setPhotoLoader = (l: PhotoLoader | null) => { loader = l; cache.clear(); };
 
-/** The image of a screenshot or an owner's picture as a data URL (cached); null for cards. */
-export function photoSrc(date: string, p: Photo): Promise<string> | null {
+/** The image of a screenshot or an owner's picture as a URL (a data URL on the PC; cached); null for cards.
+ *  `thumb`: a small copy where the source has one (the phone's reader slots), `full` for the viewer. */
+export function photoSrc(date: string, p: Photo, size: PhotoSize = "full"): Promise<string> | null {
   if (!date || !p.image || (p.kind !== "shot" && p.kind !== "mine")) return null;
-  const key = `${date}/${p.kind}/${p.image}`;
+  const key = `${date}/${p.kind}/${p.image}${loader ? `/${size}` : ""}`;
   let hit = cache.get(key);
   if (!hit) {
     const file = p.image.replace(/^shots\//, "");
     hit = loader
-      ? loader(date, p.kind, file)
+      ? (size === "full" ? loader(date, p.kind, file) : loader(date, p.kind, file, size))
       : import("./api").then((api) => (p.kind === "mine" ? api.readMyPhoto(date, p.image!) : api.readShot(date, p.image!)));
     hit.catch(() => cache.delete(key));
     cache.set(key, hit);

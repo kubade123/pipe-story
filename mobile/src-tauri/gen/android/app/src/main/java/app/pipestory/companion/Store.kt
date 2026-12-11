@@ -189,6 +189,23 @@ class Store(context: Context) {
     val tmp = File(queueDir, "$kind-$id.json.tmp")
     tmp.writeText(body.toString())
     tmp.renameTo(f)
+    // the waiting-events counter moves with the queue (state() never re-reads the files)
+    val n = EVENT_KEYS[kind]?.let { body.optJSONArray(it)?.length() } ?: return
+    synchronized(Store::class.java) {
+      if (prefs.contains("qn_$kind")) prefs.edit().putInt("qn_$kind", prefs.getInt("qn_$kind", 0) + n).apply()
+    }
+  }
+
+  /** Events waiting in the `kind` queue (usage: events, media: tracks): a counter, read in no time. */
+  fun queuedEvents(kind: String): Int =
+    if (prefs.contains("qn_$kind")) prefs.getInt("qn_$kind", 0) else recount(kind)
+
+  /** Count the files again (after a sync or a pause change took some away); the counter then starts over from it. */
+  fun recount(kind: String): Int = synchronized(Store::class.java) {
+    val key = EVENT_KEYS[kind] ?: return 0
+    val n = queued(kind).sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray(key).length() }.getOrDefault(0) }
+    prefs.edit().putInt("qn_$kind", n).apply()
+    n
   }
 
   fun queued(kind: String): List<File> =
@@ -196,4 +213,17 @@ class Store(context: Context) {
       .sortedBy { it.name }
 
   fun queuedCount(kind: String): Int = queued(kind).size
+
+  companion object {
+    private val EVENT_KEYS = mapOf("usage" to "events", "media" to "tracks")
+  }
 }
+
+/** Write a file in one piece (a second writer or a reader never sees half of it). */
+fun writeAtomic(f: File, bytes: ByteArray) {
+  val tmp = File(f.parentFile, f.name + ".${System.nanoTime()}.tmp")
+  tmp.writeBytes(bytes)
+  if (!tmp.renameTo(f)) { tmp.delete(); f.writeBytes(bytes) }
+}
+
+fun writeAtomic(f: File, text: String): Unit = writeAtomic(f, text.toByteArray(Charsets.UTF_8))

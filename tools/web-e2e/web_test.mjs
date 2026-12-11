@@ -59,7 +59,7 @@ async function run() {
     for (const [width, height, size] of [[1440, 900, "desktop"], [412, 915, "phone"]]) {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: size === "phone" ? 2 : 1, locale: lang === "id" ? "id-ID" : "en-US", colorScheme: theme, reducedMotion: "reduce" });
       await ctx.addInitScript(() => { try { localStorage.clear(); } catch { /* */ } });
-      await desktopScreens(ctx, app, lang, size);
+      if (!process.env.PHONE_ONLY) await desktopScreens(ctx, app, lang, size);
       await phoneScreens(ctx, phone, lang, size);
       await ctx.close();
     }
@@ -386,7 +386,10 @@ async function phoneScreens(ctx, base, L, size) {
   await unpaired.close();
   const p = await page(ctx, `${base}/?paired`);
   await p.waitForSelector('[data-testid="feed-card"]');
-  await shot(p, "p02-feed", L, size, [t("ui.nav.home"), t("phone.tab.note"), t("phone.tab.sync"), t("phone.tab.settings"), "The Model That Finally Trained",
+  await shot(p, "p02-feed", L, size, [t("ui.nav.home"), t("phone.tab.note"), t("phone.tab.settings"), "The Model That Finally Trained",
+    [await visible(p, ".tabbar button") === 5, "five bottom tabs (Sync is the icon in the top bar)"],
+    [await p.evaluate(() => [...document.querySelectorAll(".tabbar button")].every((b) => b.scrollWidth <= b.clientWidth + 1)), "no tab label is clipped"],
+    [await p.evaluate(() => [...document.querySelectorAll(".tabbar button, .topbar button")].every((b) => b.getBoundingClientRect().height >= 44 && b.getBoundingClientRect().width >= 44)), "tabs and top bar buttons are at least 44 px"],
     [await visible(p, '[data-testid="feed-card"]') === 7, "7 rows"], [await visible(p, '[data-testid="thumb"]') === 7, "7 thumbnails"],
     [await p.evaluate(() => [...document.querySelectorAll('[data-testid="thumb"] .big')].every((b) => b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1)), "thumbnail text fits"],
     await captionContrast(p).then((c) => [c.min >= 4.5 && c.small >= 10.5, `thumbnail captions readable (contrast ${c.min}:1 >= 4.5, ${c.small}px)`]),
@@ -424,7 +427,11 @@ async function phoneScreens(ctx, base, L, size) {
   await p.click('[data-tab="sync"]');
   await shot(p, "p08-sync", L, size, [t("phone.tab.sync")]);
   await p.click('[data-tab="settings"]');
-  await shot(p, "p09-settings", L, size, [t("ui.app.settings")]);
+  await shot(p, "p09-settings", L, size, [t("ui.app.settings"), t("phone.settings.sec_general"), t("phone.settings.sec_tracking"), t("phone.settings.sec_notify"), t("phone.settings.sec_updates"), t("phone.settings.sec_about"),
+    [await visible(p, "details.sec") === 5, "five Settings sections"], [await visible(p, "details.sec[open]") === 2, "General and Tracking start open"]]);
+  await p.evaluate(() => document.querySelectorAll("details.sec").forEach((d) => (d.open = true)));
+  await shot(p, "p09b-settings-open", L, size, [t("phone.settings.nudge_time_hint"),
+    [await p.evaluate(() => [...document.querySelectorAll('[data-screen="settings"] button, [data-screen="settings"] .toggle, [data-screen="settings"] summary')].every((e) => e.getBoundingClientRect().height >= 44)), "Settings buttons, switches and section headers are at least 44 px"]]);
   await p.evaluate(() => document.querySelector('[data-testid="phone-updates"]').scrollIntoView({ block: "start" }));
   await shot(p, "p10-settings-updates", L, size, [t("phone.updates.title"), t("phone.updates.auto"), t("phone.updates.privacy"), t("phone.updates.check_now"), [await p.isChecked("#upd-auto"), "automatic checks on"]]);
   await p.close();
@@ -435,6 +442,7 @@ async function phoneScreens(ctx, base, L, size) {
     await q.waitForSelector('[data-testid="feed-card"]');
     if (settings) {
       await q.click('[data-tab="settings"]');
+      await q.evaluate(() => document.querySelectorAll("details.sec").forEach((d) => (d.open = true)));
       await q.evaluate(() => document.querySelector('[data-testid="phone-updates"]').scrollIntoView({ block: "start" }));
     }
     await shot(q, name, L, size, await checks(q));

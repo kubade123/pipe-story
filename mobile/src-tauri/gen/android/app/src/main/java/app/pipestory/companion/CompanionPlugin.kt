@@ -101,7 +101,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("usage_access", UsageReader.hasAccess(activity))
       .put("notifications", notif)
       .put("microphone", getPermissionState("microphone")?.toString() ?: "prompt")
-      .put("queued_usage", store.queued("usage").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("events").length() }.getOrDefault(0) })
+      .put("queued_usage", store.queuedEvents("usage"))
       .put("queued_notes", store.queuedCount("note"))
       // 0.15 music
       .put("nudge", store.nudge)
@@ -109,7 +109,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("music", store.music)
       .put("music_access", MediaListener.hasAccess(activity))
       .put("pc_music", store.pcMusic ?: JSONObject.NULL)
-      .put("queued_songs", store.queued("media").sumOf { f -> runCatching { JSONObject(f.readText()).getJSONArray("tracks").length() }.getOrDefault(0) })
+      .put("queued_songs", store.queuedEvents("media"))
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
       .put("recording", recorder.recording)
@@ -217,12 +217,21 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Photos.list(store, uiClient(), date)
   }
 
-  /** 0.16.1: `{date, kind: shot|mine, file}` -> `{src}` a data URL (cached after the first fetch). */
+  /**
+   * 0.16.1: `{date, kind: shot|mine, file, thumb?, inline?}` -> `{path}` the picture as a file on the phone
+   * (the app turns it into a file URL; fetched from the PC once). `thumb`: the small copy, for lists and
+   * the reader. `inline`: `{src}` a data URL instead (the fallback when the file URL does not load).
+   */
   @Command
   fun photo(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
     val client = uiClient()
-    JSONObject().put("src", Photos.read(store, client, a.optString("date", ""), a.optString("kind", ""), a.optString("file", "")))
+    val date = a.optString("date", "")
+    val kind = a.optString("kind", "")
+    val file = a.optString("file", "")
+    val thumb = a.optBoolean("thumb", false)
+    if (a.optBoolean("inline", false)) JSONObject().put("src", Photos.read(store, client, date, kind, file, thumb))
+    else JSONObject().put("path", Photos.file(store, client, date, kind, file, thumb).absolutePath)
   }
 
   /** 0.21.1: `{date}` -> `{date, notes}` the day's notes (scrubbed text, read-only). */
@@ -240,12 +249,12 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Notes.words(store, client, a.optString("date", ""), a.optString("stem", ""))
   }
 
-  /** 0.21.1: `{date, file}` -> `{mime, data}` a voice note's audio (base64; cached after the first fetch). */
+  /** 0.21.1: `{date, file, inline?}` -> `{mime, path}` a voice note's audio as a file (`inline`: `{mime, data}` base64). */
   @Command
   fun noteAudio(invoke: Invoke) = work(invoke, ui) {
     val a = invoke.getArgs()
     val client = uiClient()
-    Notes.audio(store, client, a.optString("date", ""), a.optString("file", ""))
+    Notes.audio(store, client, a.optString("date", ""), a.optString("file", ""), a.optBoolean("inline", false))
   }
 
   /** 0.24 to-dos: the stored list with waiting ticks applied (`refresh` asks the PC first); `{todos, pending, synced_ms}`. */

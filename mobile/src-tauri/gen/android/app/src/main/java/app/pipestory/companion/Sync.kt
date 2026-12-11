@@ -67,8 +67,20 @@ object Sync {
     store.enqueue("usage", "${System.currentTimeMillis()}-$batch", JSONObject().put("batch_id", batch).put("events", events))
   }
 
-  /** `force`: the owner asked (Sync, pull to refresh): probe now even if the PC was found down a moment ago. */
-  fun run(context: Context, force: Boolean = false): JSONObject = synchronized(lock) {
+  /**
+   * `force`: the owner asked (Sync, pull to refresh): probe now even if the PC was found down a moment ago.
+   * The lock covers the sync itself only. The photos and audio kept for offline come after it (a
+   * background pass, [Prefetch]), so Refresh, Pause and Sync never wait behind a first sync's downloads.
+   * `inlinePrefetch`: WorkManager's own thread does that pass itself (the process may end after it).
+   */
+  fun run(context: Context, force: Boolean = false, inlinePrefetch: Boolean = false): JSONObject {
+    val jobs = mutableListOf<PrefetchJob>()
+    val out = runLocked(context, force, jobs)
+    if (jobs.isNotEmpty()) { if (inlinePrefetch) Prefetch.run(context, jobs) else Prefetch.start(context, jobs) }
+    return out
+  }
+
+  private fun runLocked(context: Context, force: Boolean, jobs: MutableList<PrefetchJob>): JSONObject = synchronized(lock) {
     val store = Store(context)
     val out = JSONObject()
     if (!store.paired) return out.put("error", I18n.msg("not_paired"))
@@ -125,7 +137,7 @@ object Sync {
       } catch (e: Exception) { 0 }
       // 0.24 to-dos: queued ticks go out, the PC's list comes back; never fails the sync (an older PC has none)
       try { Todos.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
-      val fresh = refreshEpisodes(store, client)
+      val fresh = refreshEpisodes(store, client, jobs)
       // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
       try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
       PcState.markUp(client.host)
@@ -143,6 +155,7 @@ object Sync {
       store.lastError = I18n.msg("sync_failed", "error" to e.message)
       out.put("error", store.lastError)
     }
+    store.recount("usage"); store.recount("media") // the files this sync sent are gone: the counters start over from what is left
     out
   }
 
@@ -210,6 +223,7 @@ object Sync {
       val client = PinnedClient(PcState.pick(store, force), store.port, store.pin!!)
       pauseSync(store, client)
       dropPaused(store)
+      store.recount("usage"); store.recount("media")
     } catch (e: SyncException) {
       if (e.code == 0) PcState.markDown() // a failed connection; -1 = PcState already knew
       if (e.code == 401) { store.forgetPairing(); store.lastError = I18n.msg("unpaired_on_pc") }
@@ -272,7 +286,7 @@ object Sync {
     return sent
   }
 
-  private fun refreshEpisodes(store: Store, client: PinnedClient): Int {
+  private fun refreshEpisodes(store: Store, client: PinnedClient, jobs: MutableList<PrefetchJob>): Int {
     val list = client.call("GET", "/v1/episodes", store.token).optJSONArray("episodes") ?: JSONArray()
     var n = 0
     val cutoff = Offline.cutoff(System.currentTimeMillis())
@@ -294,8 +308,7 @@ object Sync {
       // 0.21.2 offline: the last 60 days keep their photos, notes and voice-note audio on the phone
       if (date >= cutoff) {
         val ep = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
-        Photos.prefetch(store, client, date, ep, refresh = fresh)
-        Notes.prefetch(store, client, date, refresh = fresh)
+        jobs.add(PrefetchJob(id, date, fresh)) // pictures and audio: after the lock (Prefetch)
         StatsSync.photoNames(ep, names)
       }
     }
@@ -431,7 +444,69 @@ object Sync {
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     Sync.storeContext = applicationContext
-    val r = Sync.run(applicationContext, force = true)
+    val r = Sync.run(applicationContext, force = true, inlinePrefetch = true)
     return if (r.has("error") && Store(applicationContext).paired) Result.retry() else Result.success()
+  }
+}
+
+/** One episode whose pictures and notes are kept on the phone for offline (see [Prefetch]). */
+class PrefetchJob(val id: String, val date: String, val refresh: Boolean)
+
+/**
+ * The offline copies of the last 60 days (small pictures, notes, voice-note audio), fetched in the
+ * background after a sync and never under the sync lock, a few files at a time with a short rest
+ * between batches. A first sync after pairing used to hold the lock for all of it. Best effort: what
+ * is missing is fetched when opened, and the next sync carries on (stored files are skipped).
+ */
+object Prefetch {
+  private const val BATCH = 4          // files, then a rest
+  private const val REST_MS = 150L
+  private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+  @Volatile private var waiting: List<PrefetchJob> = emptyList()
+
+  /** On its own thread: returns at once. A pass already running takes the newer list when it is done. */
+  fun start(context: Context, jobs: List<PrefetchJob>) {
+    waiting = jobs
+    if (!running.compareAndSet(false, true)) return
+    Thread({
+      try {
+        while (true) {
+          val next = waiting
+          waiting = emptyList()
+          if (next.isEmpty()) break
+          pass(context, next)
+        }
+      } finally {
+        running.set(false)
+      }
+    }, "pipestory-prefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+  }
+
+  /** On the calling thread (WorkManager). Skipped when a background pass is already doing it. */
+  fun run(context: Context, jobs: List<PrefetchJob>) {
+    if (!running.compareAndSet(false, true)) { waiting = jobs; return }
+    try { pass(context, jobs) } finally { running.set(false) }
+  }
+
+  private fun pass(context: Context, jobs: List<PrefetchJob>) {
+    val store = Store(context)
+    if (!store.paired) return
+    val client = try { PinnedClient(store.host!!, store.port, store.pin!!) } catch (e: Exception) { return }
+    var fetched = 0
+    val after: () -> Unit = {
+      if (++fetched % BATCH == 0) try { Thread.sleep(REST_MS) } catch (e: InterruptedException) { }
+    }
+    try {
+      for (j in jobs) {
+        if (!store.paired) return // unpaired meanwhile
+        val ep = runCatching { JSONObject(File(store.episodesDir, "${j.id}.json").readText()) }.getOrNull() ?: continue
+        Photos.prefetch(store, client, j.date, ep, refresh = j.refresh, after = after)
+        Notes.prefetch(store, client, j.date, refresh = j.refresh, after = after)
+      }
+    } catch (e: SyncException) {
+      // the PC went away: the next sync carries on
+    } catch (e: Exception) {
+      // best effort
+    }
   }
 }

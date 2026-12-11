@@ -2207,6 +2207,7 @@
  "phone": {
   "synced_with": "synced with",
   "stored_asof": "Saved on this phone, as of {when}. Your PC could not be reached.",
+  "pc_off": "Your PC is not reachable. Showing what is saved on this phone.",
   "all_episodes": "All episodes",
   "add_note": "Add a note to this episode",
   "tab": {
@@ -2317,7 +2318,13 @@
    "music_collected": "with Music on: the song, artist, album and app that played, and when.",
    "nudge": "Daily reminder",
    "nudge_at": "Remind me at",
-   "nudge_hint": "One notification a day: \"Your story for today is ready\". Tapping it opens today's episode."
+   "nudge_hint": "One notification a day: \"Your story for today is ready\". Tapping it opens today's episode.",
+   "nudge_time_hint": "When the reminder shows up.",
+   "sec_general": "General",
+   "sec_tracking": "Tracking",
+   "sec_notify": "Notifications and shortcuts",
+   "sec_updates": "App updates",
+   "sec_about": "About and privacy"
   },
   "reach": {
    "title": "The phone could not reach your PC.",
@@ -2354,6 +2361,8 @@
    "no_access": "off (no Usage Access)",
    "now": "Sync now",
    "sent": "Sent {sessions} app sessions and {notes} notes; {episodes} episodes updated.",
+   "oldest": "Oldest note saved {ago}",
+   "send_now": "Send now",
    "hint": "The phone syncs by itself about every 30 minutes when it is on Wi-Fi and the battery is not low. Nothing is lost while the PC is off: it waits here."
   },
   "err": {

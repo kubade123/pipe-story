@@ -30,7 +30,7 @@ object Notes {
     val f = File(dir(store, date), "notes.json")
     if (client != null && (refresh || !f.exists())) {
       try {
-        f.writeText(client.call("GET", "/v1/episodes/$date/notes", store.token).toString())
+        writeAtomic(f, client.call("GET", "/v1/episodes/$date/notes", store.token).toString())
       } catch (e: Exception) {
         // a PC before 0.21.1 (404) or out of reach: the cached list, else none
         if (!f.exists()) return empty(date)
@@ -45,13 +45,16 @@ object Notes {
     val f = File(dir(store, date), "$stem.words.json")
     if (!f.exists()) {
       requireNotNull(client) { I18n.msg("episode_missing") }
-      f.writeText(client.call("GET", "/v1/episodes/$date/note/$stem/words", store.token, timeoutMs = 30000).toString())
+      writeAtomic(f, client.call("GET", "/v1/episodes/$date/note/$stem/words", store.token, timeoutMs = 30000).toString())
     }
     return JSONObject(f.readText())
   }
 
-  /** `{date, file}` -> `{mime, data}` the note's audio, base64 (cached after the first fetch). */
-  fun audio(store: Store, client: PinnedClient?, date: String, file: String): JSONObject {
+  /**
+   * `{date, file}` -> `{mime, path}` a voice note's audio as a file on the phone (fetched once, then
+   * kept; the app plays it through a file URL). `inline`: `{mime, data}` base64 instead, the fallback.
+   */
+  fun audio(store: Store, client: PinnedClient?, date: String, file: String, inline: Boolean = false): JSONObject {
     require(DATE.matches(date)) { "bad date" }
     val m = AUDIO.matchEntire(file) ?: throw IllegalArgumentException("bad note")
     val mime = when (m.groupValues[2]) {
@@ -66,21 +69,22 @@ object Notes {
       val a = client.call("GET", "/v1/episodes/$date/note/${m.groupValues[1]}/audio", store.token, timeoutMs = 60000)
       val bytes = Base64.decode(a.optString("data"), Base64.DEFAULT)
       require(bytes.isNotEmpty()) { "empty audio" }
-      f.writeBytes(bytes)
+      writeAtomic(f, bytes)
     }
-    return JSONObject().put("mime", mime).put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+    return if (inline) JSONObject().put("mime", mime).put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+    else JSONObject().put("mime", mime).put("path", f.absolutePath)
   }
 
   /** After a sync: the day's notes, and each voice note's words and audio, kept on the phone. Best effort per note. */
-  fun prefetch(store: Store, client: PinnedClient, date: String, refresh: Boolean) {
+  fun prefetch(store: Store, client: PinnedClient, date: String, refresh: Boolean, after: () -> Unit = {}) {
     val notes = try { list(store, client, date, refresh).optJSONArray("notes") } catch (e: Exception) { null } ?: return
     for (i in 0 until notes.length()) {
       val n = notes.optJSONObject(i) ?: continue
       try {
         val stem = n.optString("stem")
-        if (n.optBoolean("timed") && STEM.matches(stem) && !File(dir(store, date), "$stem.words.json").exists()) words(store, client, date, stem)
+        if (n.optBoolean("timed") && STEM.matches(stem) && !File(dir(store, date), "$stem.words.json").exists()) { words(store, client, date, stem); after() }
         val audio = n.optString("audio")
-        if (audio.isNotEmpty() && !File(dir(store, date), audio).exists()) audio(store, client, date, audio)
+        if (audio.isNotEmpty() && !File(dir(store, date), audio).exists()) { audio(store, client, date, audio); after() }
       } catch (e: Exception) {
         if (e is SyncException && e.code <= 0) return // the PC went away: do not wait on every note
         // the app fetches it when the note is opened

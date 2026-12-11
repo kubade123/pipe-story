@@ -1,7 +1,7 @@
 <script lang="ts">
   // 0.8 phone shell (docs/mockups/app-redesign.html, approved): a top bar with the menu,
-  // the wordmark and the PC's name; bottom tabs for what you do every day (Home,
-  // Library, Note, Sync, Settings); a drawer with the same places as the desktop
+  // the wordmark, the PC's name and the Sync icon; bottom tabs for what you do every day
+  // (Home, Library, Stats, Note, Settings: five, so the labels fit in 412 px); a drawer with the same places as the desktop
   // sidebar (and the recurring cast); the reader with a back arrow.
   import { onMount } from "svelte";
   import EpisodeView from "$shared/Episode.svelte";
@@ -133,6 +133,8 @@
     { id: "sync", icon: "sync", key: "phone.tab.sync" },
     { id: "settings", icon: "settings", key: "phone.tab.settings" },
   ];
+  // Sync lives in the top bar (and the drawer), not the bottom tabs
+  const BOTTOM = TABS.filter((x) => x.id !== "sync");
 </script>
 
 <header class="topbar">
@@ -144,12 +146,15 @@
     {#if st?.paired}<button type="button" class="iconbtn" data-action="menu" aria-label={t("ui.nav.menu")} aria-expanded={drawer} onclick={() => (drawer = true)}><Icon name="menu" /></button>{/if}
     <span class="logo">Pipe<span>Story</span></span>
     <span class="grow"></span>
-    {#if st?.paired}<div class="who">{t("phone.synced_with")}<br />{st.pc_name}</div>{/if}
+    {#if st?.paired}
+      <div class="who">{t("phone.synced_with")}<br />{st.pc_name}</div>
+      <button type="button" class="iconbtn" data-tab="sync" data-action="open-sync" aria-label={t("phone.tab.sync")} aria-current={tab === "sync"} onclick={() => go("sync")}><Icon name="sync" /></button>
+    {/if}
   {/if}
 </header>
 
 {#if loadError}<p class="screen err" role="alert">{loadError}</p>{/if}
-{#if st?.paired && st.last_error && st.last_sync_utc}<p class="screen stored" role="status" data-testid="stored-asof">{t("phone.stored_asof", { when: fmtWhen(st.last_sync_utc) })}</p>{/if}
+{#if st?.paired && st.last_error && st.last_sync_utc && (reading || tab !== "episodes")}<p class="screen stored" role="status" data-testid="stored-asof">{t("phone.stored_asof", { when: fmtWhen(st.last_sync_utc) })}</p>{/if}
 {#if !reading}<PhoneUpdate kind="banner" />{/if}
 {#if st && !reading && anyPaused(st)}
   <div class="pausebar" role="status" aria-label={t("ui.pause.banner_label")} data-testid="pause-banner">
@@ -229,7 +234,7 @@
   {#if shareItem}<ShareSheet item={shareItem} onstate={(s) => (st = s)} onclose={() => (shareItem = null)} />{/if}
 
   <nav class="tabbar" aria-label={t("ui.app.sections")}>
-    {#each TABS as x (x.id)}
+    {#each BOTTOM as x (x.id)}
       <button type="button" data-tab={x.id} class:rec={x.id === "note"} aria-current={tab === x.id && !reading}
         onclick={() => go(x.id)}><span class="ic"><Icon name={x.icon} size={x.id === "note" ? "" : "sm"} /></span>{t(x.key)}</button>
     {/each}

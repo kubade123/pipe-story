@@ -26,6 +26,8 @@
 <section class="screen" data-screen="settings" aria-label={t("ui.app.settings")}>
   <h1>{t("ui.app.settings")}</h1>
 
+  <details class="sec" data-section="general" open>
+    <summary>{t("phone.settings.sec_general")}</summary>
   <div class="card" data-testid="phone-language">
     <label class="field" for="phonelang">{t("phone.settings.language")}</label>
     <select id="phonelang" bind:value={lang} onchange={() => applyLanguage(lang)}>
@@ -35,9 +37,17 @@
     <p class="hint">{t("phone.settings.language_hint")}</p>
   </div>
 
-  <PausePanel state={st} {onstate} />
-  <QuickSettings state={st} {onstate} />
 
+  <div class="card">
+    <label class="field" for="devname">{t("phone.settings.name")}</label>
+    <div class="row"><input id="devname" type="text" bind:value={name} style="flex:1" />
+      <button type="button" class="btn" onclick={async () => onstate(await setDeviceName(name))}>{t("ui.common.save")}</button></div>
+  </div>
+
+  </details>
+  <details class="sec" data-section="tracking" open>
+    <summary>{t("phone.settings.sec_tracking")}</summary>
+  <PausePanel state={st} {onstate} />
   <div class="card">
     <b>{t("phone.settings.usage")}</b> <span data-testid="usage-access" data-on={st.usage_access} class={st.usage_access ? "ok" : "err"}>{st.usage_access ? t("ui.common.on") : t("ui.common.off")}</span>
     <p class="hint">{t("phone.settings.usage_hint")}</p>
@@ -56,6 +66,9 @@
     {/if}
   </div>
 
+  </details>
+  <details class="sec" data-section="notify">
+    <summary>{t("phone.settings.sec_notify")}</summary>
   <div class="card">
     <b>{t("phone.settings.notifications")}</b> <span class={st.notifications ? "ok" : "hint"}>{st.notifications ? t("ui.common.on") : t("ui.common.off")}</span>
     <p class="hint">{t("phone.settings.notifications_hint")}</p>
@@ -70,18 +83,19 @@
       <label class="field" for="nudgetime">{t("phone.settings.nudge_at")}</label>
       <input id="nudgetime" type="time" value={st.nudge_time ?? "21:00"} data-testid="nudge-time"
         onchange={async (e) => { if (e.currentTarget.value) onstate(await setNudge(true, e.currentTarget.value)); }} />
+      <p class="hint">{t("phone.settings.nudge_time_hint")}</p>
       {#if !st.notifications}<p class="hint">{t("phone.settings.notifications_hint")}</p>{/if}
     {/if}
   </div>
 
-  <div class="card">
-    <label class="field" for="devname">{t("phone.settings.name")}</label>
-    <div class="row"><input id="devname" type="text" bind:value={name} style="flex:1" />
-      <button type="button" class="btn" onclick={async () => onstate(await setDeviceName(name))}>{t("ui.common.save")}</button></div>
-  </div>
-
+  <QuickSettings state={st} {onstate} />
+  </details>
+  <details class="sec" data-section="updates">
+    <summary>{t("phone.settings.sec_updates")}</summary>
   <PhoneUpdate kind="settings" />
-
+  </details>
+  <details class="sec" data-section="about">
+    <summary>{t("phone.settings.sec_about")}</summary>
   <h2>{t("phone.settings.collected_title")}</h2>
   <ul class="collected hint" data-testid="collected">
     <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")} {t("phone.settings.music_collected")}</li>
@@ -99,4 +113,14 @@
     </dl>
     <button type="button" class="btn danger block" data-action="unpair" onclick={doUnpair}>{t("phone.settings.unpair")}</button>
   </div>
+  </details>
 </section>
+
+<style>
+  .sec { border-bottom: 1px solid var(--rule); }
+  .sec > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; cursor: pointer; list-style: none; font-size: 19px; font-weight: 600; }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::after { content: "›"; font-size: 24px; color: var(--ink-3); transition: transform .15s; }
+  .sec[open] > summary::after { transform: rotate(90deg); }
+  .sec :global(h2) { font-size: 16px; margin: 12px 0 6px; }
+</style>
