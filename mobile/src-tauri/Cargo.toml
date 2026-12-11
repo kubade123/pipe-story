@@ -1,6 +1,6 @@
 [package]
 name = "pipestory-companion"
-version = "0.26.0"
+version = "0.27.0"
 description = "PipeStory Android companion: reads episodes, records notes, syncs phone screen time to the PC"
 edition = "2021"
 publish = false
