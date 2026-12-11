@@ -393,3 +393,70 @@ def test_a_built_day_follows_its_episode_language_and_register(built):
     from pipestory.narrator.facts import R_NOT_GUE_LO, R_QUOTED
 
     assert not [m for m in ms if R_NOT_GUE_LO.search(R_QUOTED.sub(" ", m["title"] + " " + m["caption"]))]
+
+
+# --------------------------------------------------------- meme card (F1) --
+
+
+def _meme_inp(lang="en"):
+    i, m = inp(lang)
+    m = m | {"story_date": str(D), "title": "Pushed at last", "caption": "Focus, then a push at 10:35."}
+    return moments.meme_input(CFG, m, "roast", lang), m
+
+
+def test_meme_template_words_pass_the_checker_in_both_languages():
+    for lang in ("en", "id"):
+        i, m = _meme_inp(lang)
+        w = moments.template_meme(m, lang)
+        assert moments.check_meme(w, i) == [], (lang, w)
+        assert w["top"] and w["bottom"] and len(w["top"]) <= 48 and len(w["bottom"]) <= 48
+
+
+def test_meme_checker_rejects_invented_numbers_harsh_words_secrets_and_the_wrong_register():
+    i, _ = _meme_inp("id")
+    assert any("swearing" in e for e in moments.check_meme({"top": "Dasar goblok", "bottom": "tapi jalan"}, i))
+    assert moments.check_meme({"top": "Push jam 10:35", "bottom": "akhirnya"}, i) == []
+    assert any("9h 59m" in e for e in moments.check_meme({"top": "9h 59m fokus", "bottom": "akhirnya"}, i))
+    assert any("emails" in e for e in moments.check_meme({"top": "tulis ke a@b.co", "bottom": "akhirnya"}, i))
+    assert any("emails" in e for e in moments.check_meme({"top": "ghp_" + "a" * 30, "bottom": "akhirnya"}, i))
+    i["register"] = "gue-lo"
+    assert any("mixes registers" in e for e in moments.check_meme({"top": "kamu buka tab", "bottom": "akhirnya"}, i))
+    assert moments.check_meme({"top": "x", "bottom": "y" * 60}, i)
+
+
+def test_meme_words_are_written_cached_and_logged(built):
+    m = moments.day(built, D)[0]
+    r = moments.meme(built, m["moment_id"])
+    assert r["ok"] and r["top"] and r["bottom"] and r["source"] in ("narrator", "template")
+    assert moments.meme(built, m["moment_id"])["top"] == r["top"]  # cached
+    assert not moments.meme(built, "2026-01-01-best-0000")["ok"]
+    assert list((Paths(built).prompt_logs / D.isoformat()).glob("*-mode-meme-*.json"))
+
+
+def test_a_screenshot_with_private_text_is_not_safe_for_a_meme(built, monkeypatch):
+    from pipestory import photos
+
+    m = {"story_date": str(D), "media": [
+        {"type": "photo", "photo": {"kind": "shot", "shot_id": "s-ok", "beat_id": "b"}},
+        {"type": "photo", "photo": {"kind": "shot", "shot_id": "s-mail", "beat_id": "b"}},
+        {"type": "photo", "photo": {"kind": "shot", "shot_id": "s-red", "beat_id": "b"}},
+        {"type": "photo", "photo": {"kind": "shot", "shot_id": "s-gone", "beat_id": "b"}},
+        {"type": "photo", "photo": {"kind": "mine", "photo_id": "p1", "beat_id": "b"}},
+        {"type": "photo", "photo": {"kind": "file", "beat_id": "card1"}},
+    ]}
+    monkeypatch.setattr(photos, "scan", lambda home, d: [
+        {"shot_id": "s-ok", "ocr_text": "def main(): pass", "ocr_redactions": 0},
+        {"shot_id": "s-mail", "ocr_text": "mail me at someone@example.com", "ocr_redactions": 0},
+        {"shot_id": "s-red", "ocr_text": "fine", "ocr_redactions": 2},
+    ])
+    safe = moments.photo_safety(built, Config.load(built), m)
+    assert safe == {"s-ok": True, "s-mail": False, "s-red": False, "s-gone": False, "p1": True, "card1": True}
+
+
+def test_save_meme_png_only_takes_a_png(tmp_path):
+    import base64
+
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+    r = moments.save_meme_png(tmp_path, "2026-11-27-funny-0900", "data:image/png;base64," + png)
+    assert r["ok"] and r["path"].endswith("exports/memes/meme-2026-11-27-funny-0900.png") or r["path"].endswith("meme-2026-11-27-funny-0900.png")
+    assert not moments.save_meme_png(tmp_path, "x", base64.b64encode(b"nope").decode())["ok"]

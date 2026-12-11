@@ -312,7 +312,7 @@ def fake_words(inp: dict) -> dict:
     from .. import moments  # noqa: PLC0415
 
     return {"data": data.fake, "portfolio": portfolio.fake, "learner": learner.fake, "balance": balance.fake,
-            "portfolio-rollup": portfolio.fake_rollup, "moments": moments.fake}[inp["mode"]](inp)
+            "portfolio-rollup": portfolio.fake_rollup, "moments": moments.fake, "meme": moments.fake_meme}[inp["mode"]](inp)
 
 
 __all__ = ["ALL_MODES", "MODES", "ModeError", "build_mode", "show", "peek", "mark_stale", "mode_settings", "voice_of_day", "available", "overlay", "refresh_file", "fake_words", "language"]

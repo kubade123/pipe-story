@@ -626,6 +626,15 @@
     "learned": "Belajar",
     "starred": "Pilihanmu"
    },
+   "meme": {
+    "best": "Kelar. Rapi pula.",
+    "funny": "Ini baik-baik aja kok.",
+    "comeback": "Terus tiba-tiba nyambung.",
+    "late_night": "Satu lagi doang, katanya.",
+    "gaming": "Satu ronde lagi doang.",
+    "learned": "Hari ini aku belajar.",
+    "starred": "Inget yang ini?"
+   },
    "t": {
     "focus_then_push": {
      "title": "Akhirnya push",
@@ -1778,6 +1787,7 @@
    "library": "Pustaka",
    "stats": "Statistik",
    "notes": "Catatan",
+   "moments": "Momen",
    "cast": "Pemain",
    "cast_more": {
     "other": "dan {count} lagi di episode-episodemu"
@@ -2353,7 +2363,43 @@
    "setting_hint": "Tiap hari PipeStory milih 2-3 momen dari yang sudah tercatat. Nggak ada rekaman baru. App kesehatan, keuangan dan chat pribadi nggak pernah dipakai.",
    "enabled": "Pilih momen hari ini",
    "never_apps": "Jangan jadiin momen dari app ini",
-   "never_apps_hint": "Tetap dihitung di hari dan statistikmu; cuma nggak pernah dijadiin kartu momen."
+   "never_apps_hint": "Tetap dihitung di hari dan statistikmu; cuma nggak pernah dijadiin kartu momen.",
+   "lib": {
+    "title": "Momen",
+    "lede": "Semua momen yang dipilih PipeStory, dari yang terbaru.",
+    "search": "Cari judul atau keterangan",
+    "all_kinds": "Semua jenis",
+    "all_months": "Semua bulan",
+    "starred_only": "Yang berbintang saja",
+    "show_discarded": "Tampilkan yang dibuang",
+    "on_this_day": "Di hari ini tahun lalu",
+    "years_ago": { "other": "{count} tahun lalu" },
+    "count": { "other": "{count} momen" },
+    "none": "Tidak ada momen yang cocok.",
+    "empty": "Belum ada momen. Muncul setelah hari pertama selesai dibuat.",
+    "more": "Tampilkan lebih banyak",
+    "open": "Buka",
+    "close": "Tutup",
+    "episode": "Buka episodenya",
+    "restore": "Pulihkan",
+    "discarded_tag": "Dibuang"
+   },
+   "meme": {
+    "make": "Bikin meme",
+    "title": "Kartu meme",
+    "save": "Simpan PNG",
+    "copy": "Salin gambar",
+    "again": "Tulisan baru",
+    "writing": "Lagi nulis…",
+    "saving": "Menyimpan…",
+    "saved": "Tersimpan: {path}",
+    "copied": "Tersalin.",
+    "failed": "Gagal bikin meme: {error}",
+    "plain": "Gambar ini punya teks yang mungkin pribadi, jadi meme-nya pakai latar polos.",
+    "template": "Tulisan bawaan (narator tidak menjawab).",
+    "top": "Teks atas",
+    "bottom": "Teks bawah"
+   }
   }
  },
  "souls": {
