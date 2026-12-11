@@ -332,7 +332,8 @@ class Run:
                 print("  (dumpsys shows no service type on this Android version; the manifest declares microphone)", flush=True)
             adb("shell", "cmd", "statusbar", "expand-notifications", check=False)
             time.sleep(2)
-            self.shot("id-recording-notification", ["notification: Lagi rekam note, Hentikan"])
+            notif = adb("shell", "dumpsys", "notification", "--noredact", check=False)
+            self.shot("id-recording-notification", [self.expect("Lagi rekam note" in notif, "the notification says Lagi rekam note (the UI's language)")])
             adb("shell", "cmd", "statusbar", "collapse", check=False)
             time.sleep(1)
             # B1: leaving the Note tab keeps the recording; the pill leads back

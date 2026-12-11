@@ -223,7 +223,8 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
     update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title"),
     nudge_title: t("phone.notify.nudge_title"), nudge_channel: t("phone.notify.nudge_channel"),
     tile_on: t("phone.qol.native.tile_on"), tile_paused: t("phone.qol.native.tile_paused"), widget_record: t("phone.qol.native.widget_record"), widget_write: t("phone.qol.native.widget_write"),
-    fb_saved: t("phone.qol.native.fb_saved"), fb_queued: t("phone.qol.native.fb_queued"), fb_uploaded: t("phone.qol.native.fb_uploaded") }).catch(() => null);
+    fb_saved: t("phone.qol.native.fb_saved"), fb_queued: t("phone.qol.native.fb_queued"), fb_uploaded: t("phone.qol.native.fb_uploaded"),
+    rec_channel: t("phone.qol.native.rec_channel"), rec_title: t("phone.qol.native.rec_title"), rec_text: t("phone.qol.native.rec_text"), rec_stop: t("phone.qol.native.rec_stop") }).catch(() => null);
   return lang;
 }
 
