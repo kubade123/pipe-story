@@ -771,8 +771,16 @@ jobs:
           npx tauri signer sign --app-version $v -f "$k\other.key" -p other ..\feed\PipeStory-setup.exe
           Move-Item ..\feed\PipeStory-setup.exe.sig ..\feed\bad.sig
           Pop-Location
+          # release notes are generated at release time: use sample ones when the repo has none for this version
+          $notes = "docs\releases\v$v-preview"
+          if (-not (Test-Path "$notes.en.md")) {
+            New-Item -ItemType Directory -Force feed\notes | Out-Null
+            $notes = "feed\notes\v$v-preview"
+            Set-Content "$notes.en.md" "# v$v`n`n- **Sample headline.** Something changed.`n" -Encoding utf8
+            Set-Content "$notes.id.md" "# v$v`n`n- **Judul contoh.** Ada yang berubah.`n" -Encoding utf8
+          }
           foreach ($m in 'good', 'bad') {
-            python tools\release_feed.py desktop --version $v --url http://127.0.0.1:8765/PipeStory-setup.exe --sig "feed\$m.sig" --notes "docs\releases\v$v-preview" --out "feed\$m\latest.json"
+            python tools\release_feed.py desktop --version $v --url http://127.0.0.1:8765/PipeStory-setup.exe --sig "feed\$m.sig" --notes $notes --out "feed\$m\latest.json"
           }
           # tools/verify_updater_sig.py (what the release job runs) agrees with the app
           python tools\verify_updater_sig.py feed\PipeStory-setup.exe feed\good.sig --pubkey-file "$k\test.key.pub" --version $v
