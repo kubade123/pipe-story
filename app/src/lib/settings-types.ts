@@ -121,6 +121,40 @@ export interface HealthCheck {
   status: "ok" | "warn" | "fail";
   detail: string;
   fix: string;
+  /** technical details, shown collapsed (the raw error) */
+  more?: string;
+  /** the day the "Try again" button builds (the morning build failed) */
+  retry?: string;
+}
+
+/** I2: the last morning build that did not work (`pipestory build-status`). */
+export interface BuildFailure {
+  date: string;
+  at: string;
+  tries: number;
+  kind: string;
+  template: boolean;
+  reason: string;
+  why: string;
+}
+
+/** I3: a heavy background job (`pipestory heavy`). */
+export interface HeavyJob {
+  id: string;
+  kind: string;
+  label: string;
+  state: "queued" | "running" | "paused" | "done" | "failed";
+  pct: number | null;
+  step: string;
+  error: string;
+}
+export type HeavyWhen = "idle_or_ac" | "idle" | "ac" | "always";
+export interface HeavyState {
+  paused_all: boolean;
+  settings: { when: HeavyWhen; idle_minutes: number };
+  jobs: HeavyJob[];
+  /** why nothing runs right now ("" when the PC is ready) */
+  blocked: string;
 }
 
 export interface CollectorState {

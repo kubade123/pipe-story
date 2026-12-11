@@ -137,7 +137,23 @@ def episode_step(con, home: Path, d: date, force: bool, ep_opts: dict, log) -> S
     msg = f"{res.action} ep{doc['episode_no']} [{doc['validation_status']}] {doc['voice']}"
     if doc.get("fallback_reason"):
         msg += f": {doc['fallback_reason']}"
+    _settle_failure_note(home, d, doc)
     return StepResult(1, 1, msg[:480], status)
+
+
+def _settle_failure_note(home: Path, d: date, doc: dict) -> None:
+    """I2: a build that works (also by hand, "Try again") ends the day's failure note; a
+    template written because the storyteller was down keeps it, labelled as such."""
+    from . import buildfail, morning  # noqa: PLC0415
+
+    f = buildfail.read(home)
+    if not f or f["date"] != d.isoformat():
+        return
+    why = morning.transient_template(doc)
+    if why:
+        buildfail.record(home, d, f.get("tries", 1), why, template=True)
+    else:
+        buildfail.clear(home)
 
 
 def moments_step(con, home: Path, d: date, log) -> StepResult:

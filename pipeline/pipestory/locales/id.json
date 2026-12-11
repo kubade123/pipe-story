@@ -300,7 +300,10 @@
    "goal": "Targetmu minggu ini: {goal}.",
    "next_body": "Para pemain sudah lengkap, dan ceritanya berlanjut besok.",
    "prediction": "Tebakanku: minimal satu tab yang nggak perlu, dan satu kemenangan yang perlu.",
-   "bet": {"screen_less": "Tebakanku: besok waktu layarmu lebih sedikit dari hari ini.", "start_earlier": "Tebakanku: besok kamu mulai lebih pagi dari hari ini."},
+   "bet": {
+    "screen_less": "Tebakanku: besok waktu layarmu lebih sedikit dari hari ini.",
+    "start_earlier": "Tebakanku: besok kamu mulai lebih pagi dari hari ini."
+   },
    "learned_focus": "Fokus terpanjangmu hari ini {time}.",
    "learned_plain": "Kamu terus kembali, dan itu sudah separuh pekerjaan.",
    "previously_other": "Episode {n} sudah menceritakan hari sebelumnya; ceritanya lanjut dari situ.",
@@ -782,7 +785,11 @@
    "newest": "; episode terbaru {n} ({date}): {title} [{status}]",
    "last_failed": "hari {date} dibuat {when} dengan langkah gagal: {steps}",
    "last_failed_fix": "Buat ulang; kalau tetap gagal, kirim logs\\pipeline.log.",
-   "last_ok": "hari {date} dibuat {when}"
+   "last_ok": "hari {date} dibuat {when}",
+   "build": "Episode pagi",
+   "build_failed": "{date} belum berhasil disusun, bahkan setelah {count} kali coba. {why}",
+   "build_template": "{date} disusun dari templat sederhana setelah {count} kali coba. {why}",
+   "build_fix": "Tekan “Coba lagi”. Kalau tetap gagal, periksa pengaturan Penutur cerita."
   },
   "soul": {
    "err_name": "Beri nama pencerita ini.",
@@ -844,6 +851,21 @@
    "verify_count": "Salinan berisi {got} file padahal seharusnya {want}. Tidak ada yang diubah.",
    "verify_size": "Salinan {file} tidak sama dengan aslinya. Tidak ada yang diubah.",
    "no_old": "Tidak ada folder lama untuk dihapus."
+  },
+  "buildfail": {
+   "network": "Penutur cerita tidak bisa dihubungi (masalah jaringan atau layanan).",
+   "llm": "Penutur cerita tidak memberi jawaban yang bisa dipakai.",
+   "locked": "Data PipeStory sedang dipakai pekerjaan lain.",
+   "other": "Ada yang salah saat menyusun episode.",
+   "network_template": "Penutur cerita tidak bisa dihubungi, jadi episode ini ditulis dari templat sederhana.",
+   "llm_template": "Penutur cerita tidak memberi jawaban yang bisa dipakai, jadi episode ini ditulis dari templat sederhana.",
+   "other_template": "Episode ini ditulis dari templat sederhana."
+  },
+  "heavy": {
+   "noop": "Pekerjaan uji",
+   "wait_paused": "dijeda",
+   "wait_privacy": "pelacakan sedang dijeda",
+   "wait_busy": "PC sedang dipakai dan memakai baterai"
   }
  },
  "ui": {
@@ -1095,7 +1117,7 @@
    "morning_exists": "Episode kemarin ({date}) sudah siap. Pembuatan berikutnya besok pukul {time}.",
    "morning_no_data": "Tidak ada yang tercatat pada {date}, jadi tidak ada episodenya.",
    "morning_built": "Episode kemarin ({date}) sudah dibuat: {title}",
-   "morning_failed": "Pembuatan {date} gagal; PipeStory akan coba lagi dalam 30 menit. {message}",
+   "morning_failed": "Pembuatan {date} gagal setelah beberapa kali coba. {message} Tekan “Coba lagi” di Beranda atau Kesehatan.",
    "morning_build": "Membuat episode kemarin ({date})…",
    "paused_until": "Dijeda sampai {time}",
    "paused_forever": "Dijeda sampai kamu lanjutkan",
@@ -1130,7 +1152,10 @@
    "local_hint": "Dengan model lokal, menulis butuh 1-3 menit.",
    "job_done": "selesai",
    "job_failed": "tidak selesai",
-   "job_working": "sedang jalan…"
+   "job_working": "sedang jalan…",
+   "try_again": "Coba lagi",
+   "try_again_busy": "Menyusun…",
+   "build_details": "Rincian teknis"
   },
   "lookback": {
    "export_failed": "ekspor gagal",
@@ -2210,7 +2235,26 @@
    "generic": "Bekerja ({cmd})",
    "transcribing_inline": "Mentranskripsi…",
    "finished": "{label}: selesai",
-   "failed_toast": "{label}: gagal"
+   "failed_toast": "{label}: gagal",
+   "heavy": "Pekerjaan berat",
+   "heavy_none": "Tidak ada pekerjaan berat.",
+   "heavy_pause": "Jeda",
+   "heavy_resume": "Lanjutkan",
+   "heavy_pause_all": "Jeda semua pekerjaan berat",
+   "heavy_resume_all": "Lanjutkan pekerjaan berat",
+   "heavy_all_paused": "Semua pekerjaan berat dijeda.",
+   "heavy_when": "Jalankan pekerjaan berat",
+   "heavy_when_idle_or_ac": "saat menganggur atau dicolokkan",
+   "heavy_when_idle": "hanya saat menganggur",
+   "heavy_when_ac": "hanya saat dicolokkan",
+   "heavy_when_always": "kapan saja",
+   "heavy_state_queued": "Menunggu",
+   "heavy_state_running": "Berjalan",
+   "heavy_state_paused": "Dijeda",
+   "heavy_state_done": "Selesai",
+   "heavy_state_failed": "Gagal",
+   "heavy_blocked": "Menunggu: {why}",
+   "heavy_remove": "Hapus"
   },
   "lastseen": {
    "title": "Terakhir lo di sini",
@@ -2344,7 +2388,10 @@
    "thanks": "Makasih, dicatat.",
    "change": "Ubah",
    "stats_title": "Kerasa kayak hari gua?",
-   "stats_total": {"one": "{count} episode dinilai dalam {days} hari terakhir", "other": "{count} episode dinilai dalam {days} hari terakhir"},
+   "stats_total": {
+    "one": "{count} episode dinilai dalam {days} hari terakhir",
+    "other": "{count} episode dinilai dalam {days} hari terakhir"
+   },
    "stats_empty": "Nilai episode di bagian akhirnya, rekapnya muncul di sini."
   },
   "moments": {
@@ -2373,8 +2420,12 @@
     "starred_only": "Yang berbintang saja",
     "show_discarded": "Tampilkan yang dibuang",
     "on_this_day": "Di hari ini tahun lalu",
-    "years_ago": { "other": "{count} tahun lalu" },
-    "count": { "other": "{count} momen" },
+    "years_ago": {
+     "other": "{count} tahun lalu"
+    },
+    "count": {
+     "other": "{count} momen"
+    },
     "none": "Tidak ada momen yang cocok.",
     "empty": "Belum ada momen. Muncul setelah hari pertama selesai dibuat.",
     "more": "Tampilkan lebih banyak",
@@ -2400,6 +2451,9 @@
     "top": "Teks atas",
     "bottom": "Teks bawah"
    }
+  },
+  "home": {
+   "build_failed": "Episode kemarin ({date}) belum berhasil disusun. {why}"
   }
  },
  "souls": {

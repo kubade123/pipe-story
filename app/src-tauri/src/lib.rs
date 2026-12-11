@@ -34,6 +34,7 @@ use tauri::{Emitter, Manager};
 
 mod companion;
 pub mod datafolder;
+pub mod heavy;
 pub mod i18n;
 pub mod icons;
 pub mod location;
@@ -203,6 +204,8 @@ pub fn allowed(args: &[String]) -> bool {
                 | "stats"
                 | "search"
                 | "storage"
+                | "heavy"
+                | "build-status"
         )
     )
 }
@@ -817,6 +820,7 @@ pub fn run() {
             });
             morning::schedule(app.handle().clone());
             nudge::schedule(app.handle().clone());
+            heavy::schedule(app.handle().clone());
             updates::schedule(app.handle().clone());
             tracking::app_log(
                 &home,

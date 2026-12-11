@@ -147,7 +147,13 @@
           <b>{c.label}</b>
           <p>{c.detail}</p>
           {#if c.fix}<p class="fix">{c.fix}</p>{/if}
+          {#if c.more}<details class="more" data-testid="build-details"><summary>{t("ui.health.build_details")}</summary><pre class="log">{c.more}</pre></details>{/if}
         </div>
+        {#if c.retry}
+          <div class="actions">
+            <button type="button" class="btn primary" data-action="build-retry" disabled={job !== null && !job.done} onclick={() => build(t("ui.health.job_yesterday"), ["run", "--date", c.retry!, "--force"], c.retry!)}>{job !== null && !job.done ? t("ui.health.try_again_busy") : t("ui.health.try_again")}</button>
+          </div>
+        {/if}
       </li>
     {/each}
   </ul>

@@ -739,6 +739,28 @@ def cmd_morning(home, a) -> int:
     return 1 if res["action"] == "failed" else 0
 
 
+def cmd_heavy(home, a) -> int:
+    from . import heavy
+
+    act = a.action
+    if act == "tick":
+        heavy.tick(home)
+    elif act == "add":
+        from . import i18n
+
+        heavy.enqueue(home, a.kind, json.loads(a.params or "{}"), a.label or (i18n.t("cli.heavy.noop") if a.kind == "noop" else a.kind))
+    elif act in ("pause", "resume"):
+        heavy.set_paused(home, a.id or "", act == "pause")
+    elif act in ("pause-all", "resume-all"):
+        heavy.pause_all(home, act == "pause-all")
+    elif act == "remove":
+        heavy.remove(home, a.id or "")
+    elif act == "config":
+        heavy.configure(home, a.when, a.idle_minutes)
+    _out(heavy.view(home))  # every action answers with the list
+    return 0
+
+
 def _utf8_streams() -> None:
     """Never crash on printing: Windows PowerShell 5.1 captures our output with a
     legacy code page. Pipes get UTF-8; anything unencodable is replaced."""
@@ -1005,6 +1027,17 @@ def _main(argv: list[str] | None, home) -> int:
     mo.add_argument("--json", action="store_true")
     mo.add_argument("--now", help="pretend it is this UTC time (tests), e.g. 2026-11-28T02:00:00Z")
     mo.add_argument("--no-toast", action="store_true")
+    hv = sub.add_parser("heavy", help="heavy background jobs (low priority, only when idle or plugged in): list, tick, add, pause, resume, pause-all, resume-all, remove, config (JSON)")
+    hv.add_argument("action", choices=["list", "tick", "add", "pause", "resume", "pause-all", "resume-all", "remove", "config"])
+    hv.add_argument("--id", help="the job (pause, resume, remove)")
+    hv.add_argument("--kind", default="noop", help="add: the job kind")
+    hv.add_argument("--label", default="", help="add: the name shown in the list")
+    hv.add_argument("--params", default="{}", help="add: JSON parameters of the job")
+    hv.add_argument("--when", choices=["idle_or_ac", "idle", "ac", "always"], help="config: when jobs may run")
+    hv.add_argument("--idle-minutes", type=int, help="config: minutes without input that count as idle")
+    hv.add_argument("--json", action="store_true")
+    bs = sub.add_parser("build-status", help="did the last morning build fail? (JSON; Home shows a \"Try again\" button)")
+    bs.add_argument("--json", action="store_true")
     nu = sub.add_parser("nudge", help="the daily 'your story for today is ready' notification: build today's episode if needed, notify once (JSON with --json)")
     nu.add_argument("--json", action="store_true")
     nu.add_argument("--now", help="pretend it is this UTC time (tests)")
@@ -1055,6 +1088,14 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_morning(home, a)
     if a.cmd == "nudge":
         return cmd_nudge(home, a)
+    if a.cmd == "heavy":
+        return cmd_heavy(home, a)
+    if a.cmd == "build-status":
+        from . import buildfail
+
+        f = buildfail.read(home)
+        _out({"failure": f and f | {"why": buildfail.plain(str(f.get("reason") or ""), template=bool(f.get("template")))}})
+        return 0
     if a.cmd == "resume":
         from . import resume
 
