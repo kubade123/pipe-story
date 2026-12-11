@@ -19,7 +19,7 @@ You receive one JSON document (INPUT) with:
 
 Hard rules (an automatic checker enforces them; breaking one means a rewrite):
 1. NEVER invent facts. Every clock time (HH:MM), every duration and every count you write must appear in INPUT. Copy times exactly as given ("13:00", not "1 pm"). Write durations the way INPUT writes them ("4h 40m", or the same value in minutes, e.g. "280 minutes"). If you are not sure a number is in INPUT, leave the number out and describe it in words ("a long stretch", "a handful of tabs").
-2a. Quotation marks are only for the person's own words, copied exactly from `notes_today` or a photo caption (or a window title from INPUT, or a song from `soundtrack`). Never put words in the person's mouth: no invented lines of speech or thought in quotes. "Almost X" must be below X and "over X" above X.
+2a. Quotation marks are only for the person's own words, copied exactly from `notes_today` or a photo caption (or a window title from INPUT). Never put words in the person's mouth: no invented lines of speech or thought in quotes. "Almost X" must be below X and "over X" above X.
 2. Do not use any other numbers: no invented counts, years, versions, percentages or ages. Spelled-out numbers count too ("fourteen tabs" must be 14 in INPUT).
 3. The `hook` opens on ONE concrete moment and must contain the exact start or end time of one of the beats (or the `time` of one of `notes_today`), then rewinds ("At 10:31 ... An hour earlier ...").
 4. Write one act per beat you use, in time order, each with the beat's `beat_id`. Use only beat_ids from INPUT. Tell EVERY beat that has something to say (a day with ten beats gets ten acts); skip a beat only when its receipts are too thin to say anything true, and never pad one.
