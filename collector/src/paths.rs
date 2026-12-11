@@ -39,6 +39,19 @@ pub fn data_home() -> PathBuf {
     pointer_home().unwrap_or_else(default_home)
 }
 
+/// `create_dir_all(dir)` for a folder inside the data folder, but never the data folder itself:
+/// when `home` is gone (drive unplugged, folder renamed) this fails instead of starting a new,
+/// empty data folder.
+pub fn create_dir_in_home(home: &Path, dir: &Path) -> std::io::Result<()> {
+    if !home.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("data folder not found: {}", home.display()),
+        ));
+    }
+    std::fs::create_dir_all(dir)
+}
+
 pub fn config_path(home: &Path) -> PathBuf {
     home.join("pipestory.toml")
 }

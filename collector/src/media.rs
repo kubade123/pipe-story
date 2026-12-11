@@ -16,7 +16,7 @@
 //!   contract: `v`, `device_id`, `source = "media"`, times, `story_date`).
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -348,7 +348,7 @@ pub fn write(spool: &Path, plays: &[Play]) -> std::io::Result<usize> {
         return Ok(0);
     }
     let dir = media_dir(spool);
-    fs::create_dir_all(&dir)?;
+    crate::paths::create_dir_in_home(spool.parent().unwrap_or(spool), &dir)?;
     let mut by_day: BTreeMap<&str, String> = BTreeMap::new();
     for p in plays {
         let buf = by_day.entry(p.story_date.as_str()).or_default();
@@ -369,6 +369,7 @@ pub fn write(spool: &Path, plays: &[Play]) -> std::io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn t(s: &str) -> DateTime<Utc> {
         s.parse().unwrap()
