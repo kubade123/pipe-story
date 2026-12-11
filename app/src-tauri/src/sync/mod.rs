@@ -14,13 +14,13 @@
 
 pub mod api;
 pub mod diag;
+pub mod feedback;
 pub mod http;
 pub mod icons;
 pub mod net;
 pub mod pause;
 pub mod stats;
 pub mod store;
-pub mod feedback;
 pub mod todos;
 
 use std::io::Read;

@@ -18,7 +18,13 @@ use serde_json::{json, Map, Value};
 use super::store::{now_ms, read_json, write_atomic};
 
 const MAX_CHANGES: usize = 200;
-const REASONS: [&str; 5] = ["too_long", "wrong_fact", "not_funny", "too_shallow", "other"];
+const REASONS: [&str; 5] = [
+    "too_long",
+    "wrong_fact",
+    "not_funny",
+    "too_shallow",
+    "other",
+];
 
 pub fn valid_date(s: &str) -> bool {
     let b = s.as_bytes();
@@ -29,7 +35,10 @@ pub fn valid_date(s: &str) -> bool {
     if !(digits(0..4) && digits(5..7) && digits(8..10)) {
         return false;
     }
-    let (m, d) = (s[5..7].parse::<u32>().unwrap_or(0), s[8..10].parse::<u32>().unwrap_or(0));
+    let (m, d) = (
+        s[5..7].parse::<u32>().unwrap_or(0),
+        s[8..10].parse::<u32>().unwrap_or(0),
+    );
     (1..=12).contains(&m) && (1..=31).contains(&d)
 }
 
@@ -119,8 +128,16 @@ fn clean(c: &Value, now: u64) -> Result<Value, String> {
                 return Err("bad change".into());
             }
             let mut why: Vec<&str> = Vec::new();
-            for x in c.get("reasons").and_then(Value::as_array).into_iter().flatten() {
-                let x = x.as_str().filter(|x| REASONS.contains(x)).ok_or("bad change")?;
+            for x in c
+                .get("reasons")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let x = x
+                    .as_str()
+                    .filter(|x| REASONS.contains(x))
+                    .ok_or("bad change")?;
                 if !why.contains(&x) {
                     why.push(x);
                 }
@@ -128,7 +145,9 @@ fn clean(c: &Value, now: u64) -> Result<Value, String> {
             if matches!(r, "yes" | "none") {
                 why.clear();
             }
-            Ok(json!({"kind": "rating", "date": day, "rating": r, "reasons": why, "updated_ms": ms}))
+            Ok(
+                json!({"kind": "rating", "date": day, "rating": r, "reasons": why, "updated_ms": ms}),
+            )
         }
         _ => Err("bad change".into()),
     }
@@ -170,7 +189,15 @@ mod tests {
     #[test]
     fn dates() {
         assert!(valid_date("2026-11-27"));
-        for bad in ["2026-13-01", "2026-11-32", "26-11-27", "2026-11-2x", "../../etc/pw", "2026/11/27", ""] {
+        for bad in [
+            "2026-13-01",
+            "2026-11-32",
+            "26-11-27",
+            "2026-11-2x",
+            "../../etc/pw",
+            "2026/11/27",
+            "",
+        ] {
             assert!(!valid_date(bad), "{bad}");
         }
     }
@@ -181,12 +208,14 @@ mod tests {
         let now = now_ms();
         fs::write(
             h.join("bets.json"),
-            json!({"v":1,"sides":{"2026-11-26":"agree"},"ms":{"2026-11-26": now - 1_000}}).to_string(),
+            json!({"v":1,"sides":{"2026-11-26":"agree"},"ms":{"2026-11-26": now - 1_000}})
+                .to_string(),
         )
         .unwrap();
         fs::write(
             h.join("ratings.json"),
-            json!({"v":1,"ratings":{"2026-11-25":{"rating":"yes","reasons":[],"ms":now - 1_000}}}).to_string(),
+            json!({"v":1,"ratings":{"2026-11-25":{"rating":"yes","reasons":[],"ms":now - 1_000}}})
+                .to_string(),
         )
         .unwrap();
         fs::write(
