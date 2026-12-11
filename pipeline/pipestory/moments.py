@@ -967,3 +967,140 @@ def drop_beat(home: Path, d: date, beat_id: str) -> dict:
 
 
 __all__ = ["KINDS", "STATES", "build_day", "candidates", "pick", "day", "list_moments", "get", "set_state", "add_from_beat", "drop_beat", "Privacy"]
+
+
+# ------------------------------------------------------------------- meme --
+# F1 "Meme card": top/bottom text for a moment's picture, written by the storyteller in the day's
+# language and register, checked like captions, with built-in words as the fallback. The image is
+# drawn by the app; `photo_safety` says which pictures may be shown as they are.
+
+MEME_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["top", "bottom"],
+    "properties": {"top": {"type": "string", "minLength": 2, "maxLength": 48}, "bottom": {"type": "string", "minLength": 2, "maxLength": 48}},
+}
+
+
+def meme_input(cfg: Config, m: dict, voice: str, lang: str, reg: str | None = None) -> dict:
+    inp = words_input(cfg, date.fromisoformat(m["story_date"]), [m], voice, lang, reg)
+    inp["mode"] = "meme"
+    inp["moments"][0] |= {"title": m.get("title", ""), "caption": m.get("caption", "")}
+    return inp
+
+
+R_ID_WORDS = re.compile(r"\b(yang|aja|nggak|gak|kok|banget|udah|sudah|lagi|doang|dan|ini|itu|tapi|buat|sama|dengan|kamu|lo|gue|aku)\b", re.I)
+R_EN_WORDS = re.compile(r"\b(the|and|is|was|this|that|with|your|you|just|but|for|then|again)\b", re.I)
+
+
+def language_errors(words: dict, lang: str) -> list[str]:
+    """Both lines are in the day's language: an English day takes no Indonesian words, an Indonesian day no run of English function words."""
+    errs = []
+    for k in ("top", "bottom"):
+        v = re.sub(r'"[^"]*"', " ", words.get(k) or "")
+        if lang == "en" and R_ID_WORDS.search(v):
+            errs.append(f"{k}: write in English, the language of this day")
+        if lang == "id" and len({m.lower() for m in R_EN_WORDS.findall(v)}) >= 2:
+            errs.append(f"{k}: write in Indonesian, the language of this day")
+    return errs
+
+
+def check_meme(words: dict, inp: dict) -> list[str]:
+    """Same rules as captions (facts, avoided topics, register, no harsh words) plus: nothing the scrubber would change."""
+    from .modes.common import text_errors  # noqa: PLC0415
+    from .narrator.facts import register_errors  # noqa: PLC0415
+    from .scrub import Scrubber  # noqa: PLC0415
+
+    errs = text_errors(words, inp) + register_errors({"meme": [{"top": words.get("top") or "", "bottom": words.get("bottom") or ""}]}, inp)
+    errs += language_errors(words, inp.get("language", "en"))
+    sc = Scrubber()
+    for k in ("top", "bottom"):
+        v = words.get(k) or ""
+        if R_HARSH.search(v):
+            errs.append(f"{k}: no harsh swearing or insults")
+        if sc.scrub_text(v) != v:
+            errs.append(f"{k}: no emails, numbers or secrets")
+        if len(v) > 48:
+            errs.append(f"{k}: at most 48 characters")
+    return errs
+
+
+def template_meme(m: dict, lang: str, reg: str | None = None) -> dict:
+    """Built-in meme words: the card's title on top, a line per kind below (story.moments.meme.<kind>)."""
+    out = {"top": (m.get("title") or i18n.t(f"story.moments.kind.{m['kind']}", lang))[:48], "bottom": i18n.t(f"story.moments.meme.{m['kind']}", lang)[:48]}
+    if lang == "id" and reg == "gue-lo":
+        from .narrator.template import to_gue_lo  # noqa: PLC0415
+
+        out = {k: to_gue_lo(v) for k, v in out.items()}
+    return out
+
+
+def fake_meme(inp: dict) -> dict:
+    return template_meme(inp["moments"][0], inp.get("language", "en"), inp.get("register"))
+
+
+def photo_safety(home: Path, cfg: Config, m: dict) -> dict[str, bool]:
+    """photo key (shot_id / photo_id / beat_id) -> may it be shown as it is on a meme?
+    A screenshot is unsafe when its stored OCR text has anything the scrubber changes (emails, phone
+    numbers, tokens ...) or was redacted at capture, or when its OCR record is missing. The app then
+    draws a plain background instead. The owner's own pictures and cards are fine."""
+    from . import photos  # noqa: PLC0415
+    from .scrub import Scrubber  # noqa: PLC0415
+
+    shots = {s.get("shot_id"): s for s in photos.scan(home, m["story_date"])}
+    sc = Scrubber(cfg.internal_hostnames)
+    out: dict[str, bool] = {}
+    for x in m.get("media", []):
+        if x.get("type") != "photo":
+            continue
+        p = x["photo"]
+        if p.get("kind") != "shot":
+            out[p.get("photo_id") or p.get("beat_id") or ""] = True
+            continue
+        s = shots.get(p.get("shot_id"))
+        text = " ".join(((s or {}).get("ocr_text") or "").split())
+        out[p.get("shot_id") or ""] = bool(s) and not int(s.get("ocr_redactions") or 0) and sc.scrub_text(text) == text
+    return out
+
+
+def meme(home: Path, mid: str, regen: bool = False, log=lambda *a: None) -> dict:
+    """Words and picture safety for a moment's meme. Cached in moments/memes.json until `regen`."""
+    m = get(home, mid)
+    if not m:
+        return {"ok": False, "message": f"no moment {mid}"}
+    cfg = Config.load(home)
+    cache_p = folder(home) / "memes.json"
+    cache = _read(cache_p, {})
+    words = None if regen else cache.get(mid)
+    if not words:
+        from .modes.common import write_words as ask  # noqa: PLC0415
+
+        d = date.fromisoformat(m["story_date"])
+        voice, lang, reg = voice_lang_register(home, cfg, d)
+        inp = meme_input(cfg, m, voice, lang, reg)
+        w = ask(Paths(home), cfg, d, "meme", inp, MEME_SCHEMA, check_meme, log=log)
+        if w.words:
+            words = {"top": w.words["top"].strip(), "bottom": w.words["bottom"].strip(), "source": "narrator"}
+        else:
+            words = template_meme(m, lang, reg) | {"source": "template"}
+        cache[mid] = words
+        _write(cache_p, cache)
+    return {"ok": True, "moment_id": mid, **words, "photos": photo_safety(home, cfg, m)}
+
+
+def save_meme_png(home: Path, mid: str, b64: str) -> dict:
+    """"Save meme": the PNG the app drew, into <data folder>/exports/memes/ (like posters)."""
+    import base64  # noqa: PLC0415
+    import binascii  # noqa: PLC0415
+
+    try:
+        raw = base64.b64decode(b64.strip().split(",", 1)[-1], validate=False)
+    except (binascii.Error, ValueError) as e:
+        return {"ok": False, "message": f"not a PNG: {e}"}
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n") or len(raw) > 25_000_000:
+        return {"ok": False, "message": "not a PNG"}
+    safe = "".join(c for c in mid if c.isalnum() or c in "-_")[:60] or "moment"
+    out = Path(home) / "exports" / "memes" / f"meme-{safe}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(raw)
+    return {"ok": True, "path": str(out)}
