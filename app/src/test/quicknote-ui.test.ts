@@ -11,6 +11,8 @@ const api = vi.hoisted(() => ({
   notesAddVoice: vi.fn(),
   notesProcess: vi.fn(),
   writeNoteAudio: vi.fn(),
+  voiceStatus: vi.fn(),
+  voiceSetup: vi.fn(),
 }));
 vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), ...api }));
 const close = vi.hoisted(() => vi.fn(async () => {}));
@@ -25,9 +27,21 @@ beforeEach(() => {
   api.soulList.mockResolvedValue({ souls: [], folder: "souls" });
   api.notesList.mockResolvedValue({ date: "2026-12-10", notes: [] });
   api.notesAddText.mockResolvedValue({ ok: true, note_id: "n1" });
+  api.voiceStatus.mockResolvedValue({ ready: true, model: "small", model_label: "small", download_mb: 0, models: {}, installed_models: ["small"] });
 });
 
 describe("quick note window", () => {
+  it("offers to download the speech model when none is installed", async () => {
+    api.voiceStatus.mockResolvedValue({ ready: false, model: "small", model_label: "small", download_mb: 488, models: {}, installed_models: [] });
+    api.voiceSetup.mockResolvedValue({ ready: true });
+    render(QuickNote);
+    const btn = await screen.findByTestId("quicknote-download-model");
+    expect(btn.textContent).toContain("488");
+    await fireEvent.click(btn);
+    await waitFor(() => expect(api.voiceSetup).toHaveBeenCalledWith("small", expect.any(Function)));
+    await waitFor(() => expect(screen.queryByTestId("quicknote-need-model")).toBeNull());
+  });
+
   it("saves a typed note for the current story day with Ctrl+Enter, then closes", async () => {
     render(QuickNote);
     const box = await screen.findByTestId("quicknote-text");

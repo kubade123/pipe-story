@@ -2061,6 +2061,8 @@
    "typing": "Single keys stay out of the way while you type in a field."
   },
   "quicknote": {
+   "need_model": "No speech model on this PC yet, so voice notes can't be turned into text. Download it once (it stays on this PC).",
+   "need_model_btn": "Download the speech model ({mb} MB)",
    "title": "Quick note",
    "dek": "Story day {date}. It joins today's story.",
    "placeholder": "What's on your mind?",

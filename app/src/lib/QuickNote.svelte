@@ -3,9 +3,10 @@
   // button to record a voice note, for the current story day; it saves through the usual notes path
   // (pipestory notes add) and closes. Nothing leaves the PC.
   import { onMount } from "svelte";
-  import { notesAddText, notesAddVoice, notesList, notesProcess, writeNoteAudio } from "./api";
+  import { notesAddText, notesAddVoice, notesList, notesProcess, voiceSetup, voiceStatus, writeNoteAudio } from "./api";
   import { extFor, MAX_SECONDS, mmss, newStem, startRecording, toBase64, toWav16k, type Recorder } from "./audio";
   import { msg, t, tm, type Msg } from "./i18n.svelte";
+  import type { VoiceStatus } from "./types";
   import { closeQuickNote } from "./quickNoteStore.svelte";
 
   let date = $state("");
@@ -17,6 +18,8 @@
   let rec: Recorder | null = null;
   let tick: ReturnType<typeof setInterval> | undefined;
   let area: HTMLTextAreaElement | undefined = $state();
+  let needModel: VoiceStatus | null = $state(null);
+  let download: { pct: number } | null = $state(null);
   let closing: ReturnType<typeof setTimeout> | undefined;
 
   const MIN_SECONDS = 1;
@@ -98,7 +101,22 @@
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveText(); }
   }
 
+  async function getModel() {
+    if (!needModel) return;
+    error = "";
+    download = { pct: 0 };
+    try {
+      const st = await voiceSetup(needModel.model, (e) => (download = { pct: Number(e.pct ?? 0) }));
+      if (!st.ready) throw new Error(st.message || t("ui.notes.model_not_ready"));
+      needModel = null;
+    } catch (e) {
+      error = String(e);
+    }
+    download = null;
+  }
+
   onMount(() => {
+    voiceStatus().then((v) => (needModel = v.ready ? null : v)).catch(() => {});
     area?.focus();
     notesList("today").then((r) => (date = r.date)).catch((e) => (error = String(e)));
     return () => { clearInterval(tick); clearTimeout(closing); rec?.cancel(); };
@@ -122,11 +140,18 @@
     <button type="button" class="btn primary" disabled={!text.trim() || phase !== "idle" || !date} onclick={saveText} data-testid="quicknote-save">{t("ui.quicknote.save")}</button>
   </div>
   <p class="hint" id="qn-hint">{t("ui.quicknote.hold_hint")} {t("ui.quicknote.close_hint")}</p>
+  {#if needModel}
+    <div class="need" data-testid="quicknote-need-model">
+      <p class="hint">{t("ui.quicknote.need_model")}</p>
+      {#if download}<progress max="100" value={download.pct}></progress>
+      {:else}<button type="button" class="btn" data-testid="quicknote-download-model" onclick={getModel}>{t("ui.quicknote.need_model_btn", { mb: needModel.download_mb })}</button>{/if}
+    </div>
+  {/if}
   {#if error}<p class="err" role="alert">{tm(error)}</p>{:else if status}<p class="ok" role="status">{tm(status)}</p>{/if}
 </main>
 
 <style>
-  .qn { padding: 16px 18px; display: grid; gap: 8px; height: 100vh; box-sizing: border-box; grid-template-rows: auto auto 1fr auto auto auto; }
+  .qn { padding: 16px 18px; display: grid; gap: 8px; height: 100vh; box-sizing: border-box; grid-template-rows: auto auto 1fr auto auto auto auto; }
   h1 { margin: 0; font-size: 16px; }
   .dek { margin: 0; color: var(--ink-3); font-size: 13px; min-height: 1.2em; }
   textarea { width: 100%; box-sizing: border-box; resize: none; border: 1px solid var(--rule-2); border-radius: 10px; padding: 10px 12px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; min-height: 0; }
@@ -136,6 +161,7 @@
   .hold { touch-action: none; user-select: none; }
   .hold.rec { background: var(--a-3); color: #fff; border-color: transparent; }
   .hint { margin: 0; font-size: 12px; color: var(--ink-3); }
+  .need { display: grid; gap: 6px; justify-items: start; }
   .err { margin: 0; color: var(--a-3); font-size: 13px; }
   .ok { margin: 0; color: var(--ink-2); font-size: 13px; }
 </style>
