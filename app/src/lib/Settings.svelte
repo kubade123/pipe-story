@@ -529,7 +529,7 @@
 </div>
 
 <style>
-  .setwrap { display: flex; justify-content: center; gap: 56px; padding: 0 24px 120px; }
+  .setwrap { display: flex; justify-content: center; gap: 56px; padding: 0 24px 24px; }
   .settings { width: 100%; max-width: 720px; min-width: 0; padding-top: 28px; }
   .settings .lede { display: flex; gap: 6px; align-items: center; }
   .setsearch { display: flex !important; align-items: center; gap: 8px; border: 1px solid var(--rule-2); border-radius: 10px; padding: 0 12px; height: 42px; color: var(--ink-3); margin: 0 !important; }
@@ -543,9 +543,10 @@
   .help small { display: block; color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
   .why { margin-top: 24px; font-size: 13px; color: var(--ink-2); background: var(--bg-2); border-radius: 10px; padding: 14px; line-height: 1.55; }
   .why b { color: var(--ink); }
-  .savebar { position: sticky; bottom: 16px; margin: 24px auto 0; width: max-content; max-width: 100%; border: 1px solid var(--rule-2); border-radius: 999px; padding: 6px 6px 6px 16px; box-shadow: var(--pop); background: var(--paper); }
+  /* a solid strip along the bottom edge (not a floating pill): it sits after the last field, so at the end of the page it covers nothing, and mid-page the content scrolls out under it */
+  .savebar { position: sticky; bottom: 0; margin: 24px 0 0; justify-content: center; border: 0; border-top: 1px solid var(--rule-2); border-radius: 0; padding: 10px 0; background: var(--paper); }
   .savebar p { margin: 0; font-size: 13.5px; }
   .mono { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
   @media (max-width: 1199px) { .helprail { display: none; } }
-  @media (max-width: 560px) { .setwrap { padding: 0 16px 100px; } .savebar { border-radius: 14px; } }
+  @media (max-width: 560px) { .setwrap { padding: 0 16px 16px; } }
 </style>

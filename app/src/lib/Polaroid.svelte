@@ -112,8 +112,8 @@
   @media (hover: none) { .remove { opacity: 1; } }
   figcaption.untitled { color: var(--ink-3); }
   .tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 0 0 10px; }
-  .mini { font: 500 12px/1 var(--sans); color: var(--frame-ink); background: none; border: 1px solid rgba(0, 0, 0, .18); border-radius: 999px; padding: 6px 10px; cursor: pointer; max-width: 100%; }
-  select.mini { padding: 5px 6px; max-width: 150px; text-overflow: ellipsis; }
+  .mini { min-height: 32px; font: 500 12px/1 var(--sans); color: var(--frame-ink); background: none; border: 1px solid rgba(0, 0, 0, .18); border-radius: 999px; padding: 6px 10px; cursor: pointer; max-width: 100%; }
+  select.mini { padding: 5px 6px; min-height: 32px; max-width: 150px; text-overflow: ellipsis; }
   .retry { display: block; margin: 6px auto 0; }
   .mini.primary { background: var(--rail); border-color: var(--rail); color: #fff; }
   .mini.danger { color: #b3261e; }

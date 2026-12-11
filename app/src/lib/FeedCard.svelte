@@ -80,6 +80,8 @@
   .cbody:hover .h { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .meta { display: flex; align-items: center; gap: 16px; margin-top: 12px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
   .m { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; background: none; border: 0; color: inherit; padding: 2px; font: inherit; }
+  /* 32px hit area, the icon keeps its size */
+  button.mstar { min-width: 32px; min-height: 32px; justify-content: center; margin: -6px; }
   .mstar[aria-pressed="true"], span.mstar { color: var(--a-2); }
   .mstar[aria-pressed="true"] :global(svg), span.mstar :global(svg) { fill: currentColor; }
   .chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }

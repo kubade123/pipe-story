@@ -162,7 +162,16 @@
     go("cast");
   }
 
+  /** typing only opens the results after a pause (never after 2 letters); Enter opens them at once */
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  function searchSoon() {
+    clearTimeout(searchTimer);
+    if (query.trim().length < 3) return;
+    searchTimer = setTimeout(() => { if (query.trim().length >= 3) view = "search"; }, 700);
+  }
+
   function search(e: Event) {
+    clearTimeout(searchTimer);
     e.preventDefault();
     if (!query.trim()) return;
     go("search");
@@ -329,7 +338,7 @@
   <form class="search" role="search" onsubmit={search}>
     <Icon name="search" size="sm" />
     <input type="search" bind:value={query} placeholder={t("ui.nav.search")} aria-label={t("ui.nav.search")} data-testid="search"
-      oninput={() => { if (query.trim().length >= 2) view = "search"; }} />
+      oninput={searchSoon} />
   </form>
   <span class="grow"></span>
   <button type="button" class="iconbtn" data-action="palette" aria-label={t("ui.palette.open")} title={t("ui.palette.open")} aria-haspopup="dialog" onclick={() => { drawer = false; pop = ""; palette = true; }}><Icon name="command" /></button>
@@ -395,7 +404,7 @@
           {@const ic = castIcon(c.cast_id)}
           <button type="button" aria-current={view === "cast" && castId === c.cast_id} onclick={() => openCast(c.cast_id)} title={t("ui.feed.in_episodes", { count: c.episodes })}>
             {#if ic}<img class="tile ico" src={ic} alt="" data-icon />{:else}<span class="tile" style="background:var(--a-{(c.name.length % 8) + 1})">{c.name.replace(/\.(exe|com)$/i, "").slice(0, 2).toUpperCase()}</span>{/if}
-            <span class="nm">{c.name}</span>{#if c.fresh}<span class="new" aria-label={t("ui.nav.in_latest")} role="img"></span>{/if}<span class="crole">{roleLabel(c.role)}</span>
+            <span class="nmbox"><span class="nm">{c.name}</span><span class="crole">{roleLabel(c.role)}</span></span>{#if c.fresh}<span class="new" aria-label={t("ui.nav.in_latest")} role="img"></span>{/if}
           </button>
         {/each}
         {#if castAll > cast.length}<p class="hint" style="padding: 4px 12px">{t("ui.nav.cast_more", { count: castAll - cast.length })}</p>{/if}
@@ -438,6 +447,7 @@
       <Settings onsaved={settingsSaved} tab={settingsTab} onhealth={() => go("health")} ontab={(x) => { settingsTab = x; saveSettingsTab(x); }} />
     {:else if view === "reader" && current}
       {@const ep = current}
+      <div class="col backrow"><button type="button" class="linkish backlink" data-action="reader-back" onclick={() => go(backView)}><span aria-hidden="true">←</span>{t("ui.common.back")}</button></div>
       <Reader episode={ep} index={episodes} onopen={open} oncast={openCast}>
         <DayEpisodes siblings={dayEpisodes(episodes, ep.story_date)} current={ep.episode_id ?? ep.story_date} onopen={open} />
         <DayView date={ep.story_date} bind:mode modes={MODES} load={modeShow} regenerate={modeRegenerate}>

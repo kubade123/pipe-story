@@ -587,10 +587,10 @@
     "busiest": "Hari {day} paling padat ({time}), hari {quiet} paling longgar ({qtime})."
    },
    "share": {
-    "focus_more": "{focus}% kerja fokus ({ftime}) dan {scroll}% scrolling ({stime}).",
-    "scroll_more": "Scrolling ({stime}, {scroll}%) lebih banyak dari kerja fokus ({ftime}, {focus}%).",
-    "focus_only": "{focus}% kerja fokus ({ftime}), hampir nggak ada scrolling.",
-    "scroll_only": "{scroll}% habis buat scrolling ({stime}); kali ini nggak ada blok fokus yang panjang."
+    "focus_more": "{focus}% kerja fokus ({ftime}) dan {scroll}% scroll-scroll ({stime}).",
+    "scroll_more": "Scroll-scroll ({stime}, {scroll}%) lebih banyak dari kerja fokus ({ftime}, {focus}%).",
+    "focus_only": "{focus}% kerja fokus ({ftime}), hampir nggak ada scroll-scroll.",
+    "scroll_only": "{scroll}% habis buat scroll-scroll ({stime}); kali ini nggak ada blok fokus yang panjang."
    },
    "streak": {
     "other": "Udah {n} hari berturut-turut ada blok fokus 45 menit atau lebih."
@@ -1905,8 +1905,8 @@
    },
    "first_last": "Pertama / terakhir",
    "first_last_usual": "Biasanya pertama / terakhir",
-   "focus_scroll": "Fokus / scrolling",
-   "focus_scroll_hint": "{focus} fokus, {scroll} scrolling",
+   "focus_scroll": "Fokus / scroll-scroll",
+   "focus_scroll_hint": "{focus} fokus, {scroll} scroll-scroll",
    "streak": "Rentetan fokus",
    "streak_hint": "hari berturut-turut dengan fokus 45 menit+",
    "hourly": "Jam demi jam",
@@ -2061,6 +2061,8 @@
    "typing": "Tombol tunggal nggak ganggu pas lo lagi ngetik di kolom."
   },
   "quicknote": {
+   "need_model": "Model suara belum ada di PC ini, jadi catatan suara belum bisa jadi teks. Unduh sekali aja (disimpen di PC ini).",
+   "need_model_btn": "Unduh model suara ({mb} MB)",
    "title": "Catatan cepet",
    "dek": "Hari cerita {date}. Masuk ke cerita hari ini.",
    "placeholder": "Lagi mikirin apa?",
