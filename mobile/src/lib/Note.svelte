@@ -29,7 +29,7 @@
   async function start() {
     note = ok = "";
     noMic = false;
-    if (!validDay(day)) { note = t("phone.err.pick_day"); return; }
+    if (!validDay(day)) { note = errText("i18n:phone.err.pick_day"); return; }
     try {
       applyRec(await recordStart(day));
       recorded = null;
@@ -87,7 +87,7 @@
 
   async function save() {
     note = ok = "";
-    if (!validDay(day)) { note = t("phone.err.pick_day"); return; }
+    if (!validDay(day)) { note = errText("i18n:phone.err.pick_day"); return; }
     try {
       const r = await saveNote(day, text);
       onstate?.(r.state);
