@@ -325,7 +325,7 @@ class Run:
             self.expect("RecordService" in dump and "isForeground=true" in dump, "the recording runs in a foreground service")
             print("  " + "\n  ".join(l.strip() for l in dump.splitlines() if re.search(r"isForeground|[Tt]ype", l)), flush=True)
             # dumpsys prints the type as a hex mask (microphone = 0x80) or by name, depending on the version
-            m = re.search(r"(?i)(?:foregroundServiceType|types?)=(0x[0-9a-f]+)", dump)
+            m = re.search(r"(?i)(?:foregroundServiceType|types?)=(?:0x)?([0-9a-f]{2,8})\b", dump)
             if m:
                 self.expect(int(m.group(1), 16) & 0x80, f"of type microphone ({m.group(0)})")
             else:
@@ -349,10 +349,14 @@ class Run:
             self.expect("isForeground=true" not in dump, "the service stopped with the recording")
             self.shot("id-voice-saved", self.has("Terekam"))
         # B4: a note the PC refuses (400) moves aside as "gagal dikirim"; the sync goes on
-        p.phone("testQueueNote", {"note": {"note_id": "e2e-refused", "kind": "bogus", "story_date": day, "recorded_utc": "2026-01-01T00:00:00Z"}})
-        r = p.phone("syncNow", {}).get("result", {})
-        print(f"  sync with a refused note: {r}", flush=True)
-        self.expect(not r.get("error"), "the sync goes on past a refused note")
+        q = p.phone("testQueueNote", {"note": {"note_id": "e2e-refused", "kind": "bogus", "story_date": day, "recorded_utc": "2026-01-01T00:00:00Z"}})
+        print(f"  queued a note the PC refuses: queued_notes={q['state'].get('queued_notes')} failed_notes={q['state'].get('failed_notes')}", flush=True)
+        r = p.phone("syncNow", {})
+        print(f"  sync with a refused note: {r.get('result')} failed_notes={r['state'].get('failed_notes')}", flush=True)
+        pend = p.eval("window.__TAURI_INTERNALS__.invoke('phone', {call: 'pendingNotes', args: {}}).then(r => JSON.stringify(r))")
+        print(f"  pending on the phone: {pend}", flush=True)
+        self.expect(not r["result"].get("error"), "the sync goes on past a refused note")
+        self.expect('"e2e-refused"' in (pend or "") and '"failed":true' in (pend or ""), "the refused note is kept as failed")
         p.tap("[data-tab=episodes]")
         p.tap("[data-tab=note]")
         self.screen("note")
