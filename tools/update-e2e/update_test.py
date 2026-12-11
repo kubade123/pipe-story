@@ -190,8 +190,9 @@ class Run:
                              self.ok("Install & restart" in banner.text and "Later" in banner.text, "Install & restart · Later")])
         ui.click(ui.one('[data-action="update-notes"]'))
         notes = ui.one('[data-testid="update-notes"]')
-        # the first bold headline of this version's notes (docs/releases/v<ver>-preview.en.md), as text
-        md = (Path(__file__).resolve().parents[2] / "docs" / "releases" / f"v{new_version}-preview.en.md").read_text(encoding="utf-8")
+        # the first bold headline of the notes the feed carries (the CI job writes sample notes when the repo
+        # has no docs/releases/v<ver>-preview.*: release notes are made at release time now)
+        md = json.loads((Path(a.feed_dir) / "good" / "latest.json").read_text(encoding="utf-8"))["notes"]
         headline = re.search(r"\*\*(.+?)\*\*", md).group(1).rstrip(".")
         self.step("banner-whats-new", [self.ok(headline in notes.text, f"What's new shows the release notes ({headline!r})"),
                                        self.ok("*" not in notes.text and "*" not in banner.text, "no Markdown asterisks shown"),
