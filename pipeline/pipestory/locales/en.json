@@ -586,6 +586,95 @@
     "usual": "{app}: about {avg} on a day you use it, usually around {hour}, {part}."
    },
    "top_artist": "On repeat: {artist}."
+  },
+  "moments": {
+   "kind": {
+    "best": "Best moment",
+    "funny": "Funny",
+    "comeback": "Comeback",
+    "late_night": "Late night",
+    "gaming": "Gaming",
+    "learned": "Learned",
+    "starred": "Your pick"
+   },
+   "t": {
+    "focus_then_push": {
+     "title": "Pushed it",
+     "caption": "{focus} of focus in {app}, then a push at {signal_time}. Shipped."
+    },
+    "focus_then_deploy": {
+     "title": "Deployed",
+     "caption": "{focus} of focus in {app}, then a deploy at {signal_time}."
+    },
+    "focus_then_tests": {
+     "title": "Tests ran",
+     "caption": "{focus} of focus in {app}, closed by a test run at {signal_time}."
+    },
+    "portfolio": {
+     "title": "Portfolio piece",
+     "caption": "{item}: it made the portfolio."
+    },
+    "new_file": {
+     "title": "Something new",
+     "caption": "{file} was born, {time_on_file} in {app}."
+    },
+    "switch_storm": {
+     "title": "Tab tornado",
+     "caption": "{switches} app switches in {minutes} minutes: {apps}. Busy, busy."
+    },
+    "youtube_returns": {
+     "title": "Just one video",
+     "caption": "YouTube opened {returns} times while on {file}. Research, surely."
+    },
+    "villain_again": {
+     "title": "Old enemy",
+     "caption": "{villain} again, {days_this_week} days this week."
+    },
+    "sleep_promise": {
+     "title": "Sleeping early",
+     "caption": "At {said_at}: \"{said}\". At {still_active_at}: still here."
+    },
+    "laughed": {
+     "title": "You laughed",
+     "caption": "At {at}: \"{said}\""
+    },
+    "after_break": {
+     "title": "Back at it",
+     "caption": "{away} away, then {then_focus} of focus in {app} from {back_at}."
+    },
+    "after_rabbit_hole": {
+     "title": "Climbed out",
+     "caption": "Out of a {rabbit_hole} rabbit hole, then {then_focus} of focus in {app}."
+    },
+    "after_23": {
+     "title": "After hours",
+     "caption": "{after_23} after 23:00, last light at {last_activity}."
+    },
+    "played": {
+     "title": "Game time",
+     "caption": "{played} of {game}."
+    },
+    "said_learned": {
+     "title": "Learned today",
+     "caption": "{topic}"
+    },
+    "read_up": {
+     "title": "Read up",
+     "caption": "{time} on {topic}."
+    },
+    "generic": {
+     "title": "A moment",
+     "caption": "{start}-{end}."
+    },
+    "rabbit_hole": {
+     "title": "Down the rabbit hole",
+     "caption": "{pages} pages on {sites} sites in {duration}. Just a quick look, right?"
+    },
+    "longest_focus": {
+     "title": "In the zone",
+     "caption": "{focus} of focus in {app}, the longest stretch of the day."
+    }
+   }
   }
  },
  "toast": {
@@ -2247,6 +2336,24 @@
    "stats_title": "Does it feel like your day?",
    "stats_total": {"one": "{count} episode rated in the last {days} days", "other": "{count} episodes rated in the last {days} days"},
    "stats_empty": "Rate an episode at its end and the tally shows up here."
+  },
+  "moments": {
+   "title": "Moment of the day",
+   "title_many": "Moments of the day",
+   "star": "Star this moment",
+   "unstar": "Remove the star",
+   "discard": "Discard",
+   "discarded": "Discarded. It will not show again.",
+   "undo": "Undo",
+   "voice": "Your voice note",
+   "song": "Playing then",
+   "from": "From {date}",
+   "act_hint": "A starred act also becomes a moment.",
+   "setting": "Moments",
+   "setting_hint": "Each day PipeStory picks 2-3 moments from what it already records. Nothing new is recorded. Health, money and private chat apps are never used.",
+   "enabled": "Pick moments of the day",
+   "never_apps": "Never make moments from these apps",
+   "never_apps_hint": "Still counted in your day and stats; just never turned into a moment card."
   }
  },
  "souls": {
@@ -2386,7 +2493,8 @@
    "sec_tracking": "Tracking",
    "sec_notify": "Notifications and shortcuts",
    "sec_updates": "App updates",
-   "sec_about": "About and privacy"
+   "sec_about": "About and privacy",
+   "moments_collected": "Moments: picked on the PC from what is already collected, never from health, money or private chat apps, or apps you excluded."
   },
   "reach": {
    "title": "The phone could not reach your PC.",

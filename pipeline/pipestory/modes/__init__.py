@@ -309,8 +309,10 @@ def markdown(doc: dict) -> str:
 
 def fake_words(inp: dict) -> dict:
     """The fake storyteller's answer for a mode (tests, CI, simulated days)."""
+    from .. import moments  # noqa: PLC0415
+
     return {"data": data.fake, "portfolio": portfolio.fake, "learner": learner.fake, "balance": balance.fake,
-            "portfolio-rollup": portfolio.fake_rollup}[inp["mode"]](inp)
+            "portfolio-rollup": portfolio.fake_rollup, "moments": moments.fake}[inp["mode"]](inp)
 
 
 __all__ = ["ALL_MODES", "MODES", "ModeError", "build_mode", "show", "peek", "mark_stale", "mode_settings", "voice_of_day", "available", "overlay", "refresh_file", "fake_words", "language"]

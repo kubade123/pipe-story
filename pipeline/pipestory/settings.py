@@ -77,6 +77,7 @@ def defaults() -> dict:
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
     v["boss"] = {"enabled": True}  # weekly boss fight (boss.py)
+    v["moments"] = {"enabled": True, "never_apps": []}  # moments of the day (moments.py)
     return v
 
 
@@ -292,6 +293,8 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
         mu[k] = [x[:120] for x in _clean_list(mu.get(k))]
     v["music"] = mu
     v["boss"] = {"enabled": bool((v.get("boss") or {}).get("enabled", True))}
+    mm = dict(v.get("moments") or {})
+    v["moments"] = {"enabled": bool(mm.get("enabled", True)), "never_apps": [x[:120] for x in _clean_list(mm.get("never_apps"))]}
     qn = dict(v.get("quicknote") or {})  # 0.24: the system-wide quick-note shortcut
     qn["enabled"] = bool(qn.get("enabled", True))
     hk = clean_hotkey(qn.get("hotkey") or DEFAULT_HOTKEY)
