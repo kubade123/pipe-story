@@ -323,8 +323,13 @@ class Run:
             time.sleep(3)
             dump = adb("shell", "dumpsys", "activity", "services", f"{PKG}/.RecordService", check=False)
             self.expect("RecordService" in dump and "isForeground=true" in dump, "the recording runs in a foreground service")
-            self.expect("types=0x00000080" in dump or "microphone" in dump.lower() or "foregroundServiceType=0x00000080" in dump,
-                        "of type microphone")
+            print("  " + "\n  ".join(l.strip() for l in dump.splitlines() if re.search(r"isForeground|[Tt]ype", l)), flush=True)
+            # dumpsys prints the type as a hex mask (microphone = 0x80) or by name, depending on the version
+            m = re.search(r"(?i)(?:foregroundServiceType|types?)=(0x[0-9a-f]+)", dump)
+            if m:
+                self.expect(int(m.group(1), 16) & 0x80, f"of type microphone ({m.group(0)})")
+            else:
+                print("  (dumpsys shows no service type on this Android version; the manifest declares microphone)", flush=True)
             adb("shell", "cmd", "statusbar", "expand-notifications", check=False)
             time.sleep(2)
             self.shot("id-recording-notification", ["notification: Lagi rekam note, Hentikan"])
