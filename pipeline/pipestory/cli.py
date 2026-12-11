@@ -474,9 +474,10 @@ def cmd_todos(home, a) -> int:
 
 def cmd_bets(home, a) -> int:
     """Predictions as bets (bets.py): show (yesterday's result + the score), side (agree / disagree / none)."""
-    from . import bets
+    from . import bets, feedback
 
     cfg = Config.load(home)
+    feedback.apply_inbox(home)
     try:
         if a.action == "side":
             _out({"ok": True, **bets.set_side(home, a.date or "", a.side)})
@@ -491,9 +492,10 @@ def cmd_bets(home, a) -> int:
 
 def cmd_ratings(home, a) -> int:
     """Story rating (ratings.py): get, set (yes / so / no, optional --reasons a,b), summary."""
-    from . import ratings
+    from . import feedback, ratings
 
     cfg = Config.load(home)
+    feedback.apply_inbox(home)
     try:
         if a.action == "summary":
             _out(ratings.summary(home, cfg.clock.today()))

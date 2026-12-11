@@ -2,28 +2,28 @@
   // "Prediksi kemarin": how yesterday's prediction did against the data (kebukti / meleset /
   // ga bisa dicek) and the running score, narrator vs you. Light on purpose: one line, no lecture.
   import { onMount } from "svelte";
-  import { betsShow } from "./api";
   import { tl } from "./i18n.svelte";
-  import type { BetsShow } from "./bets";
+  import type { FeedbackSource, FeedbackView } from "./bets";
+  import { desktopFeedback } from "./feedback";
 
-  let { date, storyLang = null, scoreOnly = false }: { date: string; storyLang?: string | null; scoreOnly?: boolean } = $props();
+  let { date, storyLang = null, source = desktopFeedback }: { date: string; storyLang?: string | null; source?: FeedbackSource } = $props();
   const S = $derived(tl(storyLang));
-  let r = $state<BetsShow | null>(null);
+  let r = $state<FeedbackView | null>(null);
 
   onMount(() => {
-    Promise.resolve().then(() => betsShow(date)).then((x) => (r = x)).catch(() => (r = null));
+    Promise.resolve().then(() => source.read(date)).then((x) => (r = x)).catch(() => (r = null));
   });
   const y = $derived(r?.yesterday ?? null);
   const sc = $derived(r?.score ?? null);
   const hasScore = $derived(!!sc && sc.narrator.of > 0);
 </script>
 
-{#if (y && !scoreOnly) || hasScore}
+{#if y || hasScore}
   <aside class="bety" data-testid="bet-yesterday" aria-label={S("ui.bets.yesterday")}>
-    {#if y && !scoreOnly}
+    {#if y}
       <h3>{S("ui.bets.yesterday")}: <span class="v" data-verdict={y.verdict}>{S(`ui.bets.${y.verdict}`)}</span></h3>
       <p class="pred">{y.prediction}</p>
-      {#if y.you_right !== null}<p class="you" data-testid="bet-you">{y.you_right ? S("ui.bets.you_right") : S("ui.bets.you_wrong")}</p>{/if}
+      {#if y.you_right != null}<p class="you" data-testid="bet-you">{y.you_right ? S("ui.bets.you_right") : S("ui.bets.you_wrong")}</p>{/if}
     {/if}
     {#if hasScore && sc}
       <p class="score" data-testid="bet-score">

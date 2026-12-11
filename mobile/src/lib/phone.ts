@@ -9,6 +9,8 @@ import type { StatsPage } from "$shared/stats/types";
 import { flash } from "./toast.svelte";
 import type { Todo } from "$shared/todos";
 import { todosMock } from "$shared/todos-mock";
+import { feedbackMock } from "$shared/bets-mock";
+import type { FeedbackSource, FeedbackView, Rating, Reason, Side } from "$shared/bets";
 
 export interface PhoneState {
   paired: boolean;
@@ -127,6 +129,14 @@ const loads = (url: string) => new Promise<boolean>((ok) => {
 export interface PhoneTodos { todos: Todo[]; pending: number; synced_ms: number; error?: string }
 export const todos = (refresh = false) => call<PhoneTodos>("todos", { refresh });
 export const todoTick = (id: string, done: boolean) => call<PhoneTodos>("todoTick", { id, done });
+/** F2/I1 bets and the rating of one episode day: the PC's answer saved on the phone (works offline) with the taps still
+ *  waiting for the PC applied; a tap shows at once and is sent on the next sync (the latest change wins there). */
+export const feedback = (date: string) => call<FeedbackView>("feedback", { date });
+export const phoneFeedback: FeedbackSource = {
+  read: feedback,
+  side: (date: string, side: Side | "none") => call<FeedbackView>("betSide", { date, side }),
+  rate: (date: string, rating: Rating | "none", reasons: Reason[]) => call<FeedbackView>("rateEpisode", { date, rating, reasons }),
+};
 /** M7: the mode pages the PC built for a day (read-only on the phone). */
 export const modes = (date: string) => call<{ date: string; modes: Partial<Record<PageMode, ModePage>> }>("modes", { date });
 
@@ -349,6 +359,9 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       const todos = (todosMock(["todos", "list"]) as { todos: Todo[] }).todos;
       return { todos, pending: mock.todoPending, synced_ms: Date.now() - 12 * 60000 } as T;
     }
+    case "feedback": return feedbackMock.view(String(args.date)) as T;
+    case "betSide": return feedbackMock.side(String(args.date), String(args.side)) as T;
+    case "rateEpisode": return feedbackMock.rate(String(args.date), String(args.rating), (args.reasons as string[]) ?? []) as T;
     case "episodes": {
       if (!mock.paired) return { episodes: [] } as T;
       const idx = previewPaired ? await demoFile<{ episodes: IndexEntry[] }>("index") : null;

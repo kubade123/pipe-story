@@ -2,21 +2,22 @@
   // End of an episode: one tap, "Kerasa kayak hari gua?" (yes / so-so / no), then optional reasons.
   // Stored locally; a gentle hint of it goes to the next episodes' narrator (pipeline/ratings.py).
   import { onMount } from "svelte";
-  import { ratingGet, ratingSet } from "./api";
   import { tl } from "./i18n.svelte";
-  import { REASONS, type Rating, type Reason } from "./bets";
+  import { REASONS, type FeedbackSource, type Rating, type Reason } from "./bets";
+  import { desktopFeedback } from "./feedback";
 
-  let { date, storyLang = null }: { date: string; storyLang?: string | null } = $props();
+  let { date, storyLang = null, source = desktopFeedback }: { date: string; storyLang?: string | null; source?: FeedbackSource } = $props();
   const S = $derived(tl(storyLang));
   let rating: Rating | null = $state(null);
   let reasons: Reason[] = $state([]);
   let saved = $state(false);
+  let pending = $state(0);
 
   onMount(() => {
-    Promise.resolve().then(() => ratingGet(date)).then((r) => { rating = r?.rating ?? null; reasons = r?.reasons ?? []; }).catch(() => {});
+    Promise.resolve().then(() => source.read(date)).then((v) => { rating = v.rating?.rating ?? null; reasons = v.rating?.reasons ?? []; pending = v.pending ?? 0; }).catch(() => {});
   });
   async function save() {
-    try { await ratingSet(date, rating ?? "none", rating && rating !== "yes" ? reasons : []); saved = true; } catch { saved = false; }
+    try { pending = (await source.rate(date, rating ?? "none", rating && rating !== "yes" ? reasons : [])).pending ?? 0; saved = true; } catch { saved = false; }
   }
   function tap(r: Rating) {
     rating = rating === r ? null : r;  // tap again to take it back
@@ -47,7 +48,7 @@
       </div>
     </div>
   {/if}
-  {#if saved}<p class="thanks" role="status" data-testid="rate-thanks">{S("ui.rating.thanks")}</p>{/if}
+  {#if saved}<p class="thanks" role="status" data-testid="rate-thanks">{S("ui.rating.thanks")}{#if pending}{" · "}{S("ui.bets.waiting")}{/if}</p>{/if}
 </section>
 
 <style>

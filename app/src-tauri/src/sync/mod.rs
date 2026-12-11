@@ -20,6 +20,7 @@ pub mod net;
 pub mod pause;
 pub mod stats;
 pub mod store;
+pub mod feedback;
 pub mod todos;
 
 use std::io::Read;

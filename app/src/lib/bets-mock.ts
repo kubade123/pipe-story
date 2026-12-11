@@ -1,5 +1,5 @@
 // Browser-only stand-in for `pipestory bets ...` and `pipestory ratings ...` (vite dev preview, screenshots, tests).
-import type { BetsShow, RatingRow, RatingSummary, Side } from "./bets";
+import type { BetsShow, FeedbackView, RatingRow, RatingSummary, Side } from "./bets";
 
 const configured = typeof location !== "undefined" && new URLSearchParams(location.search).has("configured");
 const sides = new Map<string, Side>();
@@ -54,3 +54,19 @@ export function ratingsMock(args: string[]): unknown {
   }
   return { date, rating: rated.get(date) ?? null };
 }
+
+// The phone's browser stand-in: the same data, with taps counted as waiting for the PC until a sync.
+export const feedbackMock = {
+  pending: 0,
+  view(date: string): FeedbackView {
+    const b = betsMock(["bets", "show", "--date", date]) as BetsShow;
+    const r = (ratingsMock(["ratings", "get", "--date", date]) as { rating: RatingRow | null }).rating;
+    return {
+      yesterday: b.yesterday && { date: b.yesterday.date, prediction: b.yesterday.prediction, verdict: b.yesterday.verdict },
+      checkable: b.own.checkable, side: b.own.side, rating: r ? { rating: r.rating, reasons: r.reasons } : null,
+      score: b.score, pending: feedbackMock.pending,
+    };
+  },
+  side(date: string, side: string): FeedbackView { betsMock(["bets", "side", "--date", date, "--side", side]); feedbackMock.pending++; return feedbackMock.view(date); },
+  rate(date: string, rating: string, reasons: string[]): FeedbackView { ratingsMock(["ratings", "set", "--date", date, "--rating", rating, "--reasons", reasons.join(",")]); feedbackMock.pending++; return feedbackMock.view(date); },
+};

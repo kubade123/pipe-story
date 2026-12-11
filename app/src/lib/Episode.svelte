@@ -14,6 +14,7 @@
   import BetYesterday from "./BetYesterday.svelte";
   import BetSide from "./BetSide.svelte";
   import Rating from "./Rating.svelte";
+  import type { FeedbackSource } from "./bets";
   import { readMinutes, storytellerMark } from "./feed";
   import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
@@ -37,6 +38,7 @@
     ownPhotos = false,
     readMine,
     notes,
+    feedback,
   }: {
     episode: Episode;
     busyVoice?: Voice | null;
@@ -61,6 +63,8 @@
     readMine?: (date: string) => Promise<MyPhotos>;
     /** 0.21.1 (phone): the day's notes (text, words, audio) read from the PC, read-only */
     notes?: NotesSource;
+    /** F2/I1 (phone): bets and the rating through the phone's queue. The PC app reads the pipeline itself. */
+    feedback?: FeedbackSource;
   } = $props();
 
   // Text that belongs to the story follows the episode's language; buttons follow the app.
@@ -495,14 +499,14 @@
 
     <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
     {#if !notes}<TodoYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
-    {#if !notes}<BetYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
+    {#if !notes || feedback}<BetYesterday date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
 
     <aside class="next" aria-label={S("ui.episode.next_label")}>
       <div class="eyebrow">{S("story.md.next")}</div>
       <h3>{episode.next_time.heading}</h3>
       <p>{episode.next_time.body}</p>
       <div class="hand">{episode.next_time.prediction}</div>
-      {#if !notes}<BetSide date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
+      {#if !notes || feedback}<BetSide date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
     </aside>
 
     {#if episode.learned.length}
@@ -512,7 +516,7 @@
       </aside>
     {/if}
 
-    {#if !notes}<Rating date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
+    {#if !notes || feedback}<Rating date={episode.story_date} storyLang={episode.language ?? "en"} source={feedback} />{/if}
 
     {#if prev || next}
       <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>

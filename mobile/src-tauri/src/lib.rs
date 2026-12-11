@@ -22,6 +22,10 @@ pub const CALLS: &[&str] = &[
     // 0.24 to-dos from notes
     "todos",
     "todoTick",
+    // F2/I1 bet sides and story ratings
+    "feedback",
+    "betSide",
+    "rateEpisode",
     // 0.16.1 episode photos
     "photos",
     "photo",
