@@ -1,6 +1,8 @@
 // F2 predictions as bets (the side buttons, "Prediksi kemarin") and I1 the story rating.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang } from "../lib/i18n.svelte";
+import type { FeedbackSource, FeedbackView } from "../lib/bets";
 import BetSide from "../lib/BetSide.svelte";
 import BetYesterday from "../lib/BetYesterday.svelte";
 import Rating from "../lib/Rating.svelte";
@@ -30,11 +32,6 @@ describe("Rating", () => {
     expect(screen.queryByTestId("rate-reasons")).toBeNull();
   });
 
-  it("speaks Indonesian in an Indonesian episode", () => {
-    render(Rating, { date: "2026-11-30", storyLang: "id" });
-    expect(screen.getByText("Kerasa kayak hari gua?")).toBeTruthy();
-    expect(screen.getByText("Lumayan")).toBeTruthy();
-  });
 });
 
 describe("bets in an episode", () => {
@@ -44,5 +41,35 @@ describe("bets in an episode", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("bet-side")).toBeNull();
     expect(screen.queryByTestId("bet-yesterday")).toBeNull();
+  });
+});
+
+// the cards are app chrome: they follow the UI language, whatever language the episode was written in
+describe("the cards follow the app's UI language", () => {
+  afterEach(() => setLang("en"));
+  const view: FeedbackView = {
+    yesterday: { date: "2026-11-29", prediction: "My prediction: a quiet one.", verdict: "hit", you_right: true },
+    checkable: true, side: null, rating: { rating: "so", reasons: ["too_long"] }, score: { narrator: { hit: 5, of: 8 }, you: { right: 3, of: 5 }, unknown: 0 }, pending: 1,
+  };
+  const source: FeedbackSource = { read: async () => view, side: async () => view, rate: async () => view };
+
+  it("Indonesian UI: Indonesian cards, the English prediction text stays as written", async () => {
+    setLang("id");
+    render(Rating, { date: "2026-11-30", source });
+    render(BetSide, { date: "2026-11-30", source });
+    render(BetYesterday, { date: "2026-11-30", source });
+    await screen.findByTestId("bet-yesterday");
+    for (const w of ["Kerasa kayak hari gua?", "Lumayan", "Terlalu panjang", "Lo tim siapa?", "Setuju", "Ga setuju", "Prediksi kemarin", "kebukti", "Narator 5/8", "Lo 3/5"])
+      expect(document.body.textContent).toContain(w);
+    for (const w of ["Yesterday's prediction", "Whose side", "Does this feel", "Too long", "Agree"]) expect(document.body.textContent).not.toContain(w);
+    expect(document.body.textContent).toContain("My prediction: a quiet one.");
+  });
+
+  it("English UI: English cards", async () => {
+    setLang("en");
+    render(BetYesterday, { date: "2026-11-30", source });
+    await screen.findByTestId("bet-yesterday");
+    expect(document.body.textContent).toContain("Yesterday's prediction");
+    expect(document.body.textContent).toContain("Narrator 5/8");
   });
 });

@@ -2328,7 +2328,7 @@
    "you": "You",
    "score_line": "{who} {hit}/{of}",
    "empty": "No prediction could be checked yet. They show up the day after.",
-   "unknown_count": "{count} that data could not settle"
+   "waiting": "Waiting for the PC", "unknown_count": "{count} that data could not settle"
   },
   "rating": {
    "question": "Does this feel like your day?",

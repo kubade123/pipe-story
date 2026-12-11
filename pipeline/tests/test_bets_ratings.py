@@ -78,7 +78,7 @@ def _episode(home, day, bet, prediction="p"):
 
 def test_yesterday_and_score(tmp_path, monkeypatch):
     data = {"2026-11-26": m(300), "2026-11-27": m(200), "2026-11-28": m(400), "2026-11-29": m(500)}
-    monkeypatch.setattr(bets, "_metrics", lambda home, days: {k: v for k, v in data.items() if k in days})
+    monkeypatch.setattr(bets, "_metrics", lambda home, days, con=None: {k: v for k, v in data.items() if k in days})
     _episode(tmp_path, "2026-11-26", {"kind": "screen_less"})   # 300 -> 200: hit
     _episode(tmp_path, "2026-11-27", {"kind": "screen_less"})   # 200 -> 400: miss
     _episode(tmp_path, "2026-11-28", None, "just a vibe")       # no bet: unknown
@@ -98,7 +98,7 @@ def test_yesterday_and_score(tmp_path, monkeypatch):
 
 
 def test_a_day_not_built_yet_is_pending_not_counted(tmp_path, monkeypatch):
-    monkeypatch.setattr(bets, "_metrics", lambda home, days: {"2026-11-26": m(300)})
+    monkeypatch.setattr(bets, "_metrics", lambda home, days, con=None: {"2026-11-26": m(300)})
     _episode(tmp_path, "2026-11-26", {"kind": "screen_less"})
     assert bets.yesterday(tmp_path, date(2026, 11, 27)) is None
     assert bets.score(tmp_path, date(2026, 11, 27), days=5)["narrator"] == {"hit": 0, "of": 0}
@@ -164,3 +164,51 @@ def test_tidy_keeps_only_settleable_bets(tmp_path):
     ok = engine.tidy({"cast": [], "acts": [], "next_time": {"heading": "h", "body": "b", "prediction": "p", "bet": {"kind": "screen_less"}}},
                      {"cast": [], "beats": [], "day": {}})
     assert ok["next_time"]["bet"] == {"kind": "screen_less"}
+
+
+# --------------------------------------------------- the phone's taps --
+
+
+def test_phone_events_latest_wins_and_junk_is_dropped(tmp_path):
+    from pipestory import feedback
+
+    box = feedback.inbox(tmp_path)
+    box.mkdir()
+
+    def put(name, ev):
+        (box / f"{name}.json").write_text(json.dumps(ev) if not isinstance(ev, str) else ev, encoding="utf-8")
+
+    put("a", {"kind": "rating", "date": "2026-11-26", "rating": "no", "reasons": ["too_long", "x"], "updated_ms": 100})
+    put("b", {"kind": "side", "date": "2026-11-26", "side": "agree", "updated_ms": 100})
+    put("c", {"kind": "rating", "date": "2026-11-26", "rating": "yes", "updated_ms": 50})     # older than the stored one
+    put("d", "{not json")
+    put("e", {"kind": "side", "date": "nope", "side": "agree", "updated_ms": 1})
+    put("f", {"kind": "boom", "date": "2026-11-26", "updated_ms": 1})
+    assert feedback.apply_inbox(tmp_path) == 3
+    assert list(box.glob("*.json")) == []                       # everything is consumed, valid or not
+    assert ratings.load(tmp_path)["2026-11-26"]["rating"] == "no"
+    assert ratings.load(tmp_path)["2026-11-26"]["reasons"] == ["too_long"]
+    assert bets._sides(tmp_path) == {"2026-11-26": "agree"}
+    # the owner changes it on the PC later: an old phone tap, applied late, does not undo it
+    bets.set_side(tmp_path, "2026-11-26", "disagree")
+    bets.set_side(tmp_path, "2026-11-26", "agree", ms=100)
+    assert bets._sides(tmp_path) == {"2026-11-26": "disagree"}
+    # the same event twice changes nothing more (idempotent)
+    put("g", {"kind": "side", "date": "2026-11-27", "side": "agree", "updated_ms": 2**40})
+    feedback.apply_inbox(tmp_path)
+    put("g", {"kind": "side", "date": "2026-11-27", "side": "agree", "updated_ms": 2**40})
+    feedback.apply_inbox(tmp_path)
+    assert bets._sides(tmp_path)["2026-11-27"] == "agree"
+
+
+def test_export_view_for_the_phone(tmp_path, monkeypatch):
+    data = {"2026-11-26": m(300), "2026-11-27": m(200)}
+    monkeypatch.setattr(bets, "_metrics", lambda home, days, con=None: {k: v for k, v in data.items() if k in days})
+    _episode(tmp_path, "2026-11-26", {"kind": "screen_less"})
+    _episode(tmp_path, "2026-11-27", None)
+    bets.export_view(tmp_path)
+    v = json.loads((tmp_path / "bets_view.json").read_text(encoding="utf-8"))
+    assert v["days"]["2026-11-26"] == {"yesterday": None, "checkable": True}
+    assert v["days"]["2026-11-27"]["yesterday"]["verdict"] == "hit"
+    assert v["days"]["2026-11-27"]["checkable"] is False
+    assert "sides" not in json.dumps(v)                          # sides and ratings travel separately
