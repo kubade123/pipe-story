@@ -5,6 +5,7 @@ import { modesMock } from "./modes/mock";
 import { statsMock } from "./stats/mock";
 import { photoMock, photosMock } from "./photos-mock";
 import { todosMock } from "./todos-mock";
+import { betsMock, ratingsMock } from "./bets-mock";
 
 const defaults: SettingsValues = {
   timezone: "system",
@@ -198,6 +199,8 @@ export const mock = {
     const [cmd, sub] = args;
     if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
     if (cmd === "stats") return statsMock<T>(args);  // 0.11
+    if (cmd === "bets") return { code: 0, data: betsMock(args) as T };  // F2
+    if (cmd === "ratings") return { code: 0, data: ratingsMock(args) as T };  // I1
     if (cmd === "todos") return { code: 0, data: todosMock(args) as T };  // 0.24
     if (cmd === "photos" && sub !== "list" && sub !== "remove") return { code: 0, data: photosMock(args, stdin) as T };  // 0.13
     let data: unknown = {};

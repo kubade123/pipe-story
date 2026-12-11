@@ -191,7 +191,7 @@ export interface Episode {
   depth?: "standard" | "deep";
   /** false on quiet days: nothing to go deeper into */
   can_go_deeper?: boolean;
-  next_time: { heading: string; body: string; prediction: string };
+  next_time: { heading: string; body: string; prediction: string; bet?: { kind: string; app?: string } };
   learned: string[];
   stats: { id?: string; label: string; value: string; min?: number }[];
   top_apps: { name: string; time: string }[];

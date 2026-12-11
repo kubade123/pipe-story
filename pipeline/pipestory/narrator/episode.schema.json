@@ -267,6 +267,31 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 240
+        },
+        "bet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "screen_less",
+                "screen_more",
+                "start_earlier",
+                "start_later",
+                "app_less",
+                "app_more"
+              ]
+            },
+            "app": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          "description": "Optional: the prediction as a claim the data can settle tomorrow."
         }
       }
     },

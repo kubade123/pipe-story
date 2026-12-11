@@ -7,6 +7,7 @@
   import ResumeCard from "./ResumeCard.svelte";
   import BossHome from "./BossHome.svelte";
   import TodoCard from "./TodoCard.svelte";
+  import BetYesterday from "./BetYesterday.svelte";
   import Icon from "./Icon.svelte";
   import { agoToday, buildStatus, onAppEvent, onThisDay, runJob, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
   import { onMount } from "svelte";
@@ -163,6 +164,7 @@
     {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}
     {#if kind === "home" && index[0]?.boss}<BossHome boss={index[0].boss} />{/if}
     {#if kind === "home"}<TodoCard />{/if}
+    {#if kind === "home" && index[0]}<BetYesterday date={index[0].story_date} />{/if}
 
     {#if kind === "home" || kind === "library"}
       <div class="tabs" role="tablist" aria-label={t("ui.feed.tabs")}>

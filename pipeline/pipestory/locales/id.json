@@ -300,6 +300,10 @@
    "goal": "Targetmu minggu ini: {goal}.",
    "next_body": "Para pemain sudah lengkap, dan ceritanya berlanjut besok.",
    "prediction": "Tebakanku: minimal satu tab yang nggak perlu, dan satu kemenangan yang perlu.",
+   "bet": {
+    "screen_less": "Tebakanku: besok waktu layarmu lebih sedikit dari hari ini.",
+    "start_earlier": "Tebakanku: besok kamu mulai lebih pagi dari hari ini."
+   },
    "learned_focus": "Fokus terpanjangmu hari ini {time}.",
    "learned_plain": "Kamu terus kembali, dan itu sudah separuh pekerjaan.",
    "previously_other": "Episode {n} sudah menceritakan hari sebelumnya; ceritanya lanjut dari situ.",
@@ -2251,6 +2255,45 @@
    "load_failed": "Gagal memuat to-do lo: {error}",
    "phone_cached": "Tersimpan di HP ini",
    "phone_pending": "Nunggu PC"
+  },
+  "bets": {
+   "title": "Prediksi",
+   "prompt": "Lo tim siapa?",
+   "agree": "Setuju",
+   "disagree": "Ga setuju",
+   "yours": "Lo: {side}",
+   "yesterday": "Prediksi kemarin",
+   "hit": "kebukti",
+   "miss": "meleset",
+   "unknown": "ga bisa dicek dari data",
+   "you_right": "Tebakan lo bener.",
+   "you_wrong": "Yang ini lo meleset.",
+   "score_title": "Skor tebakan",
+   "narrator": "Narator",
+   "you": "Lo",
+   "score_line": "{who} {hit}/{of}",
+   "empty": "Belum ada prediksi yang bisa dicek. Hasilnya muncul besoknya.",
+   "unknown_count": "{count} yang ga bisa diputusin data"
+  },
+  "rating": {
+   "question": "Kerasa kayak hari gua?",
+   "yes": "Iya",
+   "so": "Lumayan",
+   "no": "Nggak",
+   "why": "Yang kurang apa? (boleh dilewati)",
+   "too_long": "Terlalu panjang",
+   "wrong_fact": "Salah fakta",
+   "not_funny": "Kurang lucu",
+   "too_shallow": "Kurang dalam",
+   "other": "Lainnya",
+   "thanks": "Makasih, dicatat.",
+   "change": "Ubah",
+   "stats_title": "Kerasa kayak hari gua?",
+   "stats_total": {
+    "one": "{count} episode dinilai dalam {days} hari terakhir",
+    "other": "{count} episode dinilai dalam {days} hari terakhir"
+   },
+   "stats_empty": "Nilai episode di bagian akhirnya, rekapnya muncul di sini."
   },
   "home": {
    "build_failed": "Episode kemarin ({date}) belum berhasil disusun. {why}"

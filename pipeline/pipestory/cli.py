@@ -472,6 +472,42 @@ def cmd_todos(home, a) -> int:
     return 0 if r else 1
 
 
+def cmd_bets(home, a) -> int:
+    """Predictions as bets (bets.py): show (yesterday's result + the score), side (agree / disagree / none)."""
+    from . import bets
+
+    cfg = Config.load(home)
+    try:
+        if a.action == "side":
+            _out({"ok": True, **bets.set_side(home, a.date or "", a.side)})
+        else:
+            d = resolve_date(a.date, home) if a.date else cfg.clock.today()
+            _out(bets.show(home, cfg, d))
+    except ValueError as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    return 0
+
+
+def cmd_ratings(home, a) -> int:
+    """Story rating (ratings.py): get, set (yes / so / no, optional --reasons a,b), summary."""
+    from . import ratings
+
+    cfg = Config.load(home)
+    try:
+        if a.action == "summary":
+            _out(ratings.summary(home, cfg.clock.today()))
+        elif a.action == "set":
+            why = [x for x in (a.reasons or "").split(",") if x]
+            _out({"ok": True, "date": a.date, "rating": ratings.set_rating(home, a.date or "", a.rating, why)})
+        else:
+            _out({"date": a.date, "rating": ratings.load(home).get(a.date or "")})
+    except ValueError as e:
+        _out({"ok": False, "message": str(e)})
+        return 2
+    return 0
+
+
 def cmd_voice(home, a) -> int:
     from . import notes, whisper
 
@@ -857,6 +893,15 @@ def _main(argv: list[str] | None, home) -> int:
     td.add_argument("--text")
     td.add_argument("--due", help="add / edit: due day YYYY-MM-DD (default: the next story day)")
     td.add_argument("--status", help="list: only open/done; set: open, done or dropped")
+    bt = sub.add_parser("bets", help="predictions as bets: show (yesterday's result + score), side (agree / disagree / none) (JSON)")
+    bt.add_argument("action", choices=["show", "side"])
+    bt.add_argument("--date", help="show: the episode day; side: the day whose prediction it is")
+    bt.add_argument("--side", help="side: agree, disagree or none")
+    rt = sub.add_parser("ratings", help="'Kerasa kayak hari gua?': get, set (yes/so/no/none), summary (JSON)")
+    rt.add_argument("action", choices=["get", "set", "summary"])
+    rt.add_argument("--date")
+    rt.add_argument("--rating", help="set: yes, so, no or none")
+    rt.add_argument("--reasons", help="set: comma list of too_long, wrong_fact, not_funny, too_shallow, other")
     sg = sub.add_parser("storage", help="the data folder: info (sizes, retention), move --to FOLDER (progress lines), delete-old")
     sg.add_argument("action", choices=["info", "move", "delete-old"])
     sg.add_argument("--to", help="move: the new data folder (must be empty or new)")
@@ -1017,6 +1062,10 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_notes(home, a)
     if a.cmd == "todos":
         return cmd_todos(home, a)
+    if a.cmd == "bets":
+        return cmd_bets(home, a)
+    if a.cmd == "ratings":
+        return cmd_ratings(home, a)
     if a.cmd == "stats":
         return cmd_stats(home, a)
     if a.cmd in ("lookback", "star", "export"):

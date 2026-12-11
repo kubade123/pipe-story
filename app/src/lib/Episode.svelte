@@ -11,6 +11,9 @@
   import Soundtrack from "./Soundtrack.svelte";
   import BossCard from "./BossCard.svelte";
   import TodoYesterday from "./TodoYesterday.svelte";
+  import BetYesterday from "./BetYesterday.svelte";
+  import BetSide from "./BetSide.svelte";
+  import Rating from "./Rating.svelte";
   import { readMinutes, storytellerMark } from "./feed";
   import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
@@ -492,12 +495,14 @@
 
     <Commentary date={episode.story_date} storyLang={episode.language ?? "en"} source={notes} />
     {#if !notes}<TodoYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
+    {#if !notes}<BetYesterday date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
 
     <aside class="next" aria-label={S("ui.episode.next_label")}>
       <div class="eyebrow">{S("story.md.next")}</div>
       <h3>{episode.next_time.heading}</h3>
       <p>{episode.next_time.body}</p>
       <div class="hand">{episode.next_time.prediction}</div>
+      {#if !notes}<BetSide date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
     </aside>
 
     {#if episode.learned.length}
@@ -506,6 +511,8 @@
         <ul>{#each episode.learned as l, i (i)}<li>{l}</li>{/each}</ul>
       </aside>
     {/if}
+
+    {#if !notes}<Rating date={episode.story_date} storyLang={episode.language ?? "en"} />{/if}
 
     {#if prev || next}
       <nav class="epnav" aria-label={t("ui.episode.other_episodes")}>

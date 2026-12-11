@@ -186,6 +186,8 @@ pub fn allowed(args: &[String]) -> bool {
                 | "run"
                 | "notes"
                 | "todos"
+                | "bets"
+                | "ratings"
                 | "voice"
                 | "photos"
                 | "screenshots"
