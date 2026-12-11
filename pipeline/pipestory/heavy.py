@@ -300,8 +300,9 @@ class Ctl:
         if why:
             raise Interrupted(why)
 
-    def run_low(self, cmd: list[str], poll: float = 0.5, **kw) -> int:
-        """Run a child process (ffmpeg...) at low priority; ends it when told to stop."""
+    def run_low(self, cmd: list[str], poll: float = 0.5, on_poll=None, **kw) -> int:
+        """Run a child process (ffmpeg...) at low priority; ends it when told to stop.
+        `on_poll()` is called between checks (e.g. to report the child's progress)."""
         proc = subprocess.Popen(cmd, creationflags=low_priority_flags(), stdin=subprocess.DEVNULL, **kw)
         if sys.platform != "win32":
             try:
@@ -313,6 +314,8 @@ class Ctl:
                 try:
                     return proc.wait(timeout=poll)
                 except subprocess.TimeoutExpired:
+                    if on_poll:
+                        on_poll()
                     why = self.should_stop()
                     if why:
                         proc.kill()

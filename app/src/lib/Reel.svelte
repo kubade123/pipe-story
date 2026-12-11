@@ -32,7 +32,7 @@
     } catch {
       /* no pipeline answer: the section stays hidden */
     }
-    if (job && !timer) timer = setInterval(refresh, 5000);
+    if (job && !timer) timer = setInterval(refresh, 15000);  // a queued job may wait hours for an idle PC
     if (!job && timer) { clearInterval(timer); timer = undefined; }
   }
   onMount(refresh);

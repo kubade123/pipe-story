@@ -607,6 +607,7 @@ def render(plan: dict, out: Path, ffmpeg: str, work: Path, run=None, encoder: st
         layers.append((str(bg), str(fg)))
     tmp = out.with_name(out.stem + ".part.mp4")
     cmd = ffmpeg_cmd(ffmpeg, plan, layers, str(tmp), encoder or pick_encoder(ffmpeg))
+    cmd[-1:-1] = ["-progress", str(work / "progress.txt")]  # out_time_us=... lines, read by `done_share`
     if run:
         code = run(cmd)
     else:
@@ -617,6 +618,16 @@ def render(plan: dict, out: Path, ffmpeg: str, work: Path, run=None, encoder: st
     os.replace(tmp, out)
     shutil.rmtree(work, ignore_errors=True)
     return {"file": out.name, "bytes": out.stat().st_size, "duration": plan["duration"]}
+
+
+def done_share(work: Path, plan: dict) -> float:
+    """0..1: how much of the reel ffmpeg has written (from its -progress file)."""
+    try:
+        txt = (work / "progress.txt").read_text(encoding="utf-8", errors="replace")[-2000:]
+    except OSError:
+        return 0.0
+    us = re.findall(r"out_time_us=(\d+)", txt)
+    return min(1.0, int(us[-1]) / 1e6 / max(plan["duration"], 0.1)) if us else 0.0
 
 
 def build(home: Path, d: date, ffmpeg: str | None = None, aspects: list[str] | None = None, force: bool = False, ctl=None) -> dict:
@@ -642,7 +653,13 @@ def build(home: Path, d: date, ffmpeg: str | None = None, aspects: list[str] | N
             ctl.check()
             ctl.progress(20 + 80 * k / len(aspects), a)
         plan = make_plan(inp, a)
-        files[a] = render(plan, dirp / file_name(d, a), ffmpeg, dirp / f".work-{a}", run=ctl.run_low if ctl else None, encoder=enc)
+        work = dirp / f".work-{a}"
+        run = None
+        if ctl:
+            def run(cmd, k=k, plan=plan, work=work):
+                lo, span = 20 + 80 * k / len(aspects), 80 / len(aspects)
+                return ctl.run_low(cmd, poll=1.0, on_poll=lambda: ctl.progress(lo + span * done_share(work, plan), a))
+        files[a] = render(plan, dirp / file_name(d, a), ffmpeg, work, run=run, encoder=enc)
     for old in dirp.glob("reel-*.mp4"):  # files of aspects not made this time are out of date
         if old.name not in {f["file"] for f in files.values()}:
             old.unlink(missing_ok=True)
