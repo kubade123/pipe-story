@@ -345,6 +345,18 @@
               <ListArea id="pv-int" bind:value={values.internal_hostnames} placeholder="corp.example.local" rows={6} /><FieldError {errors} name="internal_hostnames" />
             </SubPage>
           </div>
+          {#if values.moments}
+            <div class="sgroup" data-testid="moments-settings">
+              <h2>{t("ui.moments.setting")}</h2>
+              <p class="gd">{t("ui.moments.setting_hint")}</p>
+              <Row label={t("ui.moments.enabled")} for="moments-on">
+                <span class="switch"><input id="moments-on" type="checkbox" bind:checked={values.moments.enabled} data-testid="moments-enabled" /><i></i></span>
+              </Row>
+              <SubPage id="moments-never" crumb={crumb("privacy")} label={t("ui.moments.never_apps")} hint={t("ui.moments.never_apps_hint")} value={count(values.moments.never_apps.length)} onclose={schedule}>
+                <Picker id="moments-never" kind="apps" bind:value={values.moments.never_apps} label={t("ui.moments.never_apps")} />
+              </SubPage>
+            </div>
+          {/if}
           <div class="sgroup">
             <h2>{t("ui.settings.row.leaves")}</h2>
             <Row label={t("ui.settings.row.cloud")} hint={values.llm.allow_cloud ? t("ui.settings.row.cloud_on") : t("ui.settings.row.cloud_off")}>

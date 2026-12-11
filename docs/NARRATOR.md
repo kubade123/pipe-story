@@ -239,3 +239,27 @@ kebukti / meleset / ga bisa dicek (no bet, or no data to compare = unknown, neve
 checker cannot settle. The owner may take a side (`bets.json`); Stats shows narrator vs owner.
 `INPUT.feedback` (only from `ratings.json`, codes and counts, never words) appears when a reason was picked at least
 twice in the last 7 days; prompt rule 23 turns it into a quiet nudge.
+
+## Moments of the day (`pipeline/pipestory/moments.py`)
+
+Each day gets 2-3 **moments**: short scenes shown as cards ("Moment of the day") at the top of the episode and on Home, and on the phone (read-only). A moment is its own object (time range, kind, title, caption, media, score, state), so a later Moment library, story reel or meme card reads the same files.
+
+**Picking is deterministic** (run step `moments`, after the episode). Rules over existing tables, no new recording:
+
+| kind | rule (score) |
+|---|---|
+| best | a focus arc of 45 min or more closed by a git push / deploy / test run within 20 min of its end (70+); a confirmed portfolio entry (85); a breakthrough beat with a new file (55+); else the day's longest arc of 45 min or more (44+) |
+| funny | 20 or more app switches inside 5 min (60+); YouTube opened 9 times while on the same file (62+); the same villain on 5 of the last 7 days (50+); "gua tidur cepet" / "sleep early" in a note but active after 01:00 (75); laughter in a note ("anjir", "wkwk", "haha", "gila", ...) (58); a rabbit hole of 12+ pages (48+) |
+| comeback | an away stretch of 45 min or more, or a spiral, followed within 30 min by a 40 min focus arc (55+) |
+| late_night | the post-credits beat with 20 min or more after 23:00 (45+) |
+| gaming | 20 min or more in a known game or an app categorized `game` (50+) |
+| learned | "I learned ..." in a note (60); a docs/tutorial topic read for 10 min or more (42+) |
+| starred | an act the owner starred (100); starring an act in the app makes it a moment |
+
+Then: drop private ones, keep the best-scoring per kind, at most 3, at least score 40, and not the same scene twice (time ranges overlapping more than 60%, intersection over union). A scene is at most about 30 minutes (the half hour up to a push, the first half hour back).
+
+**Privacy.** A moment is never made from a sensitive app or site (built in: private chat, banking/payments, health; plus `denylist_*` and `[moments] never_apps`, Settings › Privacy › "Never make moments from these apps"). A funny moment is dropped when such an app or site appears at all in its range; other kinds when it takes a minute or more. Screenshots of such apps are never a moment's picture. `[moments] enabled = false` turns moments off.
+
+**Words.** One storyteller call a day (`modes/prompts/moments.md`, logged under `logs/prompts/<date>/*-mode-moments-*`), only when the picked facts change. The answer must pass `moments.check_words`: the shared fact checker (every time, duration and count must be in the moment's facts), every id once, no heavy swearing or insults. Otherwise the built-in words (`story.moments.t.<pattern>` in the locale files) are used. Funny moments: affectionate roast; in Indonesian relaxed Jakarta style ("anjir", "wkwk" fine).
+
+**Files and API.** `moments/<date>.json` (the day's moments with state `auto` / `starred` / `discarded`; a rebuild keeps the owner's decisions), `moments/decisions.jsonl` (every star, discard, add: append-only, for learning later what the owner likes), and a copy of the shown moments in each episode document (`moments`). CLI: `pipestory moments build|day|list|get|set|add|drop`; Python: `moments.list_moments(home, start, end, kinds, states)`, `moments.get(home, moment_id)`, `moments.day(home, date)`.

@@ -209,7 +209,7 @@ def test_indonesian_episode_end_to_end(home, monkeypatch):
     assert "language: id" in md and "## Dibintangi" in md and "## Di episode berikutnya" in md
     assert all(p["caption"] for p in doc["photos"]) and any(" di " in p["caption"] or "halaman" in p["caption"] for p in doc["photos"])
     # the payload asked for Indonesian
-    payload = next((home / "logs" / "prompts" / str(D)).glob("*-payload.json"))
+    payload = next(p for p in (home / "logs" / "prompts" / str(D)).glob("*-payload.json") if "-mode-" not in p.name)
     body = payload.read_text(encoding="utf-8")
     assert "LANGUAGE: write every text field" in body and "Bahasa Indonesia" in body
     # switching the story language back writes an English episode (new input hash)

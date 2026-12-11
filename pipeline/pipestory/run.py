@@ -140,6 +140,15 @@ def episode_step(con, home: Path, d: date, force: bool, ep_opts: dict, log) -> S
     return StepResult(1, 1, msg[:480], status)
 
 
+def moments_step(con, home: Path, d: date, log) -> StepResult:
+    """The day's moments (moments.py): picked by rules, words by the storyteller only when the facts changed."""
+    from . import moments  # noqa: PLC0415
+
+    r = moments.build_day(home, d, con=con, log=log)
+    ms = r.get("moments", [])
+    return StepResult(0, len(ms), ("disabled" if r.get("disabled") else ", ".join(m["kind"] for m in ms) or "none") + f" [{(r.get('words_meta') or {}).get('status', '-')}]")
+
+
 def run(
     home: Path,
     d: date,
@@ -167,6 +176,7 @@ def run(
             rec.step("todos", lambda: todos.build(con, cfg, home, d, log))
             if episode:
                 rec.step("episode", lambda: episode_step(con, home, d, False, ep_opts, log))
+                rec.step("moments", lambda: moments_step(con, home, d, log))
             return 1 if rec.failed else 0
         log(f"PipeStory run {run_id} for story_date {d} (day {cfg.day_start}->{cfg.day_start}, tz {cfg.clock.tz.label()})")
         dev = device_id(paths)
@@ -206,6 +216,7 @@ def run(
         rec.step("todos", lambda: todos.build(con, cfg, home, d, log))
         if episode:
             rec.step("episode", lambda: episode_step(con, home, d, force, ep_opts, log))
+            rec.step("moments", lambda: moments_step(con, home, d, log))
         if rec.failed:
             log(f"done with failed steps: {', '.join(rec.failed)}")
             return 1

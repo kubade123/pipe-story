@@ -159,7 +159,7 @@ def test_retry_then_pass(home):
     doc = json.loads(ej)
     assert st == "retried"
     assert any("03:33" in n for n in doc["validation_notes"]) and any("99" in n for n in doc["validation_notes"])
-    logs = sorted((home / "logs" / "prompts" / "2026-11-27").glob("*.json"))
+    logs = sorted(p for p in (home / "logs" / "prompts" / "2026-11-27").glob("*.json") if "-mode-" not in p.name)  # the episode's (not the moments')
     names = [p.name.split("-", 1)[1] for p in logs]
     assert names == ["roast-attempt1.json", "roast-attempt2.json", "roast-payload.json"]
     # the retry request lists the violations
@@ -274,7 +274,7 @@ def test_idempotent_and_voice_switch(home):
 
 def test_prompt_payload_is_scrubbed_gold_only(home):
     run(home, D, **quiet)
-    payload = next((home / "logs" / "prompts" / "2026-11-27").glob("*-payload.json")).read_text(encoding="utf-8")
+    payload = next(p for p in (home / "logs" / "prompts" / "2026-11-27").glob("*-payload.json") if "-mode-" not in p.name).read_text(encoding="utf-8")
     for secret in ("hunter2", "10.1.2.3", "budi@example.com", "SECRET123", "admin:", "mybank"):
         assert secret not in payload, secret
     body = json.loads(payload)

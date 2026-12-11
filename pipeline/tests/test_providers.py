@@ -106,7 +106,7 @@ def test_cloud_refused_without_allow_cloud(home, http):
     d = doc(home)
     assert d["validation_status"] == "template" and "allow_cloud = true" in d["fallback_reason"]
     assert net.requests == []  # nothing left the machine
-    payload = next((home / "logs" / "prompts" / "2026-11-27").glob("*-payload.json"))
+    payload = next(p for p in (home / "logs" / "prompts" / "2026-11-27").glob("*-payload.json") if "-mode-" not in p.name)
     assert json.loads(payload.read_text())["leaves_this_pc"] is True
 
 
@@ -198,7 +198,7 @@ def test_ollama_happy_path(home, http):
     run(home, D, **quiet)
     d = doc(home)
     assert d["validation_status"] == "passed" and d["model"] == "llama3.1:8b"
-    chat = net.requests[-1]["body"]
+    chat = next(r["body"] for r in net.requests if r["body"] and "title" in (r["body"].get("format") or {}).get("required", []))  # the episode's request
     assert chat["stream"] is False and chat["format"]["required"][-1] == "title"  # JSON schema mode
     assert chat["messages"][0]["role"] == "system" and "NEVER invent facts" in chat["messages"][0]["content"]
 

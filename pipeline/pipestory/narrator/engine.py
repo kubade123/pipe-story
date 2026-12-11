@@ -973,6 +973,14 @@ def _cards(con, cfg: Config, paths: Paths, d: date, log, chrome_dir: Path | None
         return []
 
 
+def _moments(home: Path, d: date) -> list[dict]:
+    """The day's moments as already picked (moments.py; the run's `moments` step picks
+    them after the episode): a rewritten episode keeps its copy. No storyteller call."""
+    from .. import moments  # noqa: PLC0415
+
+    return moments.day(home, d)
+
+
 @dataclass
 class EpisodeResult:
     doc: dict
@@ -1056,6 +1064,7 @@ def build_episode(
             if doc and doc.get("input_hash") == ihash:
                 if "photos" not in doc:
                     doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang, window)
+                doc["moments"] = _moments(home, d)
                 write_outputs(con, paths, cfg, doc)
                 write_index(con, paths)
                 log(f"episode {no} for {d}: switched to the cached {voice} version")
@@ -1080,6 +1089,7 @@ def build_episode(
         doc["key_facts"] = key_facts(inp["day"], beats)
         doc["photos"] = _cards(con, cfg, paths, d, log, chrome_dir, lang, window)
         _shots(home, cfg, d, doc, beats, log, prune=window is None or window.end >= cfg.clock.bounds(d)[1])
+        doc["moments"] = _moments(home, d)
         write_outputs(con, paths, cfg, doc)
         renumber(con, paths, cfg, log)
         write_index(con, paths)

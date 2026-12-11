@@ -615,6 +615,95 @@
     "usual": "{app}: sekitar {avg} di hari kamu memakainya, biasanya sekitar pukul {hour}, {part}."
    },
    "top_artist": "Diputar berulang: {artist}."
+  },
+  "moments": {
+   "kind": {
+    "best": "Momen terbaik",
+    "funny": "Lucu",
+    "comeback": "Bangkit lagi",
+    "late_night": "Begadang",
+    "gaming": "Main game",
+    "learned": "Belajar",
+    "starred": "Pilihanmu"
+   },
+   "t": {
+    "focus_then_push": {
+     "title": "Akhirnya push",
+     "caption": "{focus} fokus di {app}, lalu push jam {signal_time}. Kelar."
+    },
+    "focus_then_deploy": {
+     "title": "Deploy jalan",
+     "caption": "{focus} fokus di {app}, lalu deploy jam {signal_time}."
+    },
+    "focus_then_tests": {
+     "title": "Test dijalanin",
+     "caption": "{focus} fokus di {app}, ditutup test jam {signal_time}."
+    },
+    "portfolio": {
+     "title": "Masuk portofolio",
+     "caption": "{item}: masuk portofolio."
+    },
+    "new_file": {
+     "title": "Ada yang baru",
+     "caption": "{file} lahir, {time_on_file} di {app}."
+    },
+    "switch_storm": {
+     "title": "Badai pindah app",
+     "caption": "{switches} kali pindah app dalam {minutes} menit: {apps}. Sibuk banget wkwk."
+    },
+    "youtube_returns": {
+     "title": "Satu video aja",
+     "caption": "YouTube kebuka {returns} kali pas lagi ngurus {file}. Riset, katanya."
+    },
+    "villain_again": {
+     "title": "Musuh lama",
+     "caption": "{villain} lagi, {days_this_week} hari minggu ini."
+    },
+    "sleep_promise": {
+     "title": "Tidur cepet",
+     "caption": "Jam {said_at}: \"{said}\". Jam {still_active_at}: masih melek."
+    },
+    "laughed": {
+     "title": "Ketawa",
+     "caption": "Jam {at}: \"{said}\""
+    },
+    "after_break": {
+     "title": "Balik lagi",
+     "caption": "{away} ngilang, lalu {then_focus} fokus di {app} mulai {back_at}."
+    },
+    "after_rabbit_hole": {
+     "title": "Keluar dari lubang",
+     "caption": "Keluar dari rabbit hole {rabbit_hole}, lalu {then_focus} fokus di {app}."
+    },
+    "after_23": {
+     "title": "Lewat jam 11",
+     "caption": "{after_23} lewat jam 23:00, terakhir aktif {last_activity}."
+    },
+    "played": {
+     "title": "Waktunya main",
+     "caption": "{played} main {game}."
+    },
+    "said_learned": {
+     "title": "Hari ini belajar",
+     "caption": "{topic}"
+    },
+    "read_up": {
+     "title": "Baca-baca",
+     "caption": "{time} soal {topic}."
+    },
+    "generic": {
+     "title": "Sebuah momen",
+     "caption": "{start}-{end}."
+    },
+    "rabbit_hole": {
+     "title": "Masuk lubang kelinci",
+     "caption": "{pages} halaman di {sites} situs dalam {duration}. Cuma lihat bentar, katanya."
+    },
+    "longest_focus": {
+     "title": "Lagi di zona",
+     "caption": "{focus} fokus di {app}, paling lama hari ini."
+    }
+   }
   }
  },
  "toast": {
@@ -2247,6 +2336,24 @@
    "stats_title": "Kerasa kayak hari gua?",
    "stats_total": {"one": "{count} episode dinilai dalam {days} hari terakhir", "other": "{count} episode dinilai dalam {days} hari terakhir"},
    "stats_empty": "Nilai episode di bagian akhirnya, rekapnya muncul di sini."
+  },
+  "moments": {
+   "title": "Momen hari ini",
+   "title_many": "Momen-momen hari ini",
+   "star": "Bintangi momen ini",
+   "unstar": "Hapus bintang",
+   "discard": "Buang",
+   "discarded": "Dibuang. Nggak bakal muncul lagi.",
+   "undo": "Batal",
+   "voice": "Voice note kamu",
+   "song": "Lagu waktu itu",
+   "from": "Dari {date}",
+   "act_hint": "Babak yang dibintangi juga jadi momen.",
+   "setting": "Momen",
+   "setting_hint": "Tiap hari PipeStory milih 2-3 momen dari yang sudah tercatat. Nggak ada rekaman baru. App kesehatan, keuangan dan chat pribadi nggak pernah dipakai.",
+   "enabled": "Pilih momen hari ini",
+   "never_apps": "Jangan jadiin momen dari app ini",
+   "never_apps_hint": "Tetap dihitung di hari dan statistikmu; cuma nggak pernah dijadiin kartu momen."
   }
  },
  "souls": {
@@ -2383,7 +2490,8 @@
    "sec_tracking": "Pencatatan",
    "sec_notify": "Notifikasi dan jalan pintas",
    "sec_updates": "Pembaruan aplikasi",
-   "sec_about": "Tentang dan privasi"
+   "sec_about": "Tentang dan privasi",
+   "moments_collected": "Momen: dipilih di PC dari yang sudah terkumpul, tidak pernah dari app kesehatan, keuangan, chat pribadi, atau app yang kamu kecualikan."
   },
   "reach": {
    "title": "HP tidak bisa menjangkau PC-mu.",

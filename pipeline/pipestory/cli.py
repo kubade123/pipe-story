@@ -524,13 +524,53 @@ def cmd_voice(home, a) -> int:
     return 0
 
 
+def cmd_moments(home, a) -> int:
+    """Moments of the day (moments.py): build, day, list, get, set (star/discard), add/drop an act. JSON."""
+    from . import moments
+
+    if a.action == "build":
+        d = resolve_date(a.date or "yesterday", home)
+        _out(moments.build_day(home, d, log=lambda *x: print(*x, file=sys.stderr), force=a.force))
+    elif a.action == "day":
+        d = resolve_date(a.date or "today", home)
+        _out({"date": d.isoformat(), "moments": moments.day(home, d, include_discarded=a.all)})
+    elif a.action == "list":
+        f = resolve_date(a.date_from, home) if a.date_from else None
+        t_ = resolve_date(a.date_to, home) if a.date_to else None
+        _out({"moments": moments.list_moments(home, f, t_, a.kind or None, a.state or None)})
+    elif a.action == "get":
+        m = moments.get(home, a.id or "")
+        _out({"ok": bool(m), "moment": m})
+        return 0 if m else 1
+    elif a.action == "set":
+        r = moments.set_state(home, a.id or "", a.state[0] if a.state else "")
+        _out(r)
+        return 0 if r["ok"] else 1
+    elif a.action in ("add", "drop"):
+        d = resolve_date(a.date or "today", home)
+        r = moments.add_from_beat(home, d, a.beat or "") if a.action == "add" else moments.drop_beat(home, d, a.beat or "")
+        _out(r)
+        return 0 if r["ok"] else 1
+    return 0
+
+
 def cmd_lookback(home, a) -> int:
     from . import lookback as lb
 
     log = lambda *x: print(*x, file=sys.stderr)  # noqa: E731
     try:
         if a.cmd == "star":
-            _out(lb.star(home, resolve_date(a.date, home), a.beat, on=not a.off))
+            d = resolve_date(a.date, home)
+            res = lb.star(home, d, a.beat, on=not a.off)
+            if a.beat:  # a starred act is also a moment the owner picked (moments.py)
+                from . import moments
+
+                try:
+                    mres = moments.add_from_beat(home, d, a.beat) if not a.off else moments.drop_beat(home, d, a.beat)
+                    res["moments"] = mres.get("moments", [])
+                except Exception as e:  # noqa: BLE001 - the star itself is saved
+                    print(f"moment not updated: {e}", file=sys.stderr)
+            _out(res)
         elif a.cmd == "export":
             _out(lb.export(home, resolve_date(a.date_from, home), resolve_date(a.date_to, home), a.format, Path(a.out) if a.out else None))
         elif a.action == "onthisday":
@@ -909,6 +949,17 @@ def _main(argv: list[str] | None, home) -> int:
     st.add_argument("--date", required=True)
     st.add_argument("--beat")
     st.add_argument("--off", action="store_true")
+    mo_ = sub.add_parser("moments", help="moments of the day: build, day, list (--from/--to/--kind/--state), get --id, set --id --state, add/drop --beat (JSON)")
+    mo_.add_argument("action", choices=["build", "day", "list", "get", "set", "add", "drop"])
+    mo_.add_argument("--date")
+    mo_.add_argument("--from", dest="date_from")
+    mo_.add_argument("--to", dest="date_to")
+    mo_.add_argument("--kind", action="append", help="best, funny, comeback, late_night, gaming, learned, starred (repeatable)")
+    mo_.add_argument("--state", action="append", help="auto, starred, discarded (set: the new state)")
+    mo_.add_argument("--id")
+    mo_.add_argument("--beat")
+    mo_.add_argument("--all", action="store_true", help="day: include discarded moments")
+    mo_.add_argument("--force", action="store_true", help="build: write the words again")
     ex = sub.add_parser("export", help="export a date range as a PDF book or a Markdown/JSON archive")
     ex.add_argument("--from", dest="date_from", required=True)
     ex.add_argument("--to", dest="date_to", required=True)
@@ -1029,6 +1080,8 @@ def _main(argv: list[str] | None, home) -> int:
         return cmd_stats(home, a)
     if a.cmd in ("lookback", "star", "export"):
         return cmd_lookback(home, a)
+    if a.cmd == "moments":
+        return cmd_moments(home, a)
     if a.cmd in ("mode", "portfolio", "learner"):
         return cmd_modes(home, a)
     if a.cmd == "screenshots":

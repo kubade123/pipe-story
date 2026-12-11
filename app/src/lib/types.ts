@@ -157,6 +157,28 @@ export interface Poster {
   tagline_source?: "narrator" | "template";
 }
 
+/** One moment of a day (pipeline/pipestory/moments.py): a time range picked by fixed rules, with words from the storyteller. */
+export type MomentKind = "best" | "funny" | "comeback" | "late_night" | "gaming" | "learned" | "starred";
+export type MomentMedia =
+  | { type: "photo"; photo: Photo }
+  | { type: "voice"; note_id: string; from_sec: number; to_sec: number; quote: string }
+  | { type: "song"; title: string; artist: string | null };
+export interface Moment {
+  moment_id: string;
+  story_date: string;
+  kind: MomentKind;
+  start: string;
+  end: string;
+  title: string;
+  caption: string;
+  score: number;
+  state: "auto" | "starred" | "discarded";
+  beat_id?: string | null;
+  media: MomentMedia[];
+  signals?: string[];
+  added_by?: "owner";
+}
+
 export interface Episode {
   schema: string;
   story_date: string;
@@ -194,6 +216,8 @@ export interface Episode {
   next_time: { heading: string; body: string; prediction: string; bet?: { kind: string; app?: string } };
   learned: string[];
   stats: { id?: string; label: string; value: string; min?: number }[];
+  /** the day's moments (auto + starred; discarded ones are left out) */
+  moments?: Moment[];
   top_apps: { name: string; time: string }[];
   /** Android companion: the phone's top apps (absent when no phone is paired). */
   phone_top_apps?: { name: string; time: string }[];

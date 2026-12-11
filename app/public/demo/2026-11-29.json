@@ -458,5 +458,126 @@
   "genre": "action",
   "tagline": "It broke. Then it broke through.",
   "tagline_source": "template"
- }
+ },
+ "moments": [
+  {
+   "moment_id": "2026-11-29-comeback-1159",
+   "story_date": "2026-11-29",
+   "kind": "comeback",
+   "start": "11:59",
+   "end": "15:49",
+   "score": 63,
+   "state": "auto",
+   "beat_id": "2026-11-29-interlude",
+   "signals": [
+    "comeback"
+   ],
+   "title": "Back from lunch, locked in",
+   "caption": "An hour away, then 2h 50m straight in VS Code from 12:59. That's how you come back.",
+   "media": [
+    {
+     "type": "photo",
+     "photo": {
+      "beat_id": "2026-11-29-interlude",
+      "kind": "away",
+      "source": "card",
+      "time": "11:59",
+      "big": "brb",
+      "lines": [
+       {
+        "label": "last seen: VS Code",
+        "icon": null,
+        "value": null,
+        "app": "VS Code"
+       }
+      ],
+      "caption": "1h away"
+     }
+    },
+    {
+     "type": "photo",
+     "photo": {
+      "beat_id": "2026-11-29-turn",
+      "kind": "focus",
+      "source": "card",
+      "time": "12:59",
+      "big": "2h 50m",
+      "lines": [
+       {
+        "label": "VS Code",
+        "icon": null,
+        "value": null
+       },
+       {
+        "label": "Outlook",
+        "icon": null,
+        "value": null
+       }
+      ],
+      "caption": "2h 50m in VS Code",
+      "app": "Code.exe"
+     }
+    }
+   ]
+  },
+  {
+   "moment_id": "2026-11-29-best-1601",
+   "story_date": "2026-11-29",
+   "kind": "best",
+   "start": "16:01",
+   "end": "16:46",
+   "score": 70,
+   "state": "auto",
+   "beat_id": "2026-11-29-breakthrough",
+   "signals": [
+    "breakthrough"
+   ],
+   "title": "dedupe.py is born",
+   "caption": "A brand-new file and 45m on it before anyone noticed. The loss curve finally bent.",
+   "media": [
+    {
+     "type": "photo",
+     "photo": {
+      "beat_id": "2026-11-29-breakthrough",
+      "kind": "file",
+      "source": "card",
+      "time": "16:01",
+      "big": "dedupe.py",
+      "lines": [
+       {
+        "label": "VS Code",
+        "icon": null,
+        "value": "45m"
+       }
+      ],
+      "caption": "new: dedupe.py"
+     }
+    }
+   ]
+  },
+  {
+   "moment_id": "2026-11-29-funny-1712",
+   "story_date": "2026-11-29",
+   "kind": "funny",
+   "start": "17:12",
+   "end": "17:12",
+   "score": 58,
+   "state": "auto",
+   "signals": [
+    "laughter",
+    "own_words"
+   ],
+   "title": "It fixed itself?",
+   "caption": "You, at 17:12, on a bug that vanished on its own. Nobody believes you, but the tests pass.",
+   "media": [
+    {
+     "type": "voice",
+     "note_id": "demo-1",
+     "from_sec": 0,
+     "to_sec": 6,
+     "quote": "Haha, the bug just disappeared on its own."
+    }
+   ]
+  }
+ ]
 }

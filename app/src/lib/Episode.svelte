@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Commentary from "./Commentary.svelte";
+  import Moments from "./Moments.svelte";
   import DayStrip from "./DayStrip.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
@@ -18,7 +19,7 @@
   import { i18n, msg, t, tl, tm, type Msg } from "./i18n.svelte";
   import { castIcon, nameIcon } from "./icons.svelte";
   import { markPieces, roleLabel, shortDate } from "./text";
-  import { BUILTIN_VOICES, type Episode, type IndexEntry, type MyPhotos, type NotesSource, type Photo, type Soul, type Voice } from "./types";
+  import { BUILTIN_VOICES, type Episode, type IndexEntry, type Moment, type MyPhotos, type NotesSource, type Photo, type Soul, type Voice } from "./types";
 
   let {
     episode,
@@ -66,6 +67,10 @@
   // Text that belongs to the story follows the episode's language; buttons follow the app.
   const S = $derived(tl(episode.language ?? "en"));
 
+  // the day's moments ("Moment of the day", moments.py); star/discard on the PC only
+  let moments: Moment[] = $state(untrack(() => episode.moments ?? []));
+  $effect(() => { moments = episode.moments ?? []; });
+
   // M6: stars (proud moments) and "On this day"
   let stars: { episode: boolean; acts: string[] } = $state({ episode: false, acts: [] });
   let earlier: { date: string; title: string; years_ago?: number }[] = $state([]);
@@ -83,7 +88,8 @@
   async function toggleStar(beat: string | null) {
     const { setStar } = await import("./api");
     const on = beat ? !stars.acts.includes(beat) : !stars.episode;
-    await setStar(episode.story_date, beat, on);
+    const r = await setStar(episode.story_date, beat, on);
+    if (r.moments) moments = r.moments; // a starred act is also a moment
     stars = beat
       ? { ...stars, acts: on ? [...stars.acts, beat] : stars.acts.filter((b) => b !== beat) }
       : { ...stars, episode: on };
@@ -363,6 +369,8 @@
         <p class="notice">{t("ui.episode.template_notice", { reason: episode.fallback_reason })}</p>
       {/if}
     </header>
+
+    {#key episode.story_date}<Moments {moments} date={episode.story_date} lang={episode.language ?? "en"} readonly={!!readMine} onchange={(m) => (moments = m)} />{/key}
 
     <section class="coldopen" aria-label={S("ui.episode.opening")}>
       {#each hookParas as p, i (i)}<p>{p}</p>{/each}
