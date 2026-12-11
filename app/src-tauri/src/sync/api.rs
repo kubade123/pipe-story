@@ -1131,12 +1131,19 @@ mod tests {
         let home = std::env::temp_dir().join(format!("pipestory-th-{}", std::process::id()));
         let d = home.join("media").join("2026-11-28").join("mine");
         std::fs::create_dir_all(&d).unwrap();
-        let big = image::RgbImage::from_fn(1600, 1200, |x, y| image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8]));
+        let big = image::RgbImage::from_fn(1600, 1200, |x, y| {
+            image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
+        });
         big.save(d.join("mine-0123456789ab.png")).unwrap();
         std::fs::write(d.join("mine-00000000000a.png"), b"not a picture").unwrap();
         let (c, v) = thumb(&home, "2026-11-28", "mine/mine-0123456789ab.png");
-        assert_eq!((c, v["mime"].as_str(), v["thumb"].as_bool()), (200, Some("image/jpeg"), Some(true)));
-        let bytes = base64::engine::general_purpose::STANDARD.decode(v["data"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            (c, v["mime"].as_str(), v["thumb"].as_bool()),
+            (200, Some("image/jpeg"), Some(true))
+        );
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(v["data"].as_str().unwrap())
+            .unwrap();
         let img = image::load_from_memory(&bytes).unwrap();
         assert_eq!((img.width(), img.height()), (480, 360));
         assert!(bytes.len() < 200_000);
@@ -1144,7 +1151,10 @@ mod tests {
         let (c, v) = thumb(&home, "2026-11-28", "mine/mine-00000000000a.png");
         assert_eq!((c, v["thumb"].is_null()), (200, true));
         assert_eq!(thumb(&home, "2026-11-28", "mine/../x").0, 400);
-        assert_eq!(thumb(&home, "2026-11-28", "mine/mine-ffffffffffff.png").0, 404);
+        assert_eq!(
+            thumb(&home, "2026-11-28", "mine/mine-ffffffffffff.png").0,
+            404
+        );
     }
 
     #[test]
