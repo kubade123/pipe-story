@@ -52,6 +52,13 @@ describe("meme text", () => {
     expect(memeReady("ok", "")).toBe(false);
     expect(memeReady("Top", "Bottom")).toBe(true);
   });
+  it("cuts too-long text at a word with an ellipsis, never mid-word", () => {
+    const t = memeText("lo buka dua puluh tab buat nyari satu jawaban doang");
+    expect(t).toBe("LO BUKA DUA PULUH TAB BUAT NYARI SATU JAWABAN…");
+    expect(t.length).toBeLessThanOrEqual(48);
+    expect(memeText("a short line")).toBe("A SHORT LINE");
+    expect(memeText("x".repeat(80))).toBe("x".repeat(47).toUpperCase() + "…");
+  });
   it("fits long text into at most three lines", () => {
     const r = memeLines("lo buka dua puluh tab buat nyari satu jawaban doang");
     expect(r.lines.length).toBeLessThanOrEqual(3);

@@ -14,7 +14,7 @@ the same way. A job checks `ctl.should_stop()` between steps; when the owner pau
 gate closes or the PC gets busy, `run_low` ends the child and the job goes back to its
 state (paused / queued) and starts over on the next tick.
 
-Plugging in a new kind (the reel renderer in a later change):
+Plugging in a new kind (reel.py does this for the story reel):
 
     @heavy.register("reel")
     def reel(job, ctl):
@@ -360,6 +360,8 @@ def tick(home: Path, idle=None, ac=None, now: datetime | None = None) -> dict:
         return "" if okk else w
 
     ctl = Ctl(home, jid, stop_check)
+    from . import reel  # noqa: F401, PLC0415 - registers the "reel" kind
+
     handler = HANDLERS.get(claimed[0]["kind"])
     end = {"state": "done"}
     try:

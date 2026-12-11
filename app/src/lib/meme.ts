@@ -7,10 +7,20 @@ export const MEME_W = 800;
 export const MEME_H = 800;
 export const MEME_MAX_CHARS = 48;
 
-/** Text as drawn: meme capitals, one line of space, nothing control-like, at most 48 characters. */
+/** Text as drawn: meme capitals, one line of space, nothing control-like, at most 48 characters;
+ *  longer text ends at a word boundary with "…" (never mid-word). */
 export function memeText(s: string | null | undefined): string {
   // eslint-disable-next-line no-control-regex
-  return (s ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, MEME_MAX_CHARS).toLocaleUpperCase();
+  const t = (s ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim();
+  return clip(t, MEME_MAX_CHARS).toLocaleUpperCase();
+}
+
+/** `t` cut to at most `n` characters at the last space, with "…"; one long word is cut inside it. */
+export function clip(t: string, n: number): string {
+  if (t.length <= n) return t;
+  const head = t.slice(0, n - 1);
+  const sp = head.lastIndexOf(" ");
+  return (sp > n / 3 ? head.slice(0, sp) : head).replace(/[\s.,;:!?-]+$/, "") + "…";
 }
 
 /** A text block's lines and size: the biggest size at which it fits `width` in at most `maxLines` lines.
