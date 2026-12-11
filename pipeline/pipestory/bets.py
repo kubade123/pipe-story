@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -123,21 +124,36 @@ def _sides(home: Path) -> dict[str, str]:
     return {}
 
 
-def set_side(home: Path, day: str, side: str | None) -> dict:
-    """Take a side on the prediction of an episode day (None / 'none' takes it back)."""
+def _side_ms(home: Path) -> dict[str, int]:
+    try:
+        d = json.loads(path(home).read_text(encoding="utf-8-sig"))
+        m = d.get("ms") if isinstance(d, dict) else None
+        if isinstance(m, dict):
+            return {k: int(v) for k, v in m.items() if ISO.match(str(k)) and isinstance(v, int)}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def set_side(home: Path, day: str, side: str | None, ms: int | None = None) -> dict:
+    """Take a side on the prediction of an episode day (None / 'none' takes it back).
+    `ms` (a phone's tap, applied later) only counts when it is newer than what is stored: the latest wins."""
     if not ISO.match(day or ""):
         raise ValueError("give --date YYYY-MM-DD")
     if side not in (*SIDES, None, "none"):
         raise ValueError("side is agree, disagree or none")
-    sides = _sides(home)
+    sides, stamps = _sides(home), _side_ms(home)
+    if ms is not None and ms <= stamps.get(day, 0):
+        return {"date": day, "side": sides.get(day)}
     if side in SIDES:
         sides[day] = side
     else:
         sides.pop(day, None)
+    stamps[day] = ms if ms is not None else int(time.time() * 1000)
     p = path(home)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps({"v": 1, "sides": dict(sorted(sides.items()))}, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps({"v": 1, "sides": dict(sorted(sides.items())), "ms": dict(sorted(stamps.items()))}, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(tmp, p)
     return {"date": day, "side": sides.get(day)}
 
@@ -153,15 +169,17 @@ def episode_bet(home: Path, day: str) -> dict | None:
         return None
 
 
-def _metrics(home: Path, days: list[str]) -> dict[str, dict]:
-    """gold_daily_metrics of these days (read-only; nothing when there is no database yet)."""
+def _metrics(home: Path, days: list[str], con=None) -> dict[str, dict]:
+    """gold_daily_metrics of these days (read-only; nothing when there is no database yet).
+    `con`: the pipeline's own open connection (a second one on the same file is not allowed)."""
     p = Paths(home).db
-    if not p.exists() or not days:
+    if not days or (con is None and not p.exists()):
         return {}
     import duckdb  # noqa: PLC0415
 
+    own = con is None
     try:
-        con = duckdb.connect(str(p), read_only=True)
+        con = con or duckdb.connect(str(p), read_only=True)
     except duckdb.Error:
         return {}
     try:
@@ -172,7 +190,8 @@ def _metrics(home: Path, days: list[str]) -> dict[str, dict]:
     except (duckdb.Error, ValueError):
         return {}
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
 def _one(home: Path, day: str, metrics: dict[str, dict], sides: dict[str, str]) -> dict | None:
@@ -218,3 +237,26 @@ def show(home: Path, cfg: Config, d: date) -> dict:
     e = episode_bet(home, d.isoformat())
     own = {"checkable": bool(e and e["bet"]), "side": _sides(home).get(d.isoformat())}  # the prediction of this very episode
     return {"date": d.isoformat(), "yesterday": yesterday(home, d), "own": own, "score": score(home, cfg.clock.today())}
+
+
+def export_view(home: Path, con=None) -> None:
+    """`bets_view.json`: what the phone shows per episode day ("Prediksi kemarin", whether the
+    prediction can be bet on) and the score. The PC sync service serves it (sides and ratings it reads itself)."""
+    eps = sorted(p.stem for p in Paths(home).episodes.glob("*.json") if ISO.match(p.stem))[-SCORE_DAYS:]
+    if not eps:
+        return
+    today = Config.load(home).clock.today()
+    prev = {d: (date.fromisoformat(d) - timedelta(days=1)).isoformat() for d in eps}
+    m = _metrics(home, sorted({*eps, *prev.values()}), con)
+    sides = _sides(home)
+    days = {}
+    for d in eps:
+        r = _one(home, prev[d], m, sides)
+        y = {k: r[k] for k in ("date", "prediction", "verdict")} if r and r["verdict"] != "pending" else None
+        e = episode_bet(home, d)
+        days[d] = {"yesterday": y, "checkable": bool(e and e["bet"])}
+    out = {"v": 1, "days": days, "score": score(home, today)}
+    p = home / "bets_view.json"
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)

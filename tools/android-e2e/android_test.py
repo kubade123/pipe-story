@@ -488,6 +488,16 @@ class Run:
         self.shot("reader-acts", self.has(ep["acts"][0]["heading"]))
         p.eval("document.querySelector('.next')?.scrollIntoView({block: 'start'})")
         self.shot("reader-next-time", self.has("Next time, on PipeStory", "Add a note to this episode"))
+        # F2/I1: rate the episode on the phone; the tap shows at once, waits for the PC and arrives with the next sync
+        p.eval("document.querySelector('[data-testid=rating]')?.scrollIntoView({block: 'center'})")
+        p.tap("[data-testid=rate-no]")
+        p.wait("!!document.querySelector('[data-testid=rate-reasons]')", "the reasons after a 'no'")
+        p.tap("[data-testid=reason-too_long]")
+        p.wait("(document.querySelector('[data-testid=rate-thanks]')?.innerText || '').includes('Waiting for the PC')", "the rating waiting for the PC")
+        self.shot("reader-rating", self.has("Does this feel like your day?", "Too long", "Waiting for the PC"))
+        p.phone("syncNow", {})
+        got = json.loads(self.pipestory("ratings", "get", "--date", day).strip().splitlines()[-1])["rating"]
+        self.expect(got and got["rating"] == "no" and got["reasons"] == ["too_long"], f"the PC has the phone's rating ({got})")
         # M7: the PC's mode pages as read-only tabs
         p.eval("window.scrollTo(0, 0)")
         p.wait("!!document.querySelector('[data-testid=mode-tab-data]')", "the mode tabs (pages synced from the PC)", 60)

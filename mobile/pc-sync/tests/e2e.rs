@@ -984,3 +984,53 @@ fn stats_pages_and_icons_for_the_phone() {
     );
     svc.stop();
 }
+
+#[test]
+fn bet_sides_and_ratings_from_the_phone() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    let ok = json!({"secret": secret, "device_id": "android-00000000000000ee", "device_name": "Pixel", "app_version": "0.24.0"});
+    let (_, r) = call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok)).unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    let t = Some(token.as_str());
+
+    // the same bearer auth as everything else
+    let (code, _) = call(port, &pin, false, "GET", "/v1/feedback", None, None).unwrap();
+    assert_eq!(code, 401);
+    let (code, _) = call(port, &pin, false, "GET", "/v1/feedback", Some("nope"), None).unwrap();
+    assert_eq!(code, 401);
+
+    let (code, r) = call(port, &pin, false, "GET", "/v1/feedback", t, None).unwrap();
+    assert_eq!(code, 200, "{r}");
+    assert!(r["days"].is_object() && r["sides"].is_object() && r["ratings"].is_object());
+
+    let tap = json!({"changes":[
+        {"kind":"side","date":"2026-11-29","side":"agree","updated_ms":1_700_000_000_000u64},
+        {"kind":"rating","date":"2026-11-29","rating":"so","reasons":["too_long"],"updated_ms":1_700_000_000_001u64}
+    ]});
+    let (code, r) = call(port, &pin, false, "POST", "/v1/feedback", t, Some(&tap)).unwrap();
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["sides"]["2026-11-29"], "agree");
+    assert_eq!(r["ratings"]["2026-11-29"]["reasons"], json!(["too_long"]));
+    // sending it again (a retry after a lost answer) is harmless
+    let (code, r2) = call(port, &pin, false, "POST", "/v1/feedback", t, Some(&tap)).unwrap();
+    assert_eq!(code, 200);
+    assert_eq!(r2["ratings"], r["ratings"]);
+
+    let bad = json!({"changes":[{"kind":"side","date":"../../x","side":"agree","updated_ms":1}]});
+    let (code, _) = call(port, &pin, false, "POST", "/v1/feedback", t, Some(&bad)).unwrap();
+    assert_eq!(code, 400);
+}

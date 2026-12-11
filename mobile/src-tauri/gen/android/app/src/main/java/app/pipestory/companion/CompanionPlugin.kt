@@ -285,7 +285,26 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Todos.tick(store, a.optString("id", ""), a.optBoolean("done", true))
   }
 
-  /** M7: `{date}` -> `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
+  /** F2/I1 `{date}`: this episode day's bet and rating as the phone has them (works offline). */
+  @Command
+  fun feedback(invoke: Invoke) = work(invoke, ui) { Bets.read(store, invoke.getArgs().optString("date", "")) }
+
+  /** F2 `{date, side}` (agree / disagree / none): shown at once, the PC hears it on the next sync. */
+  @Command
+  fun betSide(invoke: Invoke) = work(invoke, local) {
+    val a = invoke.getArgs()
+    Bets.tapSide(store, a.optString("date", ""), a.optString("side", ""))
+  }
+
+  /** I1 `{date, rating, reasons}` (yes / so / no / none): shown at once, the PC hears it on the next sync. */
+  @Command
+  fun rateEpisode(invoke: Invoke) = work(invoke, local) {
+    val a = invoke.getArgs()
+    val r = a.optJSONArray("reasons")
+    Bets.tapRating(store, a.optString("date", ""), a.optString("rating", ""), (0 until (r?.length() ?: 0)).map { r!!.optString(it) })
+  }
+
+  /** M7: `{date, modes: {data, portfolio, learner, balance}}` built on the PC (read-only here). */
   @Command
   fun modes(invoke: Invoke) = work(invoke, ui) {
     val date = invoke.getArgs().optString("date", "")

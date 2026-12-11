@@ -34,3 +34,21 @@ export interface RatingSummary {
   days: number; total: number; yes: number; so: number; no: number;
   reasons: { reason: Reason; n: number }[];
 }
+
+/** One episode day's bets and rating as a screen shows it. The desktop reads it from the pipeline, the phone
+ *  from its saved copy of the PC's answer (taps wait in a queue for the PC: `pending`). */
+export interface FeedbackView {
+  /** the bet of the day before, settled by this day */
+  yesterday: { date: string; prediction: string; verdict: Verdict; you_right?: boolean | null } | null;
+  /** only a prediction with a claim can be bet on */
+  checkable: boolean;
+  side: Side | null;
+  rating: { rating: Rating; reasons: Reason[] } | null;
+  score: BetScore | null;
+  pending?: number;
+}
+export interface FeedbackSource {
+  read: (date: string) => Promise<FeedbackView>;
+  side: (date: string, side: Side | "none") => Promise<FeedbackView>;
+  rate: (date: string, rating: Rating | "none", reasons: Reason[]) => Promise<FeedbackView>;
+}

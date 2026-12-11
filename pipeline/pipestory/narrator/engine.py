@@ -386,8 +386,9 @@ def build_input(
         extra["kept_promises"] = kept
     if soften:
         extra["soften"] = True
-    from .. import ratings  # noqa: PLC0415
+    from .. import feedback, ratings  # noqa: PLC0415
 
+    feedback.apply_inbox(home or data_home())  # a phone's rating counts
     if fb := ratings.hint(home or data_home(), d):  # codes and counts only, never the owner's words
         extra["feedback"] = fb
     profile = _scrub_profile(cfg.profile or {}, scrubber)
@@ -943,6 +944,12 @@ def write_index(con, paths: Paths) -> Path:
             it.pop("boss", None)
     p = paths.episodes / "index.json"
     _atomic_write(p, json.dumps({"schema": "pipestory.index/1", "episodes": items}, ensure_ascii=False, indent=1))
+    try:  # what the phone shows of the bets; never fails an episode
+        from .. import bets  # noqa: PLC0415
+
+        bets.export_view(paths.home, con)
+    except Exception:  # noqa: BLE001
+        pass
     return p
 
 

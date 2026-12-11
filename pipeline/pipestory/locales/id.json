@@ -2372,7 +2372,7 @@
    "you": "Lo",
    "score_line": "{who} {hit}/{of}",
    "empty": "Belum ada prediksi yang bisa dicek. Hasilnya muncul besoknya.",
-   "unknown_count": "{count} yang ga bisa diputusin data"
+   "waiting": "Nunggu PC", "unknown_count": "{count} yang ga bisa diputusin data"
   },
   "rating": {
    "question": "Kerasa kayak hari gua?",

@@ -45,17 +45,19 @@ def _save(home: Path, ratings: dict[str, dict]) -> None:
     os.replace(tmp, p)
 
 
-def set_rating(home: Path, day: str, rating: str | None, reasons: list[str] | None = None) -> dict | None:
+def set_rating(home: Path, day: str, rating: str | None, reasons: list[str] | None = None, ms: int | None = None) -> dict | None:
     """Rate an episode day (again to change it; None / 'none' takes the rating back).
-    Reasons only count for "so-so" and "no"."""
+    Reasons only count for "so-so" and "no". `ms` (a phone's tap, applied later) only counts when it is newer."""
     if not ISO.match(day or ""):
         raise ValueError("give --date YYYY-MM-DD")
     if rating not in (*RATINGS, None, "none"):
         raise ValueError("rating is yes, so or no")
     all_ = load(home)
+    if ms is not None and ms <= int(all_.get(day, {}).get("ms") or 0):
+        return all_.get(day)
     if rating in RATINGS:
         why = [x for x in dict.fromkeys(reasons or []) if x in REASONS] if rating != "yes" else []
-        all_[day] = {"rating": rating, "reasons": why, "ms": int(time.time() * 1000)}
+        all_[day] = {"rating": rating, "reasons": why, "ms": ms if ms is not None else int(time.time() * 1000)}
     else:
         all_.pop(day, None)
     _save(home, all_)
