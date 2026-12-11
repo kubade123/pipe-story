@@ -9,6 +9,10 @@ const api = vi.hoisted(() => ({
   searchAll: vi.fn(),
   configShow: vi.fn(),
   configSave: vi.fn(),
+  buildStatus: vi.fn(async () => null),
+  heavy: vi.fn(async () => ({ paused_all: false, settings: { when: "idle_or_ac", idle_minutes: 5 }, jobs: [], blocked: "" })),
+  onAppEvent: vi.fn(async () => () => {}),
+  runJob: vi.fn(),
   applyAppSettings: vi.fn(async () => null),
 }));
 vi.mock("../lib/api", () => api);

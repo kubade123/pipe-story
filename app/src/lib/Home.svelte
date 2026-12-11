@@ -8,7 +8,9 @@
   import BossHome from "./BossHome.svelte";
   import TodoCard from "./TodoCard.svelte";
   import Icon from "./Icon.svelte";
-  import { agoToday, onThisDay, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
+  import { agoToday, buildStatus, onAppEvent, onThisDay, runJob, searchAll, type AgoItem, type Brief, type SearchHit } from "./api";
+  import { onMount } from "svelte";
+  import type { BuildFailure } from "./settings-types";
   import { eid, episodesWith, highlight, searchEpisodes, weekBars } from "./feed";
   import { fmtDate, t } from "./i18n.svelte";
   import { episodeStarred, library, saveEpisode, starEpisode, starredDates } from "./library.svelte";
@@ -64,6 +66,35 @@
   $effect(() => {
     if (kind === "library" && tab === "latest") tab = "starred";
   });
+
+  // I2: the morning build failed (after its automatic tries): say so, with a "Try again" button
+  let failure: BuildFailure | null = $state(null);
+  let retrying = $state(false);
+  let retryError = $state("");
+  async function checkFailure() {
+    try { failure = (await buildStatus()) ?? null; } catch { /* keep what is shown */ }
+  }
+  onMount(() => {
+    if (kind === "home") checkFailure();
+    const un = onAppEvent("morning", () => checkFailure());
+    return () => { Promise.resolve(un).then((f) => f?.()); };
+  });
+  async function tryAgain() {
+    if (!failure || retrying) return;
+    const day = failure.date;
+    retrying = true;
+    retryError = "";
+    try {
+      const r = await runJob(["run", "--date", day, "--force"], () => {});
+      if (r.code !== 0) retryError = (r.stderr || "").trim();
+    } catch (e) {
+      retryError = e instanceof Error ? e.message : String(e);
+    } finally {
+      retrying = false;
+      await checkFailure();
+      if (!failure) onbuilt?.(day);
+    }
+  }
 
   // "On this day" for the newest episode (the index may still be loading at first)
   let otdFor = "";
@@ -121,6 +152,13 @@
       {/if}
     {/if}
 
+    {#if kind === "home" && failure}
+      <section class="notice err buildfail" role="alert" data-testid="build-failed">
+        <p>{t("ui.home.build_failed", { date: failure.date, why: failure.why })}</p>
+        {#if retryError}<p>{retryError}</p>{/if}
+        <button type="button" class="btn primary" data-action="build-retry" disabled={retrying} onclick={tryAgain}>{retrying ? t("ui.health.try_again_busy") : t("ui.health.try_again")}</button>
+      </section>
+    {/if}
     {#if kind === "home"}<ResumeCard />{/if}
     {#if kind === "home"}<NewEpisode onbuilt={(id) => onbuilt?.(id)} />{/if}
     {#if kind === "home" && index[0]?.boss}<BossHome boss={index[0].boss} />{/if}
@@ -219,6 +257,8 @@
 </div>
 
 <style>
+  .buildfail { display: grid; gap: 8px; justify-items: start; }
+  .buildfail p { margin: 0; }
   .feedwrap { display: flex; justify-content: center; gap: 56px; padding: 0 24px 80px; }
   .feed { width: 100%; max-width: 680px; min-width: 0; }
   .feed .tabs { margin-top: 18px; position: sticky; top: var(--top); background: var(--paper); z-index: 5; }

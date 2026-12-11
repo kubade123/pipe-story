@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 import pytest
 
-from pipestory import db, images, morning, settings
+from pipestory import buildfail, db, images, morning, settings
 from pipestory.cli import main
 from pipestory.config import Config, Paths
 from pipestory.narrator import notify
@@ -78,13 +78,14 @@ def test_cli_morning_json(sim_home, capsys):
     assert "morning: exists (2026-11-27)" in capsys.readouterr().out
 
 
-def test_morning_failure_retries_in_30_minutes(sim_home, monkeypatch):
+def test_morning_failure_records_why_and_waits_3_hours(sim_home, monkeypatch):
     simulate(sim_home, "normal-workday", D, 1)
     monkeypatch.setattr("pipestory.run.run", lambda *a, **k: 1)
     shown = []
     monkeypatch.setattr(notify, "failure_toast", lambda cfg, d, log: shown.append(d))
-    res = morning.morning(sim_home, utc("2026-11-28T02:00:00"), log=lambda *x: None)
-    assert res["action"] == "failed" and res["next_check_sec"] == 1800 and shown == [D]
+    res = morning.morning(sim_home, utc("2026-11-28T02:00:00"), log=lambda *x: None, delays=(), sleep=lambda s: None)
+    assert res["action"] == "failed" and res["next_check_sec"] == morning.RETRY_SEC and shown == [D]
+    assert buildfail.read(sim_home)["date"] == D.isoformat()
 
 
 # -------------------------------------------------------------- cards --

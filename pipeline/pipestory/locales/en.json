@@ -657,7 +657,11 @@
    "newest": "; newest episode {n} ({date}): {title} [{status}]",
    "last_failed": "day {date} built {when} with failed step(s): {steps}",
    "last_failed_fix": "Build again; if it keeps failing, send logs\\pipeline.log.",
-   "last_ok": "day {date} built {when}"
+   "last_ok": "day {date} built {when}",
+   "build": "Morning episode",
+   "build_failed": "{date} was not built, even after {count} tries. {why}",
+   "build_template": "{date} was built from the plain template after {count} tries. {why}",
+   "build_fix": "Press “Try again”. If it keeps failing, check the Storyteller settings."
   },
   "soul": {
    "err_name": "Give the storyteller a name.",
@@ -721,6 +725,21 @@
    "verify_count": "The copy has {got} files but {want} were expected. Nothing was changed.",
    "verify_size": "The copy of {file} does not match the original. Nothing was changed.",
    "no_old": "There is no old folder to delete."
+  },
+  "buildfail": {
+   "network": "The storyteller could not be reached (network or service problem).",
+   "llm": "The storyteller did not give a usable answer.",
+   "locked": "PipeStory's data was busy with another job.",
+   "other": "Something went wrong while building the episode.",
+   "network_template": "The storyteller could not be reached, so this episode was written from the plain template.",
+   "llm_template": "The storyteller did not give a usable answer, so this episode was written from the plain template.",
+   "other_template": "This episode was written from the plain template."
+  },
+  "heavy": {
+   "noop": "Test job",
+   "wait_paused": "paused",
+   "wait_privacy": "tracking is paused",
+   "wait_busy": "the PC is in use and on battery"
   }
  },
  "ui": {
@@ -974,7 +993,7 @@
    "morning_exists": "Yesterday's episode ({date}) is ready. Next build tomorrow at {time}.",
    "morning_no_data": "Nothing was recorded on {date}, so there is no episode for it.",
    "morning_built": "Built yesterday's episode ({date}): {title}",
-   "morning_failed": "Building {date} failed; PipeStory tries again in 30 minutes. {message}",
+   "morning_failed": "Building {date} failed after a few tries. {message} Press “Try again” on Home or Health.",
    "morning_build": "Building yesterday's episode ({date})…",
    "paused_until": "Paused until {time}",
    "paused_forever": "Paused until you resume",
@@ -1010,7 +1029,10 @@
    "local_hint": "With a local model, writing takes 1-3 minutes.",
    "job_done": "done",
    "job_failed": "did not finish",
-   "job_working": "working…"
+   "job_working": "working…",
+   "try_again": "Try again",
+   "try_again_busy": "Building…",
+   "build_details": "Technical details"
   },
   "lookback": {
    "export_failed": "export failed",
@@ -2110,7 +2132,26 @@
    "generic": "Working ({cmd})",
    "transcribing_inline": "Transcribing…",
    "finished": "{label}: done",
-   "failed_toast": "{label}: failed"
+   "failed_toast": "{label}: failed",
+   "heavy": "Heavy jobs",
+   "heavy_none": "No heavy jobs.",
+   "heavy_pause": "Pause",
+   "heavy_resume": "Resume",
+   "heavy_pause_all": "Pause all heavy jobs",
+   "heavy_resume_all": "Resume heavy jobs",
+   "heavy_all_paused": "All heavy jobs are paused.",
+   "heavy_when": "Run heavy jobs",
+   "heavy_when_idle_or_ac": "when idle or plugged in",
+   "heavy_when_idle": "only when idle",
+   "heavy_when_ac": "only when plugged in",
+   "heavy_when_always": "any time",
+   "heavy_state_queued": "Waiting",
+   "heavy_state_running": "Running",
+   "heavy_state_paused": "Paused",
+   "heavy_state_done": "Done",
+   "heavy_state_failed": "Failed",
+   "heavy_blocked": "Waiting: {why}",
+   "heavy_remove": "Remove"
   },
   "lastseen": {
    "title": "Where you left off",
@@ -2210,6 +2251,9 @@
    "load_failed": "Couldn't load your to-dos: {error}",
    "phone_cached": "Saved on this phone",
    "phone_pending": "Waiting for the PC"
+  },
+  "home": {
+   "build_failed": "Yesterday's episode ({date}) could not be built. {why}"
   }
  },
  "souls": {

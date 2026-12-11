@@ -10,7 +10,9 @@ import type {
   CloudPreview,
   CollectorState,
   ConfigShow,
+  BuildFailure,
   HealthCheck,
+  HeavyState,
   JobResult,
   LlmCheck,
   LlmValues,
@@ -143,6 +145,21 @@ export const statsApp = async (name: string, date: string) =>
 // ------------------------------------------------------------------ health --
 
 export const health = async () => (await cli<{ checks: HealthCheck[]; today: string; data_home: string }>(["health", "--json"])).data;
+
+/** I2: why the last morning build failed (null when it did not). Quiet: no entry in Jobs. */
+export async function buildStatus(): Promise<BuildFailure | null> {
+  if (!inTauri()) return mock.buildFailure();
+  const r = await invoke<CliResult<{ failure: BuildFailure | null }>>("cli", { args: ["build-status", "--json"], stdin: null, timeoutMs: 15000 });
+  return r.json?.failure ?? null;
+}
+
+/** I3: the heavy jobs list or one change (`pipestory heavy <action>`). Quiet: it polls. */
+export async function heavy(action: "list" | "pause" | "resume" | "pause-all" | "resume-all" | "remove" | "config", extra: string[] = []): Promise<HeavyState> {
+  if (!inTauri()) return mock.heavy(action, extra);
+  const r = await invoke<CliResult<HeavyState>>("cli", { args: ["heavy", action, ...extra, "--json"], stdin: null, timeoutMs: 15000 });
+  if (r.json === null) throw new Error((r.stderr || r.stdout || "").trim() || t("ui.errors.stopped", { code: r.code }));
+  return r.json;
+}
 
 export async function collector(action: "status" | "start" | "stop"): Promise<CollectorState> {
   if (!inTauri()) return mock.collector(action);
@@ -299,7 +316,7 @@ export const exportRange = async (from: string, to: string, format: "pdf" | "md"
   (await cli<{ ok: boolean; path?: string; episodes?: number; pages?: number; message?: string }>(["export", "--from", from, "--to", to, "--format", format])).data;
 
 /** Events from the tray, a second launch and the morning trigger. */
-export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed" | "souls-changed", fn: (payload: T) => void): Promise<() => void> {
+export async function onAppEvent<T>(name: "navigate" | "morning" | "build" | "tracking" | "hidden-to-tray" | "app-settings" | "settings-changed" | "souls-changed" | "heavy", fn: (payload: T) => void): Promise<() => void> {
   if (!inTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<T>(name, (e) => fn(e.payload));

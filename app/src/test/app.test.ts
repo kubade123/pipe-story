@@ -25,6 +25,8 @@ const api = vi.hoisted(() => ({
   pauseTracking: vi.fn(),
   resumeTracking: vi.fn(),
   morningCheck: vi.fn(),
+  buildStatus: vi.fn(async () => null),
+  heavy: vi.fn(async () => ({ paused_all: false, settings: { when: "idle_or_ac", idle_minutes: 5 }, jobs: [], blocked: "" })),
   applyAppSettings: vi.fn(),
   dataFolderState: vi.fn(async () => ({ missing: false, path: "", default_path: "C:\\PipeStory" })),
   dataFolderUse: vi.fn(),

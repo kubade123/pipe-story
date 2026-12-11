@@ -1,6 +1,6 @@
 // Browser-only stand-in for the pipeline CLI (vite dev preview, screenshots).
 // The real app always uses the bundled pipestory.exe.
-import type { CollectorState, ConfigShow, JobResult, SettingsValues } from "./settings-types";
+import type { BuildFailure, CollectorState, ConfigShow, HeavyState, JobResult, SettingsValues } from "./settings-types";
 import { modesMock } from "./modes/mock";
 import { statsMock } from "./stats/mock";
 import { photoMock, photosMock } from "./photos-mock";
@@ -30,6 +30,17 @@ const defaults: SettingsValues = {
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
 };
 const notes: Record<string, unknown>[] = [];
+// I2/I3 browser preview: `?buildfail` shows a failed morning build; the heavy list starts with two demo jobs
+const failShown = () => typeof location !== "undefined" && /[?&]buildfail\b/.test(location.search);
+const FAILURE = { date: "2026-11-28", at: "2026-11-29T01:41:00Z", tries: 4, kind: "network", template: false, reason: "ollama: http://localhost:11434 did not answer within 60 s\nTraceback (most recent call last):\n  File \"narrator/providers.py\", line 285, in complete\nProviderError: Ollama did not answer within 60 s",
+  why: "The storyteller could not be reached (network or service problem)." };
+let failureOn = true;
+const heavyState: HeavyState = {
+  paused_all: false, settings: { when: "idle_or_ac", idle_minutes: 5 }, blocked: "waiting until the PC is idle or plugged in",
+  jobs: typeof location !== "undefined" && /[?&]heavy\b/.test(location.search)
+    ? [{ id: "a1", kind: "noop", label: "Story reel · 28 Nov", state: "running", pct: 40, step: "2/5", error: "" }, { id: "b2", kind: "noop", label: "Cloud backup", state: "queued", pct: null, step: "", error: "" }]
+    : [],
+};
 const DEMO_RESUME = {
   show: true, today: "2026-11-29", date: "2026-11-28", ended: "23:12",
   items: [
@@ -167,6 +178,22 @@ function pickDemo() {
 
 export const mock = {
   demoAudio,
+  buildFailure(): BuildFailure | null {
+    return failShown() && failureOn ? FAILURE : null;
+  },
+  async heavy(action: string, extra: string[]): Promise<HeavyState> {
+    const id = extra[extra.indexOf("--id") + 1];
+    const job = heavyState.jobs.find((j) => j.id === id);
+    if (action === "pause-all" || action === "resume-all") heavyState.paused_all = action === "pause-all";
+    else if (job && action === "pause") job.state = "paused";
+    else if (job && action === "resume") job.state = "queued";
+    else if (job && action === "remove") heavyState.jobs = heavyState.jobs.filter((j) => j !== job);
+    else if (action === "config") {
+      const w = extra[extra.indexOf("--when") + 1];
+      if (w) heavyState.settings.when = w as HeavyState["settings"]["when"];
+    }
+    return structuredClone(heavyState);
+  },
   async cli<T>(args: string[], stdin?: string): Promise<{ code: number; data: T }> {
     const [cmd, sub] = args;
     if (cmd === "mode" || cmd === "portfolio" || cmd === "learner") return modesMock<T>(args, stdin);  // M7
@@ -199,8 +226,10 @@ export const mock = {
         checks: [
           { id: "settings", label: "Settings file", status: "ok", detail: "demo", fix: "" },
           { id: "today_data", label: "Today's activity", status: "warn", detail: "demo mode", fix: "Open the PipeStory app." },
+          ...(failShown() && failureOn ? [{ id: "build", label: "Morning episode", status: "fail", detail: `${FAILURE.date} was not built, even after ${FAILURE.tries} tries. ${FAILURE.why}`, fix: "Press “Try again”. If it keeps failing, check the Storyteller settings.", more: `${FAILURE.at}\n${FAILURE.reason}`, retry: FAILURE.date }] : []),
         ],
       };
+    else if (cmd === "run" && args.includes("--force") && failShown()) { failureOn = false; data = { ok: true }; }
     else if (cmd === "notes" && sub === "list" && args[2] === "--days") data = { date: "", days: Number(args[3]), notes: [...notes] };
     else if (cmd === "notes" && sub === "list") data = { date: args[3], notes: notes.filter((n) => n.story_date === args[3]) };
     else if (cmd === "notes" && sub === "add") {

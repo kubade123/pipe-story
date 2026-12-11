@@ -524,9 +524,29 @@ def health(home: Path) -> dict:
         checks.append(_check("screenshots", t("cli.health.shots"), "ok", t("cli.health.shots_on", count=n)))
     else:
         checks.append(_check("screenshots", t("cli.health.shots"), "ok", t("cli.health.shots_off")))
+    # the morning build: did it fail, and why (I2)
+    bf = _build_failure(home)
+    if bf:
+        checks.append(bf)
     # last pipeline run and episodes
     checks.append(_last_run(paths))
     return {"data_home": str(home), "today": today.isoformat(), "checks": checks}
+
+
+def _build_failure(home: Path) -> dict | None:
+    """I2: the last morning build that did not work, in plain words; the raw error is in
+    `more` (collapsed in the UI) and `retry` is the day the "Try again" button builds."""
+    from . import buildfail  # noqa: PLC0415
+
+    f = buildfail.read(home)
+    if not f:
+        return None
+    tpl = bool(f.get("template"))
+    why = buildfail.plain(str(f.get("reason") or ""), template=tpl)
+    c = _check("build", t("cli.health.build"), "warn" if tpl else "fail", t("cli.health.build_template" if tpl else "cli.health.build_failed", date=f["date"], count=f.get("tries", 1), why=why), t("cli.health.build_fix"))
+    c["more"] = f"{f.get('at', '')}\n{f.get('reason', '')}".strip()
+    c["retry"] = f["date"]
+    return c
 
 
 def _last_run(paths: Paths) -> dict:

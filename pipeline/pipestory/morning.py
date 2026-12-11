@@ -10,20 +10,25 @@ and when the backup task fires. Day D-1 (the story day before today, under the
                episodes from "Build new episode" the rest of the day is still built once)
     no_data    nothing was recorded on D-1 (PC off all day): no empty episode
     built      D-1 built now (pipeline + episode + toast)
-    failed     the build failed: a toast says so, the app retries in 30 min
+    failed     the build failed after a few automatic tries (30 s, 2 min, 5 min): a toast says
+               so, last_build_failure.json says why (Health, Home: "Try again"); checked again in 3 h
+    built      ... also when the storyteller stayed down: then the template episode stands,
+               labelled, and the failure file says so (`degraded`)
 
 The answer carries `next_check_sec`, so the app needs no time zone logic."""
 
 from __future__ import annotations
 
 import json
+from time import sleep as _sleep
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
+from . import buildfail
 from .config import Config, Paths
 from .timeutil import parse_day_start
 
-RETRY_SEC = 1800
+RETRY_SEC = 3 * 3600  # after the automatic tries are used up; the "Try again" button does not wait
 
 
 def morning_time(cfg: Config) -> time:
@@ -108,7 +113,36 @@ def decide(home: Path, now_utc: datetime | None = None) -> dict:
     return base | {"action": "build", "next_check_sec": max(60, next_day)}
 
 
-def morning(home: Path, now_utc: datetime | None = None, log=print, toast: bool = True) -> dict:
+def _newest_doc(paths: Paths, d: date) -> dict:
+    """The day's newest episode (the rest of the day when it had on-demand ones)."""
+    try:
+        idx = json.loads((paths.episodes / "index.json").read_text(encoding="utf-8"))["episodes"]
+        newest = next(e for e in idx if e["story_date"] == d.isoformat())
+        return json.loads((paths.episodes / newest["file"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, StopIteration):
+        return {}
+
+
+def transient_template(doc: dict) -> str:
+    """The reason when the episode is only the template because the storyteller could not
+    be reached or failed (worth another try); "" for a normal episode or a template that
+    retrying cannot fix (no activity, cloud not allowed or approved)."""
+    if doc.get("validation_status") != "template":
+        return ""
+    why = str(doc.get("fallback_reason") or "")
+    if not why or "allow_cloud" in why or "approval" in why or "no screen activity" in why:
+        return ""
+    return why if buildfail.kind_of(why) in ("network", "llm") else ""
+
+
+def _failure_reason(lines: list[str], code: int) -> str:
+    for ln in lines:
+        if " failed " in ln:
+            return ln.strip()[:500]
+    return f"the build stopped with code {code}"
+
+
+def morning(home: Path, now_utc: datetime | None = None, log=print, toast: bool = True, delays=buildfail.RETRY_DELAYS, sleep=_sleep) -> dict:
     ans = decide(home, now_utc)
     if ans["action"] != "build":
         return ans
@@ -119,19 +153,42 @@ def morning(home: Path, now_utc: datetime | None = None, log=print, toast: bool 
     paths = Paths(home)
     if day_open(paths, Config.load(home), d):
         run(home, d, force=True, log=log, episode=False)  # the evening is not in the mid-day build
-    code = run(home, d, log=log, ep_opts={"toast": toast})
+    lines: list[str] = []
+
+    def keep(msg) -> None:
+        lines.append(str(msg))
+        log(msg)
+
+    def attempt(n: int) -> tuple[bool, str]:
+        lines.clear()
+        # the toast is shown once, below, when the tries are over
+        code = run(home, d, force=n > 0, log=keep, ep_opts={"toast": False})
+        if not has_episode(Paths(home), d):
+            return False, _failure_reason(lines, code)
+        why = transient_template(_newest_doc(Paths(home), d))
+        return (False, why) if why else (True, "")
+
+    ok, tries, reason = buildfail.with_retries(attempt, delays, sleep, log)
     paths = Paths(home)
+    cfg = Config.load(home)
     if has_episode(paths, d):
-        doc = {}
-        try:  # the day's newest episode (the rest of the day when it had on-demand ones)
-            idx = json.loads((paths.episodes / "index.json").read_text(encoding="utf-8"))["episodes"]
-            newest = next(e for e in idx if e["story_date"] == d.isoformat())
-            doc = json.loads((paths.episodes / newest["file"]).read_text(encoding="utf-8"))
-        except (OSError, ValueError, KeyError, StopIteration):
-            pass
-        return ans | {"action": "built", "code": code, "episode_no": doc.get("episode_no"), "title": doc.get("title")}
-    if toast:
+        doc = _newest_doc(paths, d)
+        if toast and doc:
+            from .narrator import notify  # noqa: PLC0415
+
+            notify.episode_toast(cfg, doc, log)
+        out = ans | {"action": "built", "code": 0, "episode_no": doc.get("episode_no"), "title": doc.get("title")}
+        if ok:
+            buildfail.clear(home)
+        else:  # the template stands, labelled as such
+            buildfail.record(home, d, tries, reason, template=True)
+            out |= {"degraded": True, "message": buildfail.plain(reason, template=True)}
+        return out
+    prev = buildfail.read(home)
+    first_time = not (prev and prev.get("date") == d.isoformat() and not prev.get("template"))
+    buildfail.record(home, d, tries, reason)
+    if toast and first_time:  # one notification per day, not one per retry round
         from .narrator import notify  # noqa: PLC0415
 
-        notify.failure_toast(Config.load(home), d, log)
-    return ans | {"action": "failed", "code": code, "next_check_sec": RETRY_SEC}
+        notify.failure_toast(cfg, d, log)
+    return ans | {"action": "failed", "code": 1, "tries": tries, "message": buildfail.plain(reason), "next_check_sec": RETRY_SEC}
