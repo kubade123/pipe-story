@@ -386,6 +386,10 @@ def build_input(
         extra["kept_promises"] = kept
     if soften:
         extra["soften"] = True
+    from .. import ratings  # noqa: PLC0415
+
+    if fb := ratings.hint(home or data_home(), d):  # codes and counts only, never the owner's words
+        extra["feedback"] = fb
     profile = _scrub_profile(cfg.profile or {}, scrubber)
     from .. import music  # noqa: PLC0415
 
@@ -694,6 +698,14 @@ def tidy(ep: dict, inp: dict) -> dict:
         ep.pop("lenses", None)
     if not ep.get("in_your_words"):
         ep.pop("in_your_words", None)
+    nt = ep.get("next_time")
+    if isinstance(nt, dict) and "bet" in nt:  # a claim the checker cannot settle is dropped, the prediction stays
+        from .. import bets  # noqa: PLC0415
+
+        if bet := bets.valid_bet(nt["bet"], inp.get("day")):
+            nt["bet"] = bet
+        else:
+            nt.pop("bet")
     if not (ep.get("question") or "").strip():
         ep.pop("question", None)
     return ep

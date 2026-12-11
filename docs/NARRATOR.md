@@ -230,3 +230,12 @@ the genre's colours), the title, a genre badge, the tagline, "Episode N · date"
 ("Starring You, with ClickHouse as the villain" / "Dibintangi Lo, dengan ClickHouse sebagai villain"). Each genre has
 its own colours and type. It sits at the top of the episode page (collapsible), as the thumbnail of episode cards
 (Home, day lists, the phone's list) and "Save poster" writes a PNG to `exports/posters/` (`pipestory poster save`).
+
+## Predictions as bets and the story rating (prompt base-12)
+
+`next_time.bet` (optional, `{kind, app?}`; kinds `screen_less|screen_more|start_earlier|start_later|app_less|app_more`)
+turns the prediction into a claim `pipestory/bets.py` settles the next day from `gold_daily_metrics`, with no model:
+kebukti / meleset / ga bisa dicek (no bet, or no data to compare = unknown, never guessed). `tidy` drops a bet the
+checker cannot settle. The owner may take a side (`bets.json`); Stats shows narrator vs owner.
+`INPUT.feedback` (only from `ratings.json`, codes and counts, never words) appears when a reason was picked at least
+twice in the last 7 days; prompt rule 23 turns it into a quiet nudge.
