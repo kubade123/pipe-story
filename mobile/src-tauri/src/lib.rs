@@ -49,6 +49,8 @@ pub const CALLS: &[&str] = &[
     "recordStop",
     "recordCancel",
     "recordStatus",
+    // the notes still on the phone (waiting for the PC, or refused by it)
+    "pendingNotes",
     "retryNote",
     "openAppSettings",
     "testQueueNote",
