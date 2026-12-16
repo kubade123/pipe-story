@@ -55,6 +55,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   init {
     Sync.storeContext = activity.applicationContext
     if (store.paired) Sync.schedule(activity)
+    // RELAY.md §9: a sync on app open (any network) when the relay is set up; LAN-only phones as before
+    if (store.paired && Relay.configured(store)) try { Sync.kick(activity) } catch (e: Exception) { }
     // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
     if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
     Nudge.schedule(activity)
@@ -135,6 +137,8 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       }
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
+      // the encrypted Google Drive relay (RELAY.md): route, sign-in, what waits
+      .put("relay", Relay.state(store))
       .put("recording", Recording.recording)
       .put("day_start", store.dayStart)
       // quick ways in
@@ -205,6 +209,51 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     }
     store.forgetPairing()
     Sync.unschedule(activity)
+    state()
+  }
+
+  // ----------------------------------------------------------------- relay --
+  // RELAY.md §8: the phone signs into the PC's Google account itself, for drive.appdata only.
+
+  /** Connect Google Drive: Google's consent screen the first time, then nothing. -> state */
+  @Command
+  fun relayConnect(invoke: Invoke) = bg.execute {
+    try {
+      require(Relay.configured(store)) { I18n.msg("relay_not_set") }
+      val r = GoogleAuth.authorize(activity, Relay.account(store))
+      if (r.hasResolution() && r.pendingIntent != null) {
+        activity.runOnUiThread {
+          startActivityForResult(invoke, android.content.Intent(activity, ConsentActivity::class.java).putExtra(ConsentActivity.EXTRA, r.pendingIntent), "relayConsented")
+        }
+      } else {
+        Relay.setSignedIn(store, !r.accessToken.isNullOrEmpty())
+        Sync.kick(activity)
+        invoke.resolve(JSObject(state().toString()))
+      }
+    } catch (e: RelayException) {
+      invoke.reject(e.plain)
+    } catch (e: Exception) {
+      invoke.reject(e.message)
+    }
+  }
+
+  @ActivityCallback
+  fun relayConsented(invoke: Invoke, result: ActivityResult) = work(invoke) {
+    if (result.resultCode != Activity.RESULT_OK) throw IllegalArgumentException(I18n.msg("relay_cancelled"))
+    // the screen said yes: the token now comes without one
+    val ok = try { GoogleAuth.token(activity, Relay.account(store)); true } catch (e: RelayException) {
+      if (e.kind != RelayException.Kind.SIGN_IN) throw IllegalArgumentException(e.plain)
+      false
+    }
+    Relay.setSignedIn(store, ok)
+    if (ok) Sync.kick(activity)
+    state()
+  }
+
+  /** Stop using the relay on this phone (the PC's relay and the Drive content stay). */
+  @Command
+  fun relayDisconnect(invoke: Invoke) = work(invoke) {
+    Relay.setSignedIn(store, false)
     state()
   }
 
@@ -388,7 +437,10 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     val minutes = if (a.has("minutes") && !a.isNull("minutes")) a.optInt("minutes") else null
     Sync.setPause(store, scope, a.optBoolean("pause", true), minutes)
     MediaListener.refresh()
-    if (store.paired) Sync.pauseNow(activity)
+    if (store.paired) {
+      // the PC is not on this network: the pause goes out through the relay soon
+      if (Sync.pauseNow(activity).has("error") && Relay.configured(store)) Sync.kick(activity)
+    }
     state()
   }
 
@@ -555,6 +607,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     keepScreenOn(false)
     // already saved by the notification's Stop or the 10-minute limit: that note is the answer
     val r = Recording.finish(activity, day) ?: Recording.saved?.also { Recording.saved = null } ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
+    if (store.paired && Relay.configured(store)) Sync.kick(activity) // RELAY.md §9: after a note, any network
     JSONObject().put("seconds", r.optInt("seconds")).put("note_id", r.optString("note_id")).put("state", state())
   }
 
@@ -686,7 +739,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setStrings(invoke: Invoke) = work(invoke) {
     val s = invoke.getArgs().optJSONObject("strings") ?: JSONObject()
     val e = store.prefs.edit()
-    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel", "tile_on", "tile_paused", "widget_record", "widget_write", "fb_saved", "fb_queued", "fb_uploaded", "rec_channel", "rec_title", "rec_text", "rec_stop")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
+    for (k in listOf("notify_title", "channel", "scan_prompt", "lang", "update_title", "update_body", "update_channel", "nudge_title", "nudge_channel", "tile_on", "tile_paused", "widget_record", "widget_write", "fb_saved", "fb_queued", "fb_uploaded", "rec_channel", "rec_title", "rec_text", "rec_stop", "ready_title")) s.optString(k, "").takeIf { it.isNotBlank() }?.let { e.putString("i18n.$k", it.take(200)) }
     e.apply()
     NoteWidget.refresh(activity)
     JSONObject().put("ok", true)

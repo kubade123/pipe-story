@@ -50,7 +50,27 @@ PC (PKCE protects the code), and PipeStory keeps only the refresh token (Windows
 `<data folder>/google/account.json`. **Disconnect** revokes it at Google and deletes the file. You
 can also remove access any time at <https://myaccount.google.com/permissions>.
 
-## Android (phone)
+## 4. Android client (the phone app)
 
-To be filled in by PR b (the phone relay): the Android OAuth client (package name + SHA-1 of the
-signing certificate) in the same project, so the phone sees the same `appDataFolder`.
+The phone uses Google Play services' sign-in (AuthorizationClient). **No client id or secret is
+built into the APK**: Google recognises the app by its package name and the SHA-1 of the
+certificate that signed it. The client must be in the **same project** as the desktop client, or
+the phone and the PC see different app folders.
+
+1. **APIs & Services › Credentials › Create credentials › OAuth client ID**, application type
+   **Android**, name `PipeStory phone`.
+2. Package name: `app.pipestory.companion`.
+3. SHA-1 certificate fingerprint of the **release** signing key, from either
+   * the `PipeStory.apk.cert.txt` that the Android CI attaches to its APK artifact
+     (`apksigner verify --print-certs`, the line `Signer #1 certificate SHA-1 digest`), or
+   * `keytool -list -v -keystore <release.jks> -alias pipestory` on the machine that has the key.
+
+   A debug build is signed with another key: add a second Android client with its SHA-1 if you
+   test with debug APKs. **Create**. There is nothing to copy back.
+4. The consent screen, the test users and the 7-day Testing limit (§2) apply to the phone too: the
+   Sync screen then says "Google sign-in expired: connect Google Drive again", one tap fixes it.
+
+On the phone: pair with the PC as usual, turn on **Sync & backup** on the PC, sync once on home
+Wi-Fi (the phone gets the relay key over the paired connection, never by QR code or through
+Google), then **Sync › Connect Google Drive** and pick the same Google account as the PC. The
+phone gets only the hidden app folder of that Drive.

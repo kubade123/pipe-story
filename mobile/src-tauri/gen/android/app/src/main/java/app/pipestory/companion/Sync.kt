@@ -142,6 +142,13 @@ object Sync {
       if (host != store.host) store.setHosts(host, store.hosts)
       client = PinnedClient(host, store.port, store.pin!!)
     } catch (e: SyncException) {
+      // RELAY.md: the PC is not on this network; the encrypted relay in the owner's Google Drive instead
+      if (Relay.usable(store)) {
+        dropPaused(store)
+        Relay.cycle(context, store, out)
+        store.recount("usage"); store.recount("media")
+        return out
+      }
       store.lastError = e.message
       return out.put("error", e.message)
     }
@@ -174,6 +181,11 @@ object Sync {
       try { Todos.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
       // F2/I1 bet sides and ratings: queued taps go out, the PC's answer comes back; never fails the sync
       try { Bets.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
+      // the relay key (RELAY.md §2.2): only ever over this paired connection; never fails the sync
+      val relayWas = Relay.configured(store)
+      try { Relay.refreshFromPc(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
+      if (Relay.configured(store) != relayWas) storeContext?.let { schedule(it) }
+      Relay.route(store, "lan")
       val fresh = refreshEpisodes(store, client, jobs)
       // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
       try { StatsSync.refresh(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
@@ -240,7 +252,8 @@ object Sync {
     }
   }
 
-  private fun adopt(store: Store, r: JSONObject) {
+  /** The PC's pause answer (LAN `GET /v1/pause`, or the relay's published `pause`). */
+  fun adopt(store: Store, r: JSONObject) {
     store.pcPause = r.optJSONObject("pc")
     val phone = r.optJSONObject("phone") ?: return
     when (val a = PauseRules.adopt(phone, store.pauseSeenMs, System.currentTimeMillis())) {
@@ -399,17 +412,58 @@ object Sync {
     nm.notify(1, n)
   }
 
+  /**
+   * Relay `ready` marker: "Episode 15 Des udah jadi: <title>" (the UI's language), once per episode. The
+   * LAN path's own notice ([notifyEpisode]) then stays quiet for the same episode.
+   */
+  fun notifyReady(ctx: Context, store: Store, ready: JSONObject) {
+    val id = ready.optString("episode_id", ready.optString("date"))
+    if (id.isEmpty() || id == store.newestEpisode) return
+    store.newestEpisode = id
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("episodes", I18n.text(store, "channel", "New episodes"), NotificationManager.IMPORTANCE_DEFAULT))
+    val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val title = ready.optString("title").take(120)
+    val n = NotificationCompat.Builder(ctx, "episodes")
+      .setSmallIcon(android.R.drawable.ic_menu_agenda)
+      .setContentTitle(I18n.text(store, "ready_title", "Episode {day} is ready: {title}", "day" to dayLabel(store, ready.optString("date")), "title" to title))
+      .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+      .setContentIntent(open).setAutoCancel(true).build()
+    nm.notify(1, n)
+  }
+
+  /** "15 Des" / "15 Dec" in the UI's language (the date as is if it is not one). */
+  fun dayLabel(store: Store, date: String): String = try {
+    val lang = store.prefs.getString("i18n.lang", null) ?: "en"
+    val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)!!
+    SimpleDateFormat("d MMM", Locale(lang)).format(d)
+  } catch (e: Exception) { date }
+
   @Volatile var storeContext: Context? = null
 
+  /**
+   * LAN only: every 30 minutes on Wi-Fi with the battery not low (as before). With the relay set up:
+   * every 15 minutes on any network (still battery not low), since the relay works away from home.
+   */
   fun schedule(context: Context) {
-    val c = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
-    val req = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(c).build()
-    WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.KEEP, req)
+    val relay = Relay.configured(Store(context))
+    val c = Constraints.Builder().setRequiredNetworkType(if (relay) NetworkType.CONNECTED else NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
+    val req = PeriodicWorkRequestBuilder<SyncWorker>(if (relay) 15L else 30L, TimeUnit.MINUTES).setConstraints(c).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.UPDATE, req)
     scheduleUsage(context)
+  }
+
+  /** One sync soon, whenever there is a network (app open, a note just saved, a pause): WorkManager, never a wakelock. */
+  fun kick(context: Context) {
+    val c = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    val req = androidx.work.OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(c).build()
+    WorkManager.getInstance(context).enqueueUniqueWork("pipestory-sync-once", androidx.work.ExistingWorkPolicy.KEEP, req)
   }
 
   fun unschedule(context: Context) {
     WorkManager.getInstance(context).cancelUniqueWork("pipestory-sync")
+    WorkManager.getInstance(context).cancelUniqueWork("pipestory-sync-once")
     WorkManager.getInstance(context).cancelUniqueWork("pipestory-usage")
   }
 
@@ -535,7 +589,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
   override fun doWork(): Result {
     Sync.storeContext = applicationContext
     val r = Sync.run(applicationContext, force = true, inlinePrefetch = true)
-    return if (r.has("error") && Store(applicationContext).paired) Result.retry() else Result.success()
+    // a relay error waits for the next period (sign-in, a full Drive: retrying sooner changes nothing)
+    return if (r.has("error") && r.optString("route") != "relay" && Store(applicationContext).paired) Result.retry() else Result.success()
   }
 }
 

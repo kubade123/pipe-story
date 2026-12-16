@@ -171,6 +171,23 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
   `NetworkType.UNMETERED`, battery not low) reads usage events since the last read and
   uploads the queue. Opening the app or pressing "Sync now" runs a one-off job.
 - UsageStatsManager keeps several days of events, so missed runs lose nothing.
+- With the relay set up ([RELAY.md](RELAY.md), [GOOGLE_SETUP.md](GOOGLE_SETUP.md)) the same
+  job runs every 15 min on any network (`NetworkType.CONNECTED`, battery not low). It tries the
+  PC on the LAN first; only when the PC does not answer it uses the relay: one Drive `files.list`
+  per run, the manifest and the `ready` marker are downloaded only when their Drive version
+  changed. Opening the app, saving a note and a pause change add a one-off job (network
+  connected). No wakelocks, no FCM, nothing on the main thread.
+
+### 6.1 Relay on the phone (`Relay.kt`, `RelayCore.kt`, `RelayCrypto.kt`, `RelayDrive.kt`)
+
+| What | How |
+|---|---|
+| Key | `GET /v1/relay` over the paired LAN connection on every LAN sync; kept AES-GCM-wrapped by an Android Keystore key (`pipestory-relay`), never logged; the app's data is excluded from Android backups (`no_backup.xml`). Unpairing forgets it. |
+| Google | Play services AuthorizationClient, scope `drive.appdata`, the PC's account as the hint; Google's consent screen once (`ConsentActivity`). No client id in the APK. |
+| Sending | the offline queue as outbox blobs: the same `/v1/usage`, `/v1/media`, `/v1/notes` bodies as LAN (same ids), to-do ticks, bet sides, ratings and pause changes as RELAY.md §5 events with HLC stamps. A blob ≤ 14 MiB; queue files are deleted only after their blob is uploaded. |
+| Reading | the manifest's changed entries are written where a LAN sync writes them (`episodes/`, `stats/`, `todos/`), so every screen works unchanged. |
+| Notification | the `ready` marker: "Episode 15 Des udah jadi: <title>" (UI language), once per episode, only if notifications are allowed. |
+| Sync screen | route (Home Wi-Fi / Google Drive), last sync, what waits (sessions, notes, changes), the last relay error in plain words, Connect / stop using Drive. |
 
 ## 7. Permissions (asked only when needed)
 

@@ -17,41 +17,50 @@ object NoteQueue {
 
   class Result(val sent: Int, val failed: Int)
 
+  /**
+   * One queued note as the body the PC takes (`audio_b64` / `image_b64` inlined), plus its audio or
+   * picture file to delete once it is sent. A note that cannot go (unreadable, file gone, too large)
+   * moves to failed/ here and null comes back. The relay (RelayCycle) sends the same body.
+   */
+  fun prepare(f: File, failedDir: File): Pair<JSONObject, List<File>>? {
+    val n = try { JSONObject(f.readText()) } catch (e: Exception) {
+      fail(f, failedDir, null, 400, "unreadable"); return null
+    }
+    val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
+    val image = n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
+    if ((audio != null && !audio.exists()) || (n.optString("kind") == "voice" && audio == null) || (image != null && !image.exists())) {
+      fail(f, failedDir, n, 0, "file_missing"); return null
+    }
+    // base64 makes the file a third bigger; the PC would refuse it before reading it (413)
+    if ((audio?.length() ?: 0L) * 4 / 3 + (image?.length() ?: 0L) * 4 / 3 + 64 * 1024 > MAX_BODY) {
+      fail(f, failedDir, n, 413, "too_large"); return null
+    }
+    val body = JSONObject(n.toString())
+    audio?.let { body.put("audio_b64", Base64.getEncoder().encodeToString(it.readBytes())) }
+    image?.let { body.put("image_b64", Base64.getEncoder().encodeToString(it.readBytes())) }
+    body.remove("audio_path")
+    body.remove("image_path")
+    return body to listOfNotNull(audio, image)
+  }
+
   /** `post` sends one note and throws [SyncException] with the HTTP code on a refusal. */
   fun send(files: List<File>, failedDir: File, post: (JSONObject) -> Unit): Result {
     var sent = 0
     var failed = 0
     for (f in files) {
-      val n = try { JSONObject(f.readText()) } catch (e: Exception) {
-        fail(f, failedDir, null, 400, "unreadable"); failed++; continue
-      }
-      val audio = n.optString("audio_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
-      val image = n.optString("image_path", "").takeIf { it.isNotEmpty() }?.let { File(it) }
-      if ((audio != null && !audio.exists()) || (n.optString("kind") == "voice" && audio == null) || (image != null && !image.exists())) {
-        fail(f, failedDir, n, 0, "file_missing"); failed++; continue
-      }
-      // base64 makes the file a third bigger; the PC would refuse it before reading it (413)
-      if ((audio?.length() ?: 0L) * 4 / 3 + (image?.length() ?: 0L) * 4 / 3 + 64 * 1024 > MAX_BODY) {
-        fail(f, failedDir, n, 413, "too_large"); failed++; continue
-      }
-      val body = JSONObject(n.toString())
-      audio?.let { body.put("audio_b64", Base64.getEncoder().encodeToString(it.readBytes())) }
-      image?.let { body.put("image_b64", Base64.getEncoder().encodeToString(it.readBytes())) }
-      body.remove("audio_path")
-      body.remove("image_path")
+      val (body, extra) = prepare(f, failedDir) ?: run { failed++; null } ?: continue
       try {
         post(body)
       } catch (e: SyncException) {
         // an older PC does not know pictures (400): the picture waits for an update, the rest goes on
-        if (image != null && e.code == 400 && n.optString("kind") == "photo") continue
+        if (body.has("image_b64") && e.code == 400 && body.optString("kind") == "photo") continue
         if (e.code == 400 || e.code == 413) {
-          fail(f, failedDir, n, e.code, e.message ?: ""); failed++; continue
+          fail(f, failedDir, JSONObject(f.readText()), e.code, e.message ?: ""); failed++; continue
         }
         throw e
       }
       f.delete()
-      audio?.delete()
-      image?.delete()
+      extra.forEach { it.delete() }
       sent++
     }
     return Result(sent, failed)
