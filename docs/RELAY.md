@@ -182,7 +182,7 @@ The main PC writes, after each episode build, stats export and pause change (and
 | `modes/<date>` | `GET /v1/episodes/<date>/modes` (when there are modes) |
 | `notes/<date>` | `GET /v1/episodes/<date>/notes` (scrubbed text; no audio in v1) |
 | `photos/<date>` | `GET /v1/episodes/<date>/photos` |
-| `thumb/<date>/<photo>` | `GET /v1/episodes/<date>/thumb/<photo>` (moments, ≈ 480 px JPEG) |
+| `thumb/<date>/<kind>/<file>` | `GET /v1/episodes/<date>/thumb/<kind>/<file>`, `kind` = `shot` \| `mine` (moments, ≈ 480 px JPEG): every picture of the published episodes and the day's own pictures. Made once (a picture never changes). |
 | `stats` + `stats/<page>` | `GET /v1/stats`, `GET /v1/stats/<page>` |
 | `pause` | `GET /v1/pause` |
 | `todos`, `feedback` | `GET /v1/todos`, `GET /v1/feedback` |
@@ -192,7 +192,11 @@ Name of each blob: `published/name("pub:" + label)`. The phone derives the manif
 the key, reads it, and derives nothing else (names are in the manifest). Blobs that drop out of
 the manifest (an episode older than 30 days) are deleted by the PC after the new manifest is up.
 Writes are ordered: entries first, then the manifest, then `ready`, so a reader never sees a
-manifest that names a missing blob for longer than one upload.
+manifest that names a missing blob for longer than one upload. The manifest is rewritten only when
+an entry changed, `ready` only when the newest episode changed. On Drive a blob whose name already
+exists is **updated in place** (`files.update` on the same file id), never deleted and created
+again, so a phone can watch the `modifiedTime` of the manifest and `ready` in one `files.list`
+and download only when they change.
 
 ## 7. Backup
 
@@ -230,7 +234,8 @@ snapshots the data folder:
 * The refresh token, the granted scopes and the email are kept in `<data folder>/google/account.json`,
   the token protected like the key (§2.1). Disconnect revokes at Google and deletes the file.
 * Drive v3 REST: `files.list` (`spaces=appDataFolder`, 1000 a page), `files.get?alt=media`,
-  multipart create (≤ 5 MiB) or resumable upload, `files.update` (same name = overwrite),
+  multipart create (≤ 5 MiB) or resumable upload, `files.update` (same name = overwrite in place,
+  same file id),
   `files.delete`. Phones use an Android OAuth client of the same Google Cloud project, so they see
   the same `appDataFolder`. Setup: [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 
@@ -245,8 +250,9 @@ snapshots the data folder:
 * **Offline / errors:** a failed cycle waits 2, 4, 8, 16, then 30 minutes (reset by a good cycle or
   "Sync now"). Every error is kept as one plain line for Settings ("No internet connection",
   "Google sign-in expired: connect again", "Google Drive is full").
-* Phones (PR b): on app open, pull to refresh and the WorkManager job (every 30 min, any
-  network); upload the outbox, read the manifest, fetch changed blobs, notify when `ready` is newer.
+* Phones (PR b): on app open, pull to refresh and the WorkManager job (every **15 min**, network
+  connected, battery not low); upload the outbox, read the manifest, fetch changed blobs, notify
+  when `ready` is newer.
 
 ## 10. Failure modes
 
