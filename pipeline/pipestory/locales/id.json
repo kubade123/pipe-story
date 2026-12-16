@@ -1502,7 +1502,11 @@
    "old_keys": {
     "one": "{count} kunci lama disimpan untuk cadangan lama",
     "other": "{count} kunci lama disimpan untuk cadangan lama"
-   }
+   },
+   "not_main": "PC lain sekarang jadi PC utama (sejak {when}). PC ini tidak menyinkronkan atau mencadangkan, supaya kedua PC tidak saling membatalkan pekerjaan.",
+   "take_over": "Jadikan PC ini utama lagi",
+   "take_over_confirm": "Jadikan PC ini PC utama? PC yang lain akan berhenti menyinkronkan dan mencadangkan.",
+   "keyring_problem": "Ada kunci sinkronisasi lama di PC ini yang tidak bisa dibuka (mungkin milik pengguna Windows lain). Kunci itu disimpan apa adanya, dan salinan kunci untuk frasa pemulihanmu tidak diperbarui sampai ini dibereskan."
   },
   "reach": {
    "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",
@@ -2634,8 +2638,15 @@
     "cancelled": "Dihentikan.",
     "not_empty": "PC ini sudah punya jurnal. Pastikan kamu memang mau menggantinya.",
     "gone": "Cadangan itu sudah tidak ada. Cari cadangan lagi.",
-    "running": "Pemulihan sedang berjalan."
-   }
+    "running": "Pemulihan sedang berjalan.",
+    "held": "Ada file yang sedang dipakai, jadi pemulihan berhenti di tengah jalan. Tutup program lain, lalu buka Pengaturan › Sinkron & cadangan untuk menyelesaikan atau membatalkannya.",
+    "unfinished": "Ada pemulihan yang berhenti di tengah jalan. Selesaikan atau batalkan dulu (Pengaturan › Sinkron & cadangan).",
+    "no_journal": "Tidak ada pemulihan yang belum selesai."
+   },
+   "unfinished": "Pemulihan berhenti di tengah jalan: sebagian file jurnalmu sudah dipulihkan, sebagian belum. Sinkronisasi mati sampai kamu menyelesaikan atau membatalkannya.",
+   "rollback": "Batalkan pemulihan",
+   "rollback_confirm": "Kembalikan jurnal yang ada di PC ini sebelum pemulihan?",
+   "finish": "Selesaikan pemulihan"
   }
  },
  "souls": {

@@ -2,7 +2,7 @@
   // Settings → Sync & backup (docs/RELAY.md): connect Google, turn the encrypted relay on,
   // see when it last synced and backed up. The work happens on the app's own thread.
   import { onDestroy, onMount } from "svelte";
-  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relayPhrasePrompted, relaySet, relayStatus, relaySyncNow } from "../relay";
+  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relayPhrasePrompted, relaySet, relayStatus, relaySyncNow, relayTakeOver, restoreRestart, restoreResume, restoreRollback } from "../relay";
   import RecoveryPhrase from "./RecoveryPhrase.svelte";
   import Restore from "./Restore.svelte";
   import type { RelayStatus } from "../relay";
@@ -52,6 +52,21 @@
     }
   }
 
+  // a restore stopped half way: finish or undo it, then start again on that data (§7.1)
+  async function settle(f: () => Promise<unknown>) {
+    busy = "settle";
+    note = "";
+    try {
+      await f();
+      await restoreRestart();
+    } catch (e) {
+      note = tmsg(e);
+      await refresh();
+    } finally {
+      busy = "";
+    }
+  }
+
   const when = (ms: number | null | undefined) => (ms ? fmtDateTime(new Date(ms).toISOString()) : t("ui.common.never"));
   const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(0, Math.round(n / 1e3))} KB`);
   const errText = (kind: string | undefined) => t(`ui.relay.err.${["offline", "auth", "full"].includes(kind ?? "") ? kind : "other"}`);
@@ -60,7 +75,7 @@
 
   onMount(() => {
     refresh().then(promptOnce);
-    timer = setInterval(() => { if (st?.enabled) refresh(); }, 10_000);
+    timer = setInterval(() => { if (st?.enabled || restoreOpen) refresh(); }, 10_000);
   });
   onDestroy(() => clearInterval(timer));
 </script>
@@ -70,6 +85,24 @@
   <p class="hint">{t("ui.relay.hint")}</p>
 
   {#if st}
+    {#if st.restore_unfinished}
+      <div class="notice err" role="alert" data-testid="restore-unfinished">
+        <p>{t("ui.restore.unfinished")}</p>
+        <p class="buttons">
+          <button type="button" class="btn primary" data-action="restore-finish" disabled={!!busy} onclick={() => settle(restoreResume)}>{t("ui.restore.finish")}</button>
+          <button type="button" class="btn" data-action="restore-rollback" disabled={!!busy} onclick={() => { if (confirm(t("ui.restore.rollback_confirm"))) settle(restoreRollback); }}>{t("ui.restore.rollback")}</button>
+        </p>
+      </div>
+    {/if}
+    {#if st.enabled && st.not_main_ms}
+      <div class="notice" role="status" data-testid="not-main">
+        <p>{t("ui.relay.not_main", { when: when(st.not_main_ms) })}</p>
+        <p class="buttons">
+          <button type="button" class="btn" data-action="relay-take-over" disabled={!!busy} onclick={() => { if (confirm(t("ui.relay.take_over_confirm"))) run("take_over", relayTakeOver); }}>{t("ui.relay.take_over")}</button>
+        </p>
+      </div>
+    {/if}
+    {#if st.keyring_problem}<p class="notice err" role="alert">{t("ui.relay.keyring_problem")}</p>{/if}
     {#if !st.google.configured && st.backend === "gdrive"}
       <p class="notice" role="status">{t("ui.relay.not_set_up")}</p>
     {:else if connected}
@@ -117,8 +150,10 @@
     {/if}
     {#if note}<p class="notice err" role="alert">{note}</p>{/if}
 
-    {#if restoreOpen || st.restoring}
-      <Restore onclose={() => (restoreOpen = false)} />
+    {#if st.restore_unfinished}
+      <!-- Finish or Undo above first -->
+    {:else if restoreOpen || st.restoring}
+      <Restore onclose={() => { restoreOpen = false; refresh(); }} />
     {:else}
       <p class="buttons">
         <button type="button" class="btn" data-action="restore-open" disabled={!!busy} onclick={() => (restoreOpen = true)}>{t("ui.restore.open")}</button>
@@ -165,6 +200,7 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; }
   .facts dt { opacity: 0.75; }
   .facts dd { margin: 0; }
+  .notice p { margin: 4px 0; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .what { margin-top: 10px; }
   .what ul { margin: 6px 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.92em; }

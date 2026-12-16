@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import SyncBackup from "../lib/settings/SyncBackup.svelte";
 import RecoveryPhrase from "../lib/settings/RecoveryPhrase.svelte";
 import Restore from "../lib/settings/Restore.svelte";
-import { fakeRestore, type RelayStatus } from "../lib/relay";
+import { fakeRelay, fakeRestore, type RelayStatus } from "../lib/relay";
 import { t } from "../lib/i18n.svelte";
 
 // Settings › Sync & backup on the browser stand-in (lib/relay.ts): connect, turn on, see the last sync.
@@ -22,6 +22,37 @@ describe("Sync & backup", () => {
     expect(screen.getByRole("button", { name: t("ui.relay.sync_now") })).toBeTruthy();
     expect(screen.getByRole("button", { name: t("ui.relay.backup_now") })).toBeTruthy();
     expect(screen.getByText(t("ui.relay.what_private"))).toBeTruthy();
+  });
+});
+
+describe("Sync & backup: problems", () => {
+  it("offers Finish and Undo for a restore that stopped halfway", async () => {
+    fakeRelay.restore_unfinished = true;
+    render(SyncBackup);
+    const box = await screen.findByTestId("restore-unfinished");
+    expect(box.textContent).toContain(t("ui.restore.unfinished"));
+    expect(screen.getByRole("button", { name: t("ui.restore.finish") })).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("ui.restore.rollback") })).toBeTruthy();
+    // no new restore while this one is open
+    expect(screen.queryByRole("button", { name: t("ui.restore.open") })).toBeNull();
+    fakeRelay.restore_unfinished = false;
+  });
+
+  it("says another PC is the main one and makes this one the main again", async () => {
+    const was = fakeRelay.enabled;
+    fakeRelay.enabled = true;
+    fakeRelay.not_main_ms = Date.now() - 60_000;
+    fakeRelay.keyring_problem = true;
+    const ok = window.confirm;
+    window.confirm = () => true;
+    render(SyncBackup);
+    await screen.findByTestId("not-main");
+    expect(screen.getByText(t("ui.relay.keyring_problem"))).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: t("ui.relay.take_over") }));
+    await waitFor(() => expect(screen.queryByTestId("not-main")).toBeNull());
+    window.confirm = ok;
+    fakeRelay.enabled = was;
+    fakeRelay.keyring_problem = false;
   });
 });
 

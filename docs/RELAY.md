@@ -30,6 +30,26 @@ sync from any network:
 * The relay is also the **backup** (§7).
 * LAN sync stays. Older phones keep using it; a phone with both prefers LAN when it answers.
 
+### 1.1 One main PC (the claim)
+
+Two PCs running against the same relay (after a restore the old PC may still be on) would apply
+the same outboxes, publish over each other and, worst, collect each other's backup chunks. So the
+relay holds one small blob, `brain`, sealed with the current key: `{v, brain_id, epoch, at_ms}`.
+`brain_id` is a random id of this data folder's relay (`relay/brain.json`; `relay/` is never
+backed up, so a restored PC has a new one).
+
+* Every cycle starts with the claim (`relay/brain.rs`). No claim, or one sealed with a retired
+  key or damaged: this PC writes its own (`epoch + 1`). Its own: go on. Another PC's, or one
+  sealed with a key this PC does not have (a newer main PC rotated it): this PC **stands down**.
+  It applies, publishes, backs up and deletes nothing; it only reads the claim each cycle.
+* The claim is read again right before a backup and its chunk clean-up.
+* Settings says "Another PC is now the main PC (since …)" with **Make this PC the main again**
+  (`relay/take_over`). The next cycle writes a newer claim, and the other PC stands down.
+* A restore (§7.1) asks to take over, so the restored PC becomes the main one on its first cycle.
+* Limits: two cycles that start at the same moment can both work once before one of them sees
+  the other's claim. Drive has no compare-and-swap. A device that holds the current key could
+  write a claim; that only makes a PC stand down, and Settings shows it.
+
 ## 2. Keys and crypto
 
 | Thing | What |
@@ -87,8 +107,7 @@ stored. A device folder is `name("device:" + device_id)[..16]`.
 Over the existing pinned-TLS LAN pairing: `GET /v1/relay` (paired devices only) →
 `{v, enabled, backend: "gdrive"|"folder"|null, key_b64, key_id, pc_id, account_email}`.
 `enabled: false` (and no key) while the relay is off on the PC. The phone stores the key with the
-Android Keystore and signs into the same Google account itself (§8). The PC notes in the device record which key it handed out and when
-(`relay_key_id`, `relay_key_ms`; used after a rotation, §2.4). The key is never put in a
+Android Keystore and signs into the same Google account itself (§8). The key is never put in a
 QR code in this phase.
 
 ### 2.3 Recovery phrase (PR c)
@@ -123,24 +142,43 @@ cycle then:
 
 * republishes everything with `K'` and deletes every `published/` blob the new manifest does not
   name (the old key's set), so the removed phone cannot read anything new;
-* deletes, unread, the outbox blobs of the removed device under any key (`relay/revoked.json`);
+* **closes the old key** (below) and deletes, unread, the outbox blobs of the removed device
+  under any key (`relay/revoked.json`);
 * uploads `backup/keywrap` again (both keys);
 * starts sealing backups with `K'` (chunk names come from the key, so the first backup after a
   rotation uploads everything once). **Old backups stay readable**: they open with the retired
   key, which the keyring and the keywrap keep. They age out with the normal retention (§7); a
   retired key is kept as long as the keyring is (it is small).
 
-**Phones that stay** get `K'` on their next home (LAN) sync (`GET /v1/relay`). Until then they
-keep sealing with `K`: the PC still reads those blobs (`outbox::pull` looks in each device's
-folder under retired keys) as long as the blob was uploaded before the phone fetched `K'`
-(the device record keeps `relay_key_id` / `relay_key_ms`) and at most **30 days** after the
-rotation. Later old-key blobs are dropped as bad. The phone sees the manifest under `K` vanish
-(KEY_CHANGED) and keeps its queue until it has the new key.
+**Closing the old key.** Upload times in Drive (`modifiedTime`) are set by the uploader, so they
+prove nothing; the PC does not use them. Instead, the first cycle after a rotation:
 
-Limit, by design: the removed phone still holds `K`, so it can read backups made before the
-rotation (if it can still reach the Drive), and until a staying phone fetches `K'` it could
-forge outbox blobs in that phone's name. To cut its Drive access too, remove PipeStory from the
-Google account's connected apps on that phone.
+1. deletes the old key's `manifest` and `ready`. A phone sends only after it has seen the
+   manifest under its own key with that key's id (#71, `RelayCore.verifyKey`), and it seals a
+   blob only when it sends it. So from here no phone with the old key sends anything; it keeps
+   its queue (KEY_CHANGED) until its next home sync brings `K'`;
+2. reads the old-key folders of the phones that stay **one last time**, and applies what they
+   sent before the rotation;
+3. marks the old key closed (`state.json` › `closed_keys`). From then on, every outbox blob in an
+   old-key folder is **deleted unread**. Only blobs sealed with `K'` apply.
+
+A restored PC (§7.1) starts with every retired key already closed.
+
+**Phones that stay** get `K'` on their next home (LAN) sync (`GET /v1/relay`) and then send their
+queue with it. Nothing they queued is lost, because the queue is sealed only when it is sent.
+
+**Limits**, by design:
+
+* The removed phone still holds `K`. It can read the backups made before the rotation (if it can
+  still reach the Drive). **Until the closing cycle** (normally the next 2-minute cycle) it could
+  also put blobs in a staying phone's old-key folder, and those would be applied.
+* A phone that listed the relay just before the closing cycle and uploads just after it loses
+  that one upload (it is deleted unread). This is a race of seconds, once per rotation.
+* The relay is the owner's own Drive, and Google signs in a whole account, not a device. To cut
+  the removed phone's Drive access, sign out of that Google account on that phone, or change the
+  account's password. **Do not** remove PipeStory from the account's "connected apps": that
+  signs out **every** device, including this PC and the phones that stay (they then have to
+  connect again).
 
 ## 3. Layout
 
@@ -156,6 +194,7 @@ chosen folder. The `gdrive` backend stores each blob as one file in `appDataFold
 | `backup/s/<name("snap:" + date)>` | main PC | one snapshot manifest per day (§7) |
 | `backup/c/<name("chunk:" + sha256 of plaintext)>` | main PC | content-addressed backup chunks (≤ 4 MiB) |
 | `backup/keywrap` | main PC | the keyring sealed with the recovery phrase's KEK (§2.3); fixed name |
+| `brain` | main PC | the main-PC claim (§1.1); fixed name |
 
 Nothing else is written. Unknown paths are ignored (newer versions may add some).
 
@@ -295,16 +334,29 @@ First-run wizard ("Restore from Google Drive") or Settings › Sync & backup:
    checked against its `sha256`; a file already staged with the right hash is not fetched again,
    so starting again **resumes**. Paths are checked (no `..`, no `relay/`, `google/`…).
 5. **Install**: a data folder that already has files a backup would take is changed only after
-   the owner ticks "replace the journal on this PC"; those files are moved to
-   `relay/before-restore-<ms>/` (kept, never deleted). Then the staged files are moved in, the
-   keyring is installed (DPAPI-wrapped again; the phrase's KEK kept), the relay's local state
-   (`state.json`, `backup_index.json`, `lww.json`) starts afresh and the relay is turned on.
+   the owner ticks "replace the journal on this PC". Then, under a **journal**
+   (`relay/restore.journal`, one JSON line per step, written before the step):
+   * the keyring is installed (DPAPI-wrapped again; the phrase's KEK kept). A keyring already
+     there is kept as `relay/keyring-before-restore-<ms>.json`;
+   * the files that are there are moved to `relay/before-restore-<ms>/` (kept, never deleted);
+   * the staged files are moved in;
+   * the relay's local state (`state.json`, `backup_index.json`, `lww.json`) starts afresh, with
+     every retired key closed (§2.4), and this PC asks to be the main one (§1.1);
+   * the journal is deleted, and the relay is turned on.
+
    The relay is off while a restore runs, and the episode build lock is held.
+
+   **Stopped while moving** (a file held open on Windows, a crash): the journal stays and the
+   relay **stays off**; no cycle runs while the journal is there. Settings › Sync & backup shows
+   "A restore stopped halfway" with **Finish the restore** (`restore::resume`: moves the rest, then
+   the end steps above) and **Undo the restore** (`restore::rollback`: restored files go back to
+   staging, the old files and the old keyring come back, and the relay is on again if it was on
+   before). A new restore is refused until one of the two is done. The app restarts after either.
 6. **Restart** PipeStory on the restored folder.
 
 **This PC becomes the brain** with a **new `pc_id`** (`sync/` is not in the backup, so a new LAN
 certificate and id are made): simplest, and there is never a doubt which PC is which. Do not
-keep running the old PC against the same Drive. **Phones are paired again** (Settings › Phone):
+keep running the old PC against the same Drive; if it does run, it stands down (§1.1). **Phones are paired again** (Settings › Phone):
 their LAN pairing pinned the old certificate, and `GET /v1/relay` from the new PC hands them the
 same key, so their queued outbox blobs (sealed with that key) then apply. A phone seeing another
 `pc_id` forgets its relay read-state and reads the manifest again; it keeps its queue.
@@ -312,7 +364,9 @@ same key, so their queued outbox blobs (sealed with that key) then apply. A phon
 The acceptance test (`restore_with_the_phrase_on_a_new_pc` in `sync/relay/tests.rs`): build a
 data folder → phrase → backup over the folder backend → empty data folder → restore with the
 phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256; plus the
-"not empty" guard and the move-aside. `removing_a_phone_rotates_the_key` covers §2.4.
+"not empty" guard and the move-aside. `a_failed_restore_is_undone_or_finished_and_one_pc_is_main`
+covers the journal and §1.1; `removing_a_phone_rotates_the_key` and
+`a_paused_rotation_waits_for_resume` cover §2.4.
 
 ## 8. Google sign-in and Drive
 
@@ -339,7 +393,12 @@ phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256;
 * One cycle: list → apply new outbox blobs (oldest first) → apply edits in `hlc` order → publish
   what changed → back up if due.
 * **Pause:** while the PC is paused, a cycle still applies edits (so a "resume" from the phone
-  works) and publishes the pause state, but publishes no episodes and makes no backup.
+  works) and publishes the pause state, but publishes no episodes and makes no backup. A paused
+  cycle **never deletes** a published entry: it does not know the whole set. The first cycle
+  after the pause publishes the whole set again and removes what dropped out.
+* A key rotation while paused: the old key is closed at once (§2.4: its manifest goes, so phones
+  with the old key stop sending), but nothing is published under the new key and nothing else is
+  deleted until the pause ends. Phones keep what they have.
 * **Offline / errors:** a failed cycle waits 2, 4, 8, 16, then 30 minutes (reset by a good cycle or
   "Sync now"). Every error is kept as one plain line for Settings ("No internet connection",
   "Google sign-in expired: connect again", "Google Drive is full").
@@ -365,7 +424,11 @@ phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256;
 | Wrong or mistyped phrase | Refused before anything is written: count, unknown word, checksum, or "not this backup's". |
 | Restore interrupted (closed, offline, Stop) | Staged files stay in `relay/restore/`; restoring again resumes. Nothing in the data folder changed yet. |
 | Phone lost or stolen | Unpair it: the key rotates (§2.4); it reads nothing new. |
-| Staying phone not home for a while after a rotation | Its old-key blobs still apply for 30 days; it gets the new key on its next home sync. |
+| Staying phone not home for a while after a rotation | It sends nothing (the old manifest is gone) and keeps its queue; it gets the new key on its next home sync and sends then. |
+| Restore stopped while moving files (held file, crash) | The journal stays; the relay stays off; Settings offers Finish or Undo (§7.1). |
+| The old PC still runs after a restore | It stands down: nothing applied, published, backed up or deleted. Settings: "Another PC is now the main PC", with a button to take over again (§1.1). |
+| A retired key this PC cannot open (another Windows user's wrap) | Kept in `keyring.json` exactly as it was, through rotations; Settings shows the problem; `backup/keywrap` is not replaced (it would lose that key). |
+| A keyring already on a PC that is restored over | Kept as `relay/keyring-before-restore-<ms>.json` (Undo puts it back). |
 
 ## 11. Privacy
 
@@ -391,7 +454,8 @@ talks to Google).
 | `…/relay/publish.rs` | the published set (`api::relay_get`) |
 | `…/relay/backup.rs` | snapshot, retention |
 | `…/relay/phrase.rs` | recovery phrase (BIP39), KEK, `backup/keywrap` (PR c) |
-| `…/relay/restore.rs` | restore: peek, list, staged + resumable fetch, install (PR c) |
+| `…/relay/restore.rs` | restore: peek, list, staged + resumable fetch, install under a journal, finish / undo (PR c) |
+| `…/relay/brain.rs` | the main-PC claim (§1.1) |
 | `…/relay/google.rs`, `gdrive.rs` | OAuth loopback + PKCE, token store; Drive v3 backend |
 | `…/relay/service.rs` | the 2-minute thread, wake-ups, backoff |
 | `…/relay/tests.rs` | two phones + PC over a folder, backup/restore, the privacy scan |

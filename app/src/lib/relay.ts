@@ -29,6 +29,12 @@ export interface RelayStatus {
   phrase_made_ms?: number | null;
   /** the one-time "make your recovery phrase" prompt was shown */
   phrase_prompted?: boolean;
+  /** since when another PC is the main one; this PC does nothing (§1.1) */
+  not_main_ms?: number | null;
+  /** a restore stopped while moving files: Finish or Undo (§7.1) */
+  restore_unfinished?: boolean;
+  /** a retired key this PC cannot open is kept as it is (§2.4) */
+  keyring_problem?: boolean;
   google: {
     account: { email: string | null; scopes: string[]; connected_ms: number } | null;
     /** a client is available (built in, or the owner's own) */
@@ -66,10 +72,16 @@ const fake: RelayStatus = {
   old_keys: 0,
   phrase_made_ms: null,
   phrase_prompted: false,
+  not_main_ms: null,
+  restore_unfinished: false,
+  keyring_problem: false,
   google: { account: null, configured: true, client_source: "built_in", own_client_id: null },
 };
 
 const copy = () => structuredClone(fake);
+
+/** The browser stand-in's status, for tests and screenshots. */
+export const fakeRelay = fake;
 
 export async function relayStatus(): Promise<RelayStatus> {
   return inTauri() ? invoke<RelayStatus>("relay_status") : copy();
@@ -250,6 +262,30 @@ export async function restoreCancel(): Promise<void> {
   if (inTauri()) return invoke("restore_cancel");
   clearInterval(fakeTimer);
   fakeEmit({ error: "i18n:ui.restore.err.cancelled" });
+}
+
+/** "Make this PC the main again" (§1.1). */
+export async function relayTakeOver(): Promise<RelayStatus> {
+  if (inTauri()) {
+    await invoke("relay_take_over");
+    return invoke<RelayStatus>("relay_status");
+  }
+  fake.not_main_ms = null;
+  return copy();
+}
+
+/** A restore stopped while moving files: finish it (§7.1); the app restarts after. */
+export async function restoreResume(): Promise<number> {
+  if (inTauri()) return invoke<number>("restore_resume");
+  fake.restore_unfinished = false;
+  fake.enabled = true;
+  return 1842;
+}
+
+/** A restore stopped while moving files: undo it (§7.1); the app restarts after. */
+export async function restoreRollback(): Promise<void> {
+  if (inTauri()) return invoke("restore_rollback");
+  fake.restore_unfinished = false;
 }
 
 export async function restoreRestart(): Promise<void> {

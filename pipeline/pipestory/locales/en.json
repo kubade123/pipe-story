@@ -1486,7 +1486,11 @@
    "old_keys": {
     "one": "{count} old key kept for older backups",
     "other": "{count} old keys kept for older backups"
-   }
+   },
+   "not_main": "Another PC is now the main PC (since {when}). This PC does not sync or back up, so the two PCs do not undo each other's work.",
+   "take_over": "Make this PC the main again",
+   "take_over_confirm": "Make this PC the main PC? The other PC will stop syncing and backing up.",
+   "keyring_problem": "An old sync key on this PC cannot be opened (it may belong to another Windows user). It is kept as it is, and your recovery phrase's copy of the keys is not updated until this is fixed."
   },
   "reach": {
    "repaired": "Windows Firewall now lets phones reach PipeStory on private networks.",
@@ -2635,8 +2639,15 @@
     "cancelled": "Stopped.",
     "not_empty": "This PC already has a journal. Confirm that you want to replace it.",
     "gone": "That backup is not there any more. Look for backups again.",
-    "running": "A restore is already running."
-   }
+    "running": "A restore is already running.",
+    "held": "A file was in use, so the restore stopped halfway. Close other programs, then open Settings › Sync & backup to finish or undo it.",
+    "unfinished": "A restore stopped halfway. Finish it or undo it first (Settings › Sync & backup).",
+    "no_journal": "There is no unfinished restore."
+   },
+   "unfinished": "A restore stopped halfway: some files of your journal are restored, some are not. Sync is off until you finish it or undo it.",
+   "rollback": "Undo the restore",
+   "rollback_confirm": "Put back the journal that was on this PC before the restore?",
+   "finish": "Finish the restore"
   }
  },
  "souls": {
