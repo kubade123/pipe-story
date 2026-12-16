@@ -11,9 +11,12 @@ pub mod backend;
 pub mod backup;
 pub mod crypto;
 pub mod edits;
+pub mod gdrive;
+pub mod google;
 pub mod outbox;
 pub mod protect;
 pub mod publish;
+pub mod service;
 #[cfg(test)]
 mod tests;
 

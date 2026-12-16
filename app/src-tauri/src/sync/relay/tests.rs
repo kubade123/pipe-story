@@ -331,8 +331,9 @@ fn relay_privacy() {
         "story_date".into(),
         "DUCK".into(),
         "episode".into(),
-        "{\"".into(),
+        "\"title\":".into(),
     ];
+    // markers are ≥ 4 bytes: shorter ones turn up in random ciphertext by chance
     let mut files = Vec::new();
     fn walk(d: &Path, out: &mut Vec<PathBuf>) {
         for e in fs::read_dir(d).unwrap().flatten() {
