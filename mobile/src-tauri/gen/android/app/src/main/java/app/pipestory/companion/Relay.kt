@@ -40,6 +40,8 @@ object Relay {
   fun refreshFromPc(store: Store, client: PinnedClient) {
     val r = try { client.call("GET", "/v1/relay", store.token) } catch (e: SyncException) {
       if (e.code == 401) throw e
+      // a PC without the relay (older, or another one): nothing of a relay from before stays
+      if (e.code == 404) forget(store)
       return
     }
     val e = store.prefs.edit()
@@ -55,11 +57,15 @@ object Relay {
       e.putString("relay.key_enc", TokenBox.encrypt(keyB64, ALIAS)).putString("relay.key_id", key.keyIdHex)
       stateFile(store).delete() // a new key: what the phone read with the old one is read again
     }
-    e.putBoolean("relay.enabled", true)
+    e.putBoolean("relay.enabled", true).putString("relay.pc_id", r.optString("pc_id", "").ifEmpty { null })
       .putString("relay.backend", r.optString("backend", "").ifEmpty { null })
       .putString("relay.account", r.optString("account_email", "").ifEmpty { null })
       .apply()
   }
+
+  /** Pairing with `newPc`: is the relay that is kept (paired with `pairedPc`, relay of `relayPc`) another PC's? */
+  fun otherPc(pairedPc: String?, relayPc: String?, newPc: String): Boolean =
+    (pairedPc != null && pairedPc != newPc) || (relayPc != null && relayPc != newPc)
 
   fun forget(store: Store) {
     store.prefs.edit().apply { store.prefs.all.keys.filter { it.startsWith("relay.") }.forEach { remove(it) } }.apply()
@@ -80,8 +86,7 @@ object Relay {
   fun cycle(context: Context, store: Store, out: JSONObject): JSONObject {
     val key = key(store) ?: return out.put("error", I18n.msg("relay_key_changed"))
     try {
-      val token = GoogleAuth.token(context, account(store))
-      val drive = DriveBackend(token) { GoogleAuth.clear(context, token) }
+      val drive = DriveBackend(GoogleAuth.tokens(context, account(store)))
       val r = RelayCycle(drive, key, Home(context, store)).run()
       store.prefs.edit().putString("relay.route", "relay").putLong("relay.last_ms", System.currentTimeMillis())
         .putBoolean("relay.published", r.published).putInt("relay.bad", r.bad).remove("relay.error").apply()
@@ -90,7 +95,11 @@ object Relay {
       return out.put("route", "relay").put("sent_sessions", r.sessionsSent).put("sent_notes", r.notesSent).put("relay_blobs", r.blobsSent)
         .put("relay_edits", r.editsSent).put("episodes", r.fetched)
     } catch (e: RelayException) {
-      if (e.kind == RelayException.Kind.SIGN_IN) store.prefs.edit().putBoolean("relay.signed_in", false).apply()
+      // only when Google needs the owner's yes again; a refused token is renewed on its own
+      if (e.consent) {
+        store.prefs.edit().putBoolean("relay.signed_in", false).apply()
+        Sync.schedule(context) // back to the home-Wi-Fi schedule until connected again
+      }
       return fail(store, out, e.plain)
     } catch (e: RelayBadBlob) {
       return fail(store, out, I18n.msg("relay_key_changed"))

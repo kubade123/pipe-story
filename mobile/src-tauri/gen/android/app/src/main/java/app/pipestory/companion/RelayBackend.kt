@@ -9,7 +9,8 @@ data class RelayEntry(val path: String, val version: String, val size: Long = 0L
  * Why a relay cycle stopped, as one plain line for the Sync screen (docs/RELAY.md §9/§10). The text is an
  * `i18n:phone.err.relay_*` key the web UI translates.
  */
-class RelayException(val kind: Kind, detail: String? = null) : Exception(detail ?: kind.name) {
+/** `consent`: Google needs the owner to agree again (only then is the phone's sign-in dropped). */
+class RelayException(val kind: Kind, detail: String? = null, val consent: Boolean = false) : Exception(detail ?: kind.name) {
   enum class Kind { OFFLINE, SIGN_IN, DRIVE_FULL, NOT_GOOGLE, KEY_CHANGED, FAILED }
 
   val plain: String

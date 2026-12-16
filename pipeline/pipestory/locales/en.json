@@ -2784,7 +2784,7 @@
    "relay_sign_in": "Google sign-in expired: connect Google Drive again.",
    "relay_full": "Google Drive is full. Free some space in Drive; nothing is lost.",
    "relay_not_google": "Your PC's relay is not Google Drive.",
-   "relay_key_changed": "The relay key changed on the PC. Sync once on home Wi-Fi to get the new one.",
+   "relay_key_changed": "The relay key changed on the PC. Sync once on home Wi-Fi (or pair again) to get the new one. Nothing waiting on this phone is lost.",
    "relay_failed": "Sync through Google Drive failed: {error}",
    "relay_not_set": "Turn on Sync & backup on your PC first, then sync once on home Wi-Fi.",
    "relay_cancelled": "Google sign-in was cancelled."

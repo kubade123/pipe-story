@@ -42,11 +42,17 @@ object GoogleAuth {
     throw RelayException(RelayException.Kind.OFFLINE)
   }
 
-  /** A token for this cycle, without any screen: sign-in needed again = [RelayException.Kind.SIGN_IN]. */
+  /** A token for this cycle, without any screen. The owner must agree again: [RelayException.Kind.SIGN_IN] with `consent`. */
   fun token(ctx: Context, email: String?): String {
     val r = authorize(ctx, email)
-    if (r.hasResolution() || r.accessToken.isNullOrEmpty() || SCOPE !in r.grantedScopes) throw RelayException(RelayException.Kind.SIGN_IN)
+    if (r.hasResolution() || r.accessToken.isNullOrEmpty() || SCOPE !in r.grantedScopes) throw RelayException(RelayException.Kind.SIGN_IN, consent = true)
     return r.accessToken!!
+  }
+
+  /** Tokens for [DriveBackend]: a stale one (401) is dropped at Play services and a fresh one asked for. */
+  fun tokens(ctx: Context, email: String?): DriveTokens = object : DriveTokens {
+    override fun get(): String = token(ctx, email)
+    override fun renew(stale: String): String { clear(ctx, stale); return token(ctx, email) }
   }
 
   /** Drive said 401: Play services drops the cached token, the next cycle gets a fresh one. */
@@ -55,14 +61,26 @@ object GoogleAuth {
   }
 }
 
+/** Where [DriveBackend] gets access tokens (Play services on the phone, a fake in tests). */
+interface DriveTokens {
+  fun get(): String
+  /** `stale` was refused (401): drop it and return a fresh one. */
+  fun renew(stale: String): String
+}
+
 /**
  * The `gdrive` backend (docs/RELAY.md §3/§8): Drive v3 REST in `appDataFolder`, one file per blob whose
  * name is the whole relay path. One `files.list` per cycle; a blob's version is its md5 (else modifiedTime),
  * so an unchanged manifest or `ready` marker is never downloaded again. The phone only creates outbox
  * blobs (multipart up to 5 MiB, resumable above) and reads published ones.
  */
-class DriveBackend(private val token: String, private val onUnauthorized: () -> Unit = {}) : RelayBackend {
+class DriveBackend(
+  private val tokens: DriveTokens,
+  private val api: String = API,
+  private val upload: String = UPLOAD,
+) : RelayBackend {
   private val ids = HashMap<String, String>()
+  private var token: String? = null
 
   override fun list(): List<RelayEntry> {
     val out = LinkedHashMap<String, Pair<RelayEntry, String>>()
@@ -70,7 +88,7 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
     do {
       val q = "spaces=appDataFolder&pageSize=1000&fields=" + enc("nextPageToken,files(id,name,size,modifiedTime,md5Checksum)") +
         (page?.let { "&pageToken=" + enc(it) } ?: "")
-      val r = JSONObject(String(http("GET", "$API/files?$q"), Charsets.UTF_8))
+      val r = JSONObject(String(http("GET", "$api/files?$q"), Charsets.UTF_8))
       val files = r.optJSONArray("files")
       for (i in 0 until (files?.length() ?: 0)) {
         val f = files!!.getJSONObject(i)
@@ -89,7 +107,7 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
 
   override fun get(path: String): ByteArray? {
     val id = ids[path] ?: return null
-    return try { http("GET", "$API/files/${enc(id)}?alt=media") } catch (e: DriveHttp) { if (e.code == 404) null else throw e.relay() }
+    return try { http("GET", "$api/files/${enc(id)}?alt=media") } catch (e: DriveHttp) { if (e.code == 404) null else throw e.relay() }
   }
 
   override fun create(path: String, bytes: ByteArray) {
@@ -99,9 +117,9 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
         val b = "pipestory" + RelayKey.rand32()
         val body = ("--$b\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$b\r\nContent-Type: application/octet-stream\r\n\r\n").toByteArray() +
           bytes + "\r\n--$b--\r\n".toByteArray()
-        http("POST", "$UPLOAD/files?uploadType=multipart&fields=id", body, "multipart/related; boundary=$b")
+        http("POST", "$upload/files?uploadType=multipart&fields=id", body, "multipart/related; boundary=$b")
       } else {
-        val loc = http("POST", "$UPLOAD/files?uploadType=resumable", meta.toByteArray(), "application/json; charset=UTF-8", wantLocation = true)
+        val loc = http("POST", "$upload/files?uploadType=resumable", meta.toByteArray(), "application/json; charset=UTF-8", wantLocation = true)
         http("PUT", String(loc), bytes, "application/octet-stream")
       }
     } catch (e: DriveHttp) {
@@ -111,6 +129,7 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
 
   private class DriveHttp(val code: Int, val body: String) : Exception("Drive $code") {
     fun relay(): RelayException = when {
+      // a token refused twice (once fresh): shown as sign-in trouble, but the sign-in is kept
       code == 401 -> RelayException(RelayException.Kind.SIGN_IN)
       code == 403 && body.contains("storageQuotaExceeded") -> RelayException(RelayException.Kind.DRIVE_FULL)
       code == 403 && (body.contains("insufficient", ignoreCase = true) || body.contains("PERMISSION_DENIED")) -> RelayException(RelayException.Kind.SIGN_IN)
@@ -118,7 +137,24 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
     }
   }
 
+  /** One request; a 401 (an access token that expired early or was revoked) is retried once with a fresh token. */
   private fun http(method: String, url: String, body: ByteArray? = null, type: String? = null, wantLocation: Boolean = false): ByteArray {
+    val t = token ?: tokens.get().also { token = it }
+    try {
+      return once(method, url, body, type, wantLocation, t)
+    } catch (e: Unauthorized) {
+      token = tokens.renew(t)
+    }
+    try {
+      return once(method, url, body, type, wantLocation, token!!)
+    } catch (e: Unauthorized) {
+      throw RelayException(RelayException.Kind.SIGN_IN)
+    }
+  }
+
+  private class Unauthorized : Exception("401")
+
+  private fun once(method: String, url: String, body: ByteArray?, type: String?, wantLocation: Boolean, token: String): ByteArray {
     val c = try { URL(url).openConnection() as HttpURLConnection } catch (e: IOException) { throw RelayException(RelayException.Kind.OFFLINE) }
     try {
       c.connectTimeout = 15_000
@@ -134,7 +170,7 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
       val code = c.responseCode
       if (code !in 200..299) {
         val err = c.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
-        if (code == 401) onUnauthorized()
+        if (code == 401) throw Unauthorized()
         throw DriveHttp(code, err.take(2000)).let { if (method == "GET" && code != 404) it.relay() else it }
       }
       if (wantLocation) return (c.getHeaderField("Location") ?: throw RelayException(RelayException.Kind.FAILED, "Drive: no upload address")).toByteArray()
@@ -147,8 +183,8 @@ class DriveBackend(private val token: String, private val onUnauthorized: () -> 
   }
 
   companion object {
-    private const val API = "https://www.googleapis.com/drive/v3"
-    private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
+    const val API = "https://www.googleapis.com/drive/v3"
+    const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
   }
 }

@@ -58,6 +58,8 @@ class Store(context: Context) {
   val pcName: String? get() = prefs.getString("pc_name", null)
 
   fun savePairing(host: String, port: Int, pin: String, token: String, pcName: String, pcId: String) {
+    // another PC: the old one's relay key and Google sign-in must not carry this phone's data to its Drive
+    if (Relay.otherPc(prefs.getString("pc_id", null), prefs.getString("relay.pc_id", null), pcId)) Relay.forget(this)
     prefs.edit()
       .putString("host", host).putInt("port", port).putString("pin", pin.uppercase())
       .putString("pc_name", pcName).putString("pc_id", pcId)

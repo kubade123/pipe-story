@@ -56,7 +56,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     Sync.storeContext = activity.applicationContext
     if (store.paired) Sync.schedule(activity)
     // RELAY.md §9: a sync on app open (any network) when the relay is set up; LAN-only phones as before
-    if (store.paired && Relay.configured(store)) try { Sync.kick(activity) } catch (e: Exception) { }
+    if (store.paired && Relay.usable(store)) try { Sync.kick(activity) } catch (e: Exception) { }
     // 0.9 updates: the daily check (WorkManager), unless turned off in Settings
     if (Updater.auto(store)) Updater.schedule(activity) else Updater.unschedule(activity)
     Nudge.schedule(activity)
@@ -227,6 +227,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
         }
       } else {
         Relay.setSignedIn(store, !r.accessToken.isNullOrEmpty())
+        Sync.schedule(activity) // 15 minutes on any network from now on
         Sync.kick(activity)
         invoke.resolve(JSObject(state().toString()))
       }
@@ -246,6 +247,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       false
     }
     Relay.setSignedIn(store, ok)
+    Sync.schedule(activity)
     if (ok) Sync.kick(activity)
     state()
   }
@@ -254,6 +256,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun relayDisconnect(invoke: Invoke) = work(invoke) {
     Relay.setSignedIn(store, false)
+    Sync.schedule(activity) // back to the home-Wi-Fi schedule
     state()
   }
 
@@ -439,7 +442,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     MediaListener.refresh()
     if (store.paired) {
       // the PC is not on this network: the pause goes out through the relay soon
-      if (Sync.pauseNow(activity).has("error") && Relay.configured(store)) Sync.kick(activity)
+      if (Sync.pauseNow(activity).has("error") && Relay.usable(store)) Sync.kick(activity)
     }
     state()
   }
@@ -607,7 +610,7 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
     keepScreenOn(false)
     // already saved by the notification's Stop or the 10-minute limit: that note is the answer
     val r = Recording.finish(activity, day) ?: Recording.saved?.also { Recording.saved = null } ?: throw IllegalArgumentException(I18n.msg("nothing_recorded"))
-    if (store.paired && Relay.configured(store)) Sync.kick(activity) // RELAY.md §9: after a note, any network
+    if (store.paired && Relay.usable(store)) Sync.kick(activity) // RELAY.md §9: after a note, any network
     JSONObject().put("seconds", r.optInt("seconds")).put("note_id", r.optString("note_id")).put("state", state())
   }
 

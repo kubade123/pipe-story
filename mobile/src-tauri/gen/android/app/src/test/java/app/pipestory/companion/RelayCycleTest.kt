@@ -3,6 +3,7 @@ package app.pipestory.companion
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +44,9 @@ class RelayCycleTest {
   private fun cycle(now: Long = 1_000L) = RelayCycle(drive, key, home).run(now)
 
   @After fun clean() { root.deleteRecursively() }
+
+  /** The PC has run once with this key (an empty manifest): the phone may send. */
+  @Before fun pcUp() = publishManifest()
 
   // --------------------------------------------------------------- the PC --
 
@@ -240,12 +244,66 @@ class RelayCycleTest {
     assertFalse(File(home.episodesDir, "2026-12-15.json").exists())
   }
 
-  @Test fun anotherKeyIsAPlainError() {
+  @Test fun anotherKeyOnThePcSendsNothingAndKeepsTheQueue() {
+    home.enqueue("todo-td-a1", JSONObject().put("id", "td-a1").put("status", "done").put("updated_ms", 500))
+    home.enqueue("usage-1-b", JSONObject().put("batch_id", "b").put("events", JSONArray()))
     publishManifest(keyId = "0000000000000000")
     try { cycle(); throw AssertionError("no error") } catch (e: RelayException) {
       assertEquals(RelayException.Kind.KEY_CHANGED, e.kind)
       assertEquals("i18n:phone.err.relay_key_changed", e.plain)
     }
+    // a manifest sealed with another key does not even open: the same
+    val p = key.published("manifest")
+    drive.create(p, RelayKey(ByteArray(32) { 5 }).seal(p, "{}".toByteArray()))
+    try { cycle(); throw AssertionError("no error") } catch (e: RelayException) { assertEquals(RelayException.Kind.KEY_CHANGED, e.kind) }
+    assertEquals(0, outbox().size)
+    assertEquals(2, home.queueDir.listFiles()!!.size)
+    // the PC is back on this key (the next LAN sync brought the new one): the queue goes
+    publishManifest()
+    assertEquals(1, cycle().blobsSent)
+    assertEquals(0, home.queueDir.listFiles()!!.size)
+  }
+
+  @Test fun noManifestYetSendsNothing() {
+    File(root, "drive/" + key.published("manifest")).delete()
+    home.enqueue("todo-td-a1", JSONObject().put("id", "td-a1").put("status", "done").put("updated_ms", 500))
+    val r = cycle()
+    assertEquals(0, r.blobsSent)
+    assertFalse(r.published)
+    assertEquals(1, home.queueDir.listFiles()!!.size)
+  }
+
+  @Test fun theListWaitsForAnEpisodeThatDidNotLand() {
+    publish("episode/2026-12-15", JSONObject().put("title", "Hari"))
+    // an entry that opens but is not an episode the phone can store: tried again next time
+    val name = key.name("pub:episode/2026-12-16")
+    drive.create("published/$name", key.seal("published/$name", "not json".toByteArray()))
+    manifest.put("episode/2026-12-16", JSONObject().put("name", name).put("sha256", "z"))
+    publish("episodes", JSONObject().put("episodes", JSONArray().put(JSONObject().put("story_date", "2026-12-16"))))
+    publishManifest()
+    cycle()
+    assertTrue(File(home.episodesDir, "2026-12-15.json").exists())
+    assertFalse(File(home.episodesDir, "index.json").exists())
+    // fixed on the PC: now the list lands
+    publish("episode/2026-12-16", JSONObject().put("title", "Next"))
+    publishManifest()
+    cycle()
+    assertTrue(File(home.episodesDir, "index.json").exists())
+  }
+
+  @Test fun onlyTheNewestAnswerPerDayLandsInFeedback() {
+    File(home.todosDir, "feedback.json").writeText(JSONObject().put("days", JSONObject()).toString())
+    home.enqueue("fb-side-2026-12-14", JSONObject().put("kind", "side").put("date", "2026-12-14").put("side", "agree").put("updated_ms", 900))
+    home.enqueue("fb-side-2026-12-14-old", JSONObject().put("kind", "side").put("date", "2026-12-14").put("side", "disagree").put("updated_ms", 100))
+    cycle()
+    assertEquals("agree", JSONObject(File(home.todosDir, "feedback.json").readText()).getJSONObject("sides").getString("2026-12-14"))
+  }
+
+  @Test fun anotherPcForgetsTheRelay() {
+    assertFalse(Relay.otherPc(null, null, "pc-a"))
+    assertFalse(Relay.otherPc("pc-a", "pc-a", "pc-a"))
+    assertTrue(Relay.otherPc("pc-a", null, "pc-b"))
+    assertTrue(Relay.otherPc(null, "pc-a", "pc-b")) // unpaired in between, the relay kept: still another PC
   }
 
   @Test fun readyNotifiesOnceForANewerEpisode() {

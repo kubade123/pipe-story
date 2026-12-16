@@ -128,10 +128,13 @@ class RelayCycle(private val backend: RelayBackend, private val key: RelayKey, p
     val state = home.loadState().let { if (it.optInt("v") == STATE_VERSION) it else JSONObject().put("v", STATE_VERSION) }
     // an episode published before the relay was set up on this phone is no news
     if (!state.has("ready_at")) state.put("ready_at", now)
-    val sent = sendOutbox(state, now)
-    home.saveState(state)
     val listed = backend.list().associateBy { it.path }
-    val (fetched, bad, published) = pull(state, listed)
+    // the PC's key first: a blob sealed with a key the PC no longer has would be dropped there as
+    // "bad" and never retried, so nothing leaves the queue until the manifest proves the key
+    val manifest = verifyKey(state, listed)
+    val sent = if (manifest.first) sendOutbox(state, now) else IntArray(5)
+    home.saveState(state)
+    val (fetched, bad, published) = pull(state, listed, manifest.second)
     readReady(state, listed)
     home.saveState(state)
     return RelayResult(sent[0], sent[1], sent[2], fetched, bad, published, sent[3], sent[4])
@@ -222,7 +225,9 @@ class RelayCycle(private val backend: RelayBackend, private val key: RelayKey, p
         writeAtomic(f, s.put("todos", Todos.merge(s.optJSONArray("todos") ?: JSONArray(), todos)).toString())
       }
     }
-    val fb = items.filter { it.kind == "fb" }.map { it.body }.sortedBy { it.optLong("updated_ms") }
+    // only the newest answer per kind and day (a superseded one never lands over a newer one)
+    val fb = items.filter { it.kind == "fb" }.map { it.body }
+      .groupBy { it.optString("kind") + "|" + it.optString("date") }.values.map { g -> g.maxByOrNull { it.optLong("updated_ms") }!! }
     if (fb.isNotEmpty()) {
       val f = File(home.todosDir, "feedback.json")
       val s = runCatching { JSONObject(f.readText()) }.getOrNull() ?: return
@@ -248,19 +253,35 @@ class RelayCycle(private val backend: RelayBackend, private val key: RelayKey, p
   }
 
   /** Read the manifest when it changed and fetch what changed in it. (fetched, bad, published-at-all) */
-  private fun pull(state: JSONObject, listed: Map<String, RelayEntry>): Triple<Int, Int, Boolean> {
+  /**
+   * (the PC uses this phone's key, the manifest if it has to be read now). No manifest yet: nothing is
+   * sent (the PC has not run). Another key, or a manifest that does not open: [RelayException.Kind.KEY_CHANGED],
+   * before anything is sent, so the queue waits for the next LAN sync to bring the new key.
+   */
+  private fun verifyKey(state: JSONObject, listed: Map<String, RelayEntry>): Pair<Boolean, JSONObject?> {
     val mPath = key.published("manifest")
-    val m = listed[mPath] ?: return Triple(0, 0, false) // the PC has not published yet
-    if (m.version == state.optString("manifest_version")) return Triple(0, 0, true)
-    val manifest = try { openJson(mPath) ?: return Triple(0, 0, true) } catch (e: RelayBadBlob) {
+    val m = listed[mPath] ?: return false to null
+    val verified = m.version == state.optString("key_ok_version") && state.optString("key_ok_id") == key.keyIdHex
+    if (verified && m.version == state.optString("manifest_version")) return true to null
+    val manifest = try { openJson(mPath) ?: return false to null } catch (e: RelayBadBlob) {
       throw RelayException(RelayException.Kind.KEY_CHANGED, "manifest: ${e.message}")
     }
     if (manifest.optString("key_id") != key.keyIdHex) throw RelayException(RelayException.Kind.KEY_CHANGED)
+    state.put("key_ok_version", m.version).put("key_ok_id", key.keyIdHex)
+    return true to manifest
+  }
+
+  private fun pull(state: JSONObject, listed: Map<String, RelayEntry>, read: JSONObject?): Triple<Int, Int, Boolean> {
+    val m = listed[key.published("manifest")] ?: return Triple(0, 0, false) // the PC has not published yet
+    if (m.version == state.optString("manifest_version")) return Triple(0, 0, true)
+    val manifest = read ?: return Triple(0, 0, true)
     val entries = manifest.optJSONObject("entries") ?: JSONObject()
     val have = state.optJSONObject("shas") ?: JSONObject().also { state.put("shas", it) }
     val (fetch, gone) = diff(have, entries)
     var fetched = 0; var bad = 0; var failed = false
     for (label in fetch) {
+      // the list last, and only when every episode it names is here (else it would list a missing one)
+      if (label == "episodes" && failed) continue
       val e = entries.getJSONObject(label)
       val path = e.optString("name").let { if (it.startsWith("published/")) it else "published/$it" }
       try {

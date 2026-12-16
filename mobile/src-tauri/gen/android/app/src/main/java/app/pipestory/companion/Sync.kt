@@ -150,7 +150,7 @@ object Sync {
         return out
       }
       store.lastError = e.message
-      return out.put("error", e.message)
+      return out.put("error", e.message).put("unreachable", true)
     }
     try {
       // 0.16 pause first: what the PC changed applies before anything is sent
@@ -182,9 +182,9 @@ object Sync {
       // F2/I1 bet sides and ratings: queued taps go out, the PC's answer comes back; never fails the sync
       try { Bets.sync(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
       // the relay key (RELAY.md §2.2): only ever over this paired connection; never fails the sync
-      val relayWas = Relay.configured(store)
+      val relayWas = Relay.usable(store)
       try { Relay.refreshFromPc(store, client) } catch (e: SyncException) { if (e.code == 401) throw e } catch (e: Exception) { }
-      if (Relay.configured(store) != relayWas) storeContext?.let { schedule(it) }
+      if (Relay.usable(store) != relayWas) storeContext?.let { schedule(it) }
       Relay.route(store, "lan")
       val fresh = refreshEpisodes(store, client, jobs)
       // 0.13 Stats pages of the PC; never fails the sync (an older PC has none)
@@ -447,7 +447,9 @@ object Sync {
    * every 15 minutes on any network (still battery not low), since the relay works away from home.
    */
   fun schedule(context: Context) {
-    val relay = Relay.configured(Store(context))
+    // only once Google is connected on this phone: otherwise the relay cannot run, and a 15-minute
+    // job on any network would only find the PC away again and again
+    val relay = Relay.usable(Store(context))
     val c = Constraints.Builder().setRequiredNetworkType(if (relay) NetworkType.CONNECTED else NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()
     val req = PeriodicWorkRequestBuilder<SyncWorker>(if (relay) 15L else 30L, TimeUnit.MINUTES).setConstraints(c).build()
     WorkManager.getInstance(context).enqueueUniquePeriodicWork("pipestory-sync", ExistingPeriodicWorkPolicy.UPDATE, req)
@@ -590,7 +592,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     Sync.storeContext = applicationContext
     val r = Sync.run(applicationContext, force = true, inlinePrefetch = true)
     // a relay error waits for the next period (sign-in, a full Drive: retrying sooner changes nothing)
-    return if (r.has("error") && r.optString("route") != "relay" && Store(applicationContext).paired) Result.retry() else Result.success()
+    // the PC simply not on this network is no reason to retry sooner either: the next period comes
+    val retry = r.has("error") && r.optString("route") != "relay" && !r.optBoolean("unreachable") && Store(applicationContext).paired
+    return if (retry) Result.retry() else Result.success()
   }
 }
 

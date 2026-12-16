@@ -2776,7 +2776,7 @@
    "relay_sign_in": "Login Google kedaluwarsa: sambungkan Google Drive lagi.",
    "relay_full": "Google Drive penuh. Kosongkan sedikit ruang di Drive; tidak ada yang hilang.",
    "relay_not_google": "Relay di PC kamu bukan Google Drive.",
-   "relay_key_changed": "Kunci relay di PC berubah. Sinkron sekali di Wi-Fi rumah untuk mengambil yang baru.",
+   "relay_key_changed": "Kunci relay di PC berubah. Sinkron sekali di Wi-Fi rumah (atau pasangkan lagi) untuk mengambil yang baru. Yang menunggu di HP ini tidak hilang.",
    "relay_failed": "Sinkron lewat Google Drive gagal: {error}",
    "relay_not_set": "Nyalakan Sinkron & cadangan di PC dulu, lalu sinkron sekali di Wi-Fi rumah.",
    "relay_cancelled": "Login Google dibatalkan."
