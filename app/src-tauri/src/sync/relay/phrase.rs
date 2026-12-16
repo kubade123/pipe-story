@@ -108,6 +108,17 @@ pub fn kek(entropy: &[u8; 32]) -> Zeroizing<[u8; 32]> {
 }
 
 /// The KEK of typed words.
+/// The key the main-PC claim is sealed with (docs/RELAY.md §1.1): derived from the phrase key,
+/// so only a PC that holds the recovery phrase can claim. Phones never get it.
+pub fn brain_key(kek: &[u8; 32]) -> Key {
+    let prk = ring::hkdf::Salt::new(ring::hkdf::HKDF_SHA256, SALT).extract(kek);
+    let mut out = Zeroizing::new([0u8; 32]);
+    prk.expand(&[b"pipestory brain claim v1"], Len32)
+        .and_then(|okm| okm.fill(out.as_mut()))
+        .expect("HKDF of 32 bytes cannot fail");
+    Key::from_bytes(*out)
+}
+
 pub fn kek_of(typed: &str) -> Result<Zeroizing<[u8; 32]>, PhraseError> {
     let e = parse(typed)?;
     Ok(kek(&e))

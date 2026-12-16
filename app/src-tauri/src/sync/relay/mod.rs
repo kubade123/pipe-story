@@ -41,6 +41,23 @@ pub const BACKUP_EVERY_MS: u64 = 24 * 3600 * 1000;
 /// A retired key's outbox folders are read in this many cycles after its manifest is deleted
 /// (counted in cycles, not time: upload times in Drive are set by the uploader), §2.4.
 pub const CLOSE_AFTER_CYCLES: u32 = 2;
+/// ... and at least this long after its manifest went: cycles can run seconds apart ("Sync
+/// now", the end of a build or stats export wake the thread).
+pub const CLOSE_MIN_MS: u64 = 5 * 60 * 1000;
+/// A blob kept for a retry holds a retired key open at most this long; then it is closed and
+/// what still failed is dropped, with a warning in Settings.
+pub const CLOSE_HOLD_MAX_MS: u64 = 7 * 24 * 3600 * 1000;
+
+/// A retired key being closed (§2.4).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Closing {
+    /// cycles that read its folders with nothing waiting
+    pub cycles: u32,
+    /// when its manifest was deleted
+    pub since_ms: u64,
+    /// blobs in its folders kept for a retry, as of the last cycle
+    pub waiting: usize,
+}
 
 pub fn dir(home: &Path) -> PathBuf {
     home.join("relay")
@@ -97,7 +114,13 @@ pub struct State {
     /// retired keys whose outbox folders were read one last time (§2.4): never read again
     pub closed_keys: Vec<String>,
     /// retired keys being closed: id -> cycles their folders were read since the manifest went
-    pub closing: BTreeMap<String, u32>,
+    pub closing: BTreeMap<String, Closing>,
+    /// `{key_id, dropped, devices, at_ms}`: a retired key closed with blobs still failing
+    pub close_warning: Value,
+    /// the id of the brain key this PC last sealed its claim with
+    pub brain_kid: String,
+    /// when a claim that does not open with the phrase key was last seen (0: never)
+    pub junk_claim_ms: u64,
     /// the main-PC claim this PC last wrote or saw for itself (`brain.rs`)
     pub brain_epoch: u64,
     /// since when another PC is the main one (0: this PC is)
@@ -140,10 +163,22 @@ impl State {
                 .as_object()
                 .map(|m| {
                     m.iter()
-                        .map(|(k, n)| (k.clone(), n.as_u64().unwrap_or(0) as u32))
+                        .map(|(k, c)| {
+                            (
+                                k.clone(),
+                                Closing {
+                                    cycles: c["cycles"].as_u64().unwrap_or(0) as u32,
+                                    since_ms: c["since_ms"].as_u64().unwrap_or(0),
+                                    waiting: c["waiting"].as_u64().unwrap_or(0) as usize,
+                                },
+                            )
+                        })
                         .collect()
                 })
                 .unwrap_or_default(),
+            close_warning: v["close_warning"].clone(),
+            brain_kid: v["brain_kid"].as_str().unwrap_or("").to_string(),
+            junk_claim_ms: v["junk_claim_ms"].as_u64().unwrap_or(0),
             brain_epoch: v["brain_epoch"].as_u64().unwrap_or(0),
             not_main_ms: v["not_main_ms"].as_u64().unwrap_or(0),
         }
@@ -169,7 +204,10 @@ impl State {
                 "key_id": self.key_id,
                 "keywrap": self.keywrap,
                 "closed_keys": self.closed_keys,
-                "closing": self.closing,
+                "closing": self.closing.iter().map(|(k, c)| (k.clone(), json!({"cycles": c.cycles, "since_ms": c.since_ms, "waiting": c.waiting}))).collect::<serde_json::Map<String, Value>>(),
+                "close_warning": self.close_warning,
+                "brain_kid": self.brain_kid,
+                "junk_claim_ms": self.junk_claim_ms,
                 "brain_epoch": self.brain_epoch,
                 "not_main_ms": self.not_main_ms,
             }),
@@ -311,7 +349,6 @@ fn run(
                 ring.old.len()
             ),
         );
-        brain::claim(&sh.home, backend, &ring, state, 0)?;
     }
     let key = &ring;
     // a key rotation (here, or one this PC adopted when taking over)
@@ -320,10 +357,10 @@ fn run(
     phrase::sync_keywrap(&sh.home, backend, key, &sh.pc_id, &mut state.keywrap)?;
     // close retired keys (§2.4): first the old manifest goes, so phones that still have the
     // old key stop sending (they send only while the manifest under their key is there).
-    // Their folders are then read in this cycle (listed again after the deletion) and the
-    // next one, so a phone that listed just before the deletion and uploads just after is
-    // still read. A key with a blob kept for a retry stays open. After that, old-key blobs
-    // are deleted unread.
+    // Their folders are then read (listed again after the deletion) for at least
+    // CLOSE_AFTER_CYCLES cycles and CLOSE_MIN_MS, so a phone that listed just before the
+    // deletion and uploads just after is still read. A blob kept for a retry holds the key
+    // open, at most CLOSE_HOLD_MAX_MS. After that, old-key blobs are deleted unread.
     let open_old: Vec<String> = key
         .old
         .iter()
@@ -337,7 +374,13 @@ fn run(
             for l in ["manifest", "ready"] {
                 backend.delete(&publish::path(&old.key, l))?;
             }
-            state.closing.insert(id, 0);
+            state.closing.insert(
+                id,
+                Closing {
+                    since_ms: now_ms(),
+                    ..Default::default()
+                },
+            );
             started = true;
         }
     }
@@ -352,15 +395,52 @@ fn run(
     for p in &ob.done {
         backend.delete(p)?;
     }
+    let now = now_ms();
     for id in &open_old {
-        if ob.kept_keys.contains(id) {
-            continue; // a blob waits for a retry: never delete it unread
+        let c = state.closing.entry(id.clone()).or_insert(Closing {
+            since_ms: now,
+            ..Default::default()
+        });
+        let waiting = ob.kept_keys.get(id).cloned().unwrap_or_default();
+        c.waiting = waiting.len();
+        if waiting.is_empty() {
+            c.cycles += 1;
         }
-        let n = state.closing.entry(id.clone()).or_insert(0);
-        *n += 1;
-        if *n >= CLOSE_AFTER_CYCLES {
+        let age = now.saturating_sub(c.since_ms);
+        let ready = c.waiting == 0 && c.cycles >= CLOSE_AFTER_CYCLES && age >= CLOSE_MIN_MS;
+        // a blob that keeps failing must not hold the old key open for ever
+        let forced = c.waiting > 0 && age >= CLOSE_HOLD_MAX_MS;
+        if ready || forced {
             state.closing.remove(id);
             state.closed_keys.push(id.clone());
+            if forced {
+                let devices: Vec<String> = {
+                    let devs = super::store::load_devices(&sh.home);
+                    let mut v: Vec<String> = waiting
+                        .iter()
+                        .map(|d| {
+                            devs.iter()
+                                .find(|x| x["device_id"].as_str() == Some(d.as_str()))
+                                .and_then(|x| x["name"].as_str())
+                                .unwrap_or(d)
+                                .to_string()
+                        })
+                        .collect();
+                    v.sort();
+                    v.dedup();
+                    v
+                };
+                super::store::log(
+                    &sh.home,
+                    &format!(
+                        "relay: old key {id} closed after {} days; {} item(s) that could not be saved are dropped (from {})",
+                        CLOSE_HOLD_MAX_MS / 86_400_000,
+                        waiting.len(),
+                        devices.join(", ")
+                    ),
+                );
+                state.close_warning = json!({"key_id": id, "dropped": waiting.len(), "devices": devices, "at_ms": now});
+            }
         }
     }
     rep.outbox = ob;
@@ -376,7 +456,13 @@ fn run(
         }
         rep.publish = publish::publish(sh, backend, key, state, !opts.paused)?;
         if !opts.paused {
-            if rotated || state.key_id.is_empty() {
+            // the claim again right before deleting what the old key published (§1.1)
+            if (rotated || state.key_id.is_empty())
+                && matches!(
+                    brain::check(&sh.home, backend, key, state)?,
+                    brain::Claim::Main(_)
+                )
+            {
                 // what the old key published: everything the new manifest does not name
                 let keep: std::collections::BTreeSet<String> = state
                     .published
@@ -447,6 +533,10 @@ pub fn status(home: &Path) -> Value {
         "not_main_ms": if st.not_main_ms > 0 { json!(st.not_main_ms) } else { Value::Null },
         "restore_unfinished": restore::unfinished(home),
         "rotate_pending": rotate_asked(home),
+        "closing": st.closing.iter().map(|(k, c)| json!({"key_id": k, "waiting": c.waiting, "since_ms": c.since_ms})).collect::<Vec<_>>(),
+        "close_warning": st.close_warning,
+        "junk_claim_ms": if st.junk_claim_ms > 0 && now_ms() < st.junk_claim_ms + brain::JUNK_NOTE_MS { json!(st.junk_claim_ms) } else { Value::Null },
+        "has_phrase": crypto::phrase_kek(home).is_some(),
         "keyring_problem": ring.as_ref().map(|r| !r.unknown.is_empty()).unwrap_or(false)
             || crypto::load(home).is_err(),
     })

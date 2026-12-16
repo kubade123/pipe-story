@@ -56,6 +56,35 @@ describe("Sync & backup: problems", () => {
   });
 });
 
+describe("Sync & backup: old keys and junk claims", () => {
+  it("shows an old key held open, a key closed with items dropped, and an ignored junk claim", async () => {
+    const now = Date.now();
+    Object.assign(fakeRelay, {
+      closing: [{ key_id: "aa", waiting: 2, since_ms: now - 3_600_000 }, { key_id: "bb", waiting: 0, since_ms: now }],
+      close_warning: { key_id: "cc", dropped: 1, devices: ["Pixel 8"], at_ms: now },
+      junk_claim_ms: now,
+    });
+    render(SyncBackup);
+    const held = await screen.findAllByTestId("key-closing");
+    expect(held.length).toBe(1); // only the one with items waiting
+    expect(screen.getByTestId("close-warning").textContent).toContain("Pixel 8");
+    expect(screen.getByTestId("junk-claim")).toBeTruthy();
+    Object.assign(fakeRelay, { closing: [], close_warning: null, junk_claim_ms: null });
+  });
+
+  it("refuses to take over without the recovery phrase", async () => {
+    Object.assign(fakeRelay, { enabled: true, not_main_ms: Date.now(), has_phrase: false });
+    const ok = window.confirm;
+    window.confirm = () => true;
+    render(SyncBackup);
+    await screen.findByTestId("not-main");
+    await fireEvent.click(screen.getByRole("button", { name: t("ui.relay.take_over") }));
+    expect(await screen.findByText(t("ui.relay.err.take_over_phrase"))).toBeTruthy();
+    window.confirm = ok;
+    Object.assign(fakeRelay, { enabled: false, not_main_ms: null, has_phrase: true });
+  });
+});
+
 describe("Recovery phrase", () => {
   it("shows 24 words once and keeps them only after 3 are typed back right", async () => {
     const done: (RelayStatus | null)[] = [];

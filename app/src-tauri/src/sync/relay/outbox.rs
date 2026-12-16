@@ -32,8 +32,8 @@ pub struct Report {
     pub bad_events: usize,
     /// blobs read and applied, to delete once the edits are applied too
     pub done: Vec<String>,
-    /// ids of the keys whose folders hold a blob kept for a retry (a passing failure)
-    pub kept_keys: std::collections::BTreeSet<String>,
+    /// key id -> the devices of the blobs in its folders kept for a retry (a passing failure)
+    pub kept_keys: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// One outbox folder the PC reads: its device and the key its blobs are sealed with.
@@ -249,7 +249,10 @@ pub fn pull(
         }
         rep.blobs += 1;
         if keep {
-            rep.kept_keys.insert(d.key.id_hex());
+            rep.kept_keys
+                .entry(d.key.id_hex())
+                .or_default()
+                .push(device.clone());
         } else {
             rep.done.push(e.path.clone());
         }

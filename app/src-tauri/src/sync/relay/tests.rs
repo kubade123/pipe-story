@@ -736,14 +736,10 @@ fn removing_a_phone_rotates_the_key() {
     assert_eq!(usage_lines(&h, A), 0);
     assert_eq!(usage_lines(&h, B), 1);
     assert!(b.list("outbox/").unwrap().is_empty());
-    // published: the new key only (the old manifest is gone), the claim too
+    // published: the new key only (the old manifest is gone)
     let pubs = b.list("published/").unwrap();
     assert!(!pubs.is_empty());
-    for e in pubs
-        .iter()
-        .map(|e| e.path.clone())
-        .chain([brain::PATH.to_string()])
-    {
+    for e in pubs.iter().map(|e| e.path.clone()) {
         let blob = b.get(&e).unwrap();
         assert_eq!(crypto::hex(&blob[4..12]), k2.id_hex(), "{e}");
     }
@@ -763,11 +759,19 @@ fn removing_a_phone_rotates_the_key() {
     assert!(target.join("pipestory.duckdb").exists());
 
     // B listed the relay just before the old manifest went and uploads just after: the next
-    // cycle still reads it (one more cycle, counted, not timed)
+    // cycle still reads it
     phone_upload(&b, &k1, B, &usage_doc(B, "cc01", "ec"));
     let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
     assert_eq!((rep.outbox.calls, rep.discarded), (1, 0));
     assert_eq!(usage_lines(&h, B), 2);
+    // two cycles, but seconds apart ("Sync now"): still open until 5 minutes have passed
+    cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert!(State::load(&h).closed_keys.is_empty());
+    assert_eq!(status(&h)["closing"][0]["key_id"], json!(k1.id_hex()));
+    age_closing(&h, CLOSE_MIN_MS);
+    cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert_eq!(State::load(&h).closed_keys, vec![k1.id_hex()]);
+    assert_eq!(status(&h)["closing"], json!([]));
 
     // closed now: an old-key blob is deleted unread, whatever its upload time says (a
     // removed phone could set it); only new-key blobs apply
@@ -808,6 +812,9 @@ fn a_retired_key_stays_open_while_a_blob_waits() {
     }
     let st = State::load(&h);
     assert!(st.closed_keys.is_empty());
+    // Settings: "old key still open, waiting for 1 item"
+    age_closing(&h, CLOSE_MIN_MS);
+    assert_eq!(status(&h)["closing"][0]["waiting"], json!(1));
     // the PC can write again: it applies, and only then is the key closed
     fs::remove_file(inbox.join(B)).unwrap();
     let k2 = crypto::load(&h).unwrap().unwrap();
@@ -876,18 +883,114 @@ fn only_the_main_pc_changes_the_key_and_the_phrase_takes_over() {
     let km = crypto::load(&m).unwrap().unwrap();
     assert_eq!(km.id_hex(), ko.id_hex());
     assert!(cycle(&sho, &b, &ko, &opts()).unwrap().stood_down);
+}
 
-    // a claim sealed with a retired key by someone else (a removed phone has it) is another
-    // PC too: this PC stands down and Settings offers to take over
-    let forged = json!({"v": 1, "brain_id": "0000000000000000", "epoch": 999, "at_ms": now_ms()});
+/// RELAY.md §1.1: phones have the Drive and the library keys, never the phrase key. A claim
+/// that does not open with the brain key (garbage, sealed with a retired or the current
+/// library key, as a phone could) is junk: the main PC keeps going, replaces it and shows a
+/// quiet note. A removed phone cannot block its own key change that way.
+#[test]
+fn junk_claims_never_stop_the_main_pc() {
+    let day = utc_date(now_ms());
+    let m = pc_home("junk", &day);
+    let relay = tmp("junk-relay");
+    let b = FolderBackend::new(&relay);
+    let k1 = crypto::load_or_create(&m).unwrap();
+    let p = phrase::Pending::new();
+    crypto::set_phrase_kek(&m, &p.kek()).unwrap();
+    let sh = Shared::local(m.clone(), None);
+    cycle(&sh, &b, &k1, &opts()).unwrap();
+    assert!(status(&m)["junk_claim_ms"].is_null());
+    let other = json!({"v": 2, "brain_id": "0000000000000000", "epoch": 999, "at_ms": now_ms()});
+    // a removed phone writes a claim, then the PC removes it: the key still changes
+    revoke(&m, A).unwrap();
+    let junk: [Vec<u8>; 3] = [
+        b"not a claim at all".to_vec(),
+        k1.seal(brain::PATH, other.to_string().as_bytes()),
+        crypto::Keyring::of(crypto::Key::generate())
+            .seal(brain::PATH, other.to_string().as_bytes()),
+    ];
+    let mut ring = k1.clone();
+    for blob in &junk {
+        b.put(brain::PATH, blob).unwrap();
+        let rep = cycle(&sh, &b, &ring, &opts()).unwrap();
+        assert!(!rep.stood_down);
+        assert!(!published_paths(&b).is_empty());
+        assert!(status(&m)["junk_claim_ms"].is_u64());
+        assert!(status(&m)["not_main_ms"].is_null());
+        // replaced by a real claim
+        let claim = b.get(brain::PATH).unwrap();
+        assert!(brain::key(&m).unwrap().open(brain::PATH, &claim).is_ok());
+        ring = crypto::load(&m).unwrap().unwrap();
+    }
+    assert_ne!(
+        ring.id_hex(),
+        k1.id_hex(),
+        "the key changed despite the junk"
+    );
+    // a phone sealing with the current library key, too
     b.put(
         brain::PATH,
-        &k1.seal(brain::PATH, forged.to_string().as_bytes()),
+        &ring.seal(brain::PATH, other.to_string().as_bytes()),
     )
     .unwrap();
-    assert!(cycle(&shm, &b, &km, &opts()).unwrap().stood_down);
-    brain::ask_take_over(&m);
-    assert!(!cycle(&shm, &b, &km, &opts()).unwrap().stood_down);
+    assert!(!cycle(&sh, &b, &ring, &opts()).unwrap().stood_down);
+
+    // without the phrase key there is no taking over (and nothing to claim with)
+    let n = pc_home("junk-nophrase", &day);
+    let kn = crypto::load_or_create(&n).unwrap();
+    let shn = Shared::local(n.clone(), None);
+    brain::ask_take_over(&n);
+    let before = b.get(brain::PATH).unwrap();
+    cycle(&shn, &b, &kn, &opts()).unwrap();
+    assert_eq!(
+        b.get(brain::PATH).unwrap(),
+        before,
+        "no claim without the phrase"
+    );
+    assert!(!brain::take_over_path(&n).exists());
+}
+
+/// RELAY.md §2.4: a blob that keeps failing holds the old key open at most 7 days; then the
+/// key closes and Settings warns what was dropped.
+#[test]
+fn a_retry_hold_ends_after_seven_days() {
+    let day = utc_date(now_ms());
+    let h = pc_home("hold", &day);
+    let relay = tmp("hold-relay");
+    let b = FolderBackend::new(&relay);
+    let k1 = crypto::load_or_create(&h).unwrap();
+    let sh = Shared::local(h.clone(), None);
+    cycle(&sh, &b, &k1, &opts()).unwrap();
+    revoke(&h, A).unwrap();
+    let inbox = h.join("inbox/android");
+    fs::create_dir_all(&inbox).unwrap();
+    fs::write(inbox.join(B), b"in the way").unwrap();
+    phone_upload(&b, &k1, B, &usage_doc(B, "bb01", "eb"));
+    cycle(&sh, &b, &k1, &opts()).unwrap();
+    let k2 = crypto::load(&h).unwrap().unwrap();
+    age_closing(&h, CLOSE_MIN_MS);
+    cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert!(State::load(&h).closed_keys.is_empty());
+    assert!(status(&h)["close_warning"].is_null());
+    age_closing(&h, CLOSE_HOLD_MAX_MS);
+    cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert_eq!(State::load(&h).closed_keys, vec![k1.id_hex()]);
+    let w = &status(&h)["close_warning"];
+    assert_eq!(w["dropped"], json!(1));
+    assert_eq!(w["devices"], json!(["Phone B"]));
+    // the next cycle deletes it unread
+    let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert_eq!(rep.discarded, 1);
+}
+
+/// Pretend the old manifests went `ms` earlier.
+fn age_closing(h: &Path, ms: u64) {
+    let mut st = State::load(h);
+    for c in st.closing.values_mut() {
+        c.since_ms = c.since_ms.saturating_sub(ms);
+    }
+    st.save(h).unwrap();
 }
 
 fn published_paths(b: &dyn Backend) -> Vec<String> {

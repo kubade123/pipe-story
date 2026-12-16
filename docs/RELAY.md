@@ -34,34 +34,39 @@ sync from any network:
 
 Two PCs running against the same relay (after a restore the old PC may still be on) would apply
 the same outboxes, publish over each other and, worst, collect each other's backup chunks. So the
-relay holds one small blob, `brain`, sealed with the current key: `{v, brain_id, epoch, at_ms}`.
+relay holds one small blob, `brain`: `{v, brain_id, epoch, at_ms}`, sealed with the **brain
+key** = `HKDF-SHA256(salt = "pipestory-phrase-v1", ikm = the phrase's KEK (§2.3), info =
+"pipestory brain claim v1")`. Phones have the same Drive access and the library key, but never
+the phrase key, so **a phone cannot make a claim that counts**, not even a removed one.
 `brain_id` is a random id of this data folder's relay (`relay/brain.json`; `relay/` is never
-backed up, so a restored PC has a new one).
+backed up, so a restored PC has a new one). A restored PC has the phrase key from the phrase.
 
 * Every cycle starts with the claim (`relay/brain.rs`):
-  * **no claim** at all: this PC writes its own (`epoch + 1`);
-  * **its own** (its `brain_id`, sealed with any key of its ring): go on. Sealed with a retired
-    key (this PC changed the key and stopped before sealing the claim again): sealed again;
-  * **anything else** is another PC: a claim with another id, and also one this PC cannot open
-    (sealed with a newer key it does not have, a key it does not know, or damaged). A claim
-    sealed with a retired key is not "no claim": a removed phone holds that key. This PC
-    **stands down**: it applies, publishes, backs up, collects and deletes nothing, and it does
-    **not change the key**; it only reads the claim each cycle.
+  * **no claim**: this PC writes its own (`epoch + 1`);
+  * a claim that **opens with the brain key**: this PC's own (go on), or another PC's: this PC
+    **stands down**. It applies, publishes, backs up, collects and deletes nothing, and does not
+    change the key; it only reads the claim each cycle;
+  * anything else is **junk**: garbage, or a blob sealed with a library key (current or retired),
+    as a phone could write. It is **ignored**: this PC goes on as the main one, writes its own
+    claim over it, logs it, and Settings shows a quiet note. Junk never makes a PC stand down,
+    so a removed phone cannot block its own key change (§2.4). Older claims (sealed with the
+    library key) are replaced the same way on the first cycle, without a note.
 * Every action that changes the relay needs the claim: applying outboxes, publishing, the key
   change after removing a device (§2.4), the keywrap, backups and their chunk clean-up. The
-  claim is read again right before a backup.
+  claim is read again right before deleting what an old key published and right before a backup.
 * Settings says "Another PC is now the main PC (since …)" with **Make this PC the main again**
-  (`relay/take_over`). Taking over never reads or opens the other claim. The **recovery phrase
-  is the authority**: the phrase key this PC keeps (§2.3) opens `backup/keywrap`; when that ring's
-  current key is one this PC does not have (the other PC changed the key), this PC adopts it
-  (its own keys stay, as retired), then writes its claim sealed with that key. The other PC
-  cannot open it and stands down. Without a phrase on this PC (or a keywrap made with another
-  phrase), the claim is sealed with this PC's own key.
+  (`relay/take_over`). It **needs the phrase key**: a PC without the recovery phrase cannot take
+  over (Settings says so). Taking over never reads the other claim: when `backup/keywrap`
+  (opened with the phrase key) holds a ring whose current key this PC does not have (the other
+  PC changed the key), this PC adopts it first (its own keys stay, as retired); then it writes
+  its claim, and the other PC stands down.
 * A restore (§7.1) asks to take over, so the restored PC becomes the main one on its first cycle.
+* A PC without the phrase key cannot claim or check claims: it goes on as the main one. Two PCs
+  share a relay only after a restore, which needs the phrase, so both have it.
 * Limits: two cycles that start at the same moment can both work once before one of them sees
-  the other's claim. Drive has no compare-and-swap. A device that holds the current or a retired
-  key could write a claim; that only makes a PC stand down, Settings shows it, and taking over
-  fixes it.
+  the other's claim (Drive has no compare-and-swap). Two PCs with **different** phrases (a new
+  phrase made on one, then the other restored from an older keywrap) see each other's claims as
+  junk and both go on; make the phrase on the main PC and restore from that.
 
 ## 2. Keys and crypto
 
@@ -170,8 +175,8 @@ remove the phone on the main PC too. The same cycle then:
   retired key is kept as long as the keyring is (it is small).
 
 **Closing the old key.** Upload times in Drive (`modifiedTime`) are set by the uploader, so they
-prove nothing; the PC does not use them. Closing is counted in cycles instead
-(`state.json` › `closing`, `CLOSE_AFTER_CYCLES` = 2):
+prove nothing; the PC does not use them. Closing needs **both** counted cycles and this PC's own
+clock (`state.json` › `closing`: cycles, when the manifest went, items waiting):
 
 1. The first cycle after the key change deletes the old key's `manifest` and `ready`. A phone
    sends only after it has seen the manifest under its own key with that key's id (#71,
@@ -179,14 +184,19 @@ prove nothing; the PC does not use them. Closing is counted in cycles instead
    with the old key starts a new upload; it keeps its queue (KEY_CHANGED) until its next home
    sync brings `K'`.
 2. That cycle lists the outbox **again, after the deletion**, and reads the old-key folders of
-   the phones that stay. The **next cycle reads them once more**: a phone that listed the relay
-   just before the deletion and uploads just after (and has already deleted its local copy) is
-   read there.
-3. A cycle counts towards closing only when no old-key blob is waiting for a retry (a call that
-   failed for a passing reason, a 5xx, is kept and retried, §4). So a blob waiting for a retry
-   is never deleted unread.
-4. Then the old key is closed (`closed_keys`). From then on, every outbox blob in an old-key
-   folder is **deleted unread**. Only blobs sealed with `K'` apply.
+   the phones that stay. Later cycles read them too, until the key closes: a phone that listed
+   the relay just before the deletion and uploads just after (and has already deleted its local
+   copy) is read.
+3. The key closes once **at least 2 cycles** read its folders with nothing waiting **and at
+   least 5 minutes** have passed since the manifest went (`CLOSE_AFTER_CYCLES`,
+   `CLOSE_MIN_MS`). Both, because cycles can run seconds apart ("Sync now", the end of an
+   episode build or stats export wake the thread).
+4. A blob kept for a retry (a call that failed for a passing reason, a 5xx, §4) holds the key
+   open, so it is never deleted unread. Settings shows "An old sync key is still open: N items
+   … are being retried". The hold lasts **at most 7 days** (`CLOSE_HOLD_MAX_MS`); then the key
+   closes anyway, the log and Settings name how many items from which phones were dropped.
+5. Closed (`closed_keys`): from then on, every outbox blob in an old-key folder is **deleted
+   unread**. Only blobs sealed with `K'` apply.
 
 A restored PC (§7.1) starts with every retired key already closed.
 
@@ -197,8 +207,9 @@ they sent with the old key is read before the key closes.
 **Limits**, by design:
 
 * The removed phone still holds `K`. It can read the backups made before the key change (if it
-  can still reach the Drive). **Until the old key closes** (normally two 2-minute cycles) it
-  could also put blobs in a staying phone's old-key folder, and those would be applied.
+  can still reach the Drive). **Until the old key closes** (normally 5 minutes, at most 7 days
+  while an item waits for a retry) it could also put blobs in a staying phone's old-key folder,
+  and those would be applied.
 * A phone upload that takes longer than a whole cycle and lands after the key closed is deleted
   unread. A phone lists the relay and uploads within seconds, so this needs a phone stuck mid
   upload for minutes, right at a key change.
@@ -400,7 +411,8 @@ phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256;
 "not empty" guard and the move-aside. `a_failed_restore_is_undone_or_finished_and_one_pc_is_main`
 covers the journal and §1.1; `removing_a_phone_rotates_the_key` and
 `a_paused_rotation_waits_for_resume`, `a_retired_key_stays_open_while_a_blob_waits` cover §2.4;
-`only_the_main_pc_changes_the_key_and_the_phrase_takes_over` covers §1.1.
+`a_retry_hold_ends_after_seven_days` too; `only_the_main_pc_changes_the_key_and_the_phrase_takes_over`
+and `junk_claims_never_stop_the_main_pc` cover §1.1.
 
 ## 8. Google sign-in and Drive
 
@@ -459,8 +471,9 @@ covers the journal and §1.1; `removing_a_phone_rotates_the_key` and
 | Restore interrupted (closed, offline, Stop) | Staged files stay in `relay/restore/`; restoring again resumes. Nothing in the data folder changed yet. |
 | Phone lost or stolen | Unpair it: the key rotates (§2.4); it reads nothing new. |
 | A phone removed on a PC that is not the main one | No key change there (Settings says it waits); remove it on the main PC too. |
-| An old-key blob waits for a retry when the key change is being closed | The old key stays open until it is applied; it is never deleted unread. |
-| The main PC changed the key; the other PC does not have it | That PC stands down; "Make this PC the main again" takes the newer key from `backup/keywrap` with the phrase key it keeps, then claims (§1.1). |
+| An old-key blob waits for a retry when the key change is being closed | The old key stays open until it is applied (Settings shows how many wait), at most 7 days; then it closes and Settings names what was dropped. |
+| A phone (even a removed one) writes a fake or garbage `brain` claim | Ignored: the main PC goes on, replaces it, shows a quiet note (§1.1). |
+| The main PC changed the key; the other PC does not have it | That PC stands down; "Make this PC the main again" takes the newer key from `backup/keywrap` with the phrase key it keeps, then claims (§1.1). Without the phrase on that PC it cannot take over. |
 | Newer backups made with a key the phrase's copy lacks | The restore says so before anything is restored (§7.1). |
 | Staying phone not home for a while after a rotation | It sends nothing (the old manifest is gone) and keeps its queue; it gets the new key on its next home sync and sends then. |
 | Restore stopped while moving files (held file, crash) | The journal stays; the relay stays off; Settings offers Finish or Undo (§7.1). |

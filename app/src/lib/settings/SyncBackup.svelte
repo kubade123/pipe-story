@@ -103,6 +103,13 @@
         </p>
       </div>
     {/if}
+    {#each (st.closing ?? []).filter((c) => c.waiting > 0) as c (c.key_id)}
+      <p class="notice" role="status" data-testid="key-closing">{t("ui.relay.closing_waiting", { count: c.waiting, when: when(c.since_ms) })}</p>
+    {/each}
+    {#if st.close_warning}
+      <p class="notice err" role="alert" data-testid="close-warning">{t("ui.relay.close_warning", { count: st.close_warning.dropped, devices: st.close_warning.devices.join(", "), when: when(st.close_warning.at_ms) })}</p>
+    {/if}
+    {#if st.junk_claim_ms}<p class="hint" data-testid="junk-claim">{t("ui.relay.junk_claim", { when: when(st.junk_claim_ms) })}</p>{/if}
     {#if st.keyring_problem}<p class="notice err" role="alert">{t("ui.relay.keyring_problem")}</p>{/if}
     {#if !st.google.configured && st.backend === "gdrive"}
       <p class="notice" role="status">{t("ui.relay.not_set_up")}</p>

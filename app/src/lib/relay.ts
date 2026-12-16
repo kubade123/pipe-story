@@ -31,6 +31,14 @@ export interface RelayStatus {
   phrase_prompted?: boolean;
   /** since when another PC is the main one; this PC does nothing (§1.1) */
   not_main_ms?: number | null;
+  /** retired keys being closed; `waiting`: items kept for a retry that hold it open (§2.4) */
+  closing?: { key_id: string; waiting: number; since_ms: number }[];
+  /** a retired key closed after 7 days with items still failing: what was dropped */
+  close_warning?: { key_id: string; dropped: number; devices: string[]; at_ms: number } | null;
+  /** a claim that does not open with the phrase key was ignored (§1.1) */
+  junk_claim_ms?: number | null;
+  /** this PC has the recovery phrase's key (needed to take over) */
+  has_phrase?: boolean;
   /** a phone was removed; the key changes once this PC is the main one (§2.4) */
   rotate_pending?: boolean;
   /** a restore stopped while moving files: Finish or Undo (§7.1) */
@@ -77,6 +85,10 @@ const fake: RelayStatus = {
   not_main_ms: null,
   restore_unfinished: false,
   keyring_problem: false,
+  closing: [],
+  close_warning: null,
+  junk_claim_ms: null,
+  has_phrase: true,
   google: { account: null, configured: true, client_source: "built_in", own_client_id: null },
 };
 
@@ -281,6 +293,7 @@ export async function relayTakeOver(): Promise<RelayStatus> {
     await invoke("relay_take_over");
     return invoke<RelayStatus>("relay_status");
   }
+  if (!fake.has_phrase) throw new Error("i18n:ui.relay.err.take_over_phrase");
   fake.not_main_ms = null;
   return copy();
 }

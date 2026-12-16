@@ -1489,7 +1489,8 @@
     "offline": "Tidak ada koneksi internet, atau Google tidak menjawab. PipeStory akan mencoba lagi sendiri.",
     "auth": "Sesi masuk Google sudah kedaluwarsa. Hubungkan lagi.",
     "full": "Google Drive-mu penuh. Kosongkan sedikit ruang, lalu sinkron lagi.",
-    "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log."
+    "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log.",
+    "take_over_phrase": "Hanya PC yang punya frasa pemulihanmu yang bisa jadi PC utama. Buat frasa pemulihan di PC ini dulu."
    },
    "conflict": "Sinkron: perubahan dari {device} kalah oleh perubahan yang lebih baru ({what})",
    "clock_ahead": "Sinkron: jam di {device} lebih cepat dari PC ini, jadi perubahannya tidak dipakai ({what}). Periksa tanggal dan jam di {device}.",
@@ -1507,7 +1508,10 @@
    "take_over": "Jadikan PC ini utama lagi",
    "take_over_confirm": "Jadikan PC ini PC utama? PC yang lain akan berhenti menyinkronkan dan mencadangkan.",
    "keyring_problem": "Ada kunci sinkronisasi lama di PC ini yang tidak bisa dibuka (mungkin milik pengguna Windows lain). Kunci itu disimpan apa adanya, dan salinan kunci untuk frasa pemulihanmu tidak diperbarui sampai ini dibereskan.",
-   "rotate_waiting": "Ada HP yang dihapus di PC ini. Kunci sinkron baru berganti setelah PC ini jadi PC utama lagi; untuk memutus HP itu sekarang, hapus juga di PC utama."
+   "rotate_waiting": "Ada HP yang dihapus di PC ini. Kunci sinkron baru berganti setelah PC ini jadi PC utama lagi; untuk memutus HP itu sekarang, hapus juga di PC utama.",
+   "closing_waiting": "Kunci sinkron lama masih terbuka (sejak {when}): {count} item dari HP belum bisa disimpan dan sedang dicoba lagi. Kunci ditutup setelah item itu tersimpan, atau setelah 7 hari.",
+   "close_warning": "Kunci sinkron lama ditutup setelah 7 hari ({when}). {count} item dari {devices} tetap tidak bisa disimpan dan dibuang.",
+   "junk_claim": "Sesuatu yang bukan salah satu PC-mu menulis catatan \"PC utama\" yang tidak sah di Drive-mu ({when}). Catatan itu diabaikan; tidak perlu melakukan apa-apa."
   },
   "reach": {
    "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",

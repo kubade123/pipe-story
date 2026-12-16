@@ -579,11 +579,17 @@ pub fn restore_rollback(
     Ok(())
 }
 
-/// "Make this PC the main again" (RELAY.md §1.1): the next cycle claims the relay.
+/// "Make this PC the main again" (RELAY.md §1.1): the next cycle claims the relay. Only a PC
+/// with the recovery phrase's key can claim.
 #[tauri::command]
-pub fn relay_take_over(state: tauri::State<'_, Relay>) {
-    relay::brain::ask_take_over(&data_home());
+pub fn relay_take_over(state: tauri::State<'_, Relay>) -> Result<(), String> {
+    let home = data_home();
+    if relay::brain::key(&home).is_none() {
+        return Err("i18n:ui.relay.err.take_over_phrase".into());
+    }
+    relay::brain::ask_take_over(&home);
     state.reset();
+    Ok(())
 }
 
 /// After a restore: start the app again on the restored data folder.
