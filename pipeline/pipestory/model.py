@@ -490,10 +490,12 @@ def build_daily_metrics(con, cfg: Config, scrubber: Scrubber, run_id: str, d: da
     mu = music.gold(con, cfg, d)  # 0.15: the day's soundtrack
     if mu:
         metrics["music"] = mu
-    from . import health  # noqa: PLC0415
+    from . import calendar, health  # noqa: PLC0415
 
     if hb := health.gold(con, cfg, d):
         metrics["health"] = hb
+    if cal := calendar.gold(con, cfg, d):
+        metrics["calendar"] = cal
     con.execute("BEGIN")
     con.execute("DELETE FROM gold_daily_metrics WHERE story_date = ?", [d])
     con.execute("INSERT INTO gold_daily_metrics VALUES (?,?,?,?)", [d, json.dumps(metrics), pct, now_utc()])

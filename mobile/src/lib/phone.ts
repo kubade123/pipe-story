@@ -59,6 +59,30 @@ export interface PhoneState {
   day_start?: string;
   /** notes the PC refused (400/413) or whose audio is gone: listed on the Note screen */
   failed_notes?: number;
+  /** the encrypted Google Drive relay (docs/RELAY.md; older apps: absent) */
+  relay?: RelayState;
+}
+
+/** What the phone knows about the relay: the PC's setting (from the LAN sync) and this phone's sign-in. */
+export interface RelayState {
+  /** the PC has the relay on and gave this phone the key */
+  enabled: boolean;
+  backend: "gdrive" | "folder" | null;
+  has_key: boolean;
+  /** the PC's Google account (the phone signs into the same one) */
+  account: string | null;
+  signed_in: boolean;
+  /** how the last sync went: straight to the PC, or through Drive */
+  route: "lan" | "relay" | null;
+  last_utc: string | null;
+  /** the last relay error, one plain line (i18n:phone.err.relay_*) */
+  error: string | null;
+  /** false = the PC has not published anything yet */
+  published: boolean;
+  /** blobs that did not open (tampered or another key), skipped */
+  bad: number;
+  /** to-do ticks, bet sides, ratings and pause changes waiting to go out */
+  queued_edits: number;
 }
 
 export type PauseScope = "both" | "pc" | "phone";
@@ -103,6 +127,9 @@ export const pair = (code: string, deviceName?: string) => call<PhoneState>("pai
 export const scan = () => call<{ code: string }>("scan");
 export const unpair = () => call<PhoneState>("unpair");
 export const syncNow = () => call<{ result: SyncResult; state: PhoneState }>("syncNow");
+/** RELAY.md §8: Google's consent screen once (drive.appdata only), then the relay is used when the PC is away. */
+export const relayConnect = () => call<PhoneState>("relayConnect");
+export const relayDisconnect = () => call<PhoneState>("relayDisconnect");
 export const episodes = (refresh = false) => call<{ episodes: IndexEntry[]; error?: string }>("episodes", { refresh });
 export const episode = (date: string) => call<Episode>("episode", { date });
 /** 0.16.1: the owner's own pictures of a day, and one picture (a data URL; cached on the phone after the first fetch). */
@@ -244,7 +271,8 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
     nudge_title: t("phone.notify.nudge_title"), health_why: t("phone.health.why"), nudge_channel: t("phone.notify.nudge_channel"),
     tile_on: t("phone.qol.native.tile_on"), tile_paused: t("phone.qol.native.tile_paused"), widget_record: t("phone.qol.native.widget_record"), widget_write: t("phone.qol.native.widget_write"),
     fb_saved: t("phone.qol.native.fb_saved"), fb_queued: t("phone.qol.native.fb_queued"), fb_uploaded: t("phone.qol.native.fb_uploaded"),
-    rec_channel: t("phone.qol.native.rec_channel"), rec_title: t("phone.qol.native.rec_title"), rec_text: t("phone.qol.native.rec_text"), rec_stop: t("phone.qol.native.rec_stop") }).catch(() => null);
+    rec_channel: t("phone.qol.native.rec_channel"), rec_title: t("phone.qol.native.rec_title"), rec_text: t("phone.qol.native.rec_text"), rec_stop: t("phone.qol.native.rec_stop"),
+    ready_title: t("phone.notify.ready_title") }).catch(() => null);
   return lang;
 }
 
@@ -338,7 +366,24 @@ const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolea
     ? [{ note_id: "f1", kind: "voice", story_date: "2026-11-29", recorded_utc: "2026-11-29T11:02:00Z", duration_sec: 83, text: "", failed: true, fail_reason: "empty audio" }]
     : [],
   todoPending: 0,
+  relay: previewRelay(),
 };
+
+/** `?paired&relay=<lan|signin|relay|error|folder>` previews the Sync screen's relay states (screenshots). */
+function previewRelay(): RelayState | undefined {
+  const v = typeof location !== "undefined" ? new URLSearchParams(location.search).get("relay") : null;
+  return v ? relayDemo(v) : undefined;
+}
+
+function relayDemo(v: string): RelayState {
+  const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+  return {
+    enabled: true, backend: v === "folder" ? "folder" : "gdrive", has_key: true, account: "owner@example.com",
+    signed_in: v === "relay" || v === "lan", route: v === "signin" || v === "folder" ? "lan" : v === "lan" ? "lan" : "relay",
+    last_utc: v === "relay" ? ago(6) : v === "error" ? ago(140) : null,
+    error: v === "error" ? "i18n:phone.err.relay_sign_in" : null, published: true, bad: 0, queued_edits: v === "error" ? 2 : 0,
+  };
+}
 
 async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const st = () => {
@@ -361,6 +406,12 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
       return st() as T;
     case "scan":
       throw new Error("i18n:phone.err.no_camera");
+    case "relayConnect":
+      mock.relay = { ...(mock.relay ?? relayDemo("signin")), signed_in: true, error: null };
+      return st() as T;
+    case "relayDisconnect":
+      if (mock.relay) mock.relay.signed_in = false;
+      return st() as T;
     case "syncNow":
       mock.last_sync_utc = new Date().toISOString();
       mock.queued_notes = 0;

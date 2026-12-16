@@ -319,8 +319,8 @@ phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256;
 * OAuth 2.0 installed-app flow: the system browser, a loopback redirect
   `http://127.0.0.1:<random port>/`, **PKCE S256**, a random `state`, `access_type=offline`.
   Scopes are **incremental**: `include_granted_scopes=true`, and the app asks only for what a
-  feature needs (`drive.appdata` now; `calendar.readonly` when the calendar ships, with the same
-  sign-in). `openid email` is asked once to show the account.
+  feature needs (`drive.appdata` for the relay; `calendar.readonly` when
+  [Calendar](CALENDAR.md) is turned on, with the same sign-in). `openid email` is asked once to show the account.
 * Client id/secret: build-time env `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`
   (`option_env!`; empty = missing; CI builds without them), or the owner's own in Settings ›
   Sync & backup › Advanced (used first). Neither: "Google sign-in isn't set up in this build".

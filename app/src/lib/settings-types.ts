@@ -78,6 +78,7 @@ export interface SettingsValues {
   music?: MusicValues;
   /** sleep and steps from the phone's Health Connect */
   health?: { phone: boolean };
+  calendar?: { on: boolean; calendars: string[]; location: boolean };
   /** weekly boss fight */
   boss?: { enabled: boolean };
   /** moments of the day: on/off and the apps never to make a moment from */

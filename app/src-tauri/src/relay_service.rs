@@ -258,6 +258,65 @@ pub async fn google_disconnect(app: tauri::AppHandle) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Fetch the calendar before a build or on "Sync now" (nothing when it is off). A
+/// failure never stops the build: Settings shows it.
+pub fn sync_calendar() {
+    let home = data_home();
+    let client = google::client(&home, BUILT_IN);
+    let ep = google::Endpoints::default();
+    let _ = sync::calendar::sync(&home, client, ep, sync::calendar::API);
+}
+
+#[tauri::command]
+pub fn calendar_status() -> Value {
+    sync::calendar::status(&data_home())
+}
+
+#[tauri::command]
+pub async fn calendar_sync() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        sync_calendar();
+        calendar_status()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Adds `calendar.readonly` to the Google sign-in (asked only when Calendar is turned on).
+#[tauri::command]
+pub async fn calendar_connect() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| -> Result<Value, String> {
+        let home = data_home();
+        let client = google::client(&home, BUILT_IN).ok_or_else(|| {
+            "Google sign-in isn't set up in this build. Add your own client under Sync & backup › Advanced."
+                .to_string()
+        })?;
+        let open = |url: &str| crate::open::open_target("url".into(), url.to_string());
+        google::connect(
+            &home,
+            &client,
+            &[sync::calendar::SCOPE_CALENDAR],
+            &google::Endpoints::default(),
+            &open,
+            google::SIGN_IN_TIMEOUT,
+        )?;
+        sync_calendar();
+        Ok(calendar_status())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn calendar_disconnect() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        sync::calendar::disconnect(&data_home(), &google::Endpoints::default());
+        calendar_status()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Settings › Advanced: the owner's own OAuth client (an empty id goes back to the built-in one).
 #[tauri::command]
 pub fn google_set_client(

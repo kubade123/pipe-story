@@ -10,3 +10,6 @@ collector/target/
 # self-test reports (tools/story-eval, tools/selftest.sh): local only
 selftest-report/
 mobile/pc-sync/target/
+
+# relay test vector generator
+tools/relay-vector/target/

@@ -63,6 +63,7 @@ pub fn check_once(app: Option<&AppHandle>) -> Value {
     if !home.join("pipestory.toml").exists() {
         return json!({"action": "not_setup", "next_check_sec": 600});
     }
+    crate::relay_service::sync_calendar();
     let _guard = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let args = vec!["morning".to_string(), "--json".to_string()];
     let ans = match cli_capture(&args, None) {

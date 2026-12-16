@@ -118,6 +118,13 @@ SCHEMA = [
         steps INTEGER, source_file VARCHAR, ingested_at TIMESTAMP)""",
     """CREATE TABLE IF NOT EXISTS silver_health (
         story_date DATE, kind VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP, value INTEGER)""",
+    # Google Calendar (calendar.py), off unless [calendar] on; attendees are only a number
+    """CREATE TABLE IF NOT EXISTS bronze_calendar_events (
+        story_date DATE, event_id VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP, all_day BOOLEAN, title VARCHAR,
+        location VARCHAR, attendees INTEGER, type VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_calendar_events (
+        story_date DATE, start_utc TIMESTAMP, end_utc TIMESTAMP, all_day BOOLEAN, title VARCHAR, location VARCHAR,
+        attendees INTEGER, kind VARCHAR)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
@@ -145,6 +152,8 @@ PARTITIONED = [
     "silver_music_tracks",
     "bronze_health",
     "silver_health",
+    "bronze_calendar_events",
+    "silver_calendar_events",
 ]
 
 

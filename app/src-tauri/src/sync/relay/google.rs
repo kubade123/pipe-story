@@ -1,7 +1,7 @@
 //! Google sign-in for the desktop (docs/RELAY.md §8, docs/GOOGLE_SETUP.md): the OAuth 2.0
 //! installed-app flow with the system browser, a loopback redirect on 127.0.0.1 and PKCE
 //! (S256). Scopes are incremental (`include_granted_scopes`): the relay asks for
-//! `drive.appdata` only; the calendar will add its scope to the same sign-in later.
+//! `drive.appdata` only; Calendar (`sync/calendar.rs`) adds its scope to the same sign-in.
 //!
 //! The refresh token is kept in `<data folder>/google/account.json`, wrapped like the
 //! relay key (DPAPI on Windows, `protect.rs`). Nothing here logs a token.
@@ -297,7 +297,8 @@ pub fn connect(
     let state = super::crypto::hex(&random_bytes::<16>());
     let mut all: Vec<&str> = SCOPE_ID.to_vec();
     all.extend_from_slice(scopes);
-    let url = format!(
+    let before = account(home);
+    let mut url = format!(
         "{}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&state={}&access_type=offline&prompt=consent&include_granted_scopes=true",
         ep.auth,
         url_encode(&client.id),
@@ -306,6 +307,10 @@ pub fn connect(
         challenge,
         state
     );
+    let email = before.as_ref().and_then(|a| a["email"].as_str());
+    if let Some(e) = email {
+        url.push_str(&format!("&login_hint={}", url_encode(e)));
+    }
     open(&url)?;
     let code = wait_for_code(&listener, &state, Instant::now() + timeout)?;
     let mut form = vec![
@@ -335,11 +340,20 @@ pub fn connect(
         .map(str::to_string)
         .collect();
     if scopes.iter().any(|s| !granted.iter().any(|g| g == s)) {
-        return Err("Google did not allow access to PipeStory's private app folder. Connect again and tick the box for it.".into());
+        return Err("Google did not allow that access. Connect again and tick every box.".into());
+    }
+    // one sign-in for every feature: another account would move Sync & backup with it
+    let now_email = tok["id_token"].as_str().and_then(email_of);
+    if let (Some(old), Some(new)) = (email, now_email.as_deref()) {
+        if old != new {
+            return Err(format!(
+                "PipeStory is already connected as {old}. Use that account, or disconnect it first."
+            ));
+        }
     }
     let doc = json!({
         "v": 1,
-        "email": tok["id_token"].as_str().and_then(email_of),
+        "email": now_email,
         "scopes": granted,
         "connected_ms": now_ms(),
         "client": client.source,
@@ -348,6 +362,17 @@ pub fn connect(
     protect::write_private(&account_path(home), doc.to_string().as_bytes())
         .map_err(|e| format!("cannot save the sign-in: {e}"))?;
     account(home).ok_or_else(|| "cannot read the sign-in back".into())
+}
+
+/// Stop using a granted scope (Google cannot take back just one).
+pub fn drop_scope(home: &Path, scope: &str) {
+    let Some(mut v) = read_json(&account_path(home)) else {
+        return;
+    };
+    if let Some(s) = v["scopes"].as_array_mut() {
+        s.retain(|x| x.as_str() != Some(scope));
+        let _ = protect::write_private(&account_path(home), v.to_string().as_bytes());
+    }
 }
 
 /// Revoke at Google (best effort) and forget the sign-in here.
@@ -430,11 +455,17 @@ pub fn tests_query(query: &str, key: &str) -> Option<String> {
     query_param(query, key)
 }
 
+/// For other modules' tests: a stored sign-in with these scopes.
+#[cfg(test)]
+pub fn tests_store_account(home: &Path, refresh: &str, scopes: &[&str]) {
+    let doc = json!({"v": 1, "email": "t@example.com", "scopes": scopes, "refresh": protect::protect(refresh.as_bytes()).unwrap()});
+    protect::write_private(&account_path(home), doc.to_string().as_bytes()).unwrap();
+}
+
 /// For other modules' tests: a stored sign-in with this refresh token.
 #[cfg(test)]
 pub fn tests_store_refresh(home: &Path, refresh: &str) {
-    let doc = json!({"v": 1, "email": "t@example.com", "scopes": [SCOPE_DRIVE_APPDATA], "refresh": protect::protect(refresh.as_bytes()).unwrap()});
-    protect::write_private(&account_path(home), doc.to_string().as_bytes()).unwrap();
+    tests_store_account(home, refresh, &[SCOPE_DRIVE_APPDATA]);
 }
 
 #[cfg(test)]

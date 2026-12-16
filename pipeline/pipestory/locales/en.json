@@ -2551,6 +2551,21 @@
    "phone": "Use sleep and steps in my story",
    "phone_hint": "Off by default. Also turn it on in the phone app's Settings. The storyteller (a cloud AI too, if you chose one) sees bedtime, wake time and step counts. Posters, memes and reels never show them."
   },
+  "calendar": {
+   "legend": "Google Calendar",
+   "collected": "Collected, only when on: each event's start, end, title and number of people, from the calendars you pick (read-only). Never names, emails, descriptions, meeting links or declined events; private events only as time.",
+   "on": "Use my calendar in my story",
+   "on_hint": "Off by default. The storyteller (a cloud AI too, if you chose one) sees the times and titles. Posters, memes and reels never show them.",
+   "connect": "Connect Google Calendar",
+   "connected_as": "Connected as {email}",
+   "sync_now": "Sync now",
+   "disconnect": "Disconnect",
+   "disconnect_confirm": "Turn Calendar off and delete what was fetched? If Sync & backup uses the same Google sign-in, that sign-in stays.",
+   "last_sync": "Last synced: {when}",
+   "which": "Calendars",
+   "location": "Include event places",
+   "location_hint": "Off by default."
+  },
   "recovery": {
    "title": "Recovery phrase",
    "intro": "These 24 words are the only way to open your backup if this PC breaks or you set up a new one. Write them down on paper, in order, and keep them somewhere safe. They are shown only now.",
@@ -2650,7 +2665,8 @@
    "title": "Episode {n} is ready",
    "channel": "New episodes",
    "nudge_title": "Your story for today is ready",
-   "nudge_channel": "Daily reminder"
+   "nudge_channel": "Daily reminder",
+   "ready_title": "Episode {day} is ready: {title}"
   },
   "ago": {
    "now": "just now",
@@ -2802,7 +2818,32 @@
    "sent": "Sent {sessions} app sessions and {notes} notes; {episodes} episodes updated.",
    "oldest": "Oldest note saved {ago}",
    "send_now": "Send now",
-   "hint": "The phone syncs by itself about every 30 minutes when it is on Wi-Fi and the battery is not low. Nothing is lost while the PC is off: it waits here."
+   "hint": "The phone syncs by itself about every 30 minutes when it is on Wi-Fi and the battery is not low. Nothing is lost while the PC is off: it waits here.",
+   "route": "Route",
+   "route_lan": "Home Wi-Fi (straight to the PC)",
+   "route_relay": "Google Drive (away from home)",
+   "changes": {
+    "one": "{count} change",
+    "other": "{count} changes"
+   },
+   "hint_relay": "With Google Drive connected, it also syncs about every 15 minutes on any network, and the PC is used directly when you are home. Everything is encrypted before it leaves this phone.",
+   "relay": {
+    "title": "Away from home",
+    "connect_hint": "Your PC syncs through your own Google Drive. Connect the same Google account here to sync from any network.",
+    "account": "Google account: {account}",
+    "connect": "Connect Google Drive",
+    "connecting": "Connecting…",
+    "connected": "Connected to Google Drive",
+    "disconnect": "Stop using Drive on this phone",
+    "folder": "Your PC's relay uses a folder, which this phone cannot reach. Choose Google Drive on the PC to sync from anywhere.",
+    "not_published": "Your PC has not put anything in Drive yet. It does after its next sync.",
+    "bad": {
+     "one": "{count} item could not be read (it was skipped).",
+     "other": "{count} items could not be read (they were skipped)."
+    },
+    "notify_hint": "Turn on notifications to hear when a new episode is ready.",
+    "notify_on": "Turn on"
+   }
   },
   "err": {
    "not_code": "This is not a PipeStory pairing code.",
@@ -2829,7 +2870,15 @@
    "empty_note": "The note is empty.",
    "no_camera": "The camera is only available in the Android app.",
    "stats_missing": "Those stats are not on this phone yet. Sync first.",
-   "storage_full": "Phone storage is full. Free some space, then try again."
+   "storage_full": "Phone storage is full. Free some space, then try again.",
+   "relay_offline": "No internet connection. Everything waits on this phone.",
+   "relay_sign_in": "Google sign-in expired: connect Google Drive again.",
+   "relay_full": "Google Drive is full. Free some space in Drive; nothing is lost.",
+   "relay_not_google": "Your PC's relay is not Google Drive.",
+   "relay_key_changed": "The relay key changed on the PC. Sync once on home Wi-Fi (or pair again) to get the new one. Nothing waiting on this phone is lost.",
+   "relay_failed": "Sync through Google Drive failed: {error}",
+   "relay_not_set": "Turn on Sync & backup on your PC first, then sync once on home Wi-Fi.",
+   "relay_cancelled": "Google sign-in was cancelled."
   },
   "library_hint": "Episodes you starred on your PC (the episode or one of its acts).",
   "drawer": {
