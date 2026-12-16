@@ -96,6 +96,7 @@ class Config:
     screenshots: dict = field(default_factory=dict)
     modes: dict = field(default_factory=dict)  # M7: [modes] show_balance, learning_domains
     music: dict = field(default_factory=dict)  # 0.15 [music]: pc, phone, counts, show, always/never_channels (music.py)
+    health: dict = field(default_factory=dict)  # [health] phone: sleep and steps (health.py)
     boss: dict = field(default_factory=dict)  # [boss] enabled (boss.py)
     moments: dict = field(default_factory=dict)  # [moments] enabled, never_apps (moments.py)
     quicknote: dict = field(default_factory=dict)  # 0.24 [quicknote] enabled, hotkey (the global quick-note shortcut)

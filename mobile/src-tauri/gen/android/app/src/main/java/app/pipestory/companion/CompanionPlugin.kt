@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.ActivityResult
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -33,6 +35,8 @@ import java.util.concurrent.Executors
     Permission(strings = ["android.permission.POST_NOTIFICATIONS"], alias = "notifications"),
     // Android 17+: talking to a PC on the home network needs the local network permission
     Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = "localNetwork"),
+    // Health Connect on Android 14+ (read only; older Android asks through Health Connect's own screen)
+    Permission(strings = ["android.permission.health.READ_SLEEP", "android.permission.health.READ_STEPS", "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"], alias = "health"),
   ]
 )
 class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
@@ -120,6 +124,15 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       .put("music_access", MediaListener.hasAccess(activity))
       .put("pc_music", store.pcMusic ?: JSONObject.NULL)
       .put("queued_songs", store.queuedEvents("media"))
+      .apply {
+        val status = HealthReader.status(activity)
+        val granted = if (store.health && status == "available") HealthReader.granted(activity) else emptySet()
+        put("health_status", status)
+        put("health", store.health)
+        put("health_access", HealthReader.SLEEP in granted || HealthReader.STEPS in granted)
+        put("health_background", HealthReader.BACKGROUND in granted)
+        put("pc_health", store.pcHealth ?: JSONObject.NULL)
+      }
       .put("last_sync_utc", if (store.lastSyncMs > 0) Sync.isoUtc(store.lastSyncMs) else JSONObject.NULL)
       .put("last_error", store.lastError ?: JSONObject.NULL)
       .put("recording", Recording.recording)
@@ -398,6 +411,53 @@ class CompanionPlugin(private val activity: Activity) : Plugin(activity) {
       store.queued("media").forEach { it.delete() }
     }
     state()
+  }
+
+  /** Sleep and steps: `{on}`. On asks for the read permissions; off drops what was not sent. */
+  @Command
+  fun setHealth(invoke: Invoke) {
+    val on = invoke.getArgs().optBoolean("on", false) && HealthReader.status(activity) == "available"
+    store.health = on
+    if (on) return askHealth(invoke)
+    work(invoke) {
+      store.queued("health").forEach { it.delete() }
+      store.healthSent = emptyMap()
+      state()
+    }
+  }
+
+  @Command
+  fun askHealth(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT >= 34) return requestPermissionForAlias("health", invoke, "healthAnswered")
+    activity.runOnUiThread {
+      try {
+        val intent = PermissionController.createRequestPermissionResultContract()
+          .createIntent(activity, setOf(HealthReader.SLEEP, HealthReader.STEPS, HealthReader.BACKGROUND))
+        startActivityForResult(invoke, intent, "healthResult")
+      } catch (e: Exception) {
+        work(invoke, local) { state() }
+      }
+    }
+  }
+
+  // whatever was answered, the state says what is granted now
+  @PermissionCallback
+  fun healthAnswered(invoke: Invoke) = work(invoke, local) { state() }
+
+  @ActivityCallback
+  fun healthResult(invoke: Invoke, result: ActivityResult) = work(invoke, local) { state() }
+
+  /** Health Connect's own settings, for when Android no longer shows the question. */
+  @Command
+  fun openHealthSettings(invoke: Invoke) {
+    activity.runOnUiThread {
+      try {
+        activity.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+      } catch (e: Exception) {
+        activity.startActivity(Intent(Settings.ACTION_SETTINGS))
+      }
+      invoke.resolve(JSObject().put("opened", true))
+    }
   }
 
   /** 0.17 `{on, time}`: the daily reminder. */

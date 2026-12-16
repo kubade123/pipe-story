@@ -95,7 +95,8 @@ def owner_style(home: Path | None, cfg: Config, voice: str, lang: str) -> dict |
 
 
 def system_prompt(
-    voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None, music: bool = False
+    voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None, music: bool = False,
+    health: bool = False
 ) -> tuple[str, str]:
     """base rules + the voice (a built-in voice file, or the owner's soul in a
     delimited block) + the story language's rules (from its translation file) + that
@@ -126,6 +127,10 @@ def system_prompt(
         mtext, mv = _prompt_file("music")
         parts.append(mtext)
         lv += f"+{mv}"
+    if health:  # only when INPUT has sleep or steps ([health] phone = true)
+        htext, hv = _prompt_file("health")
+        parts.append(htext)
+        lv += f"+{hv}"
     return "\n\n".join(parts), f"{bv}+{vv}+{lv}"
 
 
@@ -397,6 +402,12 @@ def build_input(
     soundtrack = music.for_input(m, cfg)  # None unless [music] show = "story"
     if soundtrack:
         extra["soundtrack"] = soundtrack
+    from .. import health as healthmod  # noqa: PLC0415
+
+    # a part gets only what happened inside its own window
+    hb = healthmod.gold(con, cfg, d, window) if window else m.get("health") if healthmod.settings(cfg)["phone"] else None
+    if h := healthmod.for_input(hb):
+        extra["health"] = h
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
@@ -606,7 +617,7 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     scrubber = Scrubber(cfg.internal_hostnames)
     st = owner_style(paths.home, cfg, voice, inp.get("language") or "en") if inp.get("style") else None
     system, prompt_version = system_prompt(
-        voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st, music=bool(inp.get("soundtrack"))
+        voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st, music=bool(inp.get("soundtrack")), health=bool(inp.get("health"))
     )
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)

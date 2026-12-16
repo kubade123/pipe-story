@@ -42,6 +42,7 @@ UI (`setStrings`).
 | App icons (0.10) | `PackageManager.getApplicationIcon` of each app seen in usage, drawn as a 96 px PNG | `{package, label, sha256, png_b64}` once per package; again only when the icon changed (another SHA-256, compared at most once a day) | anything but the paired PC; the PC never sends them on |
 | Voice notes | `MediaRecorder` (AAC/m4a mono 32 kbps), only while you hold "Record" | metadata + audio bytes | background audio, wake word |
 | Songs (0.11, only with Settings › Music on) | Android's media sessions (`MediaSessionManager` through a `NotificationListenerService` the user allows) | `{id, package, label, title, artist, album, start_ms, end_ms}` per play while it was playing, ≥ 30 s | notification content, messages, audio |
+| Sleep and steps (off by default; Settings › Sleep and steps) | Health Connect `SleepSessionRecord` and `StepsRecord`, read only; steps aggregated per hour by Health Connect (two sources counting one walk count once) | sleep `{id, start_ms, end_ms}` per session, steps `{id, start_ms, end_ms, count}` per hour; the last 3 days are re-read and only new or changed records are sent | any other record type (heart rate, weight, location, exercise routes…), sleep stages, writing to Health Connect |
 | Device | generated once | `device_id = "android-" + 16 hex`, a name you can change ("Pixel 8") | IMEI, phone number, accounts |
 
 Sessions shorter than 5 s, the launcher, System UI and PipeStory itself are dropped on the
@@ -59,6 +60,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `GET /v1/status` | → `{pc_name, server_time_utc, device_name, last_upload_utc, music}` (`music`, 0.15: the PC's `[music] phone`) |
 | `POST /v1/usage` | `{batch_id, events:[{id, package, label, start_ms, end_ms}]}` (≤ 5000 events) → `{accepted, duplicates}` |
 | `POST /v1/media` (0.11 phone / 0.15 PC) | `{batch_id, tracks:[{id, package, label, title, artist?, album?, start_ms, end_ms}]}` (≤ 2000) → `{accepted, rejected, duplicates, music}`. Stored in `inbox/android/<device_id>/media-YYYY-MM-DD.jsonl` only when `[music] phone = true` on the PC; otherwise `{accepted: 0, music: false}` and the phone drops its songs. A PC before 0.15 answers 404: the phone drops the songs and syncs the rest as before; a phone before 0.11 never calls it. |
+| `POST /v1/health` | `{batch_id, sleep:[{id, start_ms, end_ms}] (≤ 200), steps:[{id, start_ms, end_ms, count}] (≤ 2000)}` → `{accepted, rejected, duplicates, health}`. Stored in `inbox/android/<device_id>/health-YYYY-MM-DD.jsonl` (UTC date of the start; `type: sleep\|steps`) only when `[health] phone = true` on the PC; otherwise `{accepted: 0, health: false}` and the phone drops its queue and sends the last 3 days again once it is on. A PC without this call answers 404: the files stay queued and are dropped after 14 days. An id is sent again when its value changes; the pipeline keeps the latest. |
 | `GET /v1/pause` (0.12 phone / 0.16 PC) | → `{v, pc:{paused, forever, until_ms}, phone:{paused, forever, until_ms, from_ms, updated_ms}, server_time_ms}`. The phone asks on app open and every sync and takes the phone side over when `updated_ms` is newer than the last one it applied (a resume is a newer `paused: false`). |
 | `POST /v1/pause` (0.12 phone / 0.16 PC) | `{scope: both\|pc\|phone, action: pause\|resume, until_ms? (null = until resumed), at_ms}` → the same state. Every change is logged in `pause_log.jsonl`; the pipeline drops Chrome visits and phone usage/songs inside paused windows. A PC before 0.16 answers 404: only the phone pauses. A phone before 0.12 never calls it; its usage from a phone pause is dropped on the PC. |
 | `POST /v1/notes` | `{note_id, kind, story_date, recorded_utc, text?, duration_sec?, audio_b64?, audio_mime?, language?}` (≤ 12 MB) → `{stored}`. `kind: "photo"` (Share menu): `{image_b64, image_mime: image/jpeg\|png\|gif, caption?}` (≤ 8 MB, already scaled and stripped of metadata on the phone) is dropped as `media/<day>/phone-photos/phone-<recorded>-<hex>.<ext>` + `.json`; `pipestory notes process` adds it to the day's own pictures and renames the JSON `.done`. An older PC answers 400 and the picture waits in the phone's queue. |
@@ -80,6 +82,7 @@ pipeline stays the single writer):
 ```
 inbox/android/<device_id>/usage-YYYY-MM-DD.jsonl   one event per line (UTC date of start)
 inbox/android/<device_id>/media-YYYY-MM-DD.jsonl   0.15: one song per line, only with [music] phone = true
+inbox/android/<device_id>/health-YYYY-MM-DD.jsonl  one sleep session or step hour per line, only with [health] phone = true
 media/<story_date>/note-<recorded>-<hex>.json       the note (docs/NOTES_FORMAT.md v1), written last via .tmp
 media/<story_date>/note-<recorded>-<hex>.m4a        voice audio (if any), written first
 icons/phone/<package>.png  icons/phone/index.json    phone app icons (0.14), shown next to phone apps in the app's lists
@@ -177,11 +180,14 @@ Every pairing, failed secret, unpair and rejected connection is a line in `logs/
 | Camera | when you press Scan | "Only to read the pairing QR code." |
 | Notifications (Android 13+, optional) | Settings | "Only to say when a new episode is ready." |
 | Notification access (special access, 0.11, only with Music on) | Settings › Music, opens the system page | "Android only lets an app see what is playing if it has notification access. PipeStory uses it for the playing song only: it never reads, keeps or sends your notifications or messages." |
+| Health Connect `READ_SLEEP`, `READ_STEPS`, `READ_HEALTH_DATA_IN_BACKGROUND` (only with Sleep and steps on) | Settings › Sleep and steps | "PipeStory reads only sleep times and steps, never anything else in Health Connect, and only reads." Background reading is for the 30-minute sync; without it they are read when the app is opened. Without Health Connect (not installed, or too old) Settings shows a note instead of the switch. |
 | Local network (Android 17+, `ACCESS_LOCAL_NETWORK`) | when you pair | "To reach your PC on your home network." |
 | Internet / network state | install time (normal) | local network sync; the update check (one public file from GitHub) |
 | Install unknown apps (`REQUEST_INSTALL_PACKAGES`, special access) | the first time you install an update, opens the system page | "PipeStory is not from the Play Store, so Android asks once before it installs an update. You still confirm every update." |
 
 No location, contacts, SMS, call log, photos or storage permissions.
+
+Sleep and steps follow the phone pause: nothing is read while paused, and a sleep session or step hour that touches a paused window is never sent (and is dropped again on the PC). They are health data: the story may mention them (the storyteller, a cloud AI too if chosen, sees bedtime, wake time and step counts), posters, memes and reels never do. The `health-*.jsonl` files follow the same raw retention as the other phone files.
 
 Updates (0.9, docs/RELEASING.md): the app reads `android-latest.json` of its channel from
 PipeStory's GitHub releases when it opens (at most every 6 h) and once a day in WorkManager
@@ -206,6 +212,7 @@ local feed, `res/xml/network_security_config.xml`).
   did while the PC was away, and an evening phone binge (≥ 30 min) can be the spiral when
   the PC has none. The narrator input gets `day.phone_*`.
 
+- Sleep and steps (`pipestory/health.py`, only with `[health] phone = true`): `inbox/android/*/health-*.jsonl` → `bronze_health` → `silver_health` → `gold_daily_metrics.health` (bedtime, wake time, duration, total steps, the busiest hour) → narrator `INPUT.health` ([DATA_MODEL.md](DATA_MODEL.md)).
 - Music (0.15, `pipestory/music.py`): `inbox/android/*/media-*.jsonl` is read only with
   `[music] phone = true`; the phone's songs join the PC's in `bronze_media_plays` with
   `source = "android_media"` and are shown with "phone" in the soundtrack.

@@ -2484,6 +2484,12 @@
    "tall": "Story 9:16",
    "wide": "Lebar 16:9",
    "loading": "Memuat…"
+  },
+  "health_data": {
+   "legend": "Tidur dan langkah",
+   "collected": "Dikumpulkan, hanya kalau nyala di sini dan di ponsel: jam mulai dan selesai tidur, serta langkah per jam, dari Health Connect di ponselmu. Tidak pernah detak jantung atau data kesehatan lain.",
+   "phone": "Pakai tidur dan langkah di ceritaku",
+   "phone_hint": "Mati secara bawaan. Nyalakan juga di Pengaturan aplikasi ponsel. Pencerita (termasuk AI cloud, kalau kamu memilihnya) melihat jam tidur, jam bangun, dan jumlah langkah. Poster, meme, dan reel tidak pernah menampilkannya."
   }
  },
  "souls": {
@@ -2621,7 +2627,8 @@
    "sec_notify": "Notifikasi dan jalan pintas",
    "sec_updates": "Pembaruan aplikasi",
    "sec_about": "Tentang dan privasi",
-   "moments_collected": "Momen: dipilih di PC dari yang sudah terkumpul, tidak pernah dari app kesehatan, keuangan, chat pribadi, atau app yang kamu kecualikan."
+   "moments_collected": "Momen: dipilih di PC dari yang sudah terkumpul, tidak pernah dari app kesehatan, keuangan, chat pribadi, atau app yang kamu kecualikan.",
+   "health_collected": "Kalau Tidur dan langkah nyala: jam mulai dan selesai tidur, serta langkah per jam, dari Health Connect."
   },
   "reach": {
    "title": "HP tidak bisa menjangkau PC-mu.",
@@ -2795,6 +2802,17 @@
     "rec_text": "Ketuk untuk buka. Hentikan untuk simpan di HP.",
     "rec_stop": "Hentikan"
    }
+  },
+  "health": {
+   "title": "Tidur dan langkah (Health Connect)",
+   "hint": "Mati secara bawaan. Ceritamu bisa menyebut jam tidur, jam bangun, dan seberapa banyak kamu berjalan.",
+   "why": "PipeStory hanya membaca jam tidur dan langkah, tidak pernah data lain di Health Connect, dan hanya membaca. Datanya dikirim ke PC yang dipasangkan; pencerita yang kamu pilih di sana melihatnya.",
+   "access": "Akses:",
+   "allow": "Izinkan tidur dan langkah",
+   "open": "Buka Health Connect",
+   "foreground_only": "Baca di latar belakang tidak diizinkan, jadi datanya dikirim saat kamu membuka PipeStory.",
+   "absent": "Health Connect belum terpasang atau perlu diperbarui di ponsel ini, jadi tidur dan langkah tidak tersedia.",
+   "pc_off": "Tidur dan langkah mati di PC-mu. Nyalakan di sana: Pengaturan › Pendamping ponsel."
   }
  },
  "tray": {

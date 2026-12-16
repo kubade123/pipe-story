@@ -66,7 +66,9 @@ class Store(context: Context) {
       // another PC (or this one again): ask it which app icons it has before sending any
       .remove("icons_sent").remove("icons_checked").remove("icons_listed")
       // 0.16: what the PC says about pause is asked again
-      .remove("pc_pause").remove("pc_pause_ok").remove("pause_seen_ms").apply()
+      .remove("pc_pause").remove("pc_pause_ok").remove("pause_seen_ms")
+      // another PC has none of the sleep and steps yet
+      .remove("health_sent").remove("pc_health").apply()
     TokenBox.write(prefs, token)
   }
 
@@ -149,6 +151,24 @@ class Store(context: Context) {
   var pcMusic: Boolean?
     get() = if (prefs.contains("pc_music")) prefs.getBoolean("pc_music", false) else null
     set(v) = prefs.edit().apply { if (v == null) remove("pc_music") else putBoolean("pc_music", v) }.apply()
+
+  /** Sleep and steps from Health Connect (off by default). */
+  var health: Boolean
+    get() = prefs.getBoolean("health", false)
+    set(v) = prefs.edit().putBoolean("health", v).apply()
+
+  /** The PC's answer about them: true, false (off on the PC), null (not asked yet / older PC). */
+  var pcHealth: Boolean?
+    get() = if (prefs.contains("pc_health")) prefs.getBoolean("pc_health", false) else null
+    set(v) = prefs.edit().apply { if (v == null) remove("pc_health") else putBoolean("pc_health", v) }.apply()
+
+  /** id -> value of what was queued, so only new and changed records go again (HealthRules). */
+  var healthSent: Map<String, String>
+    get() = runCatching {
+      val o = JSONObject(prefs.getString("health_sent", null) ?: "{}")
+      o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+    set(v) = prefs.edit().putString("health_sent", JSONObject(v).toString()).apply()
 
   var usageReadMs: Long
     get() = prefs.getLong("usage_read_ms", System.currentTimeMillis())

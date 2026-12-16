@@ -45,6 +45,10 @@ pub const CALLS: &[&str] = &[
     "setDeviceName",
     // 0.13 music
     "setMusic",
+    // sleep and steps (Health Connect)
+    "setHealth",
+    "askHealth",
+    "openHealthSettings",
     // 0.17 daily reminder
     "setNudge",
     "takeOpen",
