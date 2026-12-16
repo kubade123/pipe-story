@@ -100,6 +100,9 @@ dependencies {
     // companion: background sync, QR scanning
     implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // RELAY.md: XChaCha20-Poly1305 + HKDF (Tink), Google sign-in for drive.appdata (no client id in the app)
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
+    implementation("com.google.android.gms:play-services-auth:21.5.1")
     // sleep and steps (off by default): Health Connect, read only
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

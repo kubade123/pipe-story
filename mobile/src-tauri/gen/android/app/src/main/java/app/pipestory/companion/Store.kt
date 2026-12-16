@@ -24,6 +24,8 @@ class Store(context: Context) {
   val statsDir = File(app.filesDir, "stats").apply { mkdirs() }
   /** 0.24 the last to-do list from the PC (Todos). */
   val todosDir = File(app.filesDir, "todos").apply { mkdirs() }
+  /** The relay's own state (Relay.kt: what was read from Drive); the key itself is in prefs, Keystore-wrapped. */
+  val relayDir = File(app.filesDir, "relay").apply { mkdirs() }
 
   /** `android-` + 16 hex, made once; never IMEI, phone number or accounts. */
   val deviceId: String
@@ -56,6 +58,8 @@ class Store(context: Context) {
   val pcName: String? get() = prefs.getString("pc_name", null)
 
   fun savePairing(host: String, port: Int, pin: String, token: String, pcName: String, pcId: String) {
+    // another PC: the old one's relay key and Google sign-in must not carry this phone's data to its Drive
+    if (Relay.otherPc(prefs.getString("pc_id", null), prefs.getString("relay.pc_id", null), pcId)) Relay.forget(this)
     prefs.edit()
       .putString("host", host).putInt("port", port).putString("pin", pin.uppercase())
       .putString("pc_name", pcName).putString("pc_id", pcId)
@@ -76,6 +80,7 @@ class Store(context: Context) {
     prefs.edit().remove("host").remove("hosts").remove("port").remove("pin").remove("token").remove(TokenBox.KEY).remove("pc_name").remove("pc_id")
       .remove("last_error").apply()
     TokenBox.forget()
+    Relay.forget(this) // the relay key came through this pairing
     StatsSync.clear(this) // another PC would have other numbers
   }
 
