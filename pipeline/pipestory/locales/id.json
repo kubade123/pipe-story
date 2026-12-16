@@ -1506,7 +1506,8 @@
    "not_main": "PC lain sekarang jadi PC utama (sejak {when}). PC ini tidak menyinkronkan atau mencadangkan, supaya kedua PC tidak saling membatalkan pekerjaan.",
    "take_over": "Jadikan PC ini utama lagi",
    "take_over_confirm": "Jadikan PC ini PC utama? PC yang lain akan berhenti menyinkronkan dan mencadangkan.",
-   "keyring_problem": "Ada kunci sinkronisasi lama di PC ini yang tidak bisa dibuka (mungkin milik pengguna Windows lain). Kunci itu disimpan apa adanya, dan salinan kunci untuk frasa pemulihanmu tidak diperbarui sampai ini dibereskan."
+   "keyring_problem": "Ada kunci sinkronisasi lama di PC ini yang tidak bisa dibuka (mungkin milik pengguna Windows lain). Kunci itu disimpan apa adanya, dan salinan kunci untuk frasa pemulihanmu tidak diperbarui sampai ini dibereskan.",
+   "rotate_waiting": "Ada HP yang dihapus di PC ini. Kunci sinkron baru berganti setelah PC ini jadi PC utama lagi; untuk memutus HP itu sekarang, hapus juga di PC utama."
   },
   "reach": {
    "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",
@@ -2646,7 +2647,9 @@
    "unfinished": "Pemulihan berhenti di tengah jalan: sebagian file jurnalmu sudah dipulihkan, sebagian belum. Sinkronisasi mati sampai kamu menyelesaikan atau membatalkannya.",
    "rollback": "Batalkan pemulihan",
    "rollback_confirm": "Kembalikan jurnal yang ada di PC ini sebelum pemulihan?",
-   "finish": "Selesaikan pemulihan"
+   "finish": "Selesaikan pemulihan",
+   "unreadable_newer": "{count} cadangan yang lebih baru, terbaru dari {when}, tidak bisa dibuka dengan frasa ini: cadangan itu dibuat dengan kunci sinkron yang tidak ada di salinan frasa. Memulihkan sekarang akan mengembalikan hari yang lebih lama. Kalau bisa, buka PipeStory di PC yang membuatnya dan buat frasa pemulihan baru di sana dulu.",
+   "unreadable": "{count} cadangan tidak bisa dibuka dengan frasa ini. Yang di bawah bisa."
   }
  },
  "souls": {

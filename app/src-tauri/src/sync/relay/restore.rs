@@ -54,20 +54,43 @@ pub fn peek(backend: &dyn Backend) -> Result<Value, String> {
 
 /// The snapshots the ring opens, newest first: `{path, date, created_ms, files, bytes}`.
 pub fn list(backend: &dyn Backend, ring: &Keyring) -> Result<Vec<Value>, String> {
-    Ok(backup::snapshots(backend, ring)
-        .map_err(|e| e.msg)?
-        .into_iter()
-        .map(|(p, m)| {
-            let files = m["files"].as_array().map(Vec::len).unwrap_or(0);
-            let bytes: u64 = m["files"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|f| f["size"].as_u64())
-                .sum();
-            json!({"path": p, "date": m["date"], "created_ms": m["created_ms"], "files": files, "bytes": bytes})
-        })
-        .collect())
+    Ok(overview(backend, ring)?.0)
+}
+
+/// [`list`], plus the snapshots the ring does not open: `{count, newer, newest_ms}`, where
+/// `newer` says one of them is newer than every snapshot it opens (made with a key that is
+/// not in the phrase's copy). The restore says so plainly instead of hiding them.
+pub fn overview(backend: &dyn Backend, ring: &Keyring) -> Result<(Vec<Value>, Value), String> {
+    let mut out = Vec::new();
+    let (mut readable_ms, mut unreadable_ms, mut unreadable) = (0u64, 0u64, 0usize);
+    for e in backend.list("backup/s/").map_err(|e| e.msg)? {
+        let m = backend.get(&e.path).ok().and_then(|b| {
+            ring.open_any(&e.path, &b)
+                .ok()
+                .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
+        });
+        let Some(m) = m else {
+            unreadable += 1;
+            unreadable_ms = unreadable_ms.max(e.modified_ms);
+            continue;
+        };
+        readable_ms = readable_ms.max(e.modified_ms);
+        let files = m["files"].as_array().map(Vec::len).unwrap_or(0);
+        let bytes: u64 = m["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["size"].as_u64())
+            .sum();
+        out.push(json!({"path": e.path, "date": m["date"], "created_ms": m["created_ms"], "files": files, "bytes": bytes}));
+    }
+    out.sort_by(|a, b| b["created_ms"].as_u64().cmp(&a["created_ms"].as_u64()));
+    let info = json!({
+        "count": unreadable,
+        "newer": unreadable > 0 && unreadable_ms > readable_ms,
+        "newest_ms": if unreadable > 0 { json!(unreadable_ms) } else { Value::Null },
+    });
+    Ok((out, info))
 }
 
 fn safe_rel(rel: &str) -> bool {
@@ -349,19 +372,17 @@ pub fn run(
     let aside = super::dir(home).join(format!("before-restore-{}", now_ms()));
     let had_keyring = crypto::keyring_path(home).exists();
     let relay_was_on = super::enabled(home);
+    // where the keyring that is there will be kept: in the journal before it is replaced, so
+    // an Undo after a crash at any point finds it
+    let keep = crypto::keep_path(home);
     journal_add(
         home,
         &json!({"start": {"stage": stage.to_string_lossy(), "aside": aside.to_string_lossy(),
-            "had_keyring": had_keyring, "keyring_copy": Value::Null, "relay_was_on": relay_was_on,
-            "snapshot": m["date"]}}),
-    )?;
-    let copy = crypto::install(home, &rk.ring, &rk.kek)?;
-    journal_add(
-        home,
-        &json!({"start": {"stage": stage.to_string_lossy(), "aside": aside.to_string_lossy(),
-            "had_keyring": had_keyring, "keyring_copy": copy.map(|c| c.to_string_lossy().to_string()),
+            "had_keyring": had_keyring,
+            "keyring_copy": keep.as_ref().map(|c| c.to_string_lossy().to_string()),
             "relay_was_on": relay_was_on, "snapshot": m["date"]}}),
     )?;
+    crypto::install(home, &rk.ring, &rk.kek, keep.as_deref())?;
     let j = journal_read(home).ok_or("the restore journal cannot be read")?;
     move_all(home, &j, req.fail_after_moves)?;
     finish(home, &j)?;

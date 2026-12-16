@@ -1490,7 +1490,8 @@
    "not_main": "Another PC is now the main PC (since {when}). This PC does not sync or back up, so the two PCs do not undo each other's work.",
    "take_over": "Make this PC the main again",
    "take_over_confirm": "Make this PC the main PC? The other PC will stop syncing and backing up.",
-   "keyring_problem": "An old sync key on this PC cannot be opened (it may belong to another Windows user). It is kept as it is, and your recovery phrase's copy of the keys is not updated until this is fixed."
+   "keyring_problem": "An old sync key on this PC cannot be opened (it may belong to another Windows user). It is kept as it is, and your recovery phrase's copy of the keys is not updated until this is fixed.",
+   "rotate_waiting": "A phone was removed on this PC. The sync key changes once this PC is the main one again; to cut that phone off now, remove it on the main PC too."
   },
   "reach": {
    "repaired": "Windows Firewall now lets phones reach PipeStory on private networks.",
@@ -2647,7 +2648,9 @@
    "unfinished": "A restore stopped halfway: some files of your journal are restored, some are not. Sync is off until you finish it or undo it.",
    "rollback": "Undo the restore",
    "rollback_confirm": "Put back the journal that was on this PC before the restore?",
-   "finish": "Finish the restore"
+   "finish": "Finish the restore",
+   "unreadable_newer": "{count} newer backup(s), the newest from {when}, cannot be opened with this phrase: they were made with a sync key the phrase's copy does not have. Restoring now brings back an older day. If you can, open PipeStory on the PC that made them and make a new recovery phrase there first.",
+   "unreadable": "{count} backup(s) cannot be opened with this phrase. The ones below can."
   }
  },
  "souls": {

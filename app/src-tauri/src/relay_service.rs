@@ -431,10 +431,10 @@ pub async fn restore_unlock(app: tauri::AppHandle, words: String) -> Result<Valu
         let words = zeroize::Zeroizing::new(words);
         let b = backend_for_restore(None, None)?;
         let rk = phrase::open_keywrap(b.as_ref(), &words)?;
-        let list = restore::list(b.as_ref(), &rk.ring)?;
+        let (list, unreadable) = restore::overview(b.as_ref(), &rk.ring)?;
         let r = app.state::<Relay>();
         *r.unlocked.lock().map_err(|e| e.to_string())? = Some(Arc::new(rk));
-        Ok(json!({ "snapshots": list }))
+        Ok(json!({ "snapshots": list, "unreadable": unreadable }))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -31,6 +31,8 @@ export interface RelayStatus {
   phrase_prompted?: boolean;
   /** since when another PC is the main one; this PC does nothing (§1.1) */
   not_main_ms?: number | null;
+  /** a phone was removed; the key changes once this PC is the main one (§2.4) */
+  rotate_pending?: boolean;
   /** a restore stopped while moving files: Finish or Undo (§7.1) */
   restore_unfinished?: boolean;
   /** a retired key this PC cannot open is kept as it is (§2.4) */
@@ -230,12 +232,21 @@ export async function restorePeek(backend?: "gdrive" | "folder", folder?: string
 }
 
 /** The typed phrase opens the backup's keys; wrong words throw an i18n:ui.recovery.err.* message. */
-export async function restoreUnlock(words: string): Promise<{ snapshots: Snapshot[] }> {
-  if (inTauri()) return invoke<{ snapshots: Snapshot[] }>("restore_unlock", { words });
+/** Backups the phrase's keys do not open (§7.1); `newer`: one is newer than every one they do. */
+export interface Unreadable {
+  count: number;
+  newer: boolean;
+  newest_ms: number | null;
+}
+
+export const fakeUnreadable: Unreadable = { count: 0, newer: false, newest_ms: null };
+
+export async function restoreUnlock(words: string): Promise<{ snapshots: Snapshot[]; unreadable?: Unreadable }> {
+  if (inTauri()) return invoke<{ snapshots: Snapshot[]; unreadable?: Unreadable }>("restore_unlock", { words });
   const n = words.trim().split(/\s+/).filter(Boolean);
   if (n.length !== 24) throw new Error(`i18n:ui.recovery.err.count|{"count":${n.length}}`);
   if (n.join(" ").toLowerCase() !== FAKE_WORDS.join(" ")) throw new Error("i18n:ui.recovery.err.wrong");
-  return { snapshots: structuredClone(fakeSnaps) };
+  return { snapshots: structuredClone(fakeSnaps), unreadable: { ...fakeUnreadable } };
 }
 
 export async function restoreStart(snapshot: string, overwrite: boolean): Promise<void> {

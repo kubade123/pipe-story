@@ -265,7 +265,8 @@ impl Keyring {
                 .iter()
                 .map(|r| one(&r.key, r.created_ms, r.retired_ms)),
         );
-        json!({ "keys": keys })
+        // entries this PC cannot open go along verbatim, so no copy of the ring loses them
+        json!({ "keys": keys, "unknown": self.unknown })
     }
 
     /// The ring [`Keyring::export`] wrote (the first key is the current one).
@@ -291,7 +292,7 @@ impl Keyring {
             current: cur.key,
             created_ms: cur.created_ms,
             old: it.collect(),
-            unknown: Vec::new(),
+            unknown: v["unknown"].as_array().cloned().unwrap_or_default(),
         })
     }
 }
@@ -396,21 +397,62 @@ pub fn rotate(home: &Path) -> Result<Keyring, String> {
     Ok(ring)
 }
 
-/// Put a whole ring in place (a restore), with the phrase's key to keep re-wrapping it. A
-/// keyring already there is kept as `relay/keyring-before-restore-<ms>.json` (its path is
-/// returned, for an undo).
-pub fn install(home: &Path, ring: &Keyring, kek: &[u8; 32]) -> Result<Option<PathBuf>, String> {
+/// Where a restore keeps the keyring that is there: `relay/keyring-before-restore-<ms>.json`
+/// (None: there is none). The restore journal records it before [`install`] runs.
+pub fn keep_path(home: &Path) -> Option<PathBuf> {
     let p = keyring_path(home);
-    let kept = if p.exists() {
-        let copy = p.with_file_name(format!("keyring-before-restore-{}.json", now_ms()));
-        std::fs::copy(&p, &copy).map_err(|e| format!("cannot keep the old sync key: {e}"))?;
-        Some(copy)
-    } else {
-        None
-    };
+    p.exists()
+        .then(|| p.with_file_name(format!("keyring-before-restore-{}.json", now_ms())))
+}
+
+/// Put a whole ring in place (a restore), with the phrase's key to keep re-wrapping it. The
+/// keyring already there is first copied to `keep` (from [`keep_path`], for an undo).
+pub fn install(
+    home: &Path,
+    ring: &Keyring,
+    kek: &[u8; 32],
+    keep: Option<&Path>,
+) -> Result<(), String> {
+    let p = keyring_path(home);
+    if let (Some(copy), true) = (keep, p.exists()) {
+        std::fs::copy(&p, copy).map_err(|e| format!("cannot keep the old sync key: {e}"))?;
+    }
     save(home, ring, &Value::Null)?;
-    set_phrase_kek(home, kek)?;
-    Ok(kept)
+    set_phrase_kek(home, kek)
+}
+
+/// Take a newer ring (from `backup/keywrap`, which another main PC wrote after a rotation):
+/// its current key becomes this PC's current one; every key this PC had stays, as retired;
+/// entries nobody here can open stay verbatim. The phrase entry is kept.
+pub fn adopt(home: &Path, newer: &Keyring) -> Result<Keyring, String> {
+    let mine = load(home)?.ok_or("there is no sync key yet")?;
+    let mut ring = newer.clone();
+    let now = now_ms();
+    for k in std::iter::once(RingKey {
+        key: mine.current.clone(),
+        created_ms: mine.created_ms,
+        retired_ms: now,
+    })
+    .chain(mine.old.iter().cloned())
+    {
+        if ring.by_id(&k.key.id_hex()).is_none() {
+            ring.old.push(k);
+        }
+    }
+    for u in &mine.unknown {
+        let id = u["key_id"].as_str().unwrap_or("");
+        if ring.by_id(id).is_none() && !ring.unknown.iter().any(|x| x["key_id"] == u["key_id"]) {
+            ring.unknown.push(u.clone());
+        }
+    }
+    // an entry this PC could not open that the newer ring brings readable is not unknown
+    ring.unknown.retain(|u| {
+        ring.old
+            .iter()
+            .all(|o| Some(o.key.id_hex().as_str()) != u["key_id"].as_str())
+    });
+    save(home, &ring, &phrase_entry(home))?;
+    Ok(ring)
 }
 
 /// Keep the recovery phrase's key (never the phrase) with OS protection, so a key rotation

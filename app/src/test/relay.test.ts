@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import SyncBackup from "../lib/settings/SyncBackup.svelte";
 import RecoveryPhrase from "../lib/settings/RecoveryPhrase.svelte";
 import Restore from "../lib/settings/Restore.svelte";
-import { fakeRelay, fakeRestore, type RelayStatus } from "../lib/relay";
+import { fakeRelay, fakeRestore, fakeUnreadable, type RelayStatus } from "../lib/relay";
 import { t } from "../lib/i18n.svelte";
 
 // Settings › Sync & backup on the browser stand-in (lib/relay.ts): connect, turn on, see the last sync.
@@ -95,6 +95,7 @@ describe("Restore from Google Drive", () => {
     await fireEvent.click(screen.getByRole("button", { name: t("ui.restore.unlock") }));
     await screen.findByText(t("ui.restore.pick"));
     expect(screen.getAllByRole("radio").length).toBe(3);
+    expect(screen.queryByTestId("restore-unreadable")).toBeNull();
     // data on this PC: nothing happens without the owner's yes
     const start = screen.getByRole("button", { name: t("ui.restore.start") }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
@@ -102,5 +103,22 @@ describe("Restore from Google Drive", () => {
     await fireEvent.click(start);
     expect(await screen.findByText(t("ui.restore.done", { count: 1842 }), { exact: false }, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByRole("button", { name: t("ui.restore.restart") })).toBeTruthy();
+  });
+});
+
+describe("Restore: backups the phrase cannot open", () => {
+  it("says plainly that newer backups cannot be opened", async () => {
+    Object.assign(fakeUnreadable, { count: 2, newer: true, newest_ms: Date.now() });
+    render(Restore);
+    const look = await screen.findByRole("button", { name: t("ui.restore.look") });
+    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(look);
+    const box = await screen.findByLabelText(t("ui.restore.phrase"));
+    const words = "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless";
+    await fireEvent.input(box, { target: { value: words } });
+    await fireEvent.click(screen.getByRole("button", { name: t("ui.restore.unlock") }));
+    const note = await screen.findByTestId("restore-unreadable");
+    expect(note.textContent).toContain(t("ui.restore.unreadable_newer", { count: 2, when: "" }).slice(0, 12));
+    Object.assign(fakeUnreadable, { count: 0, newer: false, newest_ms: null });
   });
 });

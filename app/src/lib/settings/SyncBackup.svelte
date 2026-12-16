@@ -97,6 +97,7 @@
     {#if st.enabled && st.not_main_ms}
       <div class="notice" role="status" data-testid="not-main">
         <p>{t("ui.relay.not_main", { when: when(st.not_main_ms) })}</p>
+        {#if st.rotate_pending}<p>{t("ui.relay.rotate_waiting")}</p>{/if}
         <p class="buttons">
           <button type="button" class="btn" data-action="relay-take-over" disabled={!!busy} onclick={() => { if (confirm(t("ui.relay.take_over_confirm"))) run("take_over", relayTakeOver); }}>{t("ui.relay.take_over")}</button>
         </p>

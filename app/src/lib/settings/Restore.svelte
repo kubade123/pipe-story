@@ -4,7 +4,7 @@
   // download (progress, cancel, resumes) → restart on the restored journal.
   import { onDestroy, onMount } from "svelte";
   import { googleConnect, onRestore, relayStatus, restoreCancel, restorePeek, restoreRestart, restoreStart, restoreUnlock } from "../relay";
-  import type { RelayStatus, RestorePeek, RestoreProgress, Snapshot } from "../relay";
+  import type { RelayStatus, RestorePeek, RestoreProgress, Snapshot, Unreadable } from "../relay";
   import { fmtDateTime, t, tmsg } from "../i18n.svelte";
 
   let { onclose }: { onclose?: () => void } = $props();
@@ -17,6 +17,7 @@
   let peek = $state<RestorePeek | null>(null);
   let words = $state("");
   let snaps = $state<Snapshot[]>([]);
+  let unreadable = $state<Unreadable | null>(null);
   let pick = $state("");
   let replace = $state(false);
   let progress = $state<RestoreProgress | null>(null);
@@ -77,6 +78,7 @@
     const r = await restoreUnlock(words);
     words = "";
     snaps = r.snapshots;
+    unreadable = r.unreadable ?? null;
     pick = snaps[0]?.path ?? "";
     step = "pick";
   });
@@ -131,6 +133,11 @@
     </p>
   {:else if step === "pick"}
     <p>{t("ui.restore.pick")}</p>
+    {#if unreadable?.count}
+      <p class="notice err" role="alert" data-testid="restore-unreadable">
+        {unreadable.newer ? t("ui.restore.unreadable_newer", { count: unreadable.count, when: when(unreadable.newest_ms) }) : t("ui.restore.unreadable", { count: unreadable.count })}
+      </p>
+    {/if}
     <ul class="snaps">
       {#each snaps as s (s.path)}
         <li><label class="check"><input type="radio" name="restore-snap" checked={pick === s.path} onchange={() => (pick = s.path)} />

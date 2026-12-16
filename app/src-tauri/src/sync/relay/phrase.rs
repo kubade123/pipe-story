@@ -142,6 +142,26 @@ pub fn open_keywrap(backend: &dyn Backend, typed: &str) -> Result<RingAndKek, St
 }
 
 /// A restored keyring and the phrase's KEK (kept to re-wrap after a later rotation).
+/// The ring in `backup/keywrap`, opened with the phrase key this PC keeps (no words needed).
+/// None: no phrase on this PC, no keywrap, or one made with another phrase.
+pub fn open_keywrap_with(
+    backend: &dyn Backend,
+    kek: &[u8; 32],
+) -> Result<Option<Keyring>, BackendError> {
+    let blob = match backend.get(KEYWRAP) {
+        Ok(b) => b,
+        Err(e) if e.kind == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let Ok(plain) = Key::from_bytes(*kek).open(KEYWRAP, &blob) else {
+        return Ok(None);
+    };
+    let plain = Zeroizing::new(plain);
+    Ok(serde_json::from_slice::<Value>(&plain)
+        .ok()
+        .and_then(|d| Keyring::import(&d)))
+}
+
 pub struct RingAndKek {
     pub ring: Keyring,
     pub kek: Zeroizing<[u8; 32]>,
@@ -150,7 +170,12 @@ pub struct RingAndKek {
 /// What the relay's `backup/keywrap` must reflect: the phrase and the key ids.
 pub fn keywrap_tag(kek_id: &str, ring: &Keyring) -> String {
     let ids: Vec<String> = ring.all().iter().map(|k| k.id_hex()).collect();
-    format!("{kek_id}:{}", ids.join(","))
+    let unknown: Vec<&str> = ring
+        .unknown
+        .iter()
+        .map(|u| u["key_id"].as_str().unwrap_or("?"))
+        .collect();
+    format!("{kek_id}:{}|{}", ids.join(","), unknown.join(","))
 }
 
 /// Upload `backup/keywrap` if the phrase or the keys changed since the last upload.
@@ -164,10 +189,8 @@ pub fn sync_keywrap(
     let Some((kek, kek_id)) = super::crypto::phrase_kek(home) else {
         return Ok(false);
     };
-    if !ring.unknown.is_empty() {
-        // the keywrap would lose keys this PC cannot open: keep the one in the relay
-        return Ok(false);
-    }
+    // always the current and every readable key; entries this PC cannot open ride along
+    // verbatim (`Keyring::export`), so a restore can read the newest backups and the claim
     let tag = keywrap_tag(&kek_id, ring);
     if *last_tag == tag {
         return Ok(false);

@@ -32,6 +32,8 @@ pub struct Report {
     pub bad_events: usize,
     /// blobs read and applied, to delete once the edits are applied too
     pub done: Vec<String>,
+    /// ids of the keys whose folders hold a blob kept for a retry (a passing failure)
+    pub kept_keys: std::collections::BTreeSet<String>,
 }
 
 /// One outbox folder the PC reads: its device and the key its blobs are sealed with.
@@ -41,8 +43,8 @@ struct Dir<'a> {
     key: &'a Key,
 }
 
-/// `outbox/<dev dir>/<name>` of the known devices under the current key, plus (only in the
-/// one cycle that closes a rotation, §2.4) their folders under the retired keys in `open_old`.
+/// `outbox/<dev dir>/<name>` of the known devices under the current key, plus (only while a
+/// rotation is being closed, §2.4) their folders under the retired keys in `open_old`.
 /// Upload times are never trusted: they are set by whoever uploads.
 fn device_dirs<'a>(home: &std::path::Path, ring: &'a Keyring, open_old: &[String]) -> Vec<Dir<'a>> {
     let mut out = Vec::new();
@@ -246,7 +248,9 @@ pub fn pull(
             }
         }
         rep.blobs += 1;
-        if !keep {
+        if keep {
+            rep.kept_keys.insert(d.key.id_hex());
+        } else {
             rep.done.push(e.path.clone());
         }
     }
