@@ -1,15 +1,17 @@
-# Google setup for Sync & backup
+# Google setup for Sync & backup and Calendar
 
 PipeStory's relay ([RELAY.md](RELAY.md)) lives in your own Google Drive. For that, PipeStory needs
 an OAuth client in a Google Cloud project that you own. You do this once, in about 10 minutes.
 PipeStory asks for one Drive scope only: `drive.appdata` (its own hidden app folder; it cannot see
-your other files). The calendar, later, adds its scope to the same project and the same sign-in.
+your other files). [Google Calendar](CALENDAR.md), if you turn it on, adds `calendar.readonly` to the
+same project and the same sign-in.
 
-## 1. Project and Drive API
+## 1. Project and APIs
 
 1. Open <https://console.cloud.google.com/>, sign in with the Google account whose Drive will hold
    the relay, and create a project (top bar › project picker › **New project**), e.g. `PipeStory`.
 2. **APIs & Services › Library** › search **Google Drive API** › **Enable**.
+3. For the calendar: the same, **Google Calendar API** › **Enable**.
 
 ## 2. OAuth consent screen
 
@@ -17,10 +19,13 @@ your other files). The calendar, later, adds its scope to the same project and t
    Branding / Audience / Data access**).
 2. User type **External**. App name `PipeStory`, your email as support and developer contact. Save.
 3. **Data access › Add or remove scopes**: add `.../auth/drive.appdata`, plus `openid` and
-   `.../auth/userinfo.email` (only to show which account is connected). Save.
+   `.../auth/userinfo.email` (only to show which account is connected). For the calendar, also
+   `.../auth/calendar.readonly`. Save.
+   Google lists `calendar.readonly` as a **sensitive scope**: without Google's verification the
+   sign-in page shows the "unverified app" notice (fine for your own account, see below).
 4. **Audience › Test users**: add your own Google account (and anyone else who will sign in).
 
-**Testing mode and the 7-day limit.** While the app's publishing status is **Testing**, Google
+**Testing mode and the 7-day limit** (Calendar too). While the app's publishing status is **Testing**, Google
 ends the sign-in after **7 days**: PipeStory then says "Google sign-in expired. Connect again" and
 waits (nothing is lost; phones keep their data queued). To avoid reconnecting every week, set the
 publishing status to **In production** (Audience › **Publish app**). For your own account you do

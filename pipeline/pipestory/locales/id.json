@@ -2545,6 +2545,21 @@
    "collected": "Dikumpulkan, hanya kalau nyala di sini dan di ponsel: jam mulai dan selesai tidur, serta langkah per jam, dari Health Connect di ponselmu. Tidak pernah detak jantung atau data kesehatan lain.",
    "phone": "Pakai tidur dan langkah di ceritaku",
    "phone_hint": "Mati secara bawaan. Nyalakan juga di Pengaturan aplikasi ponsel. Pencerita (termasuk AI cloud, kalau kamu memilihnya) melihat jam tidur, jam bangun, dan jumlah langkah. Poster, meme, dan reel tidak pernah menampilkannya."
+  },
+  "calendar": {
+   "legend": "Kalender Google",
+   "collected": "Dikumpulkan, hanya kalau nyala: jam mulai, jam selesai, judul, dan jumlah orang tiap acara, dari kalender yang kamu pilih (hanya baca). Tidak pernah nama, email, deskripsi, tautan rapat, atau acara yang kamu tolak; acara privat hanya waktunya.",
+   "on": "Pakai kalenderku di ceritaku",
+   "on_hint": "Mati secara bawaan. Pencerita (termasuk AI cloud, kalau kamu memilihnya) melihat jam dan judulnya. Poster, meme, dan reel tidak pernah menampilkannya.",
+   "connect": "Hubungkan Google Calendar",
+   "connected_as": "Terhubung sebagai {email}",
+   "sync_now": "Sinkronkan sekarang",
+   "disconnect": "Putuskan",
+   "disconnect_confirm": "Matikan Kalender dan hapus yang sudah diambil? Kalau Sinkron & cadangan memakai login Google yang sama, login itu tetap ada.",
+   "last_sync": "Terakhir sinkron: {when}",
+   "which": "Kalender",
+   "location": "Sertakan tempat acara",
+   "location_hint": "Mati secara bawaan."
   }
  },
  "souls": {

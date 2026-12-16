@@ -13,6 +13,7 @@
 //! `pipestory-sync` command for CI and headless use.
 
 pub mod api;
+pub mod calendar;
 pub mod diag;
 pub mod feedback;
 pub mod http;

@@ -316,6 +316,7 @@ erDiagram
 | bronze_voice_notes | Bronze | One voice or text note (any device) | note_id | `media/<date>/note-*.json`, rebuilt on every run ([NOTES_FORMAT.md](NOTES_FORMAT.md)) |
 | bronze_media_plays | Bronze | One play: a song or video while it was playing (0.15 music) | story_date + play_id | `spool/media/<D>.jsonl` (PC collector, `source = "media"`) and `inbox/android/<dev>/media-*.jsonl` (phone, `source = "android_media"`), denylists applied |
 | bronze_health | Bronze | One Health Connect sleep session or one hour of steps from the phone, latest value per id; anything touching a phone pause dropped. Empty unless `[health] phone = true` | story_date + health_id | `inbox/android/<dev>/health-*.jsonl` |
+| bronze_calendar_events | Bronze | One Google Calendar event touching the story day (declined, cancelled never stored; no names or emails). Empty unless `[calendar] on = true` ([CALENDAR.md](CALENDAR.md)) | story_date + event_id | `calendar/events.json` |
 | silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
 | silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |
 | silver_focus_arcs | Silver | A run of related work with gaps under 10 min | arc_id | silver_activity_timeline |
@@ -324,6 +325,7 @@ erDiagram
 | silver_story_beats | Silver | One candidate story beat for D | beat_id | Arcs, chains, timeline (deterministic SQL) |
 | silver_music_tracks | Silver | One listen: plays of a track under 5 min apart merged (PC and phone), ≥ 30 s, scrubbed, classified music or not, tied to a beat | listen_id | bronze_media_plays, silver_story_beats ([PRD §5.6](PRD.md#56-music-the-episodes-soundtrack-015)) |
 | silver_health | Silver | One night or nap (`value` = seconds asleep; overlaps from two sources counted once, wake-ups under 1 h bridged) or one hour of steps (`value` = the largest count of any phone) | story_date + kind + start_utc | bronze_health |
+| silver_calendar_events | Silver | Events clipped to the story day, titles and places scrubbed, kind meeting/block/away | story_date + start_utc | bronze_calendar_events |
 | fct_app_usage_daily | Gold | One app on one device on one day | story_date + device_id + app_key | silver_activity_timeline |
 | fct_activity_hourly | Gold | One local hour on one device on one day | story_date + device_id + local_hour | silver_activity_timeline |
 | gold_daily_metrics | Gold | All numbers, beats and memory for D in one JSON document | story_date | Gold facts, beats, last 7 days of insights |

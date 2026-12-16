@@ -96,7 +96,7 @@ def owner_style(home: Path | None, cfg: Config, voice: str, lang: str) -> dict |
 
 def system_prompt(
     voice: str, lang: str = "en", soul: "soulmod.Soul | None" = None, scrub=None, reg: str = "aku-kamu", style: dict | None = None, music: bool = False,
-    health: bool = False
+    health: bool = False, calendar: bool = False
 ) -> tuple[str, str]:
     """base rules + the voice (a built-in voice file, or the owner's soul in a
     delimited block) + the story language's rules (from its translation file) + that
@@ -131,6 +131,10 @@ def system_prompt(
         htext, hv = _prompt_file("health")
         parts.append(htext)
         lv += f"+{hv}"
+    if calendar:  # only when INPUT has calendar events ([calendar] on = true)
+        ctext, cv = _prompt_file("calendar")
+        parts.append(ctext)
+        lv += f"+{cv}"
     return "\n\n".join(parts), f"{bv}+{vv}+{lv}"
 
 
@@ -408,6 +412,11 @@ def build_input(
     hb = healthmod.gold(con, cfg, d, window) if window else m.get("health") if healthmod.settings(cfg)["phone"] else None
     if h := healthmod.for_input(hb):
         extra["health"] = h
+    from .. import calendar as calmod  # noqa: PLC0415
+
+    cb = calmod.gold(con, cfg, d, window) if window else m.get("calendar") if calmod.settings(cfg)["on"] else None
+    if c := calmod.for_input(cb):
+        extra["calendar"] = c
     if soul is not None and soul.avoid_topics:
         # the soul's own "never mention" words are checked like the profile's
         profile["avoid_topics"] = list(dict.fromkeys([*profile.get("avoid_topics", []), *(scrubber.scrub_text(x) for x in soul.avoid_topics)]))
@@ -617,7 +626,7 @@ def narrate(paths: Paths, cfg: Config, d: date, inp: dict, approve_cloud: bool, 
     scrubber = Scrubber(cfg.internal_hostnames)
     st = owner_style(paths.home, cfg, voice, inp.get("language") or "en") if inp.get("style") else None
     system, prompt_version = system_prompt(
-        voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st, music=bool(inp.get("soundtrack")), health=bool(inp.get("health"))
+        voice, inp.get("language") or "en", soul, scrubber.scrub_text, inp.get("register") or "aku-kamu", st, music=bool(inp.get("soundtrack")), health=bool(inp.get("health")), calendar=bool(inp.get("calendar"))
     )
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user_message(inp)}]
     plog = PromptLog(paths, d, voice)

@@ -15,6 +15,7 @@
   import ListArea from "./settings/ListArea.svelte";
   import ModesFields from "./settings/ModesFields.svelte";
   import BossFields from "./settings/BossFields.svelte";
+  import CalendarFields from "./settings/CalendarFields.svelte";
   import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
   import SyncBackup from "./settings/SyncBackup.svelte";
@@ -91,6 +92,7 @@
       v.retention_bronze_days ??= 30;
       v.music = { ...MUSIC_DEFAULTS, ...(v.music ?? {}) };
       v.health = { phone: false, ...(v.health ?? {}) };
+      v.calendar = { on: false, calendars: [], location: false, ...(v.calendar ?? {}) };
       v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 };
       v.screenshots.keep_unchosen_days ??= 0;
       v.screenshots.keep_chosen_days ??= 0;
@@ -401,6 +403,9 @@
             <Row label={t("ui.settings.shots.max")} hint={t("ui.settings.row.max_hint")} for="s-max" field="screenshots.max_per_day" {values} {errors}>
               <input id="s-max" class="short" type="number" min="1" max="500" bind:value={values.screenshots!.max_per_day} />
             </Row>
+          </div>
+          <div class="sgroup" data-testid="calendar-settings">
+            <CalendarFields bind:values onchange={schedule} />
           </div>
           <div class="sgroup">
             <h2>{t("ui.settings.voice.legend")}</h2>

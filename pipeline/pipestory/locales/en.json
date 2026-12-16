@@ -2546,6 +2546,21 @@
    "collected": "Collected, only when on here and on the phone: sleep start and end, and steps per hour, from Health Connect on your phone. Never heart rate or any other health record.",
    "phone": "Use sleep and steps in my story",
    "phone_hint": "Off by default. Also turn it on in the phone app's Settings. The storyteller (a cloud AI too, if you chose one) sees bedtime, wake time and step counts. Posters, memes and reels never show them."
+  },
+  "calendar": {
+   "legend": "Google Calendar",
+   "collected": "Collected, only when on: each event's start, end, title and number of people, from the calendars you pick (read-only). Never names, emails, descriptions, meeting links or declined events; private events only as time.",
+   "on": "Use my calendar in my story",
+   "on_hint": "Off by default. The storyteller (a cloud AI too, if you chose one) sees the times and titles. Posters, memes and reels never show them.",
+   "connect": "Connect Google Calendar",
+   "connected_as": "Connected as {email}",
+   "sync_now": "Sync now",
+   "disconnect": "Disconnect",
+   "disconnect_confirm": "Turn Calendar off and delete what was fetched? If Sync & backup uses the same Google sign-in, that sign-in stays.",
+   "last_sync": "Last synced: {when}",
+   "which": "Calendars",
+   "location": "Include event places",
+   "location_hint": "Off by default."
   }
  },
  "souls": {

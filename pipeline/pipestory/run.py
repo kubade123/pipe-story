@@ -9,7 +9,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import db, health, ingest, logs, model, music, notes, photos, story, todos
+from . import calendar, db, health, ingest, logs, model, music, notes, photos, story, todos
 from .config import Config, Paths, chrome_user_data_dir
 from .ingest import StepResult, now_utc
 from .scrub import Scrubber
@@ -62,7 +62,7 @@ class Recorder:
 def retention(con, cfg: Config, d: date) -> StepResult:
     cutoff = d - timedelta(days=int(cfg.retention_bronze_days))
     n = 0
-    for t in ("bronze_window_segments", "bronze_chrome_visits", "bronze_media_plays", "bronze_health"):
+    for t in ("bronze_window_segments", "bronze_chrome_visits", "bronze_media_plays", "bronze_health", "bronze_calendar_events"):
         n += con.execute(f"SELECT count(*) FROM {t} WHERE story_date < ?", [cutoff]).fetchone()[0]
         con.execute(f"DELETE FROM {t} WHERE story_date < ?", [cutoff])
     return StepResult(n, 0, f"bronze rows older than {cutoff} deleted")
@@ -231,6 +231,9 @@ def run(
         r = rec.step("ingest_health", lambda: health.ingest(con, cfg, home, d))
         sources["health_rows"] = r.rows_out if r else 0
         rec.step("silver_health", lambda: health.build(con, d))
+        r = rec.step("ingest_calendar", lambda: calendar.ingest(con, cfg, home, d))
+        sources["calendar_events"] = r.rows_out if r else 0
+        rec.step("silver_calendar", lambda: calendar.build(con, cfg, scrubber, d))
         rec.step("notes", lambda: notes_step(con, cfg, home, log))
         rec.step("bronze_screenshots", lambda: photos.ingest(con, cfg, home, d))
         rec.step("silver_mode_items", lambda: modes_silver(con, cfg, home, d))

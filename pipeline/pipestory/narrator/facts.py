@@ -511,6 +511,9 @@ def quote_errors(ep: dict, inp: dict) -> list[str]:
     # a window title or app name the data holds may also be quoted: it is on the screen, not invented speech
     shown = [t for b in inp.get("beats") or [] for t in [*(b.get("titles") or []), *(b.get("apps") or [])] if isinstance(t, str)]
     shown += [c.get("name") for c in inp.get("cast") or [] if isinstance(c.get("name"), str)]
+    from ..calendar import titles as event_titles  # noqa: PLC0415
+
+    shown += event_titles(inp)  # an event's name is on their calendar, like a window title
     # the profile is the person's own settings text (goal, inside jokes): also their words
     prof = inp.get("profile") or {}
     mine = [x for v in prof.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
@@ -586,9 +589,9 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     errs += music_errors(ep, inp)
     errs += lens_errors(ep, inp)
     errs += quote_errors(ep, inp)
-    from ..health import shared_text_errors  # noqa: PLC0415
+    from .. import calendar, health  # noqa: PLC0415
 
-    errs += shared_text_errors(ep, inp)
+    errs += health.shared_text_errors(ep, inp) + calendar.shared_text_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}
