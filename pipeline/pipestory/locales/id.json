@@ -2588,7 +2588,8 @@
    "title": "Episode {n} sudah siap",
    "channel": "Episode baru",
    "nudge_title": "Cerita hari ini sudah siap",
-   "nudge_channel": "Pengingat harian"
+   "nudge_channel": "Pengingat harian",
+   "ready_title": "Episode {day} udah jadi: {title}"
   },
   "ago": {
    "now": "barusan",
@@ -2735,7 +2736,30 @@
    "sent": "Terkirim {sessions} sesi aplikasi dan {notes} catatan; {episodes} episode diperbarui.",
    "oldest": "Catatan terlama disimpan {ago}",
    "send_now": "Kirim sekarang",
-   "hint": "HP sinkron sendiri kira-kira tiap 30 menit saat tersambung Wi-Fi dan baterainya tidak lemah. Tidak ada yang hilang saat PC mati: semuanya menunggu di sini."
+   "hint": "HP sinkron sendiri kira-kira tiap 30 menit saat tersambung Wi-Fi dan baterainya tidak lemah. Tidak ada yang hilang saat PC mati: semuanya menunggu di sini.",
+   "route": "Jalur",
+   "route_lan": "Wi-Fi rumah (langsung ke PC)",
+   "route_relay": "Google Drive (di luar rumah)",
+   "changes": {
+    "other": "{count} perubahan"
+   },
+   "hint_relay": "Dengan Google Drive tersambung, HP juga sinkron kira-kira tiap 15 menit di jaringan apa pun, dan langsung ke PC saat kamu di rumah. Semuanya dienkripsi sebelum keluar dari HP ini.",
+   "relay": {
+    "title": "Di luar rumah",
+    "connect_hint": "PC kamu sinkron lewat Google Drive milikmu sendiri. Sambungkan akun Google yang sama di sini supaya bisa sinkron dari jaringan mana pun.",
+    "account": "Akun Google: {account}",
+    "connect": "Sambungkan Google Drive",
+    "connecting": "Menyambungkan…",
+    "connected": "Tersambung ke Google Drive",
+    "disconnect": "Berhenti pakai Drive di HP ini",
+    "folder": "Relay di PC kamu memakai folder, yang tidak bisa dijangkau HP ini. Pilih Google Drive di PC supaya bisa sinkron dari mana saja.",
+    "not_published": "PC kamu belum menaruh apa pun di Drive. Itu terjadi setelah sinkron berikutnya.",
+    "bad": {
+     "other": "{count} item tidak bisa dibaca (dilewati)."
+    },
+    "notify_hint": "Nyalakan notifikasi supaya tahu kalau episode baru sudah jadi.",
+    "notify_on": "Nyalakan"
+   }
   },
   "err": {
    "not_code": "Ini bukan kode pemasangan PipeStory.",
@@ -2762,7 +2786,15 @@
    "empty_note": "Catatannya kosong.",
    "no_camera": "Kamera hanya tersedia di aplikasi Android.",
    "stats_missing": "Statistik itu belum ada di HP ini. Sinkronkan dulu.",
-   "storage_full": "Memori HP penuh. Kosongkan sedikit ruang, lalu coba lagi."
+   "storage_full": "Memori HP penuh. Kosongkan sedikit ruang, lalu coba lagi.",
+   "relay_offline": "Tidak ada koneksi internet. Semuanya menunggu di HP ini.",
+   "relay_sign_in": "Login Google kedaluwarsa: sambungkan Google Drive lagi.",
+   "relay_full": "Google Drive penuh. Kosongkan sedikit ruang di Drive; tidak ada yang hilang.",
+   "relay_not_google": "Relay di PC kamu bukan Google Drive.",
+   "relay_key_changed": "Kunci relay di PC berubah. Sinkron sekali di Wi-Fi rumah (atau pasangkan lagi) untuk mengambil yang baru. Yang menunggu di HP ini tidak hilang.",
+   "relay_failed": "Sinkron lewat Google Drive gagal: {error}",
+   "relay_not_set": "Nyalakan Sinkron & cadangan di PC dulu, lalu sinkron sekali di Wi-Fi rumah.",
+   "relay_cancelled": "Login Google dibatalkan."
   },
   "library_hint": "Episode yang kamu beri bintang di PC (episodenya atau salah satu babaknya).",
   "drawer": {

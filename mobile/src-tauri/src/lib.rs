@@ -16,6 +16,8 @@ pub const CALLS: &[&str] = &[
     "scan",
     "unpair",
     "syncNow",
+    "relayConnect",
+    "relayDisconnect",
     "episodes",
     "episode",
     "modes",

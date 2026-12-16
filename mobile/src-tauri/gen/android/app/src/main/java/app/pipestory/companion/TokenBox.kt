@@ -46,11 +46,11 @@ object TokenBox {
 
   fun forget() { cached = null }
 
-  private fun key(): SecretKey {
+  private fun key(alias: String): SecretKey {
     val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+    (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
     val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-    g.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    g.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
       .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
       .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
       .setKeySize(256)
@@ -58,17 +58,18 @@ object TokenBox {
     return g.generateKey()
   }
 
-  private fun encrypt(s: String): String {
+  /** `s` wrapped with the Keystore key `alias` (AES-GCM; the key never leaves the Keystore). */
+  fun encrypt(s: String, alias: String = ALIAS): String {
     val c = Cipher.getInstance("AES/GCM/NoPadding")
-    c.init(Cipher.ENCRYPT_MODE, key())
+    c.init(Cipher.ENCRYPT_MODE, key(alias))
     val ct = c.doFinal(s.toByteArray(Charsets.UTF_8))
     return Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)
   }
 
-  private fun decrypt(s: String): String {
+  fun decrypt(s: String, alias: String = ALIAS): String {
     val (iv, ct) = s.split(':', limit = 2).let { Base64.decode(it[0], Base64.NO_WRAP) to Base64.decode(it[1], Base64.NO_WRAP) }
     val c = Cipher.getInstance("AES/GCM/NoPadding")
-    c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+    c.init(Cipher.DECRYPT_MODE, key(alias), GCMParameterSpec(128, iv))
     return String(c.doFinal(ct), Charsets.UTF_8)
   }
 }

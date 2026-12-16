@@ -22,15 +22,7 @@ object StatsSync {
   fun validKey(k: String) = KEY.matches(k)
 
   /** Page keys (`day.2026-11-29`) of an index: `pages: {period: {from: hash}}` -> key to hash. */
-  fun pages(index: JSONObject?): Map<String, String> {
-    val out = linkedMapOf<String, String>()
-    val p = index?.optJSONObject("pages") ?: return out
-    for (kind in listOf("day", "week", "month")) {
-      val m = p.optJSONObject(kind) ?: continue
-      m.keys().forEach { from -> out["$kind.$from"] = m.optString(from) }
-    }
-    return out
-  }
+  fun pages(index: JSONObject?): Map<String, String> = StatsPlan.pages(index)
 
   /** What to fetch (new or changed on the PC, or missing here) and what to drop (no longer on the PC). */
   data class Plan(val fetch: List<String>, val drop: List<String>)
