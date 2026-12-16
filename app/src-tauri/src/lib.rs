@@ -43,6 +43,7 @@ pub mod notes;
 pub mod nudge;
 pub mod open;
 pub mod quicknote;
+pub mod relay_service;
 pub mod storage;
 pub mod sync;
 pub mod tracking;
@@ -760,6 +761,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(StartupDate(startup))
         .manage(companion::Companion::default())
+        .manage(relay_service::Relay::default())
         .setup(move |app| {
             // Installed builds get the scheme from the installer; dev builds register it here.
             #[cfg(all(debug_assertions, windows))]
@@ -802,6 +804,8 @@ pub fn run() {
             win.build()?;
             // Phone companion: back on if the user left it on (docs/ANDROID_COMPANION.md)
             app.state::<companion::Companion>().autostart();
+            // Sync & backup through the relay (docs/RELAY.md): idles while it is off
+            app.state::<relay_service::Relay>().start(app.handle().clone());
             tray::build(app.handle())?;
             // An owner who had the collector running before this version keeps it running.
             let home = data_home();
@@ -875,6 +879,13 @@ pub fn run() {
             companion::companion_check,
             companion::companion_fix_firewall,
             companion::companion_open_network_settings,
+            relay_service::relay_status,
+            relay_service::relay_set,
+            relay_service::relay_sync_now,
+            relay_service::relay_backup_now,
+            relay_service::google_connect,
+            relay_service::google_disconnect,
+            relay_service::google_set_client,
             update_status,
             update_set,
             update_check,

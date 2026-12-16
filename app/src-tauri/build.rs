@@ -3,6 +3,9 @@
 use std::path::Path;
 
 fn main() {
+    // the built-in Google OAuth client (docs/GOOGLE_SETUP.md); empty or missing = none
+    println!("cargo:rerun-if-env-changed=GOOGLE_OAUTH_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=GOOGLE_OAUTH_CLIENT_SECRET");
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../pipeline/pipestory/locales");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut files: Vec<_> = std::fs::read_dir(&dir)

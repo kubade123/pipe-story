@@ -14,7 +14,7 @@ static EXPORTING: AtomicBool = AtomicBool::new(false);
 
 /// 0.17 Stats on the phone: `pipestory stats export` writes the pages the sync service
 /// serves. One run at a time; `wait` (a phone has no pages yet) waits for it to finish.
-fn export_stats(wait: bool) {
+pub(crate) fn export_stats(wait: bool) {
     if !EXPORTING.swap(true, Ordering::SeqCst) {
         let job = || {
             let args = ["stats".to_string(), "export".to_string()];

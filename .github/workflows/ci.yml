@@ -291,6 +291,10 @@ jobs:
       - name: Tauri installer (NSIS, per-machine) with pipestory.exe and the collector as sidecars
         working-directory: app
         shell: pwsh
+        env:
+          # docs/GOOGLE_SETUP.md: CI passes without them (Settings then says sign-in isn't set up)
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           npx tauri build --bundles nsis
           $inst = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter '*-setup.exe'

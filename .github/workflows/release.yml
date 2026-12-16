@@ -78,6 +78,10 @@ jobs:
       - name: NSIS installer (sidecars staged)
         working-directory: app
         shell: pwsh
+        env:
+          # the built-in Google OAuth client (docs/GOOGLE_SETUP.md); empty = none, the owner adds their own
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           $ErrorActionPreference = 'Stop'
           npm ci
