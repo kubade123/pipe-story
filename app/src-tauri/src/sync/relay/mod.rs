@@ -1,0 +1,309 @@
+//! The relay (docs/RELAY.md): encrypted sync and backup through a folder the owner owns
+//! (Google Drive `appDataFolder`, or any local folder). The main PC stays the brain: it
+//! applies what devices drop into their outboxes (through the LAN API's own code), applies
+//! their edit events in HLC order, publishes what phones read, and backs up the data folder.
+//!
+//! No Tauri types and no network code here: the desktop app gives a `Backend` (Drive, in
+//! `google.rs`) and runs [`cycle`] on its own thread (`relay_service.rs`); the tests and
+//! `pipestory-sync` use the `folder` backend.
+
+pub mod backend;
+pub mod backup;
+pub mod crypto;
+pub mod edits;
+pub mod gdrive;
+pub mod google;
+pub mod outbox;
+pub mod protect;
+pub mod publish;
+pub mod service;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use super::store::{now_ms, read_json, write_json};
+use super::Shared;
+use backend::{Backend, BackendError, ErrorKind};
+use crypto::Key;
+
+/// The PC checks the relay this often while the app runs.
+pub const POLL_MS: u64 = 2 * 60 * 1000;
+/// Waits after failed cycles: 2, 4, 8, 16, then 30 minutes.
+pub const BACKOFF_MS: [u64; 5] = [2, 4, 8, 16, 30];
+pub const BACKUP_EVERY_MS: u64 = 24 * 3600 * 1000;
+
+pub fn dir(home: &Path) -> PathBuf {
+    home.join("relay")
+}
+
+// --------------------------------------------------------------- settings --
+
+/// `relay/settings.json`: `{enabled, backend: "gdrive"|"folder", folder}`. Off by default.
+pub fn settings(home: &Path) -> Value {
+    let mut v = read_json(&dir(home).join("settings.json")).unwrap_or_else(|| json!({}));
+    if !v.is_object() {
+        v = json!({});
+    }
+    if v["backend"].as_str().is_none() {
+        v["backend"] = json!("gdrive");
+    }
+    v["enabled"] = json!(v["enabled"].as_bool().unwrap_or(false));
+    v
+}
+
+pub fn save_settings(home: &Path, v: &Value) -> std::io::Result<()> {
+    write_json(&dir(home).join("settings.json"), v)
+}
+
+pub fn enabled(home: &Path) -> bool {
+    settings(home)["enabled"] == json!(true)
+}
+
+// ------------------------------------------------------------------ state --
+
+/// `relay/state.json`: what the PC remembers between cycles.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct State {
+    /// `<device>|<path>|<batch id>` of applied upload batches (the last 2000)
+    pub batches: Vec<String>,
+    /// outbox blobs that did not open (never retried)
+    pub bad: Vec<String>,
+    /// label -> `{name, sha256, size}` of what is published
+    pub published: BTreeMap<String, Value>,
+    pub manifest_ms: u64,
+    pub ready_sha: String,
+    pub clock: edits::Clock,
+    pub last_sync_ms: u64,
+    pub last_backup_ms: u64,
+    pub last_backup: Value,
+    /// `{kind, message, at_ms}` of the last failed cycle; null after a good one
+    pub last_error: Value,
+    pub failures: u32,
+    pub counts: Value,
+}
+
+impl State {
+    pub fn load(home: &Path) -> State {
+        let v = read_json(&dir(home).join("state.json")).unwrap_or(Value::Null);
+        let strs = |k: &str| -> Vec<String> {
+            v[k].as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        };
+        State {
+            batches: strs("batches"),
+            bad: strs("bad"),
+            published: v["published"]
+                .as_object()
+                .map(|m| m.clone().into_iter().collect())
+                .unwrap_or_default(),
+            manifest_ms: v["manifest_ms"].as_u64().unwrap_or(0),
+            ready_sha: v["ready_sha"].as_str().unwrap_or("").to_string(),
+            clock: edits::Clock {
+                wall: v["clock"]["wall"].as_u64().unwrap_or(0),
+                counter: v["clock"]["counter"].as_u64().unwrap_or(0) as u16,
+            },
+            last_sync_ms: v["last_sync_ms"].as_u64().unwrap_or(0),
+            last_backup_ms: v["last_backup_ms"].as_u64().unwrap_or(0),
+            last_backup: v["last_backup"].clone(),
+            last_error: v["last_error"].clone(),
+            failures: v["failures"].as_u64().unwrap_or(0) as u32,
+            counts: v["counts"].clone(),
+        }
+    }
+
+    pub fn save(&self, home: &Path) -> std::io::Result<()> {
+        write_json(
+            &dir(home).join("state.json"),
+            &json!({
+                "v": 1,
+                "batches": self.batches,
+                "bad": self.bad,
+                "published": Value::Object(self.published.clone().into_iter().collect()),
+                "manifest_ms": self.manifest_ms,
+                "ready_sha": self.ready_sha,
+                "clock": {"wall": self.clock.wall, "counter": self.clock.counter},
+                "last_sync_ms": self.last_sync_ms,
+                "last_backup_ms": self.last_backup_ms,
+                "last_backup": self.last_backup,
+                "last_error": self.last_error,
+                "failures": self.failures,
+                "counts": self.counts,
+            }),
+        )
+    }
+
+    /// How long to wait before the next cycle.
+    pub fn wait_ms(&self) -> u64 {
+        if self.failures == 0 {
+            return POLL_MS;
+        }
+        let i = (self.failures as usize - 1).min(BACKOFF_MS.len() - 1);
+        BACKOFF_MS[i] * 60_000
+    }
+}
+
+// ------------------------------------------------------------------ cycle --
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupWhen {
+    Never,
+    IfDue,
+    Now,
+}
+
+pub struct CycleOpts<'a> {
+    /// The PC is paused: apply edits and publish the pause state only, no backup.
+    pub paused: bool,
+    pub backup: BackupWhen,
+    /// Copies the database files while no build writes to them (the app's build lock).
+    pub db_copy: Option<&'a backup::DbCopy>,
+}
+
+#[derive(Debug, Default)]
+pub struct Report {
+    pub outbox: outbox::Report,
+    pub edits: edits::Report,
+    pub publish: publish::Report,
+    pub backup: Option<backup::Report>,
+}
+
+/// The message key Settings shows for an error kind (app/src/locales: `relay.err.*`).
+pub fn error_key(kind: &ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::Offline => "offline",
+        ErrorKind::Auth => "auth",
+        ErrorKind::Full => "full",
+        ErrorKind::NotFound | ErrorKind::Other => "other",
+    }
+}
+
+/// One relay cycle (RELAY.md §9): outbox -> edits -> publish -> backup if due.
+/// The state is saved whatever happens; an error is remembered for Settings and the backoff.
+pub fn cycle(
+    sh: &Shared,
+    backend: &dyn Backend,
+    key: &Key,
+    opts: &CycleOpts,
+) -> Result<Report, BackendError> {
+    let home = sh.home.clone();
+    let mut state = State::load(&home);
+    let r = run(sh, backend, key, opts, &mut state);
+    let now = now_ms();
+    match &r {
+        Ok(rep) => {
+            state.last_sync_ms = now;
+            state.last_error = Value::Null;
+            state.failures = 0;
+            state.counts = json!({
+                "blobs": rep.outbox.blobs, "calls": rep.outbox.calls, "duplicates": rep.outbox.duplicates,
+                "bad_blobs": rep.outbox.bad_blobs + state.counts["bad_blobs"].as_u64().unwrap_or(0) as usize,
+                "edits": rep.edits.applied, "conflicts": rep.edits.conflicts.len(),
+                "published": rep.publish.uploaded,
+            });
+            super::store::log(
+                &home,
+                &format!(
+                    "relay: {} blobs, {} calls, {} edits, {} conflicts, {} published{}",
+                    rep.outbox.blobs,
+                    rep.outbox.calls,
+                    rep.edits.applied,
+                    rep.edits.conflicts.len(),
+                    rep.publish.uploaded,
+                    rep.backup
+                        .as_ref()
+                        .map(|b| format!(", backup {} files", b.files))
+                        .unwrap_or_default()
+                ),
+            );
+        }
+        Err(e) => {
+            state.failures = state.failures.saturating_add(1);
+            state.last_error = json!({"kind": error_key(&e.kind), "message": e.msg, "at_ms": now});
+            super::store::log(&home, &format!("relay: cycle failed: {}", e.msg));
+        }
+    }
+    let _ = state.save(&home);
+    r
+}
+
+fn run(
+    sh: &Shared,
+    backend: &dyn Backend,
+    key: &Key,
+    opts: &CycleOpts,
+    state: &mut State,
+) -> Result<Report, BackendError> {
+    let mut rep = Report::default();
+    let listing = backend.list("outbox/")?;
+    let (ob, events) = outbox::pull(sh, backend, key, state, &listing)?;
+    rep.edits = edits::apply(&sh.home, events, &mut state.clock);
+    // applied (inbox files and edits written): now the blobs may go
+    for p in &ob.done {
+        backend.delete(p)?;
+    }
+    rep.outbox = ob;
+    rep.publish = publish::publish(sh, backend, key, state, !opts.paused)?;
+    let due = match opts.backup {
+        BackupWhen::Never => false,
+        BackupWhen::Now => true,
+        BackupWhen::IfDue => now_ms() >= state.last_backup_ms + BACKUP_EVERY_MS,
+    };
+    if due && !opts.paused {
+        let b = backup::run(&sh.home, backend, key, &sh.pc_id, opts.db_copy)?;
+        if b.unreadable_snapshots > 0 {
+            super::store::log(
+                &sh.home,
+                &format!(
+                    "relay: backup: {} snapshot(s) unreadable, old chunks kept until the next run",
+                    b.unreadable_snapshots
+                ),
+            );
+        }
+        state.last_backup_ms = now_ms();
+        state.last_backup = json!({"date": b.date, "files": b.files, "bytes": b.bytes, "uploaded_chunks": b.uploaded_chunks, "snapshots": b.kept_snapshots});
+        rep.backup = Some(b);
+    }
+    Ok(rep)
+}
+
+/// What Settings shows (no secrets).
+pub fn status(home: &Path) -> Value {
+    let st = State::load(home);
+    let s = settings(home);
+    let key_id = crypto::load(home).ok().flatten().map(|k| k.id_hex());
+    json!({
+        "enabled": s["enabled"],
+        "backend": s["backend"],
+        "folder": s["folder"],
+        "key_id": key_id,
+        "last_sync_ms": if st.last_sync_ms > 0 { json!(st.last_sync_ms) } else { Value::Null },
+        "last_backup_ms": if st.last_backup_ms > 0 { json!(st.last_backup_ms) } else { Value::Null },
+        "last_backup": st.last_backup,
+        "last_error": st.last_error,
+        "counts": st.counts,
+        "next_in_ms": st.wait_ms(),
+    })
+}
+
+/// `GET /v1/relay` for a paired phone (RELAY.md §2.2): the key, only while the relay is on.
+pub fn for_phone(home: &Path, pc_id: &str) -> Value {
+    let s = settings(home);
+    if s["enabled"] != json!(true) {
+        return json!({"v": 1, "enabled": false, "backend": Value::Null, "pc_id": pc_id});
+    }
+    match crypto::load(home) {
+        Ok(Some(k)) => json!({
+            "v": 1, "enabled": true, "backend": s["backend"], "pc_id": pc_id,
+            "key_id": k.id_hex(), "key_b64": crypto::key_b64(&k),
+            "account_email": s["account_email"],
+        }),
+        _ => json!({"v": 1, "enabled": false, "backend": Value::Null, "pc_id": pc_id}),
+    }
+}

@@ -17,6 +17,7 @@
   import BossFields from "./settings/BossFields.svelte";
   import MyStyle from "./settings/MyStyle.svelte";
   import PhoneCompanion from "./settings/PhoneCompanion.svelte";
+  import SyncBackup from "./settings/SyncBackup.svelte";
   import { activeTable } from "./settings/llm";
   import Picker from "./settings/Picker.svelte";
   import Required from "./settings/Required.svelte";
@@ -440,6 +441,10 @@
             <Row label={t("ui.health_data.phone")} hint={t("ui.health_data.phone_hint")} for="he-phone">
               <span class="switch"><input id="he-phone" type="checkbox" bind:checked={values.health!.phone} /><i></i></span>
             </Row>
+          </div>
+          <div class="sgroup">
+            <h2>{t("ui.relay.title")}</h2>
+            <div class="sblock" data-nosave><SyncBackup /></div>
           </div>
         </div>
 

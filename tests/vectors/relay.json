@@ -1,0 +1,55 @@
+{
+  "about": "RELAY.md §2 test vector: made with RustCrypto chacha20poly1305 + ring (tools/relay-vector). The PC (sync/relay/crypto.rs) and the phone (RelayCryptoTest.kt) both check it.",
+  "blob_key_hex": "cdbe74b2d71c68ff941a5e74c4168f581d4a188b4308524ef63f5369c50a1e11",
+  "blobs": [
+    {
+      "blob_b64": "UFNSMaPXbPvJKhduBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHD0T6QCCujkz7qIjZukOYyRDfPk0TvJ8elr1f0jQUDiIBS3ZHDJhJvZSeE+IYwmrrbliN+QwK4KOFIn9/zkUOBhTh+AFAjrAHAOIc5gt1xjEudTPvK0bsMSy+Osyo98FBbKBql+8KIHJSo7hTOe8lL9Y=",
+      "nonce_hex": "070707070707070707070707070707070707070707070707",
+      "path": "published/a0fbbd097ce61b2154b3b04728dadbf1",
+      "plaintext": "{\"date\":\"2026-12-15\",\"episode_id\":\"2026-12-15\",\"title\":\"Hari yang panjang\",\"at_ms\":1765843200000}"
+    },
+    {
+      "blob_b64": "UFNSMaPXbPvJKhduoKGio6SlpqeoqaqrrK2ur7CxsrO0tba3cPJKtgKevQgGPEK6EO+sJ6l8Ep8hX8rWtjcCNjDZcZQ7oLzy2bs+4oKZthwJLJijrJEAmIJbEfUi0RvwlhZMR+ZrlN2VW4S4J+v7LBlnF5Oc6xRolgotkON0n+54pjV5QRfij7/L11YCUJR8lOEIq3Ete/XZaNdq/bGzgsUnMcHKOGpeNDPREaGRny20b/zUg9Y+tGueyZr0CujugTRGtajUeZv442PWo5Y0QUbKgkK4HkXjFi6aLweYS2rR1lwOVQJxvFkOnCXmUvCpq+gTNT2UWg8KRmnoGa8ix9tUMYZpenJm0BR6Nk0xgXAZXWzFuReUSsnZ92IxkjOQA/qMTp6r6jdo",
+      "nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7",
+      "path": "outbox/ddcb75960c53732c/00112233445566778899aabbccddeeff",
+      "plaintext": "{\"v\":1,\"device_id\":\"android-0123456789abcdef\",\"created_ms\":1765843200000,\"calls\":[],\"edits\":[{\"op\":\"todo.status\",\"target\":\"td-1f3a9c0b2e\",\"value\":\"done\",\"device\":\"android-0123456789abcdef\",\"hlc\":\"001765843200000-0000-android-0123456789abcdef\"}]}"
+    },
+    {
+      "blob_b64": "UFNSMaPXbPvJKhduAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADU28j0ybplWJLKlM633JYA==",
+      "nonce_hex": "000000000000000000000000000000000000000000000000",
+      "path": "published/b4d982197231e29eed4e2b98db99a9a6",
+      "plaintext": ""
+    }
+  ],
+  "device_folder": "ddcb75960c53732c",
+  "device_id": "android-0123456789abcdef",
+  "key_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "key_id": "a3d76cfbc92a176e",
+  "name_key_hex": "b64fc88cbc00db4a2ef7f898d629dd0e09d023f13754026eb5255edd6fb9b17f",
+  "names": [
+    {
+      "label": "pub:manifest",
+      "name": "06443a1ba6ad38122ac17ffc4f5b0909"
+    },
+    {
+      "label": "pub:ready",
+      "name": "a0fbbd097ce61b2154b3b04728dadbf1"
+    },
+    {
+      "label": "pub:episodes",
+      "name": "b4d982197231e29eed4e2b98db99a9a6"
+    },
+    {
+      "label": "pub:episode/2026-12-15",
+      "name": "86a4e3b0b1af87054adcb5c1bb902ee5"
+    },
+    {
+      "label": "pub:stats",
+      "name": "4e47b60eab98ed3f89bf9e97c0c47424"
+    },
+    {
+      "label": "chunk:abc",
+      "name": "5e2cbc484f14e402b0999a69efcf7294"
+    }
+  ]
+}

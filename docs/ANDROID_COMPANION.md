@@ -70,6 +70,7 @@ JSON bodies, `Authorization: Bearer <device token>` on every call except `pair`.
 | `GET /v1/episodes/YYYY-MM-DD/notes` | → `{date, notes:[{note_id, stem, kind, recorded_utc, text (scrubbed), mood, promises, audio?, timed, state…}]}`: the day's notes, read-only on the phone (0.21.1). `GET …/note/<stem>/words` → `{words:[{w,start,end}]}` and `GET …/note/<stem>/audio` → `{mime, data}` (base64, ≤ 16 MB) feed the player with word highlight; the words are the PC's raw transcript, sent only to a paired phone like the audio. An older PC answers 404 and the phone shows no notes |
 | `GET /v1/icons` | → `{icons:{package: sha256}}`: the phone app icons this PC has (asked once after pairing, so nothing is sent twice) |
 | `POST /v1/icons` | `{icons:[{package, label, sha256, png_b64}]}` (≤ 24 icons, each a PNG ≤ 64 KB and ≤ 256 px, the hash must match) → `{stored, unchanged, rejected}`. An older PC answers 404 and the phone simply keeps its icons. |
+| `GET /v1/relay` (relay, [RELAY.md](RELAY.md) §2.2) | → `{v, enabled, backend, pc_id, key_id?, key_b64?, account_email?}`: the relay's library key for this paired phone while Sync & backup is on on the PC (`enabled: false`, no key, otherwise). An older PC answers 404: the phone syncs over LAN only. |
 | `POST /v1/unpair` | → `{ok}`; the token stops working |
 
 Idempotency: `batch_id`, event `id` (SHA-1 of device, package, start) and `note_id` (UUID)

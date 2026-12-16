@@ -34,6 +34,8 @@
   import { updateResume } from "./lib/updates";
   import { applyAppSettings, configShow, dataFolderState, type DataFolderState, getEpisode, initialDate, listEpisodes, notesList, onAppEvent, regenerate, setNativeLanguage, soulList } from "./lib/api";
   import { companionStatus, type CompanionStatus } from "./lib/companion";
+  import { onRelayCycle } from "./lib/relay";
+  import { startJob } from "./lib/jobsStore.svelte";
   import { castOf, dayEpisodes, eid } from "./lib/feed";
   import DayEpisodes from "./lib/DayEpisodes.svelte";
   import NewEpisode from "./lib/NewEpisode.svelte";
@@ -295,6 +297,13 @@
       onAppEvent<{ action: string }>("morning", async (p) => {
         if (p.action !== "built") return;
         await refresh();
+      }),
+      // relay (docs/RELAY.md §5): an edit from a phone that lost to a newer one is shown on the Jobs page
+      onRelayCycle((c) => {
+        for (const x of c.conflicts ?? []) {
+          const op = x.op.split(".")[0];
+          startJob(t(x.reason === "clock_ahead" ? "ui.relay.clock_ahead" : "ui.relay.conflict", { device: x.device, what: t(`ui.relay.op.${["todo", "bet", "rating", "pause"].includes(op) ? op : "todo"}`) })).done();
+        }
       }),
     ];
     const onScroll = () => {

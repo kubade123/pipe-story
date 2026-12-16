@@ -19,6 +19,7 @@ pub mod http;
 pub mod icons;
 pub mod net;
 pub mod pause;
+pub mod relay;
 pub mod stats;
 pub mod store;
 pub mod todos;
@@ -99,13 +100,31 @@ pub struct Shared {
     pending: Mutex<Option<Pending>>,
     limiter: Mutex<net::RateLimiter>,
     pair_window: Mutex<net::Window>,
-    devices_lock: Mutex<()>,
     /// The last connection that reached the service (any outcome) and how many did.
     seen: Mutex<Option<Value>>,
     connections: AtomicUsize,
 }
 
 impl Shared {
+    /// The state of a PC without a listener: the relay runs the API's code with it
+    /// (docs/RELAY.md §4). Device records and limits live in the data folder, as for LAN.
+    pub fn local(home: PathBuf, hooks: Option<Arc<Hooks>>) -> Shared {
+        let state = store::load_state(&home);
+        Shared {
+            pc_id: state["pc_id"].as_str().unwrap_or("pc").to_string(),
+            home,
+            pc_name: pc_name(),
+            fingerprint: String::new(),
+            no_icons: false,
+            hooks,
+            pending: Mutex::new(None),
+            limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
+            pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
+            seen: Mutex::new(None),
+            connections: AtomicUsize::new(0),
+        }
+    }
+
     /// Remember a connection attempt for Settings' reachability check.
     fn saw(&self, peer: IpAddr, outcome: &str) {
         self.connections.fetch_add(1, Ordering::SeqCst);
@@ -251,7 +270,6 @@ impl Service {
             pending: Mutex::new(None),
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
-            devices_lock: Mutex::new(()),
             seen: Mutex::new(None),
             connections: AtomicUsize::new(0),
         });
@@ -488,12 +506,13 @@ pub fn devices(home: &Path) -> Vec<Value> {
 
 /// Forget a phone: its token stops working at once.
 pub fn unpair(home: &Path, device_id: &str) -> bool {
-    let mut devs = store::load_devices(home);
-    let n = devs.len();
-    devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id));
-    let removed = devs.len() != n;
+    let (removed, _) = store::update_devices(home, |devs| {
+        let n = devs.len();
+        devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id));
+        let removed = devs.len() != n;
+        (removed, removed)
+    });
     if removed {
-        let _ = store::save_devices(home, &devs);
         store::log(home, &format!("unpaired {device_id}"));
     }
     removed
