@@ -1,0 +1,56 @@
+# Google setup for Sync & backup
+
+PipeStory's relay ([RELAY.md](RELAY.md)) lives in your own Google Drive. For that, PipeStory needs
+an OAuth client in a Google Cloud project that you own. You do this once, in about 10 minutes.
+PipeStory asks for one Drive scope only: `drive.appdata` (its own hidden app folder; it cannot see
+your other files). The calendar, later, adds its scope to the same project and the same sign-in.
+
+## 1. Project and Drive API
+
+1. Open <https://console.cloud.google.com/>, sign in with the Google account whose Drive will hold
+   the relay, and create a project (top bar › project picker › **New project**), e.g. `PipeStory`.
+2. **APIs & Services › Library** › search **Google Drive API** › **Enable**.
+
+## 2. OAuth consent screen
+
+1. **APIs & Services › OAuth consent screen** (in the newer console: **Google Auth Platform ›
+   Branding / Audience / Data access**).
+2. User type **External**. App name `PipeStory`, your email as support and developer contact. Save.
+3. **Data access › Add or remove scopes**: add `.../auth/drive.appdata`, plus `openid` and
+   `.../auth/userinfo.email` (only to show which account is connected). Save.
+4. **Audience › Test users**: add your own Google account (and anyone else who will sign in).
+
+**Testing mode and the 7-day limit.** While the app's publishing status is **Testing**, Google
+ends the sign-in after **7 days**: PipeStory then says "Google sign-in expired. Connect again" and
+waits (nothing is lost; phones keep their data queued). To avoid reconnecting every week, set the
+publishing status to **In production** (Audience › **Publish app**). For your own account you do
+not need Google's verification; the sign-in page then shows an "unverified app" notice, which you
+can pass with **Advanced › Go to PipeStory**.
+
+## 3. Desktop client (the PC app)
+
+1. **APIs & Services › Credentials › Create credentials › OAuth client ID**.
+2. Application type **Desktop app**, name `PipeStory desktop`. **Create**.
+3. Copy the **Client ID** (ends with `.apps.googleusercontent.com`) and the **Client secret**.
+   For a desktop app the secret is not really secret (Google says so); PipeStory still stores yours
+   with Windows protection and never logs it.
+
+Then either:
+
+* **Your own build / just you:** PipeStory › Settings › Phone › **Sync & backup › Advanced**: paste
+  the client ID and secret › **Use my client**. Then **Connect Google account**.
+* **Release builds:** add them as repository secrets `GOOGLE_OAUTH_CLIENT_ID` and
+  `GOOGLE_OAUTH_CLIENT_SECRET` (GitHub › Settings › Secrets and variables › Actions). `release.yml`
+  (and the FULL Windows CI job) pass them to `tauri build`; `build.rs` bakes them in with
+  `option_env!`. Without them CI still passes, and Settings says "Google sign-in isn't set up in this
+  build" until a client is pasted under Advanced.
+
+The sign-in opens your browser, Google redirects back to `http://127.0.0.1:<random port>/` on this
+PC (PKCE protects the code), and PipeStory keeps only the refresh token (Windows DPAPI) in
+`<data folder>/google/account.json`. **Disconnect** revokes it at Google and deletes the file. You
+can also remove access any time at <https://myaccount.google.com/permissions>.
+
+## Android (phone)
+
+To be filled in by PR b (the phone relay): the Android OAuth client (package name + SHA-1 of the
+signing certificate) in the same project, so the phone sees the same `appDataFolder`.

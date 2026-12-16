@@ -172,7 +172,8 @@ An event that is malformed is dropped alone (not the whole blob) and counted in 
 ## 6. Published: what phones read
 
 The main PC writes, after each episode build, stats export and pause change (and at most every
-2 minutes otherwise, only what changed):
+2 minutes otherwise, only what changed). The stats pages are the ones the PC already exported for
+phones; for the relay the PC exports them again at most once an hour:
 
 | Label | Content (the JSON answer of the LAN call) |
 |---|---|
@@ -279,15 +280,22 @@ device ids, dates) and fails if one is found.
 
 ## 12. Code map (PR a)
 
+Everything but the Tauri glue is in the sync module, which `mobile/pc-sync` also compiles, so the
+FAST CI tier builds and tests it (fake Google and fake Drive servers on 127.0.0.1; nothing in CI
+talks to Google).
+
 | File | What |
 |---|---|
-| `app/src-tauri/src/sync/relay/mod.rs` | `Relay`: settings, state, one cycle, status |
+| `app/src-tauri/src/sync/relay/mod.rs` | settings, state, one cycle, status, `GET /v1/relay` answer |
 | `…/relay/backend.rs` | `Backend` trait + `FolderBackend` |
-| `…/relay/crypto.rs` | key, wraps, seal/open, names |
+| `…/relay/crypto.rs`, `protect.rs` | key, wraps (DPAPI / mode-600 file), seal/open, names |
 | `…/relay/outbox.rs` | applying device blobs through `api::relay_call` |
 | `…/relay/edits.rs` | HLC, edit events, LWW, conflicts |
-| `…/relay/publish.rs` | the published set |
+| `…/relay/publish.rs` | the published set (`api::relay_get`) |
 | `…/relay/backup.rs` | snapshot, retention, restore |
-| `app/src-tauri/src/google.rs` | OAuth loopback + PKCE, token store, Drive v3 backend |
-| `app/src-tauri/src/relay_service.rs` | the 2-minute thread, Tauri commands, events to the UI |
-| `app/src/lib/settings/SyncBackup.svelte` | Settings › Sync & backup |
+| `…/relay/google.rs`, `gdrive.rs` | OAuth loopback + PKCE, token store; Drive v3 backend |
+| `…/relay/service.rs` | the 2-minute thread, wake-ups, backoff |
+| `…/relay/tests.rs` | two phones + PC over a folder, backup/restore, the privacy scan |
+| `app/src-tauri/src/relay_service.rs` | Tauri commands, the build lock for the database copy, `relay-cycle` events |
+| `app/src/lib/settings/SyncBackup.svelte`, `app/src/lib/relay.ts` | Settings › Phone › Sync & backup |
+| `tests/vectors/relay.json` | the crypto vector both sides check |
