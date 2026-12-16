@@ -118,7 +118,8 @@ A blob in `outbox/<dev>/` is one JSON document:
 ```
 
 * `calls` are **the same requests the phone POSTs over LAN today**, with the same bodies and
-  limits: `/v1/usage`, `/v1/media`, `/v1/notes` (text, voice, photo), `/v1/icons`. The PC runs them
+  limits: `/v1/usage`, `/v1/media`, `/v1/notes` (text, voice, photo), `/v1/health` (Health Connect,
+  `inbox/android/<dev>/health-YYYY-MM-DD.jsonl`), `/v1/icons`. The PC runs them
   through the same code as the LAN API (`sync/api.rs`), so the files that land in
   `inbox/android/<dev>/…` and `media/<day>/…` are byte-for-byte the format LAN sync writes, and
   the pipeline does not change. Other paths are refused.

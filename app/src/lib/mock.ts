@@ -30,6 +30,7 @@ const defaults: SettingsValues = {
   boss: { enabled: true },
   moments: { enabled: true, never_apps: [] },
   music: { pc: true, phone: false, counts: "music", show: "story", always_channels: [], never_channels: [] },
+  health: { phone: false },
 };
 const notes: Record<string, unknown>[] = [];
 // I2/I3 browser preview: `?buildfail` shows a failed morning build; the heavy list starts with two demo jobs

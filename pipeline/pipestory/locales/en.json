@@ -2539,6 +2539,12 @@
    "tall": "Story 9:16",
    "wide": "Wide 16:9",
    "loading": "Loading…"
+  },
+  "health_data": {
+   "legend": "Sleep and steps",
+   "collected": "Collected, only when on here and on the phone: sleep start and end, and steps per hour, from Health Connect on your phone. Never heart rate or any other health record.",
+   "phone": "Use sleep and steps in my story",
+   "phone_hint": "Off by default. Also turn it on in the phone app's Settings. The storyteller (a cloud AI too, if you chose one) sees bedtime, wake time and step counts. Posters, memes and reels never show them."
   }
  },
  "souls": {
@@ -2679,7 +2685,8 @@
    "sec_notify": "Notifications and shortcuts",
    "sec_updates": "App updates",
    "sec_about": "About and privacy",
-   "moments_collected": "Moments: picked on the PC from what is already collected, never from health, money or private chat apps, or apps you excluded."
+   "moments_collected": "Moments: picked on the PC from what is already collected, never from health, money or private chat apps, or apps you excluded.",
+   "health_collected": "with Sleep and steps on: sleep start and end, and steps per hour, from Health Connect."
   },
   "reach": {
    "title": "The phone could not reach your PC.",
@@ -2856,6 +2863,17 @@
     "rec_text": "Tap to open. Stop saves it on your phone.",
     "rec_stop": "Stop"
    }
+  },
+  "health": {
+   "title": "Sleep and steps (Health Connect)",
+   "hint": "Off by default. Your story can say when you slept, when you woke and how much you walked.",
+   "why": "PipeStory reads only sleep times and steps, never anything else in Health Connect, and only reads. They go to your paired PC; the storyteller you chose there sees them.",
+   "access": "Access:",
+   "allow": "Allow sleep and steps",
+   "open": "Open Health Connect",
+   "foreground_only": "Background reading is not allowed, so they are sent when you open PipeStory.",
+   "absent": "Health Connect is not installed or needs an update on this phone, so sleep and steps are not available.",
+   "pc_off": "Sleep and steps are off on your PC. Turn them on there: Settings › Phone companion."
   }
  },
  "tray": {

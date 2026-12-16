@@ -94,6 +94,7 @@ fn usage_lines(h: &Path, dev: &str) -> usize {
     fs::read_dir(&dir)
         .map(|r| {
             r.flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with("usage-"))
                 .map(|e| fs::read_to_string(e.path()).unwrap().lines().count())
                 .sum()
         })
@@ -116,11 +117,17 @@ fn two_phones_and_the_pc_over_a_folder() {
     ]}});
     let note = json!({"path": "/v1/notes", "body": {"note_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
         "kind": "text", "story_date": day, "recorded_utc": "2026-12-16T08:00:00Z", "text": NOTE_TEXT}});
+    // Health Connect (on in the PC's settings): sleep and steps, the same call as over LAN
+    fs::write(h.join("pipestory.toml"), "[health]\nphone = true\n").unwrap();
+    let start = now - 9 * 3600 * 1000;
+    let health = json!({"path": "/v1/health", "body": {"batch_id": "a1a1",
+        "sleep": [{"id": "aa01", "start_ms": start, "end_ms": start + 6 * 3600 * 1000}],
+        "steps": [{"id": "bb01", "start_ms": start, "end_ms": start + 3600 * 1000, "count": 2000}]}});
     phone_upload(
         &b,
         &k,
         A,
-        &json!({"v": 1, "device_id": A, "created_ms": now, "calls": [usage, note], "edits": [
+        &json!({"v": 1, "device_id": A, "created_ms": now, "calls": [usage, note, health], "edits": [
             {"op": "todo.status", "target": "td-aaaa", "value": "done", "device": A, "hlc": hlc(now - 2_000, 0, A)}
         ]}),
     );
@@ -139,7 +146,12 @@ fn two_phones_and_the_pc_over_a_folder() {
 
     let rep = cycle(&sh, &b, &k, &opts()).unwrap();
     assert_eq!(rep.outbox.blobs, 2);
-    assert_eq!(rep.outbox.calls, 2);
+    assert_eq!(rep.outbox.calls, 3);
+    let hf = h
+        .join("inbox/android")
+        .join(A)
+        .join(format!("health-{}.jsonl", utc_date(start)));
+    assert_eq!(fs::read_to_string(&hf).unwrap().lines().count(), 2);
     assert_eq!(
         rep.outbox.refused_calls, 1,
         "only uploads may come through the relay"

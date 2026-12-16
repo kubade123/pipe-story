@@ -586,6 +586,9 @@ def check_episode(ep: dict, inp: dict) -> list[str]:
     errs += music_errors(ep, inp)
     errs += lens_errors(ep, inp)
     errs += quote_errors(ep, inp)
+    from ..health import shared_text_errors  # noqa: PLC0415
+
+    errs += shared_text_errors(ep, inp)
     hook_times = extract(ep.get("hook", ""), a.lang)[0]
     # a note recorded that day is a concrete moment too (M4: quiet days told by the person)
     moments = set(a.beat_times) | {norm_time(*n["time"].split(":")) for n in inp.get("notes_today", []) if re.match(r"^\d{1,2}:\d{2}$", n.get("time", ""))}

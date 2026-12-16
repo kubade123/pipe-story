@@ -12,7 +12,13 @@ use super::edits::{self, Event};
 use super::State;
 
 /// Upload calls a blob may carry (what a phone POSTs today); anything else is refused.
-pub const CALLS: [&str; 4] = ["/v1/usage", "/v1/media", "/v1/notes", "/v1/icons"];
+pub const CALLS: [&str; 5] = [
+    "/v1/usage",
+    "/v1/media",
+    "/v1/notes",
+    "/v1/health",
+    "/v1/icons",
+];
 /// The last applied batch ids kept per PC (all devices together).
 const MAX_BATCHES: usize = 2000;
 
