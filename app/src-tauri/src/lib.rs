@@ -226,6 +226,16 @@ pub fn builds(args: &[String]) -> bool {
     )
 }
 
+/// A day is about to be written: fetch the calendar first (nothing when it is off).
+fn before_build(args: &[String]) {
+    if matches!(
+        args.first().map(String::as_str),
+        Some("run" | "new-episode")
+    ) {
+        relay_service::sync_calendar();
+    }
+}
+
 /// The JSON answer is the last stdout line that starts with `{`.
 pub fn last_json(stdout: &str) -> Value {
     stdout
@@ -328,6 +338,7 @@ async fn cli(
         return Err("not allowed".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        before_build(&args);
         let _g = builds(&args).then(|| {
             morning::BUILD_LOCK
                 .lock()
@@ -354,6 +365,7 @@ async fn cli_stream(
         return Err("not allowed".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        before_build(&args);
         let _g = builds(&args).then(|| {
             morning::BUILD_LOCK
                 .lock()
@@ -886,6 +898,10 @@ pub fn run() {
             relay_service::google_connect,
             relay_service::google_disconnect,
             relay_service::google_set_client,
+            relay_service::calendar_status,
+            relay_service::calendar_sync,
+            relay_service::calendar_connect,
+            relay_service::calendar_disconnect,
             update_status,
             update_set,
             update_check,

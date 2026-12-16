@@ -77,6 +77,7 @@ def defaults() -> dict:
     v["modes"] = {"show_balance": True, "learning_domains": []}  # M7
     v["music"] = {"pc": True, "phone": False, "counts": "music", "show": "story", "always_channels": [], "never_channels": []}  # 0.15
     v["health"] = {"phone": False}  # sleep and steps from the phone (health.py)
+    v["calendar"] = {"on": False, "calendars": [], "location": False}  # Google Calendar (calendar.py)
     v["boss"] = {"enabled": True}  # weekly boss fight (boss.py)
     v["moments"] = {"enabled": True, "never_apps": []}  # moments of the day (moments.py)
     return v
@@ -294,6 +295,8 @@ def validate(values: dict, home: Path | None = None) -> tuple[dict, dict[str, st
         mu[k] = [x[:120] for x in _clean_list(mu.get(k))]
     v["music"] = mu
     v["health"] = {"phone": bool((v.get("health") or {}).get("phone", False))}
+    ca = v.get("calendar") or {}
+    v["calendar"] = {"on": bool(ca.get("on", False)), "calendars": _clean_list(ca.get("calendars")), "location": bool(ca.get("location", False))}
     v["boss"] = {"enabled": bool((v.get("boss") or {}).get("enabled", True))}
     mm = dict(v.get("moments") or {})
     v["moments"] = {"enabled": bool(mm.get("enabled", True)), "never_apps": [x[:120] for x in _clean_list(mm.get("never_apps"))]}
