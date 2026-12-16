@@ -216,6 +216,11 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 ("GET", p) if p.starts_with("/v1/episodes/") => {
                     episode(&sh.home, &p["/v1/episodes/".len()..])
                 }
+                // relay (docs/RELAY.md §2.2): the key for a paired phone, while the relay is on
+                ("GET", "/v1/relay") => {
+                    log(&sh.home, &format!("relay key asked by {dev}"));
+                    (200, super::relay::for_phone(&sh.home, &sh.pc_id))
+                }
                 ("POST", "/v1/unpair") => {
                     super::unpair(&sh.home, &dev);
                     log(&sh.home, &format!("unpaired {dev} from the phone ({peer})"));
@@ -224,6 +229,51 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 _ => err(404, "no such call"),
             }
         }
+    }
+}
+
+/// An upload that came through the relay (docs/RELAY.md §4) instead of the LAN: the same
+/// code and limits, no token (the blob was sealed with the library key and its device is
+/// paired), and only what a phone uploads.
+pub fn relay_call(sh: &Shared, dev: &str, path: &str, body: &Value) -> (u16, Value) {
+    if body.to_string().len() > max_body(path) {
+        return err(413, "too big");
+    }
+    match path {
+        "/v1/usage" => usage(sh, dev, body),
+        "/v1/media" => media(sh, dev, body),
+        "/v1/notes" => notes(sh, dev, body),
+        "/v1/icons" => super::icons::receive(&sh.home, body),
+        _ => err(404, "no such call"),
+    }
+}
+
+/// The answer of a GET call, for publishing it into the relay (docs/RELAY.md §6).
+pub fn relay_get(sh: &Shared, path: &str) -> (u16, Value) {
+    match path {
+        "/v1/episodes" => return episodes(&sh.home),
+        "/v1/pause" => return (200, super::pause::state(&sh.home, now_ms())),
+        "/v1/todos" => return (200, super::todos::list(&sh.home)),
+        "/v1/feedback" => return (200, super::feedback::list(&sh.home)),
+        "/v1/stats" => return super::stats::index(sh),
+        _ => {}
+    }
+    if let Some(page) = path.strip_prefix("/v1/stats/") {
+        return super::stats::page(&sh.home, page);
+    }
+    let Some(rest) = path.strip_prefix("/v1/episodes/") else {
+        return err(404, "no such call");
+    };
+    if let Some((date, tail)) = rest.split_once("/thumb/") {
+        thumb(&sh.home, date, tail)
+    } else if let Some(d) = rest.strip_suffix("/photos") {
+        photos(&sh.home, d)
+    } else if let Some(d) = rest.strip_suffix("/notes") {
+        day_notes(&sh.home, d)
+    } else if let Some(d) = rest.strip_suffix("/modes") {
+        modes(&sh.home, d)
+    } else {
+        episode(&sh.home, rest)
     }
 }
 

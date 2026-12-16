@@ -19,6 +19,7 @@ pub mod http;
 pub mod icons;
 pub mod net;
 pub mod pause;
+pub mod relay;
 pub mod stats;
 pub mod store;
 pub mod todos;
@@ -106,6 +107,26 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// The state of a PC without a listener: the relay runs the API's code with it
+    /// (docs/RELAY.md §4). Device records and limits live in the data folder, as for LAN.
+    pub fn local(home: PathBuf, hooks: Option<Arc<Hooks>>) -> Shared {
+        let state = store::load_state(&home);
+        Shared {
+            pc_id: state["pc_id"].as_str().unwrap_or("pc").to_string(),
+            home,
+            pc_name: pc_name(),
+            fingerprint: String::new(),
+            no_icons: false,
+            hooks,
+            pending: Mutex::new(None),
+            limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
+            pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
+            devices_lock: Mutex::new(()),
+            seen: Mutex::new(None),
+            connections: AtomicUsize::new(0),
+        }
+    }
+
     /// Remember a connection attempt for Settings' reachability check.
     fn saw(&self, peer: IpAddr, outcome: &str) {
         self.connections.fetch_add(1, Ordering::SeqCst);
