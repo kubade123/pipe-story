@@ -87,6 +87,9 @@ pub struct Report {
     pub kept_snapshots: usize,
     pub deleted_snapshots: usize,
     pub deleted_chunks: usize,
+    /// Snapshot manifests that could not be read this run. When any is unreadable, no
+    /// chunk is deleted (it may belong to that snapshot); the next run tries again.
+    pub unreadable_snapshots: usize,
 }
 
 /// Back up `home`. `db_copy` copies the database files somewhere stable while no build
@@ -206,21 +209,30 @@ pub fn run(
 
 /// Every snapshot manifest that opens: (relay path, manifest), newest first.
 pub fn snapshots(backend: &dyn Backend, key: &Key) -> Result<Vec<(String, Value)>, BackendError> {
+    Ok(read_snapshots(backend, key)?.0)
+}
+
+/// The manifests that open, newest first, and how many listed ones did not (a failed
+/// download, another key, damage).
+fn read_snapshots(
+    backend: &dyn Backend,
+    key: &Key,
+) -> Result<(Vec<(String, Value)>, usize), BackendError> {
     let mut out = Vec::new();
+    let mut unreadable = 0;
     for e in backend.list("backup/s/")? {
-        let Ok(b) = backend.get(&e.path) else {
-            continue;
-        };
-        if let Some(m) = key
-            .open(&e.path, &b)
-            .ok()
-            .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
-        {
-            out.push((e.path, m));
+        let m = backend.get(&e.path).ok().and_then(|b| {
+            key.open(&e.path, &b)
+                .ok()
+                .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
+        });
+        match m {
+            Some(m) => out.push((e.path, m)),
+            None => unreadable += 1,
         }
     }
     out.sort_by(|a, b| b.1["created_ms"].as_u64().cmp(&a.1["created_ms"].as_u64()));
-    Ok(out)
+    Ok((out, unreadable))
 }
 
 fn days_of(date: &str) -> i64 {
@@ -252,7 +264,8 @@ pub fn keep(dates: &[String]) -> BTreeSet<String> {
 }
 
 fn prune(backend: &dyn Backend, key: &Key, rep: &mut Report) -> Result<(), BackendError> {
-    let snaps = snapshots(backend, key)?;
+    let (snaps, unreadable) = read_snapshots(backend, key)?;
+    rep.unreadable_snapshots = unreadable;
     let dates: Vec<String> = snaps
         .iter()
         .filter_map(|(_, m)| m["date"].as_str().map(str::to_string))
@@ -273,6 +286,10 @@ fn prune(backend: &dyn Backend, key: &Key, rep: &mut Report) -> Result<(), Backe
             backend.delete(p)?;
             rep.deleted_snapshots += 1;
         }
+    }
+    if unreadable > 0 {
+        // never collect chunks from a partial view: they may belong to the unread snapshot
+        return Ok(());
     }
     for e in backend.list("backup/c/")? {
         if !used.contains(&e.path) {

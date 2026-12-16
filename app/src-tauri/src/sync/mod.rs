@@ -100,7 +100,6 @@ pub struct Shared {
     pending: Mutex<Option<Pending>>,
     limiter: Mutex<net::RateLimiter>,
     pair_window: Mutex<net::Window>,
-    devices_lock: Mutex<()>,
     /// The last connection that reached the service (any outcome) and how many did.
     seen: Mutex<Option<Value>>,
     connections: AtomicUsize,
@@ -121,7 +120,6 @@ impl Shared {
             pending: Mutex::new(None),
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
-            devices_lock: Mutex::new(()),
             seen: Mutex::new(None),
             connections: AtomicUsize::new(0),
         }
@@ -272,7 +270,6 @@ impl Service {
             pending: Mutex::new(None),
             limiter: Mutex::new(net::RateLimiter::new(10.0, 20.0)),
             pair_window: Mutex::new(net::Window::new(5, Duration::from_secs(60))),
-            devices_lock: Mutex::new(()),
             seen: Mutex::new(None),
             connections: AtomicUsize::new(0),
         });
@@ -509,12 +506,13 @@ pub fn devices(home: &Path) -> Vec<Value> {
 
 /// Forget a phone: its token stops working at once.
 pub fn unpair(home: &Path, device_id: &str) -> bool {
-    let mut devs = store::load_devices(home);
-    let n = devs.len();
-    devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id));
-    let removed = devs.len() != n;
+    let (removed, _) = store::update_devices(home, |devs| {
+        let n = devs.len();
+        devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id));
+        let removed = devs.len() != n;
+        (removed, removed)
+    });
     if removed {
-        let _ = store::save_devices(home, &devs);
         store::log(home, &format!("unpaired {device_id}"));
     }
     removed

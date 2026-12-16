@@ -170,6 +170,11 @@ like LAN sync today.
 
 An event that is malformed is dropped alone (not the whole blob) and counted in the status.
 
+**Clocks ahead.** An event whose `hlc` wall time is more than **5 minutes** ahead of the PC's
+clock is refused: it is not applied, does not enter `lww.json` and does not move the PC's clock
+(otherwise a phone set to 2030 would win every later edit). It is logged in `conflicts.jsonl`
+with `reason: "clock_ahead"` and shown on the Jobs page ("…'s clock is ahead of this PC").
+
 ## 6. Published: what phones read
 
 The main PC writes, after each episode build, stats export and pause change (and at most every
@@ -219,7 +224,8 @@ snapshots the data folder:
   that did not change.
 * **Retention:** the newest snapshot of each of the last **7 days** that have one, plus the newest
   of each of the last **4 ISO weeks**. Older manifests are deleted, then every chunk no kept
-  manifest names.
+  manifest names. If any listed manifest cannot be read (a failed download, another key,
+  damage), no chunk is deleted in that run: chunks are only collected from a complete view.
 * **Restore** (PR c builds the UI): read the manifests, pick one, fetch its chunks, check each
   file's `sha256`, write the files into an empty data folder. This PR has the function and a test.
 
@@ -266,7 +272,7 @@ snapshots the data folder:
 | Blob tampered / wrong key | Dropped, remembered in `bad`, counted in the status; never partly applied. |
 | Same blob twice, retried upload | No effect (batch, event and note ids; §4). |
 | Two phones edit the same field | Newest `hlc` wins; the loser is a conflict on the Jobs page. |
-| Phone clock wrong | HLC keeps order per device; `updated_ms` is capped at the PC's now (as on LAN). |
+| Phone clock wrong | HLC keeps order per device; `updated_ms` is capped at the PC's now (as on LAN). More than 5 min ahead: the event is refused and shown on the Jobs page (§5). |
 | PC off for days | Phones keep reading the last published state; outboxes grow until the PC is back. |
 | Relay turned off | Nothing more is read or written; the relay content stays until "Delete relay data" (PR c). |
 | Lost key (PC reinstalled without the phrase) | Relay content cannot be read by anyone, by design; PR c's recovery phrase prevents this. |

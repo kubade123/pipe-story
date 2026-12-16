@@ -1476,6 +1476,7 @@
     "other": "Sync did not work this time. PipeStory tries again by itself; the details are in logs/sync.log."
    },
    "conflict": "Sync: a change from {device} lost to a newer one ({what})",
+   "clock_ahead": "Sync: {device}'s clock is ahead of this PC, so its change was not used ({what}). Check the date and time on {device}.",
    "op": {
     "todo": "to-do",
     "bet": "prediction",

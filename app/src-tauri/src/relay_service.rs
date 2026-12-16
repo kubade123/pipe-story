@@ -82,6 +82,7 @@ fn cycle_event(home: &Path, r: &Result<relay::Report, BackendError>) -> Value {
                         "device": name_of(c["lost"]["device"].as_str().unwrap_or("")),
                         "op": c["lost"]["op"],
                         "target": c["lost"]["target"],
+                        "reason": c.get("reason"),
                     })
                 })
                 .collect();

@@ -1492,6 +1492,7 @@
     "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log."
    },
    "conflict": "Sinkron: perubahan dari {device} kalah oleh perubahan yang lebih baru ({what})",
+   "clock_ahead": "Sinkron: jam di {device} lebih cepat dari PC ini, jadi perubahannya tidak dipakai ({what}). Periksa tanggal dan jam di {device}.",
    "op": {
     "todo": "to-do",
     "bet": "prediksi",

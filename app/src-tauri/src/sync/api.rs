@@ -296,7 +296,7 @@ fn authenticate(sh: &Shared, token: Option<&str>) -> Option<String> {
         return None;
     }
     let h = sha256_hex(t.as_bytes());
-    let _g = sh.devices_lock.lock().ok()?;
+    let _g = store::devices_guard();
     store::load_devices(&sh.home)
         .iter()
         .find(|d| {
@@ -309,18 +309,19 @@ fn authenticate(sh: &Shared, token: Option<&str>) -> Option<String> {
 
 /// Update one device's record under the devices lock.
 fn touch(sh: &Shared, dev: &str, f: impl FnOnce(&mut Value)) {
-    let Ok(_g) = sh.devices_lock.lock() else {
-        return;
-    };
-    let mut devs = store::load_devices(&sh.home);
-    if let Some(d) = devs
-        .iter_mut()
-        .find(|d| d.get("device_id").and_then(Value::as_str) == Some(dev))
-    {
-        d["last_seen_utc"] = json!(iso_utc(now_ms()));
-        f(d);
-        let _ = store::save_devices(&sh.home, &devs);
-    }
+    store::update_devices(&sh.home, |devs| {
+        match devs
+            .iter_mut()
+            .find(|d| d.get("device_id").and_then(Value::as_str) == Some(dev))
+        {
+            Some(d) => {
+                d["last_seen_utc"] = json!(iso_utc(now_ms()));
+                f(d);
+                (true, ())
+            }
+            None => (false, ()),
+        }
+    });
 }
 
 fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
@@ -396,11 +397,7 @@ fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
         }
     };
     let now = iso_utc(now_ms());
-    {
-        let Ok(_g) = sh.devices_lock.lock() else {
-            return err(500, "internal error");
-        };
-        let mut devs = store::load_devices(&sh.home);
+    let ((), saved) = store::update_devices(&sh.home, |devs| {
         devs.retain(|d| d.get("device_id").and_then(Value::as_str) != Some(device_id.as_str()));
         devs.push(json!({
             "device_id": device_id,
@@ -413,9 +410,10 @@ fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
             "notes_received": 0,
             "recent_batches": [],
         }));
-        if store::save_devices(&sh.home, &devs).is_err() {
-            return err(500, "cannot save the device on the PC");
-        }
+        (true, ())
+    });
+    if !saved {
+        return err(500, "cannot save the device on the PC");
     }
     log(
         &sh.home,

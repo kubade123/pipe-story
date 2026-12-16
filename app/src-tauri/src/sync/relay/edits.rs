@@ -33,6 +33,10 @@ pub fn parse_hlc(s: &str) -> Option<(u64, u16, &str)> {
     Some((wall.parse().ok()?, u16::from_str_radix(ctr, 16).ok()?, dev))
 }
 
+/// How far ahead of this PC's clock a stamp may be. A device whose clock is further ahead
+/// would win every later edit and drag the PC's clock with it, so its events are refused.
+pub const MAX_AHEAD_MS: u64 = 5 * 60_000;
+
 /// A hybrid logical clock: `next` never goes back, `observe` takes in what others stamped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Clock {
@@ -51,9 +55,10 @@ impl Clock {
         hlc(self.wall, self.counter, device)
     }
 
-    pub fn observe(&mut self, stamp: &str) {
+    /// Stamps more than `MAX_AHEAD_MS` ahead of `now` are ignored.
+    pub fn observe(&mut self, stamp: &str, now: u64) {
         if let Some((w, c, _)) = parse_hlc(stamp) {
-            if (w, c) > (self.wall, self.counter) {
+            if w <= now.saturating_add(MAX_AHEAD_MS) && (w, c) > (self.wall, self.counter) {
                 self.wall = w;
                 self.counter = c;
             }
@@ -150,7 +155,10 @@ pub struct Report {
     pub applied: usize,
     pub skipped: usize,
     pub failed: usize,
-    /// `{field, lost: event, kept: {hlc, value}, at_ms}` of each conflict, also in conflicts.jsonl
+    /// events refused because their stamp is more than `MAX_AHEAD_MS` ahead of the PC
+    pub ahead: usize,
+    /// `{field, lost: event, kept: {hlc, value}, at_ms}` of each conflict, also in conflicts.jsonl;
+    /// a refused event is one too, with `reason: "clock_ahead"` and no `kept`
     pub conflicts: Vec<Value>,
 }
 
@@ -197,8 +205,15 @@ pub fn apply(home: &Path, mut events: Vec<Event>, clock: &mut Clock) -> Report {
     let now = now_ms();
     let mut rep = Report::default();
     for ev in events {
-        clock.observe(&ev.hlc);
         let fields = ev.fields();
+        if ev.wall_ms() > now.saturating_add(MAX_AHEAD_MS) {
+            rep.ahead += 1;
+            let c = json!({"field": fields[0], "lost": ev.to_json(), "reason": "clock_ahead", "at_ms": now});
+            append_conflict(home, &c);
+            rep.conflicts.push(c);
+            continue;
+        }
+        clock.observe(&ev.hlc, now);
         // the newest stamp any of its fields already has
         let newest = fields
             .iter()
@@ -285,8 +300,11 @@ mod tests {
         let a = c.next(1000, "pc-1");
         let b = c.next(900, "pc-1"); // the wall clock went back
         assert!(b > a);
-        c.observe(&hlc(5000, 3, A));
+        c.observe(&hlc(5000, 3, A), 1000);
         assert!(c.next(1000, "pc-1") > hlc(5000, 3, A));
+        // a stamp far in the future does not move the clock
+        c.observe(&hlc(5000 + MAX_AHEAD_MS + 1_000_000, 0, A), 1000);
+        assert!(c.next(1000, "pc-1") < hlc(1_000_000, 0, A));
     }
 
     #[test]
@@ -320,6 +338,54 @@ mod tests {
         ] {
             assert!(check(&e, A).is_err(), "{why}");
         }
+    }
+
+    /// A phone whose clock is years ahead must not win every later edit: its event is
+    /// refused (a Jobs entry), the PC clock stays, and a later honest edit applies.
+    #[test]
+    fn stamps_far_ahead_are_refused() {
+        let h = home("ahead");
+        let now = now_ms();
+        fs::write(
+            h.join("todos.json"),
+            json!({"v":1,"todos":[{"id":"td-aaaa","text":"x","status":"open","updated_ms":now - 3_600_000}]}).to_string(),
+        )
+        .unwrap();
+        let mut clock = Clock::default();
+        let year = 365 * 86_400_000;
+        let r = apply(
+            &h,
+            vec![
+                ev(A, now + year, 0, "todo.status", "td-aaaa", json!("done")),
+                // a little ahead is fine (clocks drift)
+                ev(B, now + 60_000, 0, "bet.side", "2026-12-01", json!("agree")),
+            ],
+            &mut clock,
+        );
+        assert_eq!((r.applied, r.ahead, r.conflicts.len()), (1, 1, 1));
+        assert_eq!(r.conflicts[0]["reason"], "clock_ahead");
+        assert_eq!(r.conflicts[0]["lost"]["device"], A);
+        assert!(
+            clock.wall <= now + 60_000,
+            "the PC clock was not dragged forward"
+        );
+        assert!(fs::read_to_string(conflicts_path(&h))
+            .unwrap()
+            .contains("clock_ahead"));
+        // B's honest edit later on the same field wins: the refused one left no trace in LWW
+        let r = apply(
+            &h,
+            vec![ev(
+                B,
+                now + 1_000,
+                0,
+                "todo.status",
+                "td-aaaa",
+                json!("open"),
+            )],
+            &mut clock,
+        );
+        assert_eq!((r.applied, r.skipped), (1, 0));
     }
 
     #[test]

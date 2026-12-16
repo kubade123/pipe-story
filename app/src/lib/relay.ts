@@ -34,7 +34,7 @@ export interface RelayStatus {
 export interface RelayCycle {
   ok: boolean;
   error?: RelayError;
-  conflicts?: { device: string; op: string; target: string }[];
+  conflicts?: { device: string; op: string; target: string; reason?: string | null }[];
   backup?: number | null;
 }
 

@@ -257,6 +257,15 @@ fn run(
     };
     if due && !opts.paused {
         let b = backup::run(&sh.home, backend, key, &sh.pc_id, opts.db_copy)?;
+        if b.unreadable_snapshots > 0 {
+            super::store::log(
+                &sh.home,
+                &format!(
+                    "relay: backup: {} snapshot(s) unreadable, old chunks kept until the next run",
+                    b.unreadable_snapshots
+                ),
+            );
+        }
         state.last_backup_ms = now_ms();
         state.last_backup = json!({"date": b.date, "files": b.files, "bytes": b.bytes, "uploaded_chunks": b.uploaded_chunks, "snapshots": b.kept_snapshots});
         rep.backup = Some(b);

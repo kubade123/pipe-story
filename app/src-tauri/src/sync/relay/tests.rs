@@ -296,6 +296,110 @@ fn backup_restores_and_keeps_secrets_out() {
     assert!(backup::restore(&b, &k, None, &tmp("bk-restore2")).is_err());
 }
 
+/// A folder relay whose downloads of one path fail (a timeout, a 5xx, a stale Drive id).
+struct FailingGet {
+    inner: FolderBackend,
+    fail: std::sync::Mutex<Option<String>>,
+}
+
+impl Backend for FailingGet {
+    fn list(&self, prefix: &str) -> Result<Vec<backend::Entry>, backend::BackendError> {
+        self.inner.list(prefix)
+    }
+    fn get(&self, path: &str) -> Result<Vec<u8>, backend::BackendError> {
+        if self.fail.lock().unwrap().as_deref() == Some(path) {
+            return Err(backend::BackendError::new(
+                backend::ErrorKind::Offline,
+                "timed out",
+            ));
+        }
+        self.inner.get(path)
+    }
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), backend::BackendError> {
+        self.inner.put(path, bytes)
+    }
+    fn delete(&self, path: &str) -> Result<(), backend::BackendError> {
+        self.inner.delete(path)
+    }
+}
+
+/// Chunk clean-up never works from a partial view: when one kept snapshot cannot be read,
+/// no chunk is deleted (it may be that snapshot's); the next good run cleans up.
+#[test]
+fn backup_keeps_chunks_when_a_snapshot_is_unreadable() {
+    let day = utc_date(now_ms());
+    let h = pc_home("bk-gc", &day);
+    fs::create_dir_all(h.join("media").join(&day)).unwrap();
+    let f = h.join("media").join(&day).join("a.bin");
+    fs::write(&f, b"first version of the file").unwrap();
+    let relay = tmp("bk-gc-relay");
+    let b = FailingGet {
+        inner: FolderBackend::new(&relay),
+        fail: std::sync::Mutex::new(None),
+    };
+    let k = crypto::load_or_create(&h).unwrap();
+    backup::run(&h, &b, &k, "pc-1", None).unwrap();
+    // yesterday's snapshot: today's manifest under yesterday's date
+    let yesterday = utc_date(now_ms() - 86_400_000);
+    let today_path = backup::snapshot_path(&k, &day);
+    let mut m: Value =
+        serde_json::from_slice(&k.open(&today_path, &b.get(&today_path).unwrap()).unwrap())
+            .unwrap();
+    m["date"] = json!(yesterday);
+    m["created_ms"] = json!(now_ms() - 86_400_000);
+    let yp = backup::snapshot_path(&k, &yesterday);
+    b.put(&yp, &k.seal(&yp, m.to_string().as_bytes())).unwrap();
+    // only yesterday's snapshot will use the old version's chunk
+    fs::write(&f, b"second version of the file").unwrap();
+    let before: Vec<String> = b
+        .list("backup/c/")
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    let orphan = format!("backup/c/{}", k.name("orphan"));
+    b.put(&orphan, &k.seal(&orphan, b"unused")).unwrap();
+
+    *b.fail.lock().unwrap() = Some(yp.clone());
+    let r = backup::run(&h, &b, &k, "pc-1", None).unwrap();
+    assert_eq!(r.unreadable_snapshots, 1);
+    assert_eq!(r.deleted_chunks, 0, "{r:?}");
+    let after: Vec<String> = b
+        .list("backup/c/")
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    for c in &before {
+        assert!(
+            after.contains(c),
+            "chunk {c} of a kept snapshot was deleted"
+        );
+    }
+    assert!(after.contains(&orphan));
+
+    // the next run sees everything: the orphan goes, yesterday's chunks stay
+    *b.fail.lock().unwrap() = None;
+    let r = backup::run(&h, &b, &k, "pc-1", None).unwrap();
+    assert_eq!((r.unreadable_snapshots, r.deleted_chunks), (0, 1), "{r:?}");
+    let after: Vec<String> = b
+        .list("backup/c/")
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    assert!(!after.contains(&orphan));
+    for c in &before {
+        assert!(after.contains(c));
+    }
+    let target = tmp("bk-gc-restore");
+    backup::restore(&b, &k, Some(&yesterday), &target).unwrap();
+    assert_eq!(
+        fs::read(target.join("media").join(&day).join("a.bin")).unwrap(),
+        b"first version of the file"
+    );
+}
+
 /// RELAY.md §11: every byte the PC writes to the relay (a full cycle with phone data,
 /// publishing and a backup) is scanned for plaintext it knows; none may be found.
 #[test]

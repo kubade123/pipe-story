@@ -302,7 +302,7 @@
       onRelayCycle((c) => {
         for (const x of c.conflicts ?? []) {
           const op = x.op.split(".")[0];
-          startJob(t("ui.relay.conflict", { device: x.device, what: t(`ui.relay.op.${["todo", "bet", "rating", "pause"].includes(op) ? op : "todo"}`) })).done();
+          startJob(t(x.reason === "clock_ahead" ? "ui.relay.clock_ahead" : "ui.relay.conflict", { device: x.device, what: t(`ui.relay.op.${["todo", "bet", "rating", "pause"].includes(op) ? op : "todo"}`) })).done();
         }
       }),
     ];

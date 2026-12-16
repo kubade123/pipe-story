@@ -154,6 +154,25 @@ pub fn save_devices(home: &Path, devs: &[Value]) -> std::io::Result<()> {
     write_json(&devices_path(home), &json!({ "v": 1, "devices": devs }))
 }
 
+/// One lock for `devices.json` in the whole process: the LAN server, the relay, pairing
+/// and unpairing all read-modify-write the file under it, so none of them loses another's
+/// change (a new token, or an unpair a stale write would bring back).
+static DEVICES_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn devices_guard() -> std::sync::MutexGuard<'static, ()> {
+    DEVICES_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Read-modify-write `devices.json` under the process-wide lock. `f` returns whether
+/// to save; the result is `f`'s answer and whether the save worked.
+pub fn update_devices<R>(home: &Path, f: impl FnOnce(&mut Vec<Value>) -> (bool, R)) -> (R, bool) {
+    let _g = devices_guard();
+    let mut devs = load_devices(home);
+    let (save, r) = f(&mut devs);
+    let ok = !save || save_devices(home, &devs).is_ok();
+    (r, ok)
+}
+
 /// What the UI may show about a device: never the token hash or batch ids.
 pub fn public_device(d: &Value) -> Value {
     json!({
@@ -229,5 +248,54 @@ mod tests {
         assert_eq!(iso_utc(1_764_248_400_000), "2025-11-27T13:00:00Z");
         assert_eq!(utc_date(951_782_400_000), "2000-02-29");
         assert_eq!(utc_date(1_798_761_599_000), "2026-12-31");
+    }
+
+    /// Pairs, last-seen touches and an unpair from many threads at once: every new
+    /// device survives and the unpaired one does not come back (one lock for the file).
+    #[test]
+    fn devices_read_modify_write_is_serialized() {
+        let h = std::env::temp_dir().join(format!("ps-devices-lock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&h);
+        fs::create_dir_all(sync_dir(&h)).unwrap();
+        save_devices(&h, &[json!({"device_id": "gone", "n": 0})]).unwrap();
+        let mut threads = Vec::new();
+        for i in 0..16 {
+            let h = h.clone();
+            threads.push(std::thread::spawn(move || {
+                // like a relay cycle touching a device it read before the unpair
+                for _ in 0..5 {
+                    update_devices(&h, |d| {
+                        match d.iter_mut().find(|d| d["device_id"] == "gone") {
+                            Some(d) => {
+                                d["n"] = json!(d["n"].as_u64().unwrap_or(0) + 1);
+                                (true, ())
+                            }
+                            None => (false, ()),
+                        }
+                    });
+                }
+                // like a LAN pair
+                update_devices(&h, |d| {
+                    d.push(json!({"device_id": format!("p{i}")}));
+                    (true, ())
+                });
+                if i == 8 {
+                    update_devices(&h, |d| {
+                        d.retain(|d| d["device_id"] != "gone");
+                        (true, ())
+                    });
+                }
+            }));
+        }
+        for t in threads {
+            t.join().unwrap();
+        }
+        let ids: Vec<String> = load_devices(&h)
+            .iter()
+            .map(|d| d["device_id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids.len(), 16, "{ids:?}");
+        assert!(!ids.contains(&"gone".to_string()));
+        let _ = fs::remove_dir_all(&h);
     }
 }
