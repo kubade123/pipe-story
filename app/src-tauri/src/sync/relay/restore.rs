@@ -180,13 +180,138 @@ pub struct Request<'a> {
     pub snapshot_path: &'a str,
     /// the owner confirmed replacing the data that is there
     pub overwrite: bool,
+    /// tests: fail as if a file were held (Windows, antivirus) after this many moves
+    pub fail_after_moves: Option<usize>,
+}
+
+// ----------------------------------------------------------------- journal --
+//
+// Moving the files in is not one step: files go aside one by one, then in one by one, and on
+// Windows a held file can stop it half way (or the PC can crash). `relay/restore.journal`
+// says what was done, one JSON line per step, written before the step's effect is relied on:
+//   {"start": {stage, aside, keyring_copy, had_keyring, relay_was_on, snapshot}}
+//   {"aside": rel}   a file of the old library is moved to `aside`
+//   {"in": rel}      a restored file is moved from `stage` into the data folder
+// A step's line is written before its move, so a crash between the two leaves a line whose
+// move did not happen: resume and rollback look at where the file really is.
+// While it exists the relay does nothing (`unfinished`), Settings offers "Finish the restore"
+// ([`resume`]) or "Undo the restore" ([`rollback`]), and the journal goes only when one of
+// them completed.
+
+pub fn journal_path(home: &Path) -> PathBuf {
+    super::dir(home).join("restore.journal")
+}
+
+/// A restore stopped while moving files (crash, a held file): the relay must stay off.
+pub fn unfinished(home: &Path) -> bool {
+    journal_path(home).exists()
+}
+
+fn journal_add(home: &Path, line: &Value) -> Result<(), String> {
+    use std::io::Write;
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(journal_path(home))
+        .map_err(|e| e.to_string())?;
+    writeln!(f, "{line}")
+        .and_then(|_| f.sync_all())
+        .map_err(|e| e.to_string())
+}
+
+struct Journal {
+    start: Value,
+    aside: Vec<String>,
+    moved_in: Vec<String>,
+}
+
+fn journal_read(home: &Path) -> Option<Journal> {
+    let text = fs::read_to_string(journal_path(home)).ok()?;
+    let mut j = Journal {
+        start: Value::Null,
+        aside: Vec::new(),
+        moved_in: Vec::new(),
+    };
+    for line in text.lines() {
+        // a torn last line (crash mid-write) is ignored: its step did not happen yet
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v["start"].is_object() {
+            j.start = v["start"].clone();
+        } else if let Some(r) = v["aside"].as_str() {
+            j.aside.push(r.to_string());
+        } else if let Some(r) = v["in"].as_str() {
+            j.moved_in.push(r.to_string());
+        }
+    }
+    j.start.is_object().then_some(j)
+}
+
+fn mv(from: &Path, to: &Path) -> Result<(), String> {
+    if let Some(d) = to.parent() {
+        fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    fs::rename(from, to).map_err(|e| format!("{}: {e}", from.display()))
+}
+
+/// Move the old library aside and the staged files in, logging each step. Picks up where a
+/// journal left off (files already moved are not there any more).
+fn move_all(home: &Path, j: &Journal, fail_after: Option<usize>) -> Result<usize, String> {
+    let stage = PathBuf::from(j.start["stage"].as_str().unwrap_or(""));
+    let aside = PathBuf::from(j.start["aside"].as_str().unwrap_or(""));
+    let staged = data_files(&stage);
+    let mut moves = 0;
+    let step = |moves: &mut usize| -> Result<(), String> {
+        *moves += 1;
+        if fail_after.is_some_and(|n| *moves > n) {
+            return Err("i18n:ui.restore.err.held".into());
+        }
+        Ok(())
+    };
+    // the old library: every file a backup would take that is not a restored one
+    for rel in data_files(home) {
+        if j.moved_in.contains(&rel) {
+            continue;
+        }
+        step(&mut moves)?;
+        journal_add(home, &json!({ "aside": rel }))?;
+        mv(&join(home, &rel), &join(&aside, &rel))?;
+    }
+    for rel in &staged {
+        step(&mut moves)?;
+        journal_add(home, &json!({ "in": rel }))?;
+        mv(&join(&stage, rel), &join(home, rel))?;
+    }
+    Ok(staged.len() + j.moved_in.len())
+}
+
+/// The end of a restore (fresh or resumed): the relay's local state starts afresh, with the
+/// retired keys already closed (§2.4) and this PC asking to be the main one (§1.1).
+fn finish(home: &Path, j: &Journal) -> Result<(), String> {
+    for f in ["state.json", "backup_index.json", "lww.json"] {
+        let _ = fs::remove_file(super::dir(home).join(f));
+    }
+    if let Ok(Some(ring)) = crypto::load(home) {
+        let st = super::State {
+            closed_keys: ring.old.iter().map(|o| o.key.id_hex()).collect(),
+            ..Default::default()
+        };
+        st.save(home).map_err(|e| e.to_string())?;
+    }
+    super::brain::ask_take_over(home);
+    if let Some(stage) = j.start["stage"].as_str() {
+        let _ = fs::remove_dir_all(stage);
+    }
+    let _ = fs::remove_dir_all(super::dir(home).join("restore"));
+    fs::remove_file(journal_path(home)).map_err(|e| e.to_string())
 }
 
 /// Restore a snapshot into the data folder `home` and make this PC the brain with the
-/// restored keys: fetch into staging, move the data that is there aside (only with
-/// `overwrite`), move the staged files in, install the keyring (wrapped again with this
-/// PC's protection, the phrase's KEK kept for later rotations), start the relay's state
-/// afresh. Returns the number of files.
+/// restored keys: fetch into staging (nothing in the data folder changes yet), then, under
+/// the journal: install the keyring (the old one kept), move the data that is there aside
+/// (only with `overwrite`), move the staged files in, start the relay's state afresh.
+/// Returns the number of files. After an error once moving started, [`unfinished`] is true.
 pub fn run(
     home: &Path,
     backend: &dyn Backend,
@@ -195,6 +320,9 @@ pub fn run(
     progress: &dyn Fn(&Progress),
     cancel: &AtomicBool,
 ) -> Result<usize, String> {
+    if unfinished(home) {
+        return Err("i18n:ui.restore.err.unfinished".into());
+    }
     let existing = data_files(home);
     if !existing.is_empty() && !req.overwrite {
         return Err(NOT_EMPTY.into());
@@ -217,32 +345,26 @@ pub fn run(
     if cancel.load(Ordering::SeqCst) {
         return Err(CANCELLED.into());
     }
-    // the data that is there goes aside (kept, never deleted)
-    if !existing.is_empty() {
-        let aside = super::dir(home).join(format!("before-restore-{}", now_ms()));
-        for rel in &existing {
-            let (from, to) = (join(home, rel), join(&aside, rel));
-            if let Some(d) = to.parent() {
-                fs::create_dir_all(d).map_err(|e| e.to_string())?;
-            }
-            fs::rename(&from, &to).map_err(|e| format!("{rel}: {e}"))?;
-        }
-    }
-    let mut moved = Vec::new();
-    for rel in data_files(&stage) {
-        let (from, to) = (join(&stage, &rel), join(home, &rel));
-        if let Some(d) = to.parent() {
-            fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        fs::rename(&from, &to).map_err(|e| format!("{rel}: {e}"))?;
-        moved.push(rel);
-    }
-    let _ = fs::remove_dir_all(super::dir(home).join("restore"));
-    // this PC is the brain now: the restored keys, a fresh relay state
-    crypto::install(home, &rk.ring, &rk.kek)?;
-    for f in ["state.json", "backup_index.json", "lww.json"] {
-        let _ = fs::remove_file(super::dir(home).join(f));
-    }
+    // from here the data folder changes: every step is in the journal
+    let aside = super::dir(home).join(format!("before-restore-{}", now_ms()));
+    let had_keyring = crypto::keyring_path(home).exists();
+    let relay_was_on = super::enabled(home);
+    journal_add(
+        home,
+        &json!({"start": {"stage": stage.to_string_lossy(), "aside": aside.to_string_lossy(),
+            "had_keyring": had_keyring, "keyring_copy": Value::Null, "relay_was_on": relay_was_on,
+            "snapshot": m["date"]}}),
+    )?;
+    let copy = crypto::install(home, &rk.ring, &rk.kek)?;
+    journal_add(
+        home,
+        &json!({"start": {"stage": stage.to_string_lossy(), "aside": aside.to_string_lossy(),
+            "had_keyring": had_keyring, "keyring_copy": copy.map(|c| c.to_string_lossy().to_string()),
+            "relay_was_on": relay_was_on, "snapshot": m["date"]}}),
+    )?;
+    let j = journal_read(home).ok_or("the restore journal cannot be read")?;
+    move_all(home, &j, req.fail_after_moves)?;
+    finish(home, &j)?;
     super::super::store::log(
         home,
         &format!(
@@ -251,6 +373,53 @@ pub fn run(
         ),
     );
     Ok(n)
+}
+
+/// Finish a restore the journal says was stopped while moving files.
+pub fn resume(home: &Path) -> Result<usize, String> {
+    let j = journal_read(home).ok_or("i18n:ui.restore.err.no_journal")?;
+    let n = move_all(home, &j, None)?;
+    finish(home, &j)?;
+    super::super::store::log(home, "relay: an unfinished restore was finished");
+    Ok(n)
+}
+
+/// Undo a restore the journal says was stopped while moving files: restored files go back to
+/// staging, the old library comes back, the old keyring too. Returns whether the relay was on
+/// before the restore (the caller turns it back on).
+pub fn rollback(home: &Path) -> Result<bool, String> {
+    let j = journal_read(home).ok_or("i18n:ui.restore.err.no_journal")?;
+    let stage = PathBuf::from(j.start["stage"].as_str().unwrap_or(""));
+    let aside = PathBuf::from(j.start["aside"].as_str().unwrap_or(""));
+    for rel in j.moved_in.iter().rev() {
+        let from = join(home, rel);
+        if from.exists() {
+            mv(&from, &join(&stage, rel))?;
+        }
+    }
+    for rel in j.aside.iter().rev() {
+        let from = join(&aside, rel);
+        if from.exists() {
+            mv(&from, &join(home, rel))?;
+        }
+    }
+    let kr = crypto::keyring_path(home);
+    match j.start["keyring_copy"].as_str() {
+        // (already put back when an earlier undo stopped half way)
+        Some(copy) if Path::new(copy).exists() => {
+            fs::copy(copy, &kr).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(copy);
+        }
+        Some(_) => {}
+        None if j.start["had_keyring"] != json!(true) => {
+            let _ = fs::remove_file(&kr);
+        }
+        None => {}
+    }
+    let _ = fs::remove_dir_all(&aside);
+    fs::remove_file(journal_path(home)).map_err(|e| e.to_string())?;
+    super::super::store::log(home, "relay: an unfinished restore was undone");
+    Ok(j.start["relay_was_on"] == json!(true))
 }
 
 #[cfg(test)]

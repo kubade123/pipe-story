@@ -595,6 +595,7 @@ fn restore_with_the_phrase_on_a_new_pc() {
     let req = restore::Request {
         snapshot_path: &snap,
         overwrite: false,
+        fail_after_moves: None,
     };
     let stop_after_2 = |pr: &restore::Progress| {
         if pr.files_done >= 2 {
@@ -652,6 +653,7 @@ fn restore_with_the_phrase_on_a_new_pc() {
     let yes = restore::Request {
         snapshot_path: &snap,
         overwrite: true,
+        fail_after_moves: None,
     };
     restore::run(&h3, &b, &rk, &yes, &|_| {}, &cancel).unwrap();
     assert_eq!(hashes(&h3), before);
@@ -701,9 +703,6 @@ fn removing_a_phone_rotates_the_key() {
         db_copy: None,
     };
     cycle(&sh, &b, &k1, &o).unwrap();
-    // both phones had the first key
-    phone_key(&h, "pc", A);
-    phone_key(&h, "pc", B);
     let old_snap = backup::snapshots(&b, &k1).unwrap()[0].0.clone();
 
     assert!(revoke(&h, A).unwrap());
@@ -730,7 +729,10 @@ fn removing_a_phone_rotates_the_key() {
         B,
         &json!({"v": 1, "device_id": B, "calls": [usage("bb01", "eb")], "edits": []}),
     );
+    // the closing cycle: the old manifest goes first (phones with the old key stop sending),
+    // then the old-key folders are read one last time
     let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert!(b.get(&publish::path(&k1, "manifest")).is_err());
     assert_eq!(rep.discarded, 1, "the removed phone's blob");
     assert_eq!(
         rep.outbox.calls, 1,
@@ -761,16 +763,8 @@ fn removing_a_phone_rotates_the_key() {
     backup::restore(&b, &rk.ring, None, &target).unwrap();
     assert!(target.join("pipestory.duckdb").exists());
 
-    // B fetches the new key at home; an old-key blob sent after that is not B's
-    phone_key(&h, "pc", B);
-    super::super::store::update_devices(&h, |devs| {
-        for d in devs.iter_mut() {
-            if d["device_id"] == B {
-                d["relay_key_ms"] = json!(now_ms() - 60_000);
-            }
-        }
-        (true, ())
-    });
+    // the old key is closed now: an old-key blob is deleted unread, whatever its upload
+    // time says (a removed phone could set it); only new-key blobs apply
     phone_upload(
         &b,
         &k1,
@@ -784,6 +778,219 @@ fn removing_a_phone_rotates_the_key() {
         &json!({"v": 1, "device_id": B, "calls": [usage("dd01", "ed")], "edits": []}),
     );
     let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
-    assert_eq!((rep.outbox.calls, rep.outbox.bad_blobs), (1, 1));
+    assert_eq!(
+        (rep.outbox.calls, rep.outbox.bad_blobs, rep.discarded),
+        (1, 0, 1)
+    );
     assert_eq!(usage_lines(&h, B), 2);
+    assert!(b.list("outbox/").unwrap().is_empty());
+}
+
+fn published_paths(b: &dyn Backend) -> Vec<String> {
+    b.list("published/")
+        .unwrap()
+        .into_iter()
+        .map(|e| e.path)
+        .collect()
+}
+
+/// RELAY.md §7.1 and §1.1: a restore that stops while moving files (a held file) leaves a
+/// journal; the relay stays off; "Undo" puts the old library and keyring back, "Finish" ends
+/// it. After a restore the new PC is the main one, the old PC stands down (and touches
+/// nothing) until the owner makes it the main one again.
+#[test]
+fn a_failed_restore_is_undone_or_finished_and_one_pc_is_main() {
+    let day = utc_date(now_ms());
+    let h = pc_home("brain-old", &day);
+    let relay = tmp("brain-relay");
+    let b = FolderBackend::new(&relay);
+    let k = crypto::load_or_create(&h).unwrap();
+    let p = phrase::Pending::new();
+    crypto::set_phrase_kek(&h, &p.kek()).unwrap();
+    let sh = Shared::local(h.clone(), None);
+    let o = CycleOpts {
+        paused: false,
+        backup: BackupWhen::Now,
+        db_copy: None,
+    };
+    assert!(!cycle(&sh, &b, &k, &o).unwrap().stood_down);
+    let before = hashes(&h);
+
+    // a second PC with its own library, its own key and the relay on
+    let h2 = tmp("brain-new");
+    fs::write(h2.join("pipestory.duckdb"), b"another library").unwrap();
+    fs::write(h2.join("todos.json"), b"{\"v\":1,\"todos\":[]}").unwrap();
+    save_settings(
+        &h2,
+        &json!({"enabled": true, "backend": "folder", "folder": relay.to_string_lossy()}),
+    )
+    .unwrap();
+    crypto::load_or_create(&h2).unwrap();
+    let mine = hashes(&h2);
+    let my_ring = fs::read(crypto::keyring_path(&h2)).unwrap();
+
+    let rk = phrase::open_keywrap(&b, &p.words()).ok().unwrap();
+    let snap = restore::list(&b, &rk.ring).unwrap()[0]["path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let held = restore::Request {
+        snapshot_path: &snap,
+        overwrite: true,
+        fail_after_moves: Some(3),
+    };
+    let e = restore::run(&h2, &b, &rk, &held, &|_| {}, &cancel).unwrap_err();
+    assert_eq!(e, "i18n:ui.restore.err.held");
+    assert!(restore::unfinished(&h2));
+    assert_eq!(status(&h2)["restore_unfinished"], json!(true));
+    assert_ne!(hashes(&h2), mine, "half moved");
+    // the relay does nothing with a half-restored folder; a new restore is refused too
+    let sh2 = Shared::local(h2.clone(), None);
+    let ring2 = crypto::load(&h2).unwrap().unwrap();
+    assert_eq!(
+        cycle(&sh2, &b, &ring2, &opts()).unwrap_err().msg,
+        "i18n:ui.restore.err.unfinished"
+    );
+    assert_eq!(
+        restore::run(&h2, &b, &rk, &held, &|_| {}, &cancel).unwrap_err(),
+        "i18n:ui.restore.err.unfinished"
+    );
+
+    // Undo: the old library and its keyring are back, byte for byte
+    assert!(restore::rollback(&h2).unwrap(), "the relay was on");
+    assert!(!restore::unfinished(&h2));
+    assert_eq!(hashes(&h2), mine);
+    assert_eq!(fs::read(crypto::keyring_path(&h2)).unwrap(), my_ring);
+
+    // again, then Finish: the restored library, and the old keyring kept aside
+    restore::run(&h2, &b, &rk, &held, &|_| {}, &cancel).unwrap_err();
+    restore::resume(&h2).unwrap();
+    assert!(!restore::unfinished(&h2));
+    assert_eq!(hashes(&h2), before);
+    let kept: Vec<_> = fs::read_dir(h2.join("relay"))
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.starts_with("keyring-before-restore-") && n.ends_with(".json")
+        })
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read(kept[0].path()).unwrap(), my_ring);
+    assert_eq!(crypto::load(&h2).unwrap().unwrap().raw(), k.raw());
+
+    // the restored PC becomes the main one
+    let sh2 = Shared::local(h2.clone(), None);
+    assert!(!cycle(&sh2, &b, &k, &opts()).unwrap().stood_down);
+    // the old PC still runs: it stands down and changes nothing in the relay
+    let pubs = published_paths(&b);
+    let sent = phone_upload(
+        &b,
+        &k,
+        A,
+        &json!({"v": 1, "device_id": A, "calls": [], "edits": []}),
+    );
+    fs::write(
+        h.join("todos.json"),
+        json!({"v":1,"todos":[{"id":"td-bbbb","text":"changed on the old PC","status":"open","updated_ms": now_ms()}]}).to_string(),
+    )
+    .unwrap();
+    let rep = cycle(&sh, &b, &k, &o).unwrap();
+    assert!(rep.stood_down);
+    assert!(rep.backup.is_none());
+    assert_eq!(published_paths(&b), pubs);
+    assert!(
+        b.get(&sent).is_ok(),
+        "the phone's blob is left for the main PC"
+    );
+    assert!(status(&h)["not_main_ms"].is_u64());
+    // "Make this PC the main again"
+    brain::ask_take_over(&h);
+    assert!(!cycle(&sh, &b, &k, &opts()).unwrap().stood_down);
+    assert!(status(&h)["not_main_ms"].is_null());
+    assert!(cycle(&sh2, &b, &k, &opts()).unwrap().stood_down);
+}
+
+/// RELAY.md §9: a key rotation while the PC is paused publishes nothing and deletes nothing
+/// it published (only the old manifest goes, §2.4); the full set goes out on resume.
+#[test]
+fn a_paused_rotation_waits_for_resume() {
+    let day = utc_date(now_ms());
+    let h = pc_home("prot", &day);
+    let relay = tmp("prot-relay");
+    let b = FolderBackend::new(&relay);
+    save_settings(
+        &h,
+        &json!({"enabled": true, "backend": "folder", "folder": relay.to_string_lossy()}),
+    )
+    .unwrap();
+    let k1 = crypto::load_or_create(&h).unwrap();
+    let sh = Shared::local(h.clone(), None);
+    cycle(&sh, &b, &k1, &opts()).unwrap();
+    let first = published_paths(&b);
+    assert!(first.len() > 2);
+
+    assert!(revoke(&h, A).unwrap());
+    let k2 = crypto::load(&h).unwrap().unwrap();
+    let paused = CycleOpts {
+        paused: true,
+        backup: BackupWhen::Now,
+        db_copy: None,
+    };
+    let rep = cycle(&sh, &b, &k2, &paused).unwrap();
+    assert_eq!((rep.publish.uploaded, rep.publish.deleted), (0, 0));
+    assert!(rep.backup.is_none());
+    let old_labels = [publish::path(&k1, "manifest"), publish::path(&k1, "ready")];
+    let left: Vec<_> = first
+        .iter()
+        .filter(|p| !old_labels.contains(p))
+        .cloned()
+        .collect();
+    assert_eq!(published_paths(&b), left, "only the old manifest went");
+    // a second paused cycle changes nothing either
+    cycle(&sh, &b, &k2, &paused).unwrap();
+    assert_eq!(published_paths(&b), left);
+
+    // resume: everything again under the new key, the old set gone
+    let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert!(rep.publish.uploaded > 0);
+    let now_pub = published_paths(&b);
+    assert!(!now_pub.is_empty());
+    for p in &now_pub {
+        let blob = b.get(p).unwrap();
+        assert_eq!(crypto::hex(&blob[4..12]), k2.id_hex(), "{p}");
+    }
+    assert_eq!(read_published(&b, &k2, "manifest")["key_id"], k2.id_hex());
+}
+
+/// A retired key this PC cannot open (another Windows user's wrap, a damaged entry) is kept
+/// verbatim through a rotation, shown as a problem, and the phrase's keywrap is not replaced
+/// by one that would lack it.
+#[test]
+fn an_old_key_this_pc_cannot_open_is_kept() {
+    let h = tmp("unk");
+    let relay = tmp("unk-relay");
+    let b = FolderBackend::new(&relay);
+    crypto::load_or_create(&h).unwrap();
+    let p = phrase::Pending::new();
+    crypto::set_phrase_kek(&h, &p.kek()).unwrap();
+    let foreign = json!({"key_id": "00112233445566778899aabbccddeeff", "created_ms": 1, "retired_ms": 2,
+        "wraps": [{"kind": "dpapi", "b64": "AAAA"}]});
+    let kp = crypto::keyring_path(&h);
+    let mut doc: Value = serde_json::from_slice(&fs::read(&kp).unwrap()).unwrap();
+    doc["old"] = json!([foreign.clone()]);
+    fs::write(&kp, doc.to_string()).unwrap();
+
+    let ring = crypto::load(&h).unwrap().unwrap();
+    assert_eq!(ring.unknown, vec![foreign.clone()]);
+    assert_eq!(status(&h)["keyring_problem"], json!(true));
+    let ring = crypto::rotate(&h).unwrap();
+    assert_eq!(ring.old.len(), 1);
+    let doc: Value = serde_json::from_slice(&fs::read(&kp).unwrap()).unwrap();
+    assert!(doc["old"].as_array().unwrap().contains(&foreign));
+    assert!(doc["phrase"].is_object());
+    let mut tag = String::new();
+    assert!(!phrase::sync_keywrap(&h, &b, &ring, "pc", &mut tag).unwrap());
+    assert!(b.list(phrase::KEYWRAP).unwrap().is_empty());
 }

@@ -92,7 +92,7 @@ fn cycle_event(home: &Path, r: &Result<relay::Report, BackendError>) -> Value {
                     })
                 })
                 .collect();
-            json!({ "ok": true, "conflicts": conflicts, "backup": rep.backup.as_ref().map(|b| b.files) })
+            json!({ "ok": true, "conflicts": conflicts, "backup": rep.backup.as_ref().map(|b| b.files), "stood_down": rep.stood_down })
         }
         Err(e) => {
             json!({ "ok": false, "error": { "kind": relay::error_key(&e.kind), "message": e.msg } })
@@ -476,6 +476,7 @@ pub fn restore_start(
             let req = restore::Request {
                 snapshot_path: &snapshot,
                 overwrite,
+                fail_after_moves: None,
             };
             let a = app.clone();
             let progress = move |p: &restore::Progress| {
@@ -499,8 +500,9 @@ pub fn restore_start(
                 json!({ "done": n })
             }
             Err(e) => {
-                // nothing was replaced: the relay goes on as before
-                if was_on {
+                // stopped before any file moved: the relay goes on as before. Stopped while
+                // moving (a held file): the relay stays off until Finish or Undo (§7.1)
+                if was_on && !restore::unfinished(&home) {
                     let mut s = relay::settings(&home);
                     s["enabled"] = json!(true);
                     let _ = relay::save_settings(&home, &s);
@@ -521,6 +523,67 @@ pub fn restore_start(
 #[tauri::command]
 pub fn restore_cancel(state: tauri::State<'_, Relay>) {
     state.cancel.store(true, Ordering::SeqCst);
+}
+
+/// Turn the relay on again (or not) and wake its thread.
+fn relay_on(app: &tauri::AppHandle, home: &Path, on: bool) {
+    let mut s = relay::settings(home);
+    s["enabled"] = json!(on);
+    if on {
+        s["phrase_prompted"] = json!(true);
+    }
+    let _ = relay::save_settings(home, &s);
+    if let Some(r) = app.try_state::<Relay>() {
+        r.reset();
+    }
+}
+
+/// A restore stopped while moving files: finish it (RELAY.md §7.1). The app restarts after.
+#[tauri::command]
+pub fn restore_resume(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Relay>,
+) -> Result<usize, String> {
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("i18n:ui.restore.err.running".into());
+    }
+    let home = data_home();
+    let n = {
+        let _g = crate::morning::BUILD_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        restore::resume(&home)?
+    };
+    relay_on(&app, &home, true);
+    Ok(n)
+}
+
+/// A restore stopped while moving files: undo it, the old library and keys come back
+/// (RELAY.md §7.1). The app restarts after.
+#[tauri::command]
+pub fn restore_rollback(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Relay>,
+) -> Result<(), String> {
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("i18n:ui.restore.err.running".into());
+    }
+    let home = data_home();
+    let was_on = {
+        let _g = crate::morning::BUILD_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        restore::rollback(&home)?
+    };
+    relay_on(&app, &home, was_on);
+    Ok(())
+}
+
+/// "Make this PC the main again" (RELAY.md §1.1): the next cycle claims the relay.
+#[tauri::command]
+pub fn relay_take_over(state: tauri::State<'_, Relay>) {
+    relay::brain::ask_take_over(&data_home());
+    state.reset();
 }
 
 /// After a restore: start the app again on the restored data folder.

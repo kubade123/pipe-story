@@ -164,6 +164,10 @@ pub fn sync_keywrap(
     let Some((kek, kek_id)) = super::crypto::phrase_kek(home) else {
         return Ok(false);
     };
+    if !ring.unknown.is_empty() {
+        // the keywrap would lose keys this PC cannot open: keep the one in the relay
+        return Ok(false);
+    }
     let tag = keywrap_tag(&kek_id, ring);
     if *last_tag == tag {
         return Ok(false);
@@ -250,12 +254,13 @@ mod tests {
         let mut bad = list.clone();
         bad[4] = "notaword";
         assert_eq!(parse(&bad.join(" ")).unwrap_err(), PhraseError::Word(5));
-        // two different words swapped: the checksum (almost always) catches it
-        let mut swapped = list.clone();
-        if let Some(j) = (1..24).find(|j| list[*j] != list[0]) {
+        // two different words swapped: the checksum catches it (all but 1 in 256 swaps)
+        let caught = (1..24).filter(|j| list[*j] != list[0]).any(|j| {
+            let mut swapped = list.clone();
             swapped.swap(0, j);
-            assert!(parse(&swapped.join(" ")).is_err());
-        }
+            parse(&swapped.join(" ")).is_err()
+        });
+        assert!(caught);
     }
 
     /// A fixed BIP39 vector (all-zero entropy) and the KEK derived from it.

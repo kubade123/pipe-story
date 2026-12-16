@@ -9,6 +9,7 @@
 
 pub mod backend;
 pub mod backup;
+pub mod brain;
 pub mod crypto;
 pub mod edits;
 pub mod gdrive;
@@ -90,6 +91,12 @@ pub struct State {
     pub key_id: String,
     /// what the uploaded `backup/keywrap` reflects (`phrase::keywrap_tag`)
     pub keywrap: String,
+    /// retired keys whose outbox folders were read one last time (§2.4): never read again
+    pub closed_keys: Vec<String>,
+    /// the main-PC claim this PC last wrote or saw for itself (`brain.rs`)
+    pub brain_epoch: u64,
+    /// since when another PC is the main one (0: this PC is)
+    pub not_main_ms: u64,
 }
 
 impl State {
@@ -123,6 +130,9 @@ impl State {
             counts: v["counts"].clone(),
             key_id: v["key_id"].as_str().unwrap_or("").to_string(),
             keywrap: v["keywrap"].as_str().unwrap_or("").to_string(),
+            closed_keys: strs("closed_keys"),
+            brain_epoch: v["brain_epoch"].as_u64().unwrap_or(0),
+            not_main_ms: v["not_main_ms"].as_u64().unwrap_or(0),
         }
     }
 
@@ -145,6 +155,9 @@ impl State {
                 "counts": self.counts,
                 "key_id": self.key_id,
                 "keywrap": self.keywrap,
+                "closed_keys": self.closed_keys,
+                "brain_epoch": self.brain_epoch,
+                "not_main_ms": self.not_main_ms,
             }),
         )
     }
@@ -182,8 +195,10 @@ pub struct Report {
     pub edits: edits::Report,
     pub publish: publish::Report,
     pub backup: Option<backup::Report>,
-    /// outbox blobs of removed devices, deleted unread
+    /// outbox blobs of removed devices (or sealed with a closed old key), deleted unread
     pub discarded: usize,
+    /// another PC is the main one: this cycle did nothing (§1.1)
+    pub stood_down: bool,
 }
 
 /// The message key Settings shows for an error kind (app/src/locales: `relay.err.*`).
@@ -205,6 +220,13 @@ pub fn cycle(
     opts: &CycleOpts,
 ) -> Result<Report, BackendError> {
     let home = sh.home.clone();
+    if restore::unfinished(&home) {
+        // the data folder is half restored (§7.1): nothing may read or publish it
+        return Err(BackendError::new(
+            ErrorKind::Other,
+            "i18n:ui.restore.err.unfinished".to_string(),
+        ));
+    }
     let mut state = State::load(&home);
     let r = run(sh, backend, key, opts, &mut state);
     let now = now_ms();
@@ -253,48 +275,82 @@ fn run(
     state: &mut State,
 ) -> Result<Report, BackendError> {
     let mut rep = Report::default();
-    // a key rotation (a device was removed, §2.4): publish everything again with the new key
-    let rotated = !state.key_id.is_empty() && state.key_id != key.id_hex();
-    if rotated {
-        state.published.clear();
-        state.manifest_ms = 0;
-        state.ready_sha.clear();
-        let _ = std::fs::remove_file(dir(&sh.home).join("backup_index.json"));
+    // read-only, and the first call: a relay folder that is not there fails here
+    let listing = backend.list("outbox/")?;
+    // one main PC per relay (§1.1): another one holds it, so this PC touches nothing
+    if !brain::check(&sh.home, backend, key, state)? {
+        rep.stood_down = true;
+        return Ok(rep);
     }
+    // a key rotation (a device was removed, §2.4)
+    let rotated = !state.key_id.is_empty() && state.key_id != key.id_hex();
     // the recovery phrase's copy of the keys (§2.3), when the phrase or the keys changed
     phrase::sync_keywrap(&sh.home, backend, key, &sh.pc_id, &mut state.keywrap)?;
-    let listing = backend.list("outbox/")?;
+    // close retired keys (§2.4): first the old manifest goes, so phones that still have the
+    // old key stop sending (they send only while the manifest under their key is there); then
+    // what they sent before is read once; after that, old-key blobs are deleted unread
+    let to_close: Vec<String> = key
+        .old
+        .iter()
+        .map(|o| o.key.id_hex())
+        .filter(|id| !state.closed_keys.contains(id))
+        .collect();
+    for old in key
+        .old
+        .iter()
+        .filter(|o| to_close.contains(&o.key.id_hex()))
+    {
+        for l in ["manifest", "ready"] {
+            backend.delete(&publish::path(&old.key, l))?;
+        }
+    }
     rep.discarded = outbox::discard_revoked(&sh.home, backend, key, &listing)?;
-    let (ob, events) = outbox::pull(sh, backend, key, state, &listing)?;
+    rep.discarded += outbox::discard_closed(backend, key, &state.closed_keys, &sh.home, &listing)?;
+    let (ob, events) = outbox::pull(sh, backend, key, state, &listing, &to_close)?;
     rep.edits = edits::apply(&sh.home, events, &mut state.clock);
     // applied (inbox files and edits written): now the blobs may go
     for p in &ob.done {
         backend.delete(p)?;
     }
     rep.outbox = ob;
-    rep.publish = publish::publish(sh, backend, key, state, !opts.paused)?;
-    if rotated || state.key_id.is_empty() {
-        // what the old key published: everything the new manifest does not name
-        let keep: std::collections::BTreeSet<String> = state
-            .published
-            .values()
-            .filter_map(|e| e["name"].as_str().map(str::to_string))
-            .chain(["manifest", "ready"].map(|l| publish::path(key, l)))
-            .collect();
-        for e in backend.list("published/")? {
-            if !keep.contains(&e.path) {
-                backend.delete(&e.path)?;
-                rep.publish.deleted += 1;
+    state.closed_keys.extend(to_close);
+    if rotated && opts.paused {
+        // never publish a partial set under the new key, never delete while paused (§9):
+        // phones keep what they have; the full set goes out on resume
+    } else {
+        if rotated {
+            state.published.clear();
+            state.manifest_ms = 0;
+            state.ready_sha.clear();
+            let _ = std::fs::remove_file(dir(&sh.home).join("backup_index.json"));
+        }
+        rep.publish = publish::publish(sh, backend, key, state, !opts.paused)?;
+        if !opts.paused {
+            if rotated || state.key_id.is_empty() {
+                // what the old key published: everything the new manifest does not name
+                let keep: std::collections::BTreeSet<String> = state
+                    .published
+                    .values()
+                    .filter_map(|e| e["name"].as_str().map(str::to_string))
+                    .chain(["manifest", "ready"].map(|l| publish::path(key, l)))
+                    .collect();
+                for e in backend.list("published/")? {
+                    if !keep.contains(&e.path) {
+                        backend.delete(&e.path)?;
+                        rep.publish.deleted += 1;
+                    }
+                }
             }
+            state.key_id = key.id_hex();
         }
     }
-    state.key_id = key.id_hex();
     let due = match opts.backup {
         BackupWhen::Never => false,
         BackupWhen::Now => true,
         BackupWhen::IfDue => now_ms() >= state.last_backup_ms + BACKUP_EVERY_MS,
     };
-    if due && !opts.paused {
+    // the claim again right before the backup and its chunk clean-up (§1.1)
+    if due && !opts.paused && brain::check(&sh.home, backend, key, state)? {
         let b = backup::run(&sh.home, backend, key, &sh.pc_id, opts.db_copy)?;
         if b.unreadable_snapshots > 0 {
             super::store::log(
@@ -332,30 +388,11 @@ pub fn status(home: &Path) -> Value {
         "old_keys": ring.as_ref().map(|r| r.old.len()).unwrap_or(0),
         "phrase_made_ms": crypto::phrase_made_ms(home),
         "phrase_prompted": s["phrase_prompted"].as_bool().unwrap_or(false),
+        "not_main_ms": if st.not_main_ms > 0 { json!(st.not_main_ms) } else { Value::Null },
+        "restore_unfinished": restore::unfinished(home),
+        "keyring_problem": ring.as_ref().map(|r| !r.unknown.is_empty()).unwrap_or(false)
+            || crypto::load(home).is_err(),
     })
-}
-
-/// `GET /v1/relay` for the paired phone `device_id`: its answer, and the device remembers
-/// which key it got (after a rotation, outbox blobs it seals later with an old key are
-/// refused; see `outbox::pull`).
-pub fn phone_key(home: &Path, pc_id: &str, device_id: &str) -> Value {
-    let v = for_phone(home, pc_id);
-    if let Some(id) = v["key_id"].as_str() {
-        super::store::update_devices(home, |devs| {
-            let mut changed = false;
-            for d in devs.iter_mut() {
-                if d["device_id"].as_str() == Some(device_id)
-                    && d["relay_key_id"].as_str() != Some(id)
-                {
-                    d["relay_key_id"] = json!(id);
-                    d["relay_key_ms"] = json!(now_ms());
-                    changed = true;
-                }
-            }
-            (changed, ())
-        });
-    }
-    v
 }
 
 /// Remove a device for good (docs/RELAY.md §2.4): forget its pairing, and when the relay

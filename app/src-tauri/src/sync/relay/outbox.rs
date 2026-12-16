@@ -34,23 +34,17 @@ pub struct Report {
     pub done: Vec<String>,
 }
 
-/// After a key rotation, outbox blobs a remaining device sealed with the old key are still
-/// read for at most this long, and only those uploaded before the device fetched the new key.
-pub const OLD_KEY_GRACE_MS: u64 = 30 * 24 * 3600 * 1000;
-
-/// One outbox folder the PC reads: its device, the key its blobs are sealed with, and the
-/// newest upload time accepted under that key (`u64::MAX` for the current key).
+/// One outbox folder the PC reads: its device and the key its blobs are sealed with.
 struct Dir<'a> {
     dir: String,
     device: String,
     key: &'a Key,
-    until_ms: u64,
 }
 
-/// `outbox/<dev dir>/<name>` of the known devices, under the current key and (for a while
-/// after a rotation) under retired keys.
-fn device_dirs<'a>(home: &std::path::Path, ring: &'a Keyring) -> Vec<Dir<'a>> {
-    let now = store::now_ms();
+/// `outbox/<dev dir>/<name>` of the known devices under the current key, plus (only in the
+/// one cycle that closes a rotation, §2.4) their folders under the retired keys in `open_old`.
+/// Upload times are never trusted: they are set by whoever uploads.
+fn device_dirs<'a>(home: &std::path::Path, ring: &'a Keyring, open_old: &[String]) -> Vec<Dir<'a>> {
     let mut out = Vec::new();
     for d in load_devices(home) {
         let Some(id) = d.get("device_id").and_then(Value::as_str) else {
@@ -60,24 +54,47 @@ fn device_dirs<'a>(home: &std::path::Path, ring: &'a Keyring) -> Vec<Dir<'a>> {
             dir: ring.current.device_dir(id),
             device: id.to_string(),
             key: &ring.current,
-            until_ms: u64::MAX,
         });
-        // the device has the new key since then: later old-key blobs are not its own
-        let got_new = (d["relay_key_id"].as_str() == Some(ring.id_hex().as_str()))
-            .then(|| d["relay_key_ms"].as_u64().unwrap_or(0));
-        for old in &ring.old {
-            if now > old.retired_ms + OLD_KEY_GRACE_MS {
-                continue;
-            }
+        for old in ring
+            .old
+            .iter()
+            .filter(|o| open_old.contains(&o.key.id_hex()))
+        {
             out.push(Dir {
                 dir: old.key.device_dir(id),
                 device: id.to_string(),
                 key: &old.key,
-                until_ms: got_new.unwrap_or(old.retired_ms + OLD_KEY_GRACE_MS),
             });
         }
     }
     out
+}
+
+/// Delete, unread, every blob under a retired key whose rotation is closed (`closed` key ids),
+/// whichever device folder it claims: after the closing cycle nothing sealed with an old key
+/// is trusted (a removed device still has it).
+pub fn discard_closed(
+    backend: &dyn Backend,
+    ring: &Keyring,
+    closed: &[String],
+    home: &std::path::Path,
+    listing: &[Entry],
+) -> Result<usize, BackendError> {
+    let mut n = 0;
+    let devices: Vec<String> = load_devices(home)
+        .iter()
+        .filter_map(|d| d["device_id"].as_str().map(str::to_string))
+        .collect();
+    for old in ring.old.iter().filter(|o| closed.contains(&o.key.id_hex())) {
+        for dev in &devices {
+            let prefix = format!("outbox/{}/", old.key.device_dir(dev));
+            for e in listing.iter().filter(|e| e.path.starts_with(&prefix)) {
+                backend.delete(&e.path)?;
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
 }
 
 fn revoked_path(home: &std::path::Path) -> std::path::PathBuf {
@@ -138,10 +155,11 @@ pub fn pull(
     key: &Keyring,
     state: &mut State,
     listing: &[Entry],
+    open_old: &[String],
 ) -> Result<(Report, Vec<Event>), BackendError> {
     let mut rep = Report::default();
     let mut events = Vec::new();
-    let dirs = device_dirs(&sh.home, key);
+    let dirs = device_dirs(&sh.home, key, open_old);
     let mut blobs: Vec<&Entry> = listing
         .iter()
         .filter(|e| e.path.starts_with("outbox/") && !state.bad.contains(&e.path))
@@ -159,16 +177,6 @@ pub fn pull(
             continue;
         };
         let device = &d.device;
-        if e.modified_ms > d.until_ms {
-            // sealed with a retired key after the device had the new one: not its own
-            store::log(
-                &sh.home,
-                &format!("relay: blob {} dropped: old key, sent too late", e.path),
-            );
-            rep.bad_blobs += 1;
-            state.bad.push(e.path.clone());
-            continue;
-        }
         let bytes = match backend.get(&e.path) {
             Ok(b) => b,
             Err(err) if err.kind == ErrorKind::NotFound => continue,

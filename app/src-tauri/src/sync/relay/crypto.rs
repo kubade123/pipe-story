@@ -207,6 +207,9 @@ pub struct Keyring {
     pub current: Key,
     pub created_ms: u64,
     pub old: Vec<RingKey>,
+    /// retired-key entries this PC cannot open (another Windows user, damage): kept verbatim
+    /// so a save never drops them, and reported (Settings shows a keyring problem)
+    pub unknown: Vec<Value>,
 }
 
 impl std::ops::Deref for Keyring {
@@ -222,6 +225,7 @@ impl Keyring {
             current,
             created_ms: now_ms(),
             old: Vec::new(),
+            unknown: Vec::new(),
         }
     }
 
@@ -287,6 +291,7 @@ impl Keyring {
             current: cur.key,
             created_ms: cur.created_ms,
             old: it.collect(),
+            unknown: Vec::new(),
         })
     }
 }
@@ -314,22 +319,22 @@ pub fn load(home: &Path) -> Result<Option<Keyring>, String> {
     let Some(current) = unwrap_key(doc["key_id"].as_str(), &doc["wraps"]) else {
         return Err("the sync key on this PC cannot be opened by this Windows user".into());
     };
-    let old = doc["old"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|o| {
-            Some(RingKey {
-                key: unwrap_key(o["key_id"].as_str(), &o["wraps"])?,
+    let (mut old, mut unknown) = (Vec::new(), Vec::new());
+    for o in doc["old"].as_array().into_iter().flatten() {
+        match unwrap_key(o["key_id"].as_str(), &o["wraps"]) {
+            Some(key) => old.push(RingKey {
+                key,
                 created_ms: o["created_ms"].as_u64().unwrap_or(0),
                 retired_ms: o["retired_ms"].as_u64().unwrap_or(0),
-            })
-        })
-        .collect();
+            }),
+            None => unknown.push(o.clone()),
+        }
+    }
     Ok(Some(Keyring {
         current,
         created_ms: doc["created_ms"].as_u64().unwrap_or(0),
         old,
+        unknown,
     }))
 }
 
@@ -342,6 +347,7 @@ fn save(home: &Path, ring: &Keyring, phrase: &Value) -> Result<(), String> {
             "wraps": [protect::protect(r.key.raw())?],
         }));
     }
+    old.extend(ring.unknown.iter().cloned());
     let mut doc = json!({
         "v": 2,
         "key_id": ring.current.id_hex(),
@@ -390,10 +396,21 @@ pub fn rotate(home: &Path) -> Result<Keyring, String> {
     Ok(ring)
 }
 
-/// Put a whole ring in place (a restore), with the phrase's key to keep re-wrapping it.
-pub fn install(home: &Path, ring: &Keyring, kek: &[u8; 32]) -> Result<(), String> {
+/// Put a whole ring in place (a restore), with the phrase's key to keep re-wrapping it. A
+/// keyring already there is kept as `relay/keyring-before-restore-<ms>.json` (its path is
+/// returned, for an undo).
+pub fn install(home: &Path, ring: &Keyring, kek: &[u8; 32]) -> Result<Option<PathBuf>, String> {
+    let p = keyring_path(home);
+    let kept = if p.exists() {
+        let copy = p.with_file_name(format!("keyring-before-restore-{}.json", now_ms()));
+        std::fs::copy(&p, &copy).map_err(|e| format!("cannot keep the old sync key: {e}"))?;
+        Some(copy)
+    } else {
+        None
+    };
     save(home, ring, &Value::Null)?;
-    set_phrase_kek(home, kek)
+    set_phrase_kek(home, kek)?;
+    Ok(kept)
 }
 
 /// Keep the recovery phrase's key (never the phrase) with OS protection, so a key rotation
