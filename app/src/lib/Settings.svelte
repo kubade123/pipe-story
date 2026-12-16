@@ -89,6 +89,7 @@
       v.passive_title_patterns ??= [];
       v.retention_bronze_days ??= 30;
       v.music = { ...MUSIC_DEFAULTS, ...(v.music ?? {}) };
+      v.health = { phone: false, ...(v.health ?? {}) };
       v.screenshots ??= { enabled: false, max_per_day: 200, polaroid_filter: true, exclude_apps: [], exclude_title_patterns: [], ocr_to_storyteller: "local_only", keep_unchosen_days: 0, keep_chosen_days: 0 };
       v.screenshots.keep_unchosen_days ??= 0;
       v.screenshots.keep_chosen_days ??= 0;
@@ -432,6 +433,13 @@
           <div class="sgroup">
             <h2>{t("ui.settings.tab.phone")}</h2>
             <div class="sblock" data-nosave><PhoneCompanion /></div>
+          </div>
+          <div class="sgroup" data-testid="health-settings">
+            <h2>{t("ui.health_data.legend")}</h2>
+            <p class="gd">{t("ui.health_data.collected")}</p>
+            <Row label={t("ui.health_data.phone")} hint={t("ui.health_data.phone_hint")} for="he-phone">
+              <span class="switch"><input id="he-phone" type="checkbox" bind:checked={values.health!.phone} /><i></i></span>
+            </Row>
           </div>
         </div>
 

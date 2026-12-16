@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { applyLanguage, languagePref, openNotificationAccess, openUsageAccess, setMusic, setNudge, requestNotifications, setDeviceName, unpair, getState, type PhoneState } from "./phone";
+  import { applyLanguage, languagePref, askHealth, openHealthSettings, openNotificationAccess, openUsageAccess, setHealth, setMusic, setNudge, requestNotifications, setDeviceName, unpair, getState, type PhoneState } from "./phone";
   import { detect, LANGS, msg, t, tm, type Msg } from "$shared/i18n.svelte";
   import PhoneUpdate from "./PhoneUpdate.svelte";
   import PausePanel from "./PausePanel.svelte";
@@ -66,6 +66,31 @@
     {/if}
   </div>
 
+  {#if st.health_status}
+  <div class="card" data-testid="phone-health">
+    {#if st.health_status === "absent"}
+      <b>{t("phone.health.title")}</b>
+      <p class="hint" data-testid="health-absent">{t("phone.health.absent")}</p>
+    {:else}
+      <label class="toggle"><span><b>{t("phone.health.title")}</b><br /><span class="hint">{t("phone.health.hint")}</span></span>
+        <input type="checkbox" checked={!!st.health} data-testid="health-toggle" onchange={async (e) => onstate(await setHealth(e.currentTarget.checked))} /></label>
+      {#if st.health}
+        <p><b>{t("phone.health.access")}</b> <span data-testid="health-access" data-on={!!st.health_access} class={st.health_access ? "ok" : "err"}>{st.health_access ? t("ui.common.on") : t("ui.common.off")}</span></p>
+        <p class="hint">{t("phone.health.why")}</p>
+        {#if !st.health_access}
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button type="button" class="btn" data-action="health-access" onclick={async () => onstate(await askHealth())}>{t("phone.health.allow")}</button>
+            <button type="button" class="btn" onclick={() => openHealthSettings()}>{t("phone.health.open")}</button>
+          </div>
+        {:else if !st.health_background}
+          <p class="hint">{t("phone.health.foreground_only")}</p>
+        {/if}
+        {#if st.pc_health === false}<p class="hint err" data-testid="health-pc-off">{t("phone.health.pc_off")}</p>{/if}
+      {/if}
+    {/if}
+  </div>
+  {/if}
+
   </details>
   <details class="sec" data-section="notify">
     <summary>{t("phone.settings.sec_notify")}</summary>
@@ -98,7 +123,7 @@
     <summary>{t("phone.settings.sec_about")}</summary>
   <h2>{t("phone.settings.collected_title")}</h2>
   <ul class="collected hint" data-testid="collected">
-    <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")} {t("phone.settings.music_collected")}</li>
+    <li><b>{t("phone.settings.collected")}</b> {t("phone.settings.collected_text")} {t("phone.settings.music_collected")} {t("phone.settings.health_collected")}</li>
     <li><b>{t("phone.settings.never")}</b> {t("phone.settings.never_text")}</li>
     <li>{t("phone.settings.moments_collected")}</li>
     <li>{t("phone.settings.mic_camera")}</li>

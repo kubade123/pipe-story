@@ -39,6 +39,13 @@ export interface PhoneState {
   /** the PC's answer: false = "Music on your phone" is off on the PC; null = not known yet */
   pc_music?: boolean | null;
   queued_songs?: number;
+  /** Sleep and steps from Health Connect (older apps: absent). "absent" = no Health Connect here. */
+  health_status?: "available" | "absent";
+  health?: boolean;
+  health_access?: boolean;
+  health_background?: boolean;
+  /** false = turned off on the PC; null = not known yet */
+  pc_health?: boolean | null;
   /** 0.16 pause for PC + phone (older apps: absent). The phone's end (null = until resumed). */
   pause_until_ms?: number | null;
   /** the PC's own pause as it last said; null = not known (not synced yet, or an older PC) */
@@ -196,6 +203,9 @@ export const setFeedback = (on: boolean) => call<PhoneState>("setFeedback", { on
 /** A short message over the screen (Android's toast; a plain one in the browser preview). */
 export const toast = (text: string) => call<{ ok: boolean }>("toast", { text }).catch(() => null);
 export const setMusic = (on: boolean) => call<PhoneState>("setMusic", { on });
+export const setHealth = (on: boolean) => call<PhoneState>("setHealth", { on });
+export const askHealth = () => call<PhoneState>("askHealth");
+export const openHealthSettings = () => call<{ opened: boolean }>("openHealthSettings");
 export const openNotificationAccess = () => call<{ opened: boolean }>("openNotificationAccess");
 export const setDeviceName = (name: string) => call<PhoneState>("setDeviceName", { name });
 /** The recording right now (real time from the phone's recorder, not a JS timer). `saved`: a note the
@@ -231,7 +241,7 @@ export async function applyLanguage(pref = languagePref()): Promise<string> {
   // what Android shows itself: the "episode ready" notification and the QR scanner prompt
   await setStrings({ lang, notify_title: t("phone.notify.title"), channel: t("phone.notify.channel"), scan_prompt: t("phone.pair.scan_prompt"),
     update_title: t("phone.updates.notify_title"), update_body: t("phone.updates.notify_body"), update_channel: t("phone.updates.title"),
-    nudge_title: t("phone.notify.nudge_title"), nudge_channel: t("phone.notify.nudge_channel"),
+    nudge_title: t("phone.notify.nudge_title"), health_why: t("phone.health.why"), nudge_channel: t("phone.notify.nudge_channel"),
     tile_on: t("phone.qol.native.tile_on"), tile_paused: t("phone.qol.native.tile_paused"), widget_record: t("phone.qol.native.widget_record"), widget_write: t("phone.qol.native.widget_write"),
     fb_saved: t("phone.qol.native.fb_saved"), fb_queued: t("phone.qol.native.fb_queued"), fb_uploaded: t("phone.qol.native.fb_uploaded"),
     rec_channel: t("phone.qol.native.rec_channel"), rec_title: t("phone.qol.native.rec_title"), rec_text: t("phone.qol.native.rec_text"), rec_stop: t("phone.qol.native.rec_stop") }).catch(() => null);
@@ -313,6 +323,12 @@ const mock: PhoneState & { notes: unknown[]; shared?: unknown; launched?: boolea
   music_access: false,
   pc_music: null,
   queued_songs: 0,
+  // `?nohealth` previews a phone without Health Connect
+  health_status: typeof location !== "undefined" && new URLSearchParams(location.search).has("nohealth") ? "absent" : "available",
+  health: false,
+  health_access: false,
+  health_background: false,
+  pc_health: null,
   pause_until_ms: null,
   pc_pause: null,
   pc_pause_supported: previewPaired ? true : null,
@@ -421,6 +437,14 @@ async function fake<T>(name: string, args: Record<string, unknown>): Promise<T> 
     case "pauseRefresh":
       if (mock.paired && !mock.pc_pause) mock.pc_pause = { paused: false, forever: false, until_ms: null };
       return st() as T;
+    case "setHealth":
+      Object.assign(mock, { health: Boolean(args.on), ...(args.on ? {} : { health_access: false }) });
+      return st() as T;
+    case "askHealth":
+      Object.assign(mock, { health_access: true, health_background: true });
+      return st() as T;
+    case "openHealthSettings":
+      return { opened: true } as T;
     case "setDeviceName":
       mock.device_name = String(args.name || mock.device_name);
       return st() as T;

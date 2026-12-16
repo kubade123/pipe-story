@@ -76,6 +76,8 @@ export interface SettingsValues {
   modes?: { show_balance?: boolean; learning_domains?: string[] };  // M7
   /** 0.15 music: the episode's soundtrack */
   music?: MusicValues;
+  /** sleep and steps from the phone's Health Connect */
+  health?: { phone: boolean };
   /** weekly boss fight */
   boss?: { enabled: boolean };
   /** moments of the day: on/off and the apps never to make a moment from */

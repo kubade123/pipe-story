@@ -315,6 +315,7 @@ erDiagram
 | bronze_screenshots | Bronze | One screenshot candidate (after OCR blur) | shot_id | `media/<D>/shots/shot-*.json` written by the collector (M5) |
 | bronze_voice_notes | Bronze | One voice or text note (any device) | note_id | `media/<date>/note-*.json`, rebuilt on every run ([NOTES_FORMAT.md](NOTES_FORMAT.md)) |
 | bronze_media_plays | Bronze | One play: a song or video while it was playing (0.15 music) | story_date + play_id | `spool/media/<D>.jsonl` (PC collector, `source = "media"`) and `inbox/android/<dev>/media-*.jsonl` (phone, `source = "android_media"`), denylists applied |
+| bronze_health | Bronze | One Health Connect sleep session or one hour of steps from the phone, latest value per id; anything touching a phone pause dropped. Empty unless `[health] phone = true` | story_date + health_id | `inbox/android/<dev>/health-*.jsonl` |
 | silver_activity_timeline | Silver | A cleaned segment: no overlaps, sleep gaps cut, title scrubbed | segment_id | bronze_window_segments, dim_app |
 | silver_tab_attribution | Silver | A Chrome segment matched to the visit in front | segment_id | Timeline + visits (title match, else nearest ±2 min) |
 | silver_focus_arcs | Silver | A run of related work with gaps under 10 min | arc_id | silver_activity_timeline |
@@ -322,6 +323,7 @@ erDiagram
 | silver_voice_insights | Silver | A scrubbed transcript with mood, promises, corrections | note_id | bronze_voice_notes (local Whisper + LLM) |
 | silver_story_beats | Silver | One candidate story beat for D | beat_id | Arcs, chains, timeline (deterministic SQL) |
 | silver_music_tracks | Silver | One listen: plays of a track under 5 min apart merged (PC and phone), ≥ 30 s, scrubbed, classified music or not, tied to a beat | listen_id | bronze_media_plays, silver_story_beats ([PRD §5.6](PRD.md#56-music-the-episodes-soundtrack-015)) |
+| silver_health | Silver | One night or nap (`value` = seconds asleep; overlaps from two sources counted once, wake-ups under 1 h bridged) or one hour of steps (`value` = the largest count of any phone) | story_date + kind + start_utc | bronze_health |
 | fct_app_usage_daily | Gold | One app on one device on one day | story_date + device_id + app_key | silver_activity_timeline |
 | fct_activity_hourly | Gold | One local hour on one device on one day | story_date + device_id + local_hour | silver_activity_timeline |
 | gold_daily_metrics | Gold | All numbers, beats and memory for D in one JSON document | story_date | Gold facts, beats, last 7 days of insights |
@@ -377,6 +379,7 @@ sequenceDiagram
 9b. **Poster episode (0.25).** `gold_episodes.genre` (and `episode_json.poster`) hold the episode's genre, picked by `poster.pick_genre` from the day's facts ([NARRATOR.md, "0.25: Poster episode"](NARRATOR.md)); older rows get it on the next index write.
 9. **Music is a soundtrack, not screen time (0.15).** Plays never enter the timeline or totals; `gold_daily_metrics.music` holds the day's listens (what counts follows `[music] counts`), top tracks and artists. The narrator sees them only with `[music] show = "story"`.
 9c. **Moments (moments.py).** A day's 2-3 moments live in `moments/<date>.json` (not DuckDB: the app and the phone read files), one object each: `moment_id` (`<date>-<kind>-<HHMM>`), `kind`, `start`/`end` (local) and `start_utc`/`end_utc`, `title`, `caption`, `facts` (what the rules found), `signals`, `score`, `media` (`photo` entries shaped like episode photos, `voice` = note id + seconds, `song`), `state` (`auto` / `starred` / `discarded`), `episode_ids`. Picked by rules from silver/gold after the episode (run step `moments`); decisions in `moments/decisions.jsonl`; a copy of the shown ones in each episode document. Rules: [NARRATOR.md, "Moments of the day"](NARRATOR.md).
+9d. **Sleep and steps (health.py).** `gold_daily_metrics.health` = `bedtime`, `wake`, `sleep_sec` (the longest sleep of 3 h or more ending inside the story day, i.e. the night woken from that morning), `steps` (day total) and `burst` (the best hour, if 1,500 or more). The narrator gets it as `INPUT.health` with its own rules (`prompts/health.md`); the fact checker keeps it out of the title and tagline, so posters and reels never show it.
 10. **Categories come from config.** `dim_app`, `dim_domain` and denylists load from `pipestory.toml`.
 
 ## Where the data folder is, and how long things are kept (Settings › Storage)

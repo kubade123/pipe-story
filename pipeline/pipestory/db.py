@@ -112,6 +112,12 @@ SCHEMA = [
         story_date DATE, listen_id VARCHAR, track_key VARCHAR, device_ids VARCHAR, device VARCHAR, app_key VARCHAR,
         app_name VARCHAR, title VARCHAR, artist VARCHAR, album VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP,
         listened_sec INTEGER, segments INTEGER, is_music BOOLEAN, reason VARCHAR, beat_id VARCHAR)""",
+    # sleep and steps from the phone's Health Connect (health.py), off unless [health] phone
+    """CREATE TABLE IF NOT EXISTS bronze_health (
+        story_date DATE, device_id VARCHAR, health_id VARCHAR, kind VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP,
+        steps INTEGER, source_file VARCHAR, ingested_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS silver_health (
+        story_date DATE, kind VARCHAR, start_utc TIMESTAMP, end_utc TIMESTAMP, value INTEGER)""",
     """CREATE TABLE IF NOT EXISTS ops_pipeline_runs (
         run_id VARCHAR, step VARCHAR, story_date DATE, status VARCHAR,
         rows_in BIGINT, rows_out BIGINT, started_at TIMESTAMP, ended_at TIMESTAMP, message VARCHAR)""",
@@ -137,6 +143,8 @@ PARTITIONED = [
     "silver_learning_topics",
     "bronze_media_plays",
     "silver_music_tracks",
+    "bronze_health",
+    "silver_health",
 ]
 
 

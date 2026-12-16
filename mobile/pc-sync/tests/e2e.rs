@@ -740,6 +740,77 @@ fn phone_music_and_old_phone_compat() {
     let _ = std::fs::remove_dir_all(&h);
 }
 
+/// Health Connect: `/v1/health` stores sleep and hourly steps only when `[health] phone`
+/// is on, dedupes batches and rejects bad records.
+#[test]
+fn phone_health() {
+    let h = home();
+    let svc = sync::Service::start(sync::Options {
+        home: h.clone(),
+        bind: Some("127.0.0.1".parse().unwrap()),
+        port: Some(0),
+        advertise: Some("10.0.2.2".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let port = svc.addr().port();
+    let offer = svc.new_pairing();
+    let (pin, secret) = (
+        param(&offer.payload, "f").to_string(),
+        param(&offer.payload, "s").to_string(),
+    );
+    let dev = "android-00000000000000cc";
+    let ok = json!({"secret": secret, "device_id": dev, "device_name": "Pixel", "app_version": "0.29.0"});
+    let (_, r) = call(port, &pin, false, "POST", "/v1/pair", None, Some(&ok)).unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    let t = Some(token.as_str());
+
+    let now = sync::store::now_ms();
+    let start = now - 9 * 3600 * 1000;
+    let body = |batch: &str| {
+        json!({"batch_id": batch,
+        "sleep": [
+            {"id": "aa01", "start_ms": start, "end_ms": start + 6 * 3600 * 1000},
+            {"id": "aa02", "start_ms": start + 1000, "end_ms": start}
+        ],
+        "steps": [
+            {"id": "bb01", "start_ms": start, "end_ms": start + 3600 * 1000, "count": 2000},
+            {"id": "bb02", "start_ms": start, "end_ms": start + 3600 * 1000}
+        ]})
+    };
+    let file = h
+        .join("inbox/android")
+        .join(dev)
+        .join(format!("health-{}.jsonl", sync::store::utc_date(start)));
+    let send = |b: &str| call(port, &pin, false, "POST", "/v1/health", t, Some(&body(b))).unwrap();
+
+    let (code, r) = send("0d-01");
+    assert_eq!(
+        (code, r["accepted"].as_u64(), r["health"].as_bool()),
+        (200, Some(0), Some(false)),
+        "{r}"
+    );
+    assert!(!file.exists());
+
+    std::fs::write(h.join("pipestory.toml"), "[health]\nphone = true\n").unwrap();
+    let (code, r) = send("0d-02");
+    assert_eq!(
+        (code, r["accepted"].as_u64(), r["rejected"].as_u64()),
+        (200, Some(2), Some(2)),
+        "{r}"
+    );
+    let (_, r) = send("0d-02");
+    assert_eq!(r["batch"].as_str(), Some("already received"));
+    assert_eq!(lines(&file), 2);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("\"type\":\"sleep\"") && text.contains("\"count\":2000"),
+        "{text}"
+    );
+    svc.stop();
+    let _ = std::fs::remove_dir_all(&h);
+}
+
 /// 0.16 pause: the phone reads the PC's pause for both sides, pauses or resumes over the
 /// same TLS channel, and an unknown call (what a PC before 0.16 does with /v1/pause) is
 /// a plain 404 the phone ignores.

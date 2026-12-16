@@ -55,6 +55,55 @@ object Sync {
     return sessions.size
   }
 
+  /** Sleep and steps of the last 3 days that are new or changed, into the offline queue. */
+  fun collectHealth(context: Context, store: Store): Int {
+    if (!store.health || store.paused || HealthReader.status(context) != "available") return 0
+    val now = System.currentTimeMillis()
+    // Android refuses a background read without its permission: the next open app reads instead
+    val read = HealthReader.read(context, HealthRules.windowStart(now), now)
+    val (send, sent) = HealthRules.changed(HealthRules.outsidePause(read, store.pauseWindows), store.deviceId, store.healthSent)
+    val (sleep, steps) = send.partition { it.type == "sleep" }
+    fun json(i: HealthItem) = JSONObject().put("id", i.id(store.deviceId)).put("start_ms", i.start).put("end_ms", i.end)
+      .apply { i.count?.let { put("count", it) } }
+    val batches = maxOf((sleep.size + 199) / 200, (steps.size + 1999) / 2000)
+    for (b in 0 until batches) {
+      val batch = UUID.randomUUID().toString()
+      store.enqueue("health", "${System.currentTimeMillis()}-$batch", JSONObject().put("batch_id", batch)
+        .put("sleep", JSONArray(sleep.drop(b * 200).take(200).map(::json)))
+        .put("steps", JSONArray(steps.drop(b * 2000).take(2000).map(::json))))
+    }
+    store.healthSent = sent
+    return send.size
+  }
+
+  /**
+   * Queued sleep and steps (`health-*.json`). A PC with them off says `health: false`: they are
+   * dropped. An older PC answers 404: they stay queued (up to 14 days) until it is updated.
+   */
+  private fun sendHealth(store: Store, client: PinnedClient): Int {
+    var sent = 0
+    for (f in store.queued("health")) {
+      if (!store.health || HealthRules.expired(f.name, System.currentTimeMillis())) { f.delete(); continue }
+      val r = try {
+        client.call("POST", "/v1/health", store.token, JSONObject(f.readText()))
+      } catch (e: SyncException) {
+        if (e.code == 404) return sent
+        if (e.code == 400) { f.delete(); continue }
+        throw e
+      }
+      if (!r.optBoolean("health", true)) {
+        store.pcHealth = false
+        store.healthSent = emptyMap() // turned on later, the last 3 days go again
+        store.queued("health").forEach { it.delete() }
+        return sent
+      }
+      store.pcHealth = true
+      sent += r.optInt("accepted", 0)
+      f.delete()
+    }
+    return sent
+  }
+
   fun enqueueSessions(store: Store, sessions: List<Session>) {
     if (sessions.isEmpty()) return
     val batch = UUID.randomUUID().toString()
@@ -85,6 +134,7 @@ object Sync {
     if (!store.paired) return out.put("error", I18n.msg("not_paired"))
     // phone usage goes into the queue even when the PC cannot be reached
     try { out.put("read_sessions", collect(context, store)) } catch (e: Exception) { }
+    try { collectHealth(context, store) } catch (e: Exception) { }
     val client: PinnedClient
     try {
       // the address that answers (the PC may have moved between its adapters' addresses)
@@ -106,6 +156,8 @@ object Sync {
         f.delete()
       }
       val songs = sendMedia(store, client)
+      // never fails the sync
+      try { out.put("sent_health", sendHealth(store, client)) } catch (e: SyncException) { if (e.code == 401) throw e }
       // a note the PC refuses (400/413) or whose audio is gone moves to failed/ and never blocks the rest
       val notes = NoteQueue.send(store.queued("note"), store.failedDir) { n ->
         client.call("POST", "/v1/notes", store.token, n, timeoutMs = 60000)
@@ -223,6 +275,20 @@ object Sync {
   fun dropPaused(store: Store) {
     val wins = store.pauseWindows
     if (wins.isEmpty()) return
+    for (f in store.queued("health")) {
+      val body = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
+      var cut = false
+      for (key in listOf("sleep", "steps")) {
+        val items = body.optJSONArray(key) ?: continue
+        val keep = JSONArray()
+        for (i in 0 until items.length()) {
+          val o = items.getJSONObject(i)
+          if (!PauseRules.overlaps(o.optLong("start_ms"), o.optLong("end_ms"), wins)) keep.put(o)
+        }
+        if (keep.length() != items.length()) { body.put(key, keep); cut = true }
+      }
+      if (cut) f.writeText(body.toString())
+    }
     for ((kind, key) in listOf("usage" to "events", "media" to "tracks")) {
       for (f in store.queued(kind)) {
         val body = runCatching { JSONObject(f.readText()) }.getOrNull() ?: continue
@@ -359,6 +425,7 @@ object Sync {
   /** Usage into the queue only (no network), under the sync lock. */
   fun collectOnly(context: Context): Int = synchronized(lock) {
     val store = Store(context)
+    if (store.paired) try { collectHealth(context, store) } catch (e: Exception) { }
     if (!store.paired) 0 else collect(context, store)
   }
 

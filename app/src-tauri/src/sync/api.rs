@@ -19,6 +19,11 @@ pub const MAX_NOTE_BODY: usize = 12 * 1024 * 1024;
 pub const MAX_MEDIA_BODY: usize = 2 * 1024 * 1024;
 const MAX_EVENTS: usize = 5000;
 const MAX_TRACKS: usize = 2000;
+pub const MAX_HEALTH_BODY: usize = 1024 * 1024;
+const MAX_SLEEPS: usize = 200;
+const MAX_STEP_HOURS: usize = 2000;
+const MAX_SLEEP_MS: u64 = 24 * 3600 * 1000;
+const MAX_HOUR_STEPS: u64 = 50_000;
 const MAX_SESSION_MS: u64 = 12 * 3600 * 1000;
 const MAX_AGE_MS: u64 = 45 * 86_400 * 1000;
 const MAX_WRONG_SECRETS: u32 = 5;
@@ -29,6 +34,7 @@ pub fn max_body(path: &str) -> usize {
         "/v1/usage" => MAX_USAGE_BODY,
         "/v1/icons" => super::icons::MAX_ICONS_BODY,
         "/v1/media" => MAX_MEDIA_BODY,
+        "/v1/health" => MAX_HEALTH_BODY,
         _ => 16 * 1024,
     }
 }
@@ -147,6 +153,7 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 }
                 ("POST", "/v1/icons/find") => super::stats::find_icons(sh, &body()),
                 ("POST", "/v1/media") => media(sh, &dev, &body()),
+                ("POST", "/v1/health") => health(sh, &dev, &body()),
                 // 0.16 pause for PC + phone (a PC before 0.16 answers 404; the phone ignores it)
                 ("GET", "/v1/pause") => {
                     touch(sh, &dev, |_| {});
@@ -372,6 +379,16 @@ fn pair(sh: &Shared, peer: IpAddr, b: &Value) -> (u16, Value) {
 /// `[music] phone` in pipestory.toml (0.15; off unless the owner turned it on). Read
 /// only: the pipeline writes the file.
 pub fn music_phone_on(home: &Path) -> bool {
+    phone_flag(home, "[music]")
+}
+
+/// `[health] phone`: sleep and steps from Health Connect (off unless turned on).
+pub fn health_phone_on(home: &Path) -> bool {
+    phone_flag(home, "[health]")
+}
+
+/// `phone = true` inside one section of pipestory.toml.
+fn phone_flag(home: &Path, section: &str) -> bool {
     let Ok(text) = fs::read_to_string(home.join("pipestory.toml")) else {
         return false;
     };
@@ -379,7 +396,7 @@ pub fn music_phone_on(home: &Path) -> bool {
     for line in text.lines() {
         let l = line.trim().trim_start_matches('\u{feff}');
         if l.starts_with('[') {
-            in_section = l.split('#').next().unwrap_or("").trim() == "[music]";
+            in_section = l.split('#').next().unwrap_or("").trim() == section;
         } else if in_section {
             if let Some((k, v)) = l.split_once('=') {
                 if k.trim() == "phone" {
@@ -630,6 +647,117 @@ fn media(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
     (
         200,
         json!({ "accepted": accepted, "rejected": rejected, "duplicates": 0, "music": true }),
+    )
+}
+
+/// Sleep sessions and hourly step counts from Health Connect, `{batch_id, sleep: [{id,
+/// start_ms, end_ms}], steps: [{id, start_ms, end_ms, count}]}` ->
+/// `inbox/android/<dev>/health-<UTC date>.jsonl`. An id comes again when its value changes
+/// (the pipeline keeps the latest). With `[health] phone` off nothing is stored
+/// (`health: false` tells the phone).
+fn health(sh: &Shared, dev: &str, b: &Value) -> (u16, Value) {
+    let batch = b.get("batch_id").and_then(Value::as_str).unwrap_or("");
+    if !valid_id(batch, 64) {
+        return err(400, "bad batch_id");
+    }
+    let list = |k: &str| b.get(k).and_then(Value::as_array).cloned();
+    let (Some(sleep), Some(steps)) = (list("sleep"), list("steps")) else {
+        return err(400, "sleep or steps missing");
+    };
+    if sleep.len() > MAX_SLEEPS || steps.len() > MAX_STEP_HOURS {
+        return err(413, "too many records in one batch");
+    }
+    let total = sleep.len() + steps.len();
+    if !health_phone_on(&sh.home) {
+        return (
+            200,
+            json!({ "accepted": 0, "ignored": total, "health": false }),
+        );
+    }
+    let mut seen = false;
+    touch(sh, dev, |d| {
+        seen = d["recent_batches"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(batch)));
+    });
+    if seen {
+        return (
+            200,
+            json!({ "accepted": 0, "duplicates": total, "batch": "already received", "health": true }),
+        );
+    }
+    let now = now_ms();
+    let mut by_day: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    let mut rejected = 0usize;
+    let items = sleep
+        .iter()
+        .map(|v| ("sleep", v))
+        .chain(steps.iter().map(|v| ("steps", v)));
+    for (kind, v) in items {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("");
+        let num = |k: &str| v.get(k).and_then(Value::as_u64);
+        let (s, en) = (num("start_ms").unwrap_or(0), num("end_ms").unwrap_or(0));
+        let max = if kind == "sleep" {
+            MAX_SLEEP_MS
+        } else {
+            3600 * 1000
+        };
+        let count = num("count").filter(|c| *c <= MAX_HOUR_STEPS);
+        if !valid_id(id, 64)
+            || en <= s
+            || en - s > max
+            || (kind == "steps" && count.is_none())
+            || s + MAX_AGE_MS < now
+            || s > now + 86_400_000
+        {
+            rejected += 1;
+            continue;
+        }
+        let mut line = json!({
+            "v": 1, "type": kind, "id": id, "device_id": dev,
+            "start_ms": s, "end_ms": en, "batch_id": batch, "received_ms": now,
+        });
+        if kind == "steps" {
+            line["count"] = json!(count);
+        }
+        by_day
+            .entry(utc_date(s))
+            .or_default()
+            .push(line.to_string());
+    }
+    let dir = sh.home.join("inbox").join("android").join(dev);
+    if let Err(e) = fs::create_dir_all(&dir) {
+        return err(500, &format!("cannot write the inbox: {e}"));
+    }
+    let mut accepted = 0usize;
+    for (day, lines) in &by_day {
+        let p = dir.join(format!("health-{day}.jsonl"));
+        let r = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&p)
+            .and_then(|mut f| {
+                f.write_all((lines.join("\n") + "\n").as_bytes())?;
+                f.sync_all()
+            });
+        if let Err(e) = r {
+            return err(500, &format!("cannot write the inbox: {e}"));
+        }
+        accepted += lines.len();
+    }
+    touch(sh, dev, |d| {
+        let mut rb: Vec<Value> = d["recent_batches"].as_array().cloned().unwrap_or_default();
+        rb.push(json!(batch));
+        let n = rb.len();
+        if n > store::MAX_RECENT_BATCHES {
+            rb.drain(..n - store::MAX_RECENT_BATCHES);
+        }
+        d["recent_batches"] = json!(rb);
+        d["last_upload_utc"] = json!(iso_utc(now));
+    });
+    (
+        200,
+        json!({ "accepted": accepted, "rejected": rejected, "duplicates": 0, "health": true }),
     )
 }
 
