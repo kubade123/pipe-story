@@ -78,8 +78,10 @@
         <p><b>{t("phone.health.access")}</b> <span data-testid="health-access" data-on={!!st.health_access} class={st.health_access ? "ok" : "err"}>{st.health_access ? t("ui.common.on") : t("ui.common.off")}</span></p>
         <p class="hint">{t("phone.health.why")}</p>
         {#if !st.health_access}
-          <button type="button" class="btn" data-action="health-access" onclick={async () => onstate(await askHealth())}>{t("phone.health.allow")}</button>
-          <button type="button" class="btn" onclick={() => openHealthSettings()}>{t("phone.health.open")}</button>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button type="button" class="btn" data-action="health-access" onclick={async () => onstate(await askHealth())}>{t("phone.health.allow")}</button>
+            <button type="button" class="btn" onclick={() => openHealthSettings()}>{t("phone.health.open")}</button>
+          </div>
         {:else if !st.health_background}
           <p class="hint">{t("phone.health.foreground_only")}</p>
         {/if}
