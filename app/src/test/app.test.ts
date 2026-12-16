@@ -34,6 +34,7 @@ const api = vi.hoisted(() => ({
   pickFolder: vi.fn(),
 }));
 vi.mock("../lib/api", () => api);
+vi.mock("../lib/relay", () => ({ onRelayCycle: vi.fn(async () => () => {}) }));
 
 import App from "../App.svelte";
 
