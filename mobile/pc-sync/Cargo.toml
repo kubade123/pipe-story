@@ -16,6 +16,9 @@ rcgen = { version = "0.13", default-features = false, features = ["ring"] }
 ring = "0.17"
 # relay (docs/RELAY.md §2): XChaCha20-Poly1305 for every blob in the relay
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+# relay recovery phrase (docs/RELAY.md §2.3): BIP39 English words; secrets wiped after use
+bip39 = { version = "2", default-features = false, features = ["std", "zeroize"] }
+zeroize = "1"
 # relay Google sign-in + Drive v3 REST (sync/relay/google.rs, gdrive.rs); rustls with ring
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }

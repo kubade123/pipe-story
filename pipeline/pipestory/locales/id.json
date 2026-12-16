@@ -1427,7 +1427,7 @@
   "phone": {
    "start_failed": "Pendamping HP gagal dinyalakan: {error}",
    "stop_failed": "Pendamping HP gagal dimatikan: {error}",
-   "unpair_confirm": "Putuskan {name}? HP berhenti sinkron sampai kamu memasangkannya lagi.",
+   "unpair_confirm": "Putuskan {name}? HP berhenti sinkron sampai kamu memasangkannya lagi. Kalau sinkron lewat Google Drive menyala, kuncinya juga diganti: HP yang dilepas tidak bisa membaca apa pun yang baru.",
    "legend": "Pendamping HP",
    "enable": "Izinkan aplikasi PipeStory di HP Android-ku sinkron dengan PC ini",
    "hint": "HP membaca episodemu, mengirim catatan suara dan teks serta waktu layarnya (hanya nama aplikasi dan waktu) langsung ke PC ini lewat Wi-Fi rumah. Tidak ada yang lewat internet. Mati secara bawaan; selama nyala, PipeStory hanya mendengarkan di jaringan lokalmu, dan Windows mengizinkan HP masuk di jaringan bertanda Pribadi (aturan firewall-nya ditambahkan installer).",
@@ -1489,7 +1489,8 @@
     "offline": "Tidak ada koneksi internet, atau Google tidak menjawab. PipeStory akan mencoba lagi sendiri.",
     "auth": "Sesi masuk Google sudah kedaluwarsa. Hubungkan lagi.",
     "full": "Google Drive-mu penuh. Kosongkan sedikit ruang, lalu sinkron lagi.",
-    "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log."
+    "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log.",
+    "take_over_phrase": "Hanya PC yang punya frasa pemulihanmu yang bisa jadi PC utama. Buat frasa pemulihan di PC ini dulu."
    },
    "conflict": "Sinkron: perubahan dari {device} kalah oleh perubahan yang lebih baru ({what})",
    "clock_ahead": "Sinkron: jam di {device} lebih cepat dari PC ini, jadi perubahannya tidak dipakai ({what}). Periksa tanggal dan jam di {device}.",
@@ -1498,7 +1499,19 @@
     "bet": "prediksi",
     "rating": "penilaian",
     "pause": "jeda"
-   }
+   },
+   "old_keys": {
+    "one": "{count} kunci lama disimpan untuk cadangan lama",
+    "other": "{count} kunci lama disimpan untuk cadangan lama"
+   },
+   "not_main": "PC lain sekarang jadi PC utama (sejak {when}). PC ini tidak menyinkronkan atau mencadangkan, supaya kedua PC tidak saling membatalkan pekerjaan.",
+   "take_over": "Jadikan PC ini utama lagi",
+   "take_over_confirm": "Jadikan PC ini PC utama? PC yang lain akan berhenti menyinkronkan dan mencadangkan.",
+   "keyring_problem": "Ada kunci sinkronisasi lama di PC ini yang tidak bisa dibuka (mungkin milik pengguna Windows lain). Kunci itu disimpan apa adanya, dan salinan kunci untuk frasa pemulihanmu tidak diperbarui sampai ini dibereskan.",
+   "rotate_waiting": "Ada HP yang dihapus di PC ini. Kunci sinkron baru berganti setelah PC ini jadi PC utama lagi; untuk memutus HP itu sekarang, hapus juga di PC utama.",
+   "closing_waiting": "Kunci sinkron lama masih terbuka (sejak {when}): {count} item dari HP belum bisa disimpan dan sedang dicoba lagi. Kunci ditutup setelah item itu tersimpan, atau setelah 7 hari.",
+   "close_warning": "Kunci sinkron lama ditutup setelah 7 hari ({when}). {count} item dari {devices} tetap tidak bisa disimpan dan dibuang.",
+   "junk_claim": "Sesuatu yang bukan salah satu PC-mu menulis catatan \"PC utama\" yang tidak sah di Drive-mu ({when}). Catatan itu diabaikan; tidak perlu melakukan apa-apa."
   },
   "reach": {
    "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",
@@ -2560,6 +2573,87 @@
    "which": "Kalender",
    "location": "Sertakan tempat acara",
    "location_hint": "Mati secara bawaan."
+  },
+  "recovery": {
+   "title": "Frasa pemulihan",
+   "intro": "24 kata ini satu-satunya cara membuka cadanganmu kalau PC ini rusak atau kamu pakai PC baru. Tulis di kertas, sesuai urutan, dan simpan di tempat aman. Kata-kata ini cuma ditampilkan sekarang.",
+   "warn": "Siapa pun yang punya kata-kata ini dan akun Google-mu bisa membaca jurnalmu. Jangan di-screenshot, jangan dikirim lewat email, jangan disimpan di cloud.",
+   "words": "24 kata",
+   "written": "Sudah kutulis",
+   "later": "Nanti saja",
+   "confirm_hint": "Ketik kata-kata ini dari kertasmu untuk memastikan tulisanmu benar.",
+   "word_n": "Kata ke-{n}",
+   "confirm": "Cek",
+   "show_again": "Tampilkan katanya lagi",
+   "made": "Frasa pemulihan dibuat {when}.",
+   "new": "Buat frasa baru",
+   "new_confirm": "Buat frasa pemulihan baru? Kata-kata lama langsung tidak berlaku begitu yang baru tersimpan. Kamu perlu menulis yang baru.",
+   "missing": "Cadanganmu belum punya frasa pemulihan: kalau PC ini rusak, tidak ada yang bisa membukanya, termasuk kamu.",
+   "make": "Buat frasa pemulihanku",
+   "err": {
+    "count": {
+     "one": "Itu {count} kata. Frasanya terdiri dari 24 kata.",
+     "other": "Itu {count} kata. Frasanya terdiri dari 24 kata."
+    },
+    "word": "Kata ke-{n} bukan salah satu kata frasa. Cek ejaannya.",
+    "checksum": "Kata-kata ini tidak cocok satu sama lain: mungkin ada yang salah ketik, atau dua kata tertukar.",
+    "wrong": "Frasanya valid, tapi bukan frasa yang dipakai untuk cadangan ini.",
+    "none": "Drive ini belum punya frasa pemulihan untuk cadangan. Buat dulu di PC lama (Pengaturan › Sinkron & cadangan).",
+    "confirm": "Kata-katanya tidak cocok. Lihat lagi kertasmu, atau tampilkan katanya lagi.",
+    "expired": "Frasa itu sudah tidak menunggu. Mulai lagi.",
+    "no_key": "Nyalakan sinkron dan cadangan dulu."
+   }
+  },
+  "restore": {
+   "title": "Pulihkan dari Google Drive",
+   "open": "Pulihkan dari Google Drive",
+   "wizard_offer": "Pindah dari PC lain, atau baru instal ulang? Kembalikan jurnalmu dari cadangan.",
+   "intro": "Masuk dengan akun Google tempat PC lamamu menyimpan cadangan. Kamu perlu frasa pemulihan 24 kata.",
+   "look": "Cari cadangan",
+   "none": "Tidak ada cadangan PipeStory di Google Drive ini.",
+   "no_phrase": "Ada cadangan di sini, tapi belum dibuatkan frasa pemulihan, jadi tidak bisa dibuka.",
+   "found": {
+    "one": "Ketemu {count} cadangan, yang terbaru dari {when}.",
+    "other": "Ketemu {count} cadangan, yang terbaru dari {when}."
+   },
+   "phrase": "Frasa pemulihanmu",
+   "phrase_ph": "24 kata, dipisah spasi",
+   "phrase_hint": "Huruf besar dan baris baru tidak masalah.",
+   "unlock": "Buka cadangan",
+   "unlocking": "Membuka…",
+   "pick": "Cadangan yang mana?",
+   "not_empty": {
+    "one": "PC ini sudah punya {count} file jurnal. Memulihkan akan memindahkannya ke sebuah folder (tidak dihapus).",
+    "other": "PC ini sudah punya {count} file jurnal. Memulihkan akan memindahkannya ke sebuah folder (tidak dihapus)."
+   },
+   "replace": "Ya, ganti jurnal di PC ini",
+   "start": "Pulihkan",
+   "running": "Memulihkan jurnalmu…",
+   "progress": "{done} dari {total} file · {size} dari {all}",
+   "cancel": "Berhenti",
+   "stopped": "Dihentikan. Yang sudah terunduh tetap disimpan: pulihkan lagi untuk melanjutkan.",
+   "resume": "Lanjutkan",
+   "done": {
+    "one": "{count} file dipulihkan.",
+    "other": "{count} file dipulihkan."
+   },
+   "phones": "Sekarang PC ini yang menulis episodemu. Pasangkan lagi HP-mu di Pengaturan › HP: data yang belum sempat terkirim tetap aman di HP.",
+   "restart": "Mulai ulang PipeStory",
+   "err": {
+    "cancelled": "Dihentikan.",
+    "not_empty": "PC ini sudah punya jurnal. Pastikan kamu memang mau menggantinya.",
+    "gone": "Cadangan itu sudah tidak ada. Cari cadangan lagi.",
+    "running": "Pemulihan sedang berjalan.",
+    "held": "Ada file yang sedang dipakai, jadi pemulihan berhenti di tengah jalan. Tutup program lain, lalu buka Pengaturan › Sinkron & cadangan untuk menyelesaikan atau membatalkannya.",
+    "unfinished": "Ada pemulihan yang berhenti di tengah jalan. Selesaikan atau batalkan dulu (Pengaturan › Sinkron & cadangan).",
+    "no_journal": "Tidak ada pemulihan yang belum selesai."
+   },
+   "unfinished": "Pemulihan berhenti di tengah jalan: sebagian file jurnalmu sudah dipulihkan, sebagian belum. Sinkronisasi mati sampai kamu menyelesaikan atau membatalkannya.",
+   "rollback": "Batalkan pemulihan",
+   "rollback_confirm": "Kembalikan jurnal yang ada di PC ini sebelum pemulihan?",
+   "finish": "Selesaikan pemulihan",
+   "unreadable_newer": "{count} cadangan yang lebih baru, terbaru dari {when}, tidak bisa dibuka dengan frasa ini: cadangan itu dibuat dengan kunci sinkron yang tidak ada di salinan frasa. Memulihkan sekarang akan mengembalikan hari yang lebih lama. Kalau bisa, buka PipeStory di PC yang membuatnya dan buat frasa pemulihan baru di sana dulu.",
+   "unreadable": "{count} cadangan tidak bisa dibuka dengan frasa ini. Yang di bawah bisa."
   }
  },
  "souls": {

@@ -2,7 +2,9 @@
   // Settings → Sync & backup (docs/RELAY.md): connect Google, turn the encrypted relay on,
   // see when it last synced and backed up. The work happens on the app's own thread.
   import { onDestroy, onMount } from "svelte";
-  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relaySet, relayStatus, relaySyncNow } from "../relay";
+  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relayPhrasePrompted, relaySet, relayStatus, relaySyncNow, relayTakeOver, restoreRestart, restoreResume, restoreRollback } from "../relay";
+  import RecoveryPhrase from "./RecoveryPhrase.svelte";
+  import Restore from "./Restore.svelte";
   import type { RelayStatus } from "../relay";
   import { fmtDateTime, t, tmsg } from "../i18n.svelte";
 
@@ -12,6 +14,8 @@
   let clientId = $state("");
   let clientSecret = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
+  let phraseOpen = $state(false);
+  let restoreOpen = $state(false);
 
   async function refresh() {
     try {
@@ -19,6 +23,20 @@
     } catch (e) {
       note = tmsg(e);
     }
+  }
+
+  // the relay was on before the recovery phrase existed: ask once (RELAY.md §2.3)
+  async function promptOnce() {
+    if (st?.enabled && !st.phrase_made_ms && !st.phrase_prompted && !phraseOpen) {
+      phraseOpen = true;
+      st = await relayPhrasePrompted().catch(() => st);
+    }
+  }
+
+  async function toggle(on: boolean) {
+    await run("toggle", () => relaySet({ enabled: on }));
+    // just turned on and no phrase yet: show it now
+    if (on && st?.enabled && !st.phrase_made_ms) phraseOpen = true;
   }
 
   async function run(what: string, f: () => Promise<RelayStatus>) {
@@ -34,6 +52,21 @@
     }
   }
 
+  // a restore stopped half way: finish or undo it, then start again on that data (§7.1)
+  async function settle(f: () => Promise<unknown>) {
+    busy = "settle";
+    note = "";
+    try {
+      await f();
+      await restoreRestart();
+    } catch (e) {
+      note = tmsg(e);
+      await refresh();
+    } finally {
+      busy = "";
+    }
+  }
+
   const when = (ms: number | null | undefined) => (ms ? fmtDateTime(new Date(ms).toISOString()) : t("ui.common.never"));
   const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(0, Math.round(n / 1e3))} KB`);
   const errText = (kind: string | undefined) => t(`ui.relay.err.${["offline", "auth", "full"].includes(kind ?? "") ? kind : "other"}`);
@@ -41,8 +74,8 @@
   const ready = $derived(!!st && (st.backend === "folder" ? !!st.folder : connected));
 
   onMount(() => {
-    refresh();
-    timer = setInterval(() => { if (st?.enabled) refresh(); }, 10_000);
+    refresh().then(promptOnce);
+    timer = setInterval(() => { if (st?.enabled || restoreOpen) refresh(); }, 10_000);
   });
   onDestroy(() => clearInterval(timer));
 </script>
@@ -52,6 +85,32 @@
   <p class="hint">{t("ui.relay.hint")}</p>
 
   {#if st}
+    {#if st.restore_unfinished}
+      <div class="notice err" role="alert" data-testid="restore-unfinished">
+        <p>{t("ui.restore.unfinished")}</p>
+        <p class="buttons">
+          <button type="button" class="btn primary" data-action="restore-finish" disabled={!!busy} onclick={() => settle(restoreResume)}>{t("ui.restore.finish")}</button>
+          <button type="button" class="btn" data-action="restore-rollback" disabled={!!busy} onclick={() => { if (confirm(t("ui.restore.rollback_confirm"))) settle(restoreRollback); }}>{t("ui.restore.rollback")}</button>
+        </p>
+      </div>
+    {/if}
+    {#if st.enabled && st.not_main_ms}
+      <div class="notice" role="status" data-testid="not-main">
+        <p>{t("ui.relay.not_main", { when: when(st.not_main_ms) })}</p>
+        {#if st.rotate_pending}<p>{t("ui.relay.rotate_waiting")}</p>{/if}
+        <p class="buttons">
+          <button type="button" class="btn" data-action="relay-take-over" disabled={!!busy} onclick={() => { if (confirm(t("ui.relay.take_over_confirm"))) run("take_over", relayTakeOver); }}>{t("ui.relay.take_over")}</button>
+        </p>
+      </div>
+    {/if}
+    {#each (st.closing ?? []).filter((c) => c.waiting > 0) as c (c.key_id)}
+      <p class="notice" role="status" data-testid="key-closing">{t("ui.relay.closing_waiting", { count: c.waiting, when: when(c.since_ms) })}</p>
+    {/each}
+    {#if st.close_warning}
+      <p class="notice err" role="alert" data-testid="close-warning">{t("ui.relay.close_warning", { count: st.close_warning.dropped, devices: st.close_warning.devices.join(", "), when: when(st.close_warning.at_ms) })}</p>
+    {/if}
+    {#if st.junk_claim_ms}<p class="hint" data-testid="junk-claim">{t("ui.relay.junk_claim", { when: when(st.junk_claim_ms) })}</p>{/if}
+    {#if st.keyring_problem}<p class="notice err" role="alert">{t("ui.relay.keyring_problem")}</p>{/if}
     {#if !st.google.configured && st.backend === "gdrive"}
       <p class="notice" role="status">{t("ui.relay.not_set_up")}</p>
     {:else if connected}
@@ -67,7 +126,7 @@
     {/if}
 
     <label class="check">
-      <input type="checkbox" checked={st.enabled} disabled={!!busy || (!st.enabled && !ready)} onchange={(e) => run("toggle", () => relaySet({ enabled: e.currentTarget.checked }))} />
+      <input type="checkbox" checked={st.enabled} disabled={!!busy || (!st.enabled && !ready)} onchange={(e) => toggle(e.currentTarget.checked)} />
       {t("ui.relay.enable")}
     </label>
 
@@ -79,12 +138,35 @@
       </dl>
       {#if st.last_error}<p class="notice err" role="alert">{errText(st.last_error.kind)}</p>{/if}
       {#if st.counts?.bad_blobs}<p class="hint">{t("ui.relay.bad_blobs", { count: st.counts.bad_blobs })}</p>{/if}
+      {#if phraseOpen}
+        <RecoveryPhrase ondone={(s) => { phraseOpen = false; if (s) st = s; }} />
+      {:else if st.phrase_made_ms}
+        <p class="account">
+          <span>{t("ui.recovery.made", { when: when(st.phrase_made_ms) })}</span>
+          <button type="button" class="btn" data-action="phrase-new" disabled={!!busy} onclick={() => { if (confirm(t("ui.recovery.new_confirm"))) phraseOpen = true; }}>{t("ui.recovery.new")}</button>
+        </p>
+      {:else}
+        <p class="notice" role="status">
+          {t("ui.recovery.missing")}
+          <button type="button" class="btn primary" data-action="phrase-make" onclick={() => (phraseOpen = true)}>{t("ui.recovery.make")}</button>
+        </p>
+      {/if}
       <p class="buttons">
         <button type="button" class="btn" data-action="relay-sync" disabled={!!busy || st.busy} onclick={() => run("sync", relaySyncNow)}>{t("ui.relay.sync_now")}</button>
         <button type="button" class="btn" data-action="relay-backup" disabled={!!busy || st.busy} onclick={() => run("backup", relayBackupNow)}>{t("ui.relay.backup_now")}</button>
       </p>
     {/if}
     {#if note}<p class="notice err" role="alert">{note}</p>{/if}
+
+    {#if st.restore_unfinished}
+      <!-- Finish or Undo above first -->
+    {:else if restoreOpen || st.restoring}
+      <Restore onclose={() => { restoreOpen = false; refresh(); }} />
+    {:else}
+      <p class="buttons">
+        <button type="button" class="btn" data-action="restore-open" disabled={!!busy} onclick={() => (restoreOpen = true)}>{t("ui.restore.open")}</button>
+      </p>
+    {/if}
 
     <details class="what">
       <summary>{t("ui.relay.what_title")}</summary>
@@ -115,7 +197,7 @@
           <button type="button" class="btn" disabled={!!busy} onclick={() => run("client", () => googleSetClient("", ""))}>{t("ui.relay.client_reset")}</button>
         {/if}
       </p>
-      {#if st.key_id}<p class="hint">{t("ui.relay.key_id")} <code>{st.key_id}</code></p>{/if}
+      {#if st.key_id}<p class="hint">{t("ui.relay.key_id")} <code>{st.key_id}</code>{#if st.old_keys}{" · "}{t("ui.relay.old_keys", { count: st.old_keys })}{/if}</p>{/if}
     </details>
   {/if}
 </fieldset>
@@ -126,6 +208,7 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; }
   .facts dt { opacity: 0.75; }
   .facts dd { margin: 0; }
+  .notice p { margin: 4px 0; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .what { margin-top: 10px; }
   .what ul { margin: 6px 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 0.92em; }
