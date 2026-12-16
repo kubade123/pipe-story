@@ -86,7 +86,8 @@
    "ui.stats.devices_pc",
    "ui.stats.dev.pc",
    "ui.stats.cat.video",
-   "ui.reel.tall"
+   "ui.reel.tall",
+   "ui.relay.op.todo"
   ]
  },
  "narrator": {
@@ -1444,6 +1445,59 @@
    "paired": "HP yang terpasang",
    "device_line": "sinkron terakhir {when} · {sessions} sesi aplikasi · {notes} catatan",
    "unpair": "Putuskan"
+  },
+  "relay": {
+   "title": "Sinkron & cadangan",
+   "legend": "Sinkron dari mana saja, cadangan harian",
+   "hint": "HP-mu bisa sinkron dari jaringan mana pun, tidak hanya Wi-Fi rumah: PC ini dan HP-mu bertemu di folder tersembunyi milikmu sendiri di Google Drive. Semua isinya dikunci dengan kunci yang hanya dimiliki perangkatmu, jadi Google hanya melihat file acak. Folder yang sama juga menyimpan cadangan harian jurnalmu. Mati secara bawaan.",
+   "not_set_up": "Masuk dengan Google belum disiapkan di build ini. Kamu bisa menambahkan klien Google-mu sendiri di Lanjutan di bawah (docs/GOOGLE_SETUP.md).",
+   "connect": "Hubungkan akun Google",
+   "connecting": "Menunggu Google…",
+   "connect_hint": "Selesaikan proses masuk di browser, lalu kembali ke sini. PipeStory hanya meminta folder aplikasi tersembunyinya sendiri di Drive-mu, tidak lebih.",
+   "connected_as": "Terhubung sebagai {email}",
+   "disconnect": "Putuskan",
+   "disconnect_confirm": "Putuskan Google? Sinkron lewat Drive berhenti. File terenkripsi yang sudah ada di Drive-mu tetap di sana.",
+   "enable": "Sinkron dan cadangkan lewat Google Drive-ku",
+   "last_sync": "Sinkron terakhir",
+   "last_backup": "Cadangan terakhir",
+   "syncing": "sedang sinkron…",
+   "backup_line": "{files} file, {size}",
+   "bad_blobs": {
+    "other": "{count} kiriman dari perangkat tidak bisa dibuka dan dilewati."
+   },
+   "sync_now": "Sinkron sekarang",
+   "backup_now": "Cadangkan sekarang",
+   "what_title": "Apa saja yang disinkron",
+   "what_phone": "Dari HP-mu: waktu layar (nama aplikasi dan waktu), catatan, gambar yang dibagikan, dan ketukanmu (to-do, prediksi, rating, jeda).",
+   "what_pc": "Dari PC ini ke HP-mu: episode, halaman mode, catatan hari itu dan salinan kecil gambarnya, statistik, to-do, dan status jeda.",
+   "what_backup": "Cadangan, sekali sehari: folder jurnalmu (database, catatan, gambar, pengaturan). 7 hari dan 4 minggu terakhir disimpan.",
+   "what_private": "Semuanya dienkripsi di perangkatmu sebelum diunggah, dan nama file-nya acak: Google tidak bisa membaca apa pun.",
+   "what_not": "Tidak pernah: file Google lainnya, email, atau kontakmu (PipeStory tidak bisa melihatnya), data masukmu, atau kuncinya.",
+   "advanced": "Lanjutan",
+   "where": "Tempat relay disimpan",
+   "where_gdrive": "Google Drive (folder aplikasi tersembunyi)",
+   "where_folder": "Folder di PC ini (misalnya folder Drive atau Syncthing yang tersinkron)",
+   "folder": "Folder relay",
+   "folder_ph": "mis. D:\\PipeStoryRelay",
+   "own_client_hint": "Klien Google-mu sendiri (opsional): tempel client ID dan secret dari klien \"Desktop app\" di proyek Google Cloud-mu. Klien ini dipakai menggantikan yang bawaan.",
+   "client_id": "ID klien",
+   "client_secret": "Secret klien",
+   "client_save": "Pakai klienku",
+   "client_reset": "Pakai klien bawaan",
+   "key_id": "ID kunci:",
+   "err": {
+    "offline": "Tidak ada koneksi internet, atau Google tidak menjawab. PipeStory akan mencoba lagi sendiri.",
+    "auth": "Sesi masuk Google sudah kedaluwarsa. Hubungkan lagi.",
+    "full": "Google Drive-mu penuh. Kosongkan sedikit ruang, lalu sinkron lagi.",
+    "other": "Sinkron kali ini gagal. PipeStory akan mencoba lagi sendiri; rinciannya ada di logs/sync.log."
+   },
+   "conflict": "Sinkron: perubahan dari {device} kalah oleh perubahan yang lebih baru ({what})",
+   "op": {
+    "todo": "to-do",
+    "bet": "prediksi",
+    "rating": "penilaian",
+    "pause": "jeda"
+   }
   },
   "reach": {
    "repaired": "Windows Firewall sekarang mengizinkan HP menjangkau PipeStory di jaringan pribadi.",
