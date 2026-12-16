@@ -7,6 +7,7 @@
   import PrivacyFields from "./settings/PrivacyFields.svelte";
   import ProfileFields from "./settings/ProfileFields.svelte";
   import StorytellerFields from "./settings/StorytellerFields.svelte";
+  import Restore from "./settings/Restore.svelte";
 
   // `initial`: the settings App.svelte already loaded to decide on the wizard, so step 1
   // shows its choices at once instead of waiting for a second sidecar call.
@@ -24,6 +25,8 @@
   let errors: Record<string, string> = $state({});
   let col: CollectorState | null = $state(null);
   let note: Msg | string = $state("");
+  // "Restore from Google Drive" instead of a new journal (docs/RELAY.md §7.1)
+  let restoring = $state(false);
 
   onMount(async () => {
     try {
@@ -76,8 +79,14 @@
 
   {#if !(values && info)}
     <p class="hint" role="status" data-testid="wizard-loading">{t("ui.wizard.loading")}</p>
+  {:else if restoring}
+    <Restore onclose={() => (restoring = false)} />
   {:else}
     {#if step === 0}
+      <p class="notice restore-offer">
+        {t("ui.restore.wizard_offer")}
+        <button type="button" class="btn" data-action="wizard-restore" onclick={() => (restoring = true)}>{t("ui.restore.open")}</button>
+      </p>
       <LanguageFields bind:values {info} {errors} onchange={(v) => onlanguage?.(v)} />
       <p>{t("ui.wizard.who")}</p>
       <StorytellerFields bind:llm={values.llm} {info} {errors} />
@@ -102,12 +111,14 @@
   {/if}
   {#if note}<p class="notice err" role="alert">{tm(note)}</p>{/if}
 
-  <div class="savebar">
-    {#if step > 0}<button type="button" class="btn" data-action="back" onclick={() => (step -= 1)}>{t("ui.common.back")}</button>{/if}
-    {#if step < STEP_COUNT - 1}
-      <button type="button" class="btn primary" data-action="next" onclick={next}>{t("ui.common.next")}</button>
-    {:else}
-      <button type="button" class="btn primary" data-action="finish" onclick={finish}>{t("ui.common.finish")}</button>
-    {/if}
-  </div>
+  {#if !restoring}
+    <div class="savebar">
+      {#if step > 0}<button type="button" class="btn" data-action="back" onclick={() => (step -= 1)}>{t("ui.common.back")}</button>{/if}
+      {#if step < STEP_COUNT - 1}
+        <button type="button" class="btn primary" data-action="next" onclick={next}>{t("ui.common.next")}</button>
+      {:else}
+        <button type="button" class="btn primary" data-action="finish" onclick={finish}>{t("ui.common.finish")}</button>
+      {/if}
+    </div>
+  {/if}
 </section>

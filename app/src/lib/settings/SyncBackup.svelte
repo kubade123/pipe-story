@@ -2,7 +2,9 @@
   // Settings → Sync & backup (docs/RELAY.md): connect Google, turn the encrypted relay on,
   // see when it last synced and backed up. The work happens on the app's own thread.
   import { onDestroy, onMount } from "svelte";
-  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relaySet, relayStatus, relaySyncNow } from "../relay";
+  import { googleConnect, googleDisconnect, googleSetClient, relayBackupNow, relayPhrasePrompted, relaySet, relayStatus, relaySyncNow } from "../relay";
+  import RecoveryPhrase from "./RecoveryPhrase.svelte";
+  import Restore from "./Restore.svelte";
   import type { RelayStatus } from "../relay";
   import { fmtDateTime, t, tmsg } from "../i18n.svelte";
 
@@ -12,6 +14,8 @@
   let clientId = $state("");
   let clientSecret = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
+  let phraseOpen = $state(false);
+  let restoreOpen = $state(false);
 
   async function refresh() {
     try {
@@ -19,6 +23,20 @@
     } catch (e) {
       note = tmsg(e);
     }
+  }
+
+  // the relay was on before the recovery phrase existed: ask once (RELAY.md §2.3)
+  async function promptOnce() {
+    if (st?.enabled && !st.phrase_made_ms && !st.phrase_prompted && !phraseOpen) {
+      phraseOpen = true;
+      st = await relayPhrasePrompted().catch(() => st);
+    }
+  }
+
+  async function toggle(on: boolean) {
+    await run("toggle", () => relaySet({ enabled: on }));
+    // just turned on and no phrase yet: show it now
+    if (on && st?.enabled && !st.phrase_made_ms) phraseOpen = true;
   }
 
   async function run(what: string, f: () => Promise<RelayStatus>) {
@@ -41,7 +59,7 @@
   const ready = $derived(!!st && (st.backend === "folder" ? !!st.folder : connected));
 
   onMount(() => {
-    refresh();
+    refresh().then(promptOnce);
     timer = setInterval(() => { if (st?.enabled) refresh(); }, 10_000);
   });
   onDestroy(() => clearInterval(timer));
@@ -67,7 +85,7 @@
     {/if}
 
     <label class="check">
-      <input type="checkbox" checked={st.enabled} disabled={!!busy || (!st.enabled && !ready)} onchange={(e) => run("toggle", () => relaySet({ enabled: e.currentTarget.checked }))} />
+      <input type="checkbox" checked={st.enabled} disabled={!!busy || (!st.enabled && !ready)} onchange={(e) => toggle(e.currentTarget.checked)} />
       {t("ui.relay.enable")}
     </label>
 
@@ -79,12 +97,33 @@
       </dl>
       {#if st.last_error}<p class="notice err" role="alert">{errText(st.last_error.kind)}</p>{/if}
       {#if st.counts?.bad_blobs}<p class="hint">{t("ui.relay.bad_blobs", { count: st.counts.bad_blobs })}</p>{/if}
+      {#if phraseOpen}
+        <RecoveryPhrase ondone={(s) => { phraseOpen = false; if (s) st = s; }} />
+      {:else if st.phrase_made_ms}
+        <p class="account">
+          <span>{t("ui.recovery.made", { when: when(st.phrase_made_ms) })}</span>
+          <button type="button" class="btn" data-action="phrase-new" disabled={!!busy} onclick={() => { if (confirm(t("ui.recovery.new_confirm"))) phraseOpen = true; }}>{t("ui.recovery.new")}</button>
+        </p>
+      {:else}
+        <p class="notice" role="status">
+          {t("ui.recovery.missing")}
+          <button type="button" class="btn primary" data-action="phrase-make" onclick={() => (phraseOpen = true)}>{t("ui.recovery.make")}</button>
+        </p>
+      {/if}
       <p class="buttons">
         <button type="button" class="btn" data-action="relay-sync" disabled={!!busy || st.busy} onclick={() => run("sync", relaySyncNow)}>{t("ui.relay.sync_now")}</button>
         <button type="button" class="btn" data-action="relay-backup" disabled={!!busy || st.busy} onclick={() => run("backup", relayBackupNow)}>{t("ui.relay.backup_now")}</button>
       </p>
     {/if}
     {#if note}<p class="notice err" role="alert">{note}</p>{/if}
+
+    {#if restoreOpen || st.restoring}
+      <Restore onclose={() => (restoreOpen = false)} />
+    {:else}
+      <p class="buttons">
+        <button type="button" class="btn" data-action="restore-open" disabled={!!busy} onclick={() => (restoreOpen = true)}>{t("ui.restore.open")}</button>
+      </p>
+    {/if}
 
     <details class="what">
       <summary>{t("ui.relay.what_title")}</summary>
@@ -115,7 +154,7 @@
           <button type="button" class="btn" disabled={!!busy} onclick={() => run("client", () => googleSetClient("", ""))}>{t("ui.relay.client_reset")}</button>
         {/if}
       </p>
-      {#if st.key_id}<p class="hint">{t("ui.relay.key_id")} <code>{st.key_id}</code></p>{/if}
+      {#if st.key_id}<p class="hint">{t("ui.relay.key_id")} <code>{st.key_id}</code>{#if st.old_keys}{" · "}{t("ui.relay.old_keys", { count: st.old_keys })}{/if}</p>{/if}
     </details>
   {/if}
 </fieldset>

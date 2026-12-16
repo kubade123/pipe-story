@@ -226,7 +226,7 @@ pub fn handle(sh: &Shared, peer: IpAddr, req: &Request) -> (u16, Value) {
                 // relay (docs/RELAY.md §2.2): the key for a paired phone, while the relay is on
                 ("GET", "/v1/relay") => {
                     log(&sh.home, &format!("relay key asked by {dev}"));
-                    (200, super::relay::for_phone(&sh.home, &sh.pc_id))
+                    (200, super::relay::phone_key(&sh.home, &sh.pc_id, &dev))
                 }
                 ("POST", "/v1/unpair") => {
                     super::unpair(&sh.home, &dev);

@@ -14,8 +14,10 @@ pub mod edits;
 pub mod gdrive;
 pub mod google;
 pub mod outbox;
+pub mod phrase;
 pub mod protect;
 pub mod publish;
+pub mod restore;
 pub mod service;
 #[cfg(test)]
 mod tests;
@@ -28,7 +30,7 @@ use serde_json::{json, Value};
 use super::store::{now_ms, read_json, write_json};
 use super::Shared;
 use backend::{Backend, BackendError, ErrorKind};
-use crypto::Key;
+use crypto::Keyring;
 
 /// The PC checks the relay this often while the app runs.
 pub const POLL_MS: u64 = 2 * 60 * 1000;
@@ -84,6 +86,10 @@ pub struct State {
     pub last_error: Value,
     pub failures: u32,
     pub counts: Value,
+    /// the key the published set was sealed with (a change = a key rotation to finish)
+    pub key_id: String,
+    /// what the uploaded `backup/keywrap` reflects (`phrase::keywrap_tag`)
+    pub keywrap: String,
 }
 
 impl State {
@@ -115,6 +121,8 @@ impl State {
             last_error: v["last_error"].clone(),
             failures: v["failures"].as_u64().unwrap_or(0) as u32,
             counts: v["counts"].clone(),
+            key_id: v["key_id"].as_str().unwrap_or("").to_string(),
+            keywrap: v["keywrap"].as_str().unwrap_or("").to_string(),
         }
     }
 
@@ -135,6 +143,8 @@ impl State {
                 "last_error": self.last_error,
                 "failures": self.failures,
                 "counts": self.counts,
+                "key_id": self.key_id,
+                "keywrap": self.keywrap,
             }),
         )
     }
@@ -172,6 +182,8 @@ pub struct Report {
     pub edits: edits::Report,
     pub publish: publish::Report,
     pub backup: Option<backup::Report>,
+    /// outbox blobs of removed devices, deleted unread
+    pub discarded: usize,
 }
 
 /// The message key Settings shows for an error kind (app/src/locales: `relay.err.*`).
@@ -189,7 +201,7 @@ pub fn error_key(kind: &ErrorKind) -> &'static str {
 pub fn cycle(
     sh: &Shared,
     backend: &dyn Backend,
-    key: &Key,
+    key: &Keyring,
     opts: &CycleOpts,
 ) -> Result<Report, BackendError> {
     let home = sh.home.clone();
@@ -236,12 +248,23 @@ pub fn cycle(
 fn run(
     sh: &Shared,
     backend: &dyn Backend,
-    key: &Key,
+    key: &Keyring,
     opts: &CycleOpts,
     state: &mut State,
 ) -> Result<Report, BackendError> {
     let mut rep = Report::default();
+    // a key rotation (a device was removed, §2.4): publish everything again with the new key
+    let rotated = !state.key_id.is_empty() && state.key_id != key.id_hex();
+    if rotated {
+        state.published.clear();
+        state.manifest_ms = 0;
+        state.ready_sha.clear();
+        let _ = std::fs::remove_file(dir(&sh.home).join("backup_index.json"));
+    }
+    // the recovery phrase's copy of the keys (§2.3), when the phrase or the keys changed
+    phrase::sync_keywrap(&sh.home, backend, key, &sh.pc_id, &mut state.keywrap)?;
     let listing = backend.list("outbox/")?;
+    rep.discarded = outbox::discard_revoked(&sh.home, backend, key, &listing)?;
     let (ob, events) = outbox::pull(sh, backend, key, state, &listing)?;
     rep.edits = edits::apply(&sh.home, events, &mut state.clock);
     // applied (inbox files and edits written): now the blobs may go
@@ -250,6 +273,22 @@ fn run(
     }
     rep.outbox = ob;
     rep.publish = publish::publish(sh, backend, key, state, !opts.paused)?;
+    if rotated || state.key_id.is_empty() {
+        // what the old key published: everything the new manifest does not name
+        let keep: std::collections::BTreeSet<String> = state
+            .published
+            .values()
+            .filter_map(|e| e["name"].as_str().map(str::to_string))
+            .chain(["manifest", "ready"].map(|l| publish::path(key, l)))
+            .collect();
+        for e in backend.list("published/")? {
+            if !keep.contains(&e.path) {
+                backend.delete(&e.path)?;
+                rep.publish.deleted += 1;
+            }
+        }
+    }
+    state.key_id = key.id_hex();
     let due = match opts.backup {
         BackupWhen::Never => false,
         BackupWhen::Now => true,
@@ -277,7 +316,8 @@ fn run(
 pub fn status(home: &Path) -> Value {
     let st = State::load(home);
     let s = settings(home);
-    let key_id = crypto::load(home).ok().flatten().map(|k| k.id_hex());
+    let ring = crypto::load(home).ok().flatten();
+    let key_id = ring.as_ref().map(|k| k.id_hex());
     json!({
         "enabled": s["enabled"],
         "backend": s["backend"],
@@ -289,7 +329,55 @@ pub fn status(home: &Path) -> Value {
         "last_error": st.last_error,
         "counts": st.counts,
         "next_in_ms": st.wait_ms(),
+        "old_keys": ring.as_ref().map(|r| r.old.len()).unwrap_or(0),
+        "phrase_made_ms": crypto::phrase_made_ms(home),
+        "phrase_prompted": s["phrase_prompted"].as_bool().unwrap_or(false),
     })
+}
+
+/// `GET /v1/relay` for the paired phone `device_id`: its answer, and the device remembers
+/// which key it got (after a rotation, outbox blobs it seals later with an old key are
+/// refused; see `outbox::pull`).
+pub fn phone_key(home: &Path, pc_id: &str, device_id: &str) -> Value {
+    let v = for_phone(home, pc_id);
+    if let Some(id) = v["key_id"].as_str() {
+        super::store::update_devices(home, |devs| {
+            let mut changed = false;
+            for d in devs.iter_mut() {
+                if d["device_id"].as_str() == Some(device_id)
+                    && d["relay_key_id"].as_str() != Some(id)
+                {
+                    d["relay_key_id"] = json!(id);
+                    d["relay_key_ms"] = json!(now_ms());
+                    changed = true;
+                }
+            }
+            (changed, ())
+        });
+    }
+    v
+}
+
+/// Remove a device for good (docs/RELAY.md §2.4): forget its pairing, and when the relay
+/// has a key, rotate it. The relay thread finishes the job on its next cycle: it publishes
+/// again with the new key, drops the old published set, deletes the removed device's outbox
+/// blobs unread and uploads the keyring again for the recovery phrase.
+pub fn revoke(home: &Path, device_id: &str) -> Result<bool, String> {
+    let removed = super::unpair(home, device_id);
+    if crypto::load(home)?.is_none() {
+        return Ok(false);
+    }
+    outbox::remember_revoked(home, device_id);
+    let ring = crypto::rotate(home)?;
+    super::store::log(
+        home,
+        &format!(
+            "relay: {device_id} removed, new key {} (old keys kept: {})",
+            ring.id_hex(),
+            ring.old.len()
+        ),
+    );
+    Ok(removed)
 }
 
 /// `GET /v1/relay` for a paired phone (RELAY.md §2.2): the key, only while the relay is on.

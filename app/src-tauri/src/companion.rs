@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use tauri::Manager;
 
 use crate::{data_home, sync};
 
@@ -151,10 +152,20 @@ pub fn companion_pair(state: tauri::State<'_, Companion>) -> Result<Value, Strin
     Ok(json!({ "payload": o.payload, "svg": o.svg, "expires_in_sec": o.expires_in_sec }))
 }
 
+/// Remove a phone. With the relay's key made, the key is changed too (docs/RELAY.md §2.4):
+/// the removed phone cannot read anything new, even from the Drive.
 #[tauri::command]
-pub fn companion_unpair(state: tauri::State<'_, Companion>, device_id: String) -> Value {
-    sync::unpair(&data_home(), &device_id);
-    state.status()
+pub fn companion_unpair(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Companion>,
+    device_id: String,
+) -> Result<Value, String> {
+    if sync::relay::revoke(&data_home(), &device_id)? {
+        if let Some(r) = app.try_state::<crate::relay_service::Relay>() {
+            r.reset_after_revoke();
+        }
+    }
+    Ok(state.status())
 }
 
 // ------------------------------------------------------------ reachability --

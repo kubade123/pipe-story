@@ -410,6 +410,8 @@ fn relay_privacy() {
     let relay = tmp("priv-relay");
     let b = FolderBackend::new(&relay);
     let k = crypto::load_or_create(&h).unwrap();
+    // the recovery phrase's keywrap is in the relay too
+    crypto::set_phrase_kek(&h, &phrase::Pending::new().kek()).unwrap();
     let sh = Shared::local(h.clone(), None);
     phone_upload(
         &b,
@@ -429,6 +431,7 @@ fn relay_privacy() {
     };
     let rep = cycle(&sh, &b, &k, &o).unwrap();
     assert!(rep.backup.is_some() && rep.publish.uploaded > 3);
+    assert_eq!(b.list(phrase::KEYWRAP).unwrap().len(), 1);
     // the data did reach the PC (so the markers were really in play)
     assert_eq!(usage_lines(&h, A), 1);
 
@@ -480,4 +483,307 @@ fn relay_privacy() {
             }
         }
     }
+}
+
+/// Counts downloads (to see that a resumed restore does not fetch again what it has).
+struct Counting {
+    inner: FolderBackend,
+    gets: std::sync::atomic::AtomicUsize,
+}
+
+impl Backend for Counting {
+    fn list(&self, prefix: &str) -> Result<Vec<backend::Entry>, backend::BackendError> {
+        self.inner.list(prefix)
+    }
+    fn get(&self, path: &str) -> Result<Vec<u8>, backend::BackendError> {
+        self.gets.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.get(path)
+    }
+    fn put(&self, path: &str, bytes: &[u8]) -> Result<(), backend::BackendError> {
+        self.inner.put(path, bytes)
+    }
+    fn delete(&self, path: &str) -> Result<(), backend::BackendError> {
+        self.inner.delete(path)
+    }
+}
+
+fn hashes(home: &Path) -> std::collections::BTreeMap<String, String> {
+    restore::data_files(home)
+        .into_iter()
+        .map(|rel| {
+            let p = rel.split('/').fold(home.to_path_buf(), |p, s| p.join(s));
+            let h = super::super::sha256_hex(&fs::read(p).unwrap());
+            (rel, h)
+        })
+        .collect()
+}
+
+/// RELAY.md §7.1, the acceptance test: build a data folder, make the recovery phrase, back
+/// up, lose the PC, then on a new PC restore with the phrase alone: every file §7 backs up
+/// comes back byte for byte, and the new PC has the library key.
+#[test]
+fn restore_with_the_phrase_on_a_new_pc() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let day = utc_date(now_ms());
+    let h = pc_home("rs", &day);
+    let media = h.join("media").join(&day);
+    fs::create_dir_all(&media).unwrap();
+    let big: Vec<u8> = (0..(backup::CHUNK * 2 + 77))
+        .map(|i| (i * 7 % 253) as u8)
+        .collect();
+    fs::write(media.join("voice.m4a"), &big).unwrap();
+    for (i, n) in ["a", "b", "c", "d"].iter().enumerate() {
+        fs::write(
+            media.join(format!("note-{n}.json")),
+            format!("{{\"i\":{i}}}"),
+        )
+        .unwrap();
+    }
+    fs::create_dir_all(h.join("inbox/android").join(A)).unwrap();
+    fs::write(
+        h.join("inbox/android").join(A).join("usage-1.jsonl"),
+        "{}\n",
+    )
+    .unwrap();
+    fs::write(h.join("pipestory.duckdb.wal"), b"wal").unwrap();
+    fs::write(h.join("pipestory.toml"), "[day]\nstart = \"04:00\"\n").unwrap();
+    // never backed up, so never restored
+    fs::create_dir_all(h.join("logs")).unwrap();
+    fs::write(h.join("logs/app.log"), "x").unwrap();
+
+    let relay = tmp("rs-relay");
+    let b = Counting {
+        inner: FolderBackend::new(&relay),
+        gets: Default::default(),
+    };
+    let k = crypto::load_or_create(&h).unwrap();
+    // the phrase is made (Settings shows the words; the owner confirms 3 of them)
+    let p = phrase::Pending::new();
+    let w = p.words();
+    let list: Vec<String> = w.split(' ').map(str::to_string).collect();
+    assert!(p.check(&p.ask.map(|i| list[i - 1].clone())));
+    crypto::set_phrase_kek(&h, &p.kek()).unwrap();
+    let sh = Shared::local(h.clone(), None);
+    let o = CycleOpts {
+        paused: false,
+        backup: BackupWhen::Now,
+        db_copy: None,
+    };
+    cycle(&sh, &b, &k, &o).unwrap();
+    assert!(b.list(phrase::KEYWRAP).unwrap().len() == 1);
+    let before = hashes(&h);
+    assert!(before.len() >= 10, "{before:?}");
+    assert!(!before.contains_key("logs/app.log"));
+
+    // the PC is lost; a new one has an empty data folder and the same Google account
+    let h2 = tmp("rs-new");
+    let peek = restore::peek(&b).unwrap();
+    assert_eq!(
+        (peek["keywrap"].as_bool(), peek["snapshots"].as_u64()),
+        (Some(true), Some(1))
+    );
+    assert!(phrase::open_keywrap(&b, &words_of_another_phrase()).is_err());
+    let rk = phrase::open_keywrap(&b, &w.to_uppercase()).ok().unwrap();
+    let snaps = restore::list(&b, &rk.ring).unwrap();
+    assert_eq!(snaps.len(), 1);
+    assert_eq!(snaps[0]["date"], json!(day));
+    assert_eq!(snaps[0]["files"].as_u64(), Some(before.len() as u64));
+    let snap = snaps[0]["path"].as_str().unwrap().to_string();
+
+    // interrupted after two files (cancel), then resumed: what is staged is not fetched again
+    let cancel = AtomicBool::new(false);
+    let req = restore::Request {
+        snapshot_path: &snap,
+        overwrite: false,
+    };
+    let stop_after_2 = |pr: &restore::Progress| {
+        if pr.files_done >= 2 {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    };
+    let e = restore::run(&h2, &b, &rk, &req, &stop_after_2, &cancel).unwrap_err();
+    assert_eq!(e, restore::CANCELLED);
+    assert!(restore::data_files(&h2).is_empty(), "nothing moved in yet");
+    cancel.store(false, Ordering::SeqCst);
+    b.gets.store(0, Ordering::SeqCst);
+    let last = std::sync::Mutex::new(restore::Progress::default());
+    let n = restore::run(
+        &h2,
+        &b,
+        &rk,
+        &req,
+        &|pr| *last.lock().unwrap() = pr.clone(),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(n, before.len());
+    let pr = last.lock().unwrap().clone();
+    assert_eq!(
+        (pr.files_done, pr.bytes_done),
+        (pr.files_total, pr.bytes_total)
+    );
+    let chunks = b.list("backup/c/").unwrap().len();
+    assert!(
+        b.gets.load(Ordering::SeqCst) < chunks + 2,
+        "resumed: staged files are not fetched again"
+    );
+
+    // byte for byte, and the new PC has the keys and can go on backing up
+    assert_eq!(hashes(&h2), before);
+    assert!(!h2.join("relay/restore").exists());
+    let k2 = crypto::load(&h2).unwrap().unwrap();
+    assert_eq!(k2.raw(), k.raw());
+    assert!(crypto::phrase_kek(&h2).is_some());
+    let r = backup::run(&h2, &b, &k2, "pc-new", None).unwrap();
+    assert_eq!(r.uploaded_chunks, 0, "same key, same chunks");
+
+    // a data folder with data is not touched without the owner's yes; with it, the old data
+    // is moved aside, not deleted
+    let h3 = tmp("rs-full");
+    fs::write(h3.join("pipestory.duckdb"), b"another library").unwrap();
+    assert_eq!(
+        restore::run(&h3, &b, &rk, &req, &|_| {}, &cancel).unwrap_err(),
+        restore::NOT_EMPTY
+    );
+    assert_eq!(
+        fs::read(h3.join("pipestory.duckdb")).unwrap(),
+        b"another library"
+    );
+    let yes = restore::Request {
+        snapshot_path: &snap,
+        overwrite: true,
+    };
+    restore::run(&h3, &b, &rk, &yes, &|_| {}, &cancel).unwrap();
+    assert_eq!(hashes(&h3), before);
+    let aside: Vec<_> = fs::read_dir(h3.join("relay"))
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("before-restore-")
+        })
+        .collect();
+    assert_eq!(aside.len(), 1);
+    assert_eq!(
+        fs::read(aside[0].path().join("pipestory.duckdb")).unwrap(),
+        b"another library"
+    );
+}
+
+fn words_of_another_phrase() -> String {
+    phrase::words(&phrase::generate()).to_string()
+}
+
+/// RELAY.md §2.4: removing a phone rotates the key. The remaining phone's queued blobs
+/// (sealed with the old key) still apply; the removed phone's are deleted unread; everything
+/// published is sealed with the new key only; old backups still open; the phrase's keywrap
+/// now holds both keys.
+#[test]
+fn removing_a_phone_rotates_the_key() {
+    let now = now_ms();
+    let day = utc_date(now);
+    let h = pc_home("rot", &day);
+    let relay = tmp("rot-relay");
+    let b = FolderBackend::new(&relay);
+    save_settings(
+        &h,
+        &json!({"enabled": true, "backend": "folder", "folder": relay.to_string_lossy()}),
+    )
+    .unwrap();
+    let k1 = crypto::load_or_create(&h).unwrap();
+    let p = phrase::Pending::new();
+    crypto::set_phrase_kek(&h, &p.kek()).unwrap();
+    let sh = Shared::local(h.clone(), None);
+    let o = CycleOpts {
+        paused: false,
+        backup: BackupWhen::Now,
+        db_copy: None,
+    };
+    cycle(&sh, &b, &k1, &o).unwrap();
+    // both phones had the first key
+    phone_key(&h, "pc", A);
+    phone_key(&h, "pc", B);
+    let old_snap = backup::snapshots(&b, &k1).unwrap()[0].0.clone();
+
+    assert!(revoke(&h, A).unwrap());
+    let k2 = crypto::load(&h).unwrap().unwrap();
+    assert_ne!(k2.id_hex(), k1.id_hex());
+    assert_eq!(k2.old.len(), 1);
+    assert!(super::super::store::load_devices(&h)
+        .iter()
+        .all(|d| d["device_id"] != A));
+    // A (removed) and B (staying) both still seal with the old key
+    let usage = |batch: &str, id: &str| {
+        json!({"path": "/v1/usage", "body": {"batch_id": batch, "events": [
+            {"id": id, "package": PACKAGE, "label": APP_LABEL, "start_ms": now - 600_000, "end_ms": now - 300_000}]}})
+    };
+    phone_upload(
+        &b,
+        &k1,
+        A,
+        &json!({"v": 1, "device_id": A, "calls": [usage("aa01", "ea")], "edits": []}),
+    );
+    phone_upload(
+        &b,
+        &k1,
+        B,
+        &json!({"v": 1, "device_id": B, "calls": [usage("bb01", "eb")], "edits": []}),
+    );
+    let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert_eq!(rep.discarded, 1, "the removed phone's blob");
+    assert_eq!(
+        rep.outbox.calls, 1,
+        "the staying phone's queue still applies"
+    );
+    assert_eq!(usage_lines(&h, A), 0);
+    assert_eq!(usage_lines(&h, B), 1);
+    assert!(b.list("outbox/").unwrap().is_empty());
+    // published: the new key only (the old manifest is gone)
+    let pubs = b.list("published/").unwrap();
+    assert!(!pubs.is_empty());
+    for e in &pubs {
+        let blob = b.get(&e.path).unwrap();
+        assert_eq!(crypto::hex(&blob[4..12]), k2.id_hex(), "{}", e.path);
+    }
+    assert_eq!(read_published(&b, &k2, "manifest")["key_id"], k2.id_hex());
+    // the keywrap holds both keys: the phrase still restores the old backup
+    let rk = phrase::open_keywrap(&b, &p.words()).ok().unwrap();
+    assert_eq!(rk.ring.id_hex(), k2.id_hex());
+    assert_eq!(rk.ring.old.len(), 1);
+    let snaps = restore::list(&b, &rk.ring).unwrap();
+    assert!(snaps.iter().any(|s| s["path"] == json!(old_snap)));
+    // a new backup is sealed with the new key; garbage collection sees both snapshots
+    let r = backup::run(&h, &b, &k2, "pc", None).unwrap();
+    assert!(r.uploaded_chunks > 0, "new names under the new key");
+    assert_eq!(r.unreadable_snapshots, 0);
+    let target = tmp("rot-restore");
+    backup::restore(&b, &rk.ring, None, &target).unwrap();
+    assert!(target.join("pipestory.duckdb").exists());
+
+    // B fetches the new key at home; an old-key blob sent after that is not B's
+    phone_key(&h, "pc", B);
+    super::super::store::update_devices(&h, |devs| {
+        for d in devs.iter_mut() {
+            if d["device_id"] == B {
+                d["relay_key_ms"] = json!(now_ms() - 60_000);
+            }
+        }
+        (true, ())
+    });
+    phone_upload(
+        &b,
+        &k1,
+        B,
+        &json!({"v": 1, "device_id": B, "calls": [usage("cc01", "ec")], "edits": []}),
+    );
+    phone_upload(
+        &b,
+        &k2,
+        B,
+        &json!({"v": 1, "device_id": B, "calls": [usage("dd01", "ed")], "edits": []}),
+    );
+    let rep = cycle(&sh, &b, &k2, &opts()).unwrap();
+    assert_eq!((rep.outbox.calls, rep.outbox.bad_blobs), (1, 1));
+    assert_eq!(usage_lines(&h, B), 2);
 }

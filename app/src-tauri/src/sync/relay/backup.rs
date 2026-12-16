@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::super::sha256_hex;
 use super::super::store::{now_ms, read_json, utc_date, write_json};
 use super::backend::{Backend, BackendError, ErrorKind};
-use super::crypto::Key;
+use super::crypto::{Key, Keyring};
 
 pub const CHUNK: usize = 4 * 1024 * 1024;
 pub const KEEP_DAYS: usize = 7;
@@ -97,7 +97,7 @@ pub struct Report {
 pub fn run(
     home: &Path,
     backend: &dyn Backend,
-    key: &Key,
+    key: &Keyring,
     pc_id: &str,
     db_copy: Option<&DbCopy>,
 ) -> Result<Report, BackendError> {
@@ -126,11 +126,15 @@ pub fn run(
         ..Default::default()
     };
     let mut listed = Vec::new();
+    let key_id = key.id_hex();
     for (rel, p) in &files {
         let Ok(md) = fs::metadata(p) else { continue };
         let (size, mtime) = (md.len(), mtime_ms(&md));
+        // chunks named with a retired key are not reused: after a rotation, a file is
+        // sealed again with the current key
         let cached = index.get(rel).filter(|c| {
-            c["size"].as_u64() == Some(size)
+            c["key_id"].as_str() == Some(key_id.as_str())
+                && c["size"].as_u64() == Some(size)
                 && c["mtime_ms"].as_u64() == Some(mtime)
                 && c["chunks"].as_array().is_some_and(|a| {
                     a.iter()
@@ -181,13 +185,16 @@ pub fn run(
                     .iter()
                     .map(|b| format!("{b:02x}"))
                     .collect();
-                json!({"size": size, "mtime_ms": mtime, "sha256": sha, "chunks": chunks})
+                json!({"size": size, "mtime_ms": mtime, "sha256": sha, "chunks": chunks, "key_id": key_id})
             }
         };
         rep.files += 1;
         rep.bytes += size;
         let mut item = entry.clone();
         item["path"] = json!(rel);
+        if let Some(o) = item.as_object_mut() {
+            o.remove("key_id");
+        }
         listed.push(item);
         index.insert(rel.clone(), entry);
     }
@@ -207,8 +214,12 @@ pub fn run(
     Ok(rep)
 }
 
-/// Every snapshot manifest that opens: (relay path, manifest), newest first.
-pub fn snapshots(backend: &dyn Backend, key: &Key) -> Result<Vec<(String, Value)>, BackendError> {
+/// Every snapshot manifest that opens with a key of the ring: (relay path, manifest), newest
+/// first. Snapshots made before a key rotation open with the retired key.
+pub fn snapshots(
+    backend: &dyn Backend,
+    key: &Keyring,
+) -> Result<Vec<(String, Value)>, BackendError> {
     Ok(read_snapshots(backend, key)?.0)
 }
 
@@ -216,13 +227,13 @@ pub fn snapshots(backend: &dyn Backend, key: &Key) -> Result<Vec<(String, Value)
 /// download, another key, damage).
 fn read_snapshots(
     backend: &dyn Backend,
-    key: &Key,
+    key: &Keyring,
 ) -> Result<(Vec<(String, Value)>, usize), BackendError> {
     let mut out = Vec::new();
     let mut unreadable = 0;
     for e in backend.list("backup/s/")? {
         let m = backend.get(&e.path).ok().and_then(|b| {
-            key.open(&e.path, &b)
+            key.open_any(&e.path, &b)
                 .ok()
                 .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
         });
@@ -263,7 +274,7 @@ pub fn keep(dates: &[String]) -> BTreeSet<String> {
     keep
 }
 
-fn prune(backend: &dyn Backend, key: &Key, rep: &mut Report) -> Result<(), BackendError> {
+fn prune(backend: &dyn Backend, key: &Keyring, rep: &mut Report) -> Result<(), BackendError> {
     let (snaps, unreadable) = read_snapshots(backend, key)?;
     rep.unreadable_snapshots = unreadable;
     let dates: Vec<String> = snaps
@@ -300,11 +311,11 @@ fn prune(backend: &dyn Backend, key: &Key, rep: &mut Report) -> Result<(), Backe
     Ok(())
 }
 
-/// Restore a snapshot (`date`, or the newest) into the empty folder `target`. Every file is
-/// checked against its SHA-256 before it is renamed into place. Returns the number of files.
+/// Restore a snapshot (`date`, or the newest) into the folder `target` (tests; the app uses
+/// `restore::fetch` + `restore::install`, which add progress, resume and the safety checks).
 pub fn restore(
     backend: &dyn Backend,
-    key: &Key,
+    key: &Keyring,
     date: Option<&str>,
     target: &Path,
 ) -> Result<usize, String> {
@@ -313,32 +324,8 @@ pub fn restore(
         .iter()
         .find(|(_, m)| date.is_none_or(|d| m["date"].as_str() == Some(d)))
         .ok_or("no backup for that day")?;
-    let mut n = 0;
-    for f in m["files"].as_array().into_iter().flatten() {
-        let rel = f["path"].as_str().unwrap_or("");
-        if rel.is_empty()
-            || rel
-                .split('/')
-                .any(|s| s.is_empty() || s == "." || s == "..")
-        {
-            return Err(format!("bad path in the backup: {rel:?}"));
-        }
-        let mut data = Vec::new();
-        for c in f["chunks"].as_array().into_iter().flatten() {
-            let c = c.as_str().unwrap_or("");
-            let blob = backend.get(c).map_err(|e| e.msg)?;
-            data.extend(key.open(c, &blob).map_err(|e| format!("{rel}: {e}"))?);
-        }
-        if f["sha256"].as_str() != Some(sha256_hex(&data).as_str()) {
-            return Err(format!(
-                "{rel}: the restored file does not match its checksum"
-            ));
-        }
-        let p = rel.split('/').fold(target.to_path_buf(), |p, s| p.join(s));
-        super::super::store::write_atomic(&p, &data).map_err(|e| e.to_string())?;
-        n += 1;
-    }
-    Ok(n)
+    let never = std::sync::atomic::AtomicBool::new(false);
+    super::restore::fetch_files(backend, key, m, target, &|_| {}, &never)
 }
 
 #[cfg(test)]

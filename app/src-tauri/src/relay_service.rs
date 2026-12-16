@@ -4,14 +4,14 @@
 //! (`relay-cycle`: conflicts go to the Jobs page) and holds the Settings commands.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 use crate::{data_home, sync};
-use sync::relay::{self, backend::BackendError, google, service};
+use sync::relay::{self, backend::BackendError, google, phrase, restore, service};
 
 /// The OAuth client built into this build (GitHub secrets in release builds; empty in CI).
 const BUILT_IN: (Option<&'static str>, Option<&'static str>) = (
@@ -25,6 +25,12 @@ const STATS_EVERY_MS: u64 = 60 * 60 * 1000;
 #[derive(Default)]
 pub struct Relay {
     svc: Mutex<Option<service::Service>>,
+    /// a recovery phrase shown to the owner, waiting for the 3 words (memory only)
+    pending: Mutex<Option<phrase::Pending>>,
+    /// the keys a typed phrase opened, for the restore the owner is setting up
+    unlocked: Mutex<Option<Arc<phrase::RingAndKek>>>,
+    cancel: Arc<AtomicBool>,
+    restoring: Arc<AtomicBool>,
 }
 
 /// The database files, copied while no build writes to them (RELAY.md §7).
@@ -124,6 +130,11 @@ impl Relay {
         self.with(|s| s.reset());
     }
 
+    /// A device was removed and the key changed: the next cycle finishes the rotation.
+    pub fn reset_after_revoke(&self) {
+        self.reset();
+    }
+
     fn busy(&self) -> bool {
         let mut b = false;
         self.with(|s| b = s.busy());
@@ -142,6 +153,7 @@ fn status_of(r: &Relay) -> Value {
         "own_client_id": client.as_ref().filter(|c| c.source == "own").map(|c| c.id.clone()),
     });
     v["busy"] = json!(r.busy());
+    v["restoring"] = json!(r.restoring.load(Ordering::SeqCst));
     v
 }
 
@@ -256,4 +268,204 @@ pub fn google_set_client(
     google::set_own_client(&data_home(), &id, &secret)?;
     state.reset();
     Ok(status_of(state.inner()))
+}
+
+// ------------------------------------------------------ recovery phrase --
+
+/// A new recovery phrase (RELAY.md §2.3): its 24 words, shown once, and the 3 positions the
+/// owner must type back. Nothing is stored until [`relay_phrase_confirm`].
+#[tauri::command]
+pub fn relay_phrase_new(state: tauri::State<'_, Relay>) -> Result<Value, String> {
+    if relay::crypto::load(&data_home())?.is_none() {
+        return Err("i18n:ui.recovery.err.no_key".into());
+    }
+    let p = phrase::Pending::new();
+    let words = p.words();
+    let list: Vec<&str> = words.split(' ').collect();
+    let out = json!({ "words": list, "ask": p.ask });
+    *state.pending.lock().map_err(|e| e.to_string())? = Some(p);
+    Ok(out)
+}
+
+/// The 3 words typed back: right, the phrase's key is kept (never the words) and the relay
+/// thread uploads the wrapped keys; wrong, nothing changes.
+#[tauri::command]
+pub fn relay_phrase_confirm(
+    state: tauri::State<'_, Relay>,
+    answers: Vec<String>,
+) -> Result<Value, String> {
+    let home = data_home();
+    let mut pending = state.pending.lock().map_err(|e| e.to_string())?;
+    let p = pending.as_ref().ok_or("i18n:ui.recovery.err.expired")?;
+    if !p.check(&answers) {
+        return Err("i18n:ui.recovery.err.confirm".into());
+    }
+    relay::crypto::set_phrase_kek(&home, &p.kek())?;
+    *pending = None;
+    drop(pending);
+    mark_prompted(&home);
+    sync::store::log(&home, "relay: a new recovery phrase was made");
+    state.reset();
+    Ok(status_of(state.inner()))
+}
+
+#[tauri::command]
+pub fn relay_phrase_cancel(state: tauri::State<'_, Relay>) {
+    if let Ok(mut p) = state.pending.lock() {
+        *p = None;
+    }
+}
+
+fn mark_prompted(home: &Path) {
+    let mut s = relay::settings(home);
+    s["phrase_prompted"] = json!(true);
+    let _ = relay::save_settings(home, &s);
+}
+
+/// The owner saw the one-time "make your recovery phrase" prompt (relay on before 1c).
+#[tauri::command]
+pub fn relay_phrase_prompted(state: tauri::State<'_, Relay>) -> Value {
+    mark_prompted(&data_home());
+    status_of(state.inner())
+}
+
+// -------------------------------------------------------------- restore --
+
+fn backend_for_restore(
+    backend: Option<String>,
+    folder: Option<String>,
+) -> Result<Box<dyn relay::backend::Backend>, String> {
+    let home = data_home();
+    let mut s = relay::settings(&home);
+    if s["enabled"] != json!(true) {
+        if let Some(b) = backend.filter(|b| matches!(b.as_str(), "gdrive" | "folder")) {
+            s["backend"] = json!(b);
+        }
+        if let Some(f) = folder {
+            s["folder"] = json!(f.trim());
+        }
+        relay::save_settings(&home, &s).map_err(|e| e.to_string())?;
+    }
+    service::make_backend(&home, BUILT_IN).map_err(|e| e.msg)
+}
+
+/// Step 1 of a restore: is there a backup? `{keywrap, snapshots, newest_ms, data_files}`.
+#[tauri::command]
+pub async fn restore_peek(
+    backend: Option<String>,
+    folder: Option<String>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let b = backend_for_restore(backend, folder)?;
+        let mut v = restore::peek(b.as_ref())?;
+        v["data_files"] = json!(restore::data_files(&data_home()).len());
+        Ok(v)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Step 2: the typed phrase opens the keys; the snapshots they open, newest first.
+#[tauri::command]
+pub async fn restore_unlock(app: tauri::AppHandle, words: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let words = zeroize::Zeroizing::new(words);
+        let b = backend_for_restore(None, None)?;
+        let rk = phrase::open_keywrap(b.as_ref(), &words)?;
+        let list = restore::list(b.as_ref(), &rk.ring)?;
+        let r = app.state::<Relay>();
+        *r.unlocked.lock().map_err(|e| e.to_string())? = Some(Arc::new(rk));
+        Ok(json!({ "snapshots": list }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Step 3: restore a snapshot into the data folder, on its own thread. `relay-restore`
+/// events: `{progress}`, then `{done: files}` or `{error}`. The relay is off meanwhile.
+#[tauri::command]
+pub fn restore_start(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Relay>,
+    snapshot: String,
+    overwrite: bool,
+) -> Result<(), String> {
+    let rk = state
+        .unlocked
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or("i18n:ui.recovery.err.expired")?;
+    if state.restoring.swap(true, Ordering::SeqCst) {
+        return Err("i18n:ui.restore.err.running".into());
+    }
+    let home = data_home();
+    let mut s = relay::settings(&home);
+    let was_on = s["enabled"] == json!(true);
+    s["enabled"] = json!(false);
+    let _ = relay::save_settings(&home, &s);
+    state.reset();
+    state.cancel.store(false, Ordering::SeqCst);
+    let (cancel, restoring) = (state.cancel.clone(), state.restoring.clone());
+    std::thread::spawn(move || {
+        let r = (|| -> Result<usize, String> {
+            let b = service::make_backend(&home, BUILT_IN).map_err(|e| e.msg)?;
+            // no episode build writes to the data folder while it is replaced
+            let _g = crate::morning::BUILD_LOCK
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let req = restore::Request {
+                snapshot_path: &snapshot,
+                overwrite,
+            };
+            let a = app.clone();
+            let progress = move |p: &restore::Progress| {
+                let _ = a.emit("relay-restore", json!({ "progress": p.json() }));
+            };
+            restore::run(&home, b.as_ref(), &rk, &req, &progress, &cancel)
+        })();
+        let ev = match r {
+            Ok(n) => {
+                // this PC is the brain now: the relay goes on with the restored keys
+                let mut s = relay::settings(&home);
+                s["enabled"] = json!(true);
+                s["phrase_prompted"] = json!(true);
+                let _ = relay::save_settings(&home, &s);
+                if let Some(r) = app.try_state::<Relay>() {
+                    if let Ok(mut u) = r.unlocked.lock() {
+                        *u = None;
+                    }
+                    r.reset();
+                }
+                json!({ "done": n })
+            }
+            Err(e) => {
+                // nothing was replaced: the relay goes on as before
+                if was_on {
+                    let mut s = relay::settings(&home);
+                    s["enabled"] = json!(true);
+                    let _ = relay::save_settings(&home, &s);
+                    if let Some(r) = app.try_state::<Relay>() {
+                        r.reset();
+                    }
+                }
+                json!({ "error": e })
+            }
+        };
+        restoring.store(false, Ordering::SeqCst);
+        let _ = app.emit("relay-restore", ev);
+    });
+    Ok(())
+}
+
+/// Stop a running restore (what is downloaded stays staged; starting again resumes).
+#[tauri::command]
+pub fn restore_cancel(state: tauri::State<'_, Relay>) {
+    state.cancel.store(true, Ordering::SeqCst);
+}
+
+/// After a restore: start the app again on the restored data folder.
+#[tauri::command]
+pub fn restore_restart(app: tauri::AppHandle) {
+    app.restart();
 }

@@ -8,7 +8,7 @@ use base64::Engine;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use ring::rand::SecureRandom;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::super::store::{now_ms, read_json};
 use super::protect;
@@ -79,6 +79,15 @@ pub struct Key {
     blob: [u8; 32],
     name: [u8; 32],
     id: [u8; 8],
+}
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.raw.zeroize();
+        self.blob.zeroize();
+        self.name.zeroize();
+    }
 }
 
 impl std::fmt::Debug for Key {
@@ -181,39 +190,246 @@ pub fn keyring_path(home: &Path) -> PathBuf {
     home.join("relay").join("keyring.json")
 }
 
-/// The library key of this data folder, if one was made.
-pub fn load(home: &Path) -> Result<Option<Key>, String> {
-    let Some(doc) = read_json(&keyring_path(home)) else {
-        return Ok(None);
-    };
-    for w in doc["wraps"].as_array().into_iter().flatten() {
+/// A library key in the keyring, with when it was made and (for an old one) retired.
+#[derive(Clone, Debug)]
+pub struct RingKey {
+    pub key: Key,
+    pub created_ms: u64,
+    pub retired_ms: u64,
+}
+
+/// The keys of a data folder (docs/RELAY.md §2.1): the current one, which seals everything
+/// new, and the retired ones a key rotation left (they still open old backups and, for a
+/// while, outbox blobs a remaining phone sealed before it got the new key). Derefs to the
+/// current key.
+#[derive(Clone, Debug)]
+pub struct Keyring {
+    pub current: Key,
+    pub created_ms: u64,
+    pub old: Vec<RingKey>,
+}
+
+impl std::ops::Deref for Keyring {
+    type Target = Key;
+    fn deref(&self) -> &Key {
+        &self.current
+    }
+}
+
+impl Keyring {
+    pub fn of(current: Key) -> Keyring {
+        Keyring {
+            current,
+            created_ms: now_ms(),
+            old: Vec::new(),
+        }
+    }
+
+    /// The key with this id (current or retired).
+    pub fn by_id(&self, id_hex: &str) -> Option<&Key> {
+        std::iter::once(&self.current)
+            .chain(self.old.iter().map(|r| &r.key))
+            .find(|k| k.id_hex() == id_hex)
+    }
+
+    /// Every key, the current one first.
+    pub fn all(&self) -> Vec<&Key> {
+        std::iter::once(&self.current)
+            .chain(self.old.iter().map(|r| &r.key))
+            .collect()
+    }
+
+    /// Open a blob with whichever key of the ring sealed it.
+    pub fn open_any(&self, path: &str, blob: &[u8]) -> Result<Vec<u8>, OpenError> {
+        if blob.len() < HEADER + NONCE + 16 || &blob[..4] != MAGIC {
+            return Err(OpenError::NotABlob);
+        }
+        let id = hex(&blob[4..HEADER]);
+        match self.by_id(&id) {
+            Some(k) => k.open(path, blob),
+            None => Err(OpenError::OtherKey(id)),
+        }
+    }
+
+    /// The ring as plain JSON (`{key_id, key_b64, created_ms, retired_ms}` per key, current
+    /// first): what the recovery phrase wraps into `backup/keywrap`. Secret: never logged.
+    pub fn export(&self) -> Value {
+        let one = |k: &Key, c: u64, r: u64| json!({"key_id": k.id_hex(), "key_b64": key_b64(k), "created_ms": c, "retired_ms": r});
+        let mut keys = vec![one(&self.current, self.created_ms, 0)];
+        keys.extend(
+            self.old
+                .iter()
+                .map(|r| one(&r.key, r.created_ms, r.retired_ms)),
+        );
+        json!({ "keys": keys })
+    }
+
+    /// The ring [`Keyring::export`] wrote (the first key is the current one).
+    pub fn import(v: &Value) -> Option<Keyring> {
+        let mut keys = Vec::new();
+        for k in v["keys"].as_array()? {
+            let raw = base64::engine::general_purpose::STANDARD
+                .decode(k["key_b64"].as_str()?)
+                .ok()?;
+            let key = Key::from_bytes(<[u8; 32]>::try_from(raw.as_slice()).ok()?);
+            if k["key_id"].as_str() != Some(key.id_hex().as_str()) {
+                return None;
+            }
+            keys.push(RingKey {
+                key,
+                created_ms: k["created_ms"].as_u64().unwrap_or(0),
+                retired_ms: k["retired_ms"].as_u64().unwrap_or(0),
+            });
+        }
+        let mut it = keys.into_iter();
+        let cur = it.next()?;
+        Some(Keyring {
+            current: cur.key,
+            created_ms: cur.created_ms,
+            old: it.collect(),
+        })
+    }
+}
+
+/// One key from its wraps, if this machine can open one of them.
+fn unwrap_key(id: Option<&str>, wraps: &Value) -> Option<Key> {
+    for w in wraps.as_array().into_iter().flatten() {
         if let Some(raw) = protect::unprotect(w) {
             if let Ok(raw) = <[u8; 32]>::try_from(raw.as_slice()) {
                 let k = Key::from_bytes(raw);
-                if doc["key_id"].as_str() == Some(k.id_hex().as_str()) {
-                    return Ok(Some(k));
+                if id == Some(k.id_hex().as_str()) {
+                    return Some(k);
                 }
             }
         }
     }
-    Err("the sync key on this PC cannot be opened by this Windows user".into())
+    None
+}
+
+/// The keys of this data folder, if a key was made.
+pub fn load(home: &Path) -> Result<Option<Keyring>, String> {
+    let Some(doc) = read_json(&keyring_path(home)) else {
+        return Ok(None);
+    };
+    let Some(current) = unwrap_key(doc["key_id"].as_str(), &doc["wraps"]) else {
+        return Err("the sync key on this PC cannot be opened by this Windows user".into());
+    };
+    let old = doc["old"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| {
+            Some(RingKey {
+                key: unwrap_key(o["key_id"].as_str(), &o["wraps"])?,
+                created_ms: o["created_ms"].as_u64().unwrap_or(0),
+                retired_ms: o["retired_ms"].as_u64().unwrap_or(0),
+            })
+        })
+        .collect();
+    Ok(Some(Keyring {
+        current,
+        created_ms: doc["created_ms"].as_u64().unwrap_or(0),
+        old,
+    }))
+}
+
+/// Write the keyring with OS protection; `phrase` is the stored phrase entry (kept as is).
+fn save(home: &Path, ring: &Keyring, phrase: &Value) -> Result<(), String> {
+    let mut old = Vec::new();
+    for r in &ring.old {
+        old.push(json!({
+            "key_id": r.key.id_hex(), "created_ms": r.created_ms, "retired_ms": r.retired_ms,
+            "wraps": [protect::protect(r.key.raw())?],
+        }));
+    }
+    let mut doc = json!({
+        "v": 2,
+        "key_id": ring.current.id_hex(),
+        "created_ms": ring.created_ms,
+        "wraps": [protect::protect(ring.current.raw())?],
+        "old": old,
+    });
+    if phrase.is_object() {
+        doc["phrase"] = phrase.clone();
+    }
+    protect::write_private(&keyring_path(home), doc.to_string().as_bytes())
+        .map_err(|e| format!("cannot save the sync key: {e}"))
+}
+
+fn phrase_entry(home: &Path) -> Value {
+    read_json(&keyring_path(home))
+        .map(|d| d["phrase"].clone())
+        .unwrap_or(Value::Null)
 }
 
 /// The library key, made (and stored with OS protection) the first time.
-pub fn load_or_create(home: &Path) -> Result<Key, String> {
+pub fn load_or_create(home: &Path) -> Result<Keyring, String> {
     if let Some(k) = load(home)? {
         return Ok(k);
     }
-    let k = Key::generate();
-    let doc = json!({
-        "v": 1,
-        "key_id": k.id_hex(),
+    let ring = Keyring::of(Key::generate());
+    save(home, &ring, &Value::Null)?;
+    Ok(ring)
+}
+
+/// Key rotation (docs/RELAY.md §2.4): a new current key; the old one is kept as retired.
+pub fn rotate(home: &Path) -> Result<Keyring, String> {
+    let mut ring = load(home)?.ok_or("there is no sync key to change")?;
+    let now = now_ms();
+    ring.old.insert(
+        0,
+        RingKey {
+            key: ring.current.clone(),
+            created_ms: ring.created_ms,
+            retired_ms: now,
+        },
+    );
+    ring.current = Key::generate();
+    ring.created_ms = now;
+    save(home, &ring, &phrase_entry(home))?;
+    Ok(ring)
+}
+
+/// Put a whole ring in place (a restore), with the phrase's key to keep re-wrapping it.
+pub fn install(home: &Path, ring: &Keyring, kek: &[u8; 32]) -> Result<(), String> {
+    save(home, ring, &Value::Null)?;
+    set_phrase_kek(home, kek)
+}
+
+/// Keep the recovery phrase's key (never the phrase) with OS protection, so a key rotation
+/// can wrap the new keyring for the relay without asking for the words again.
+pub fn set_phrase_kek(home: &Path, kek: &[u8; 32]) -> Result<(), String> {
+    let ring = load(home)?.ok_or("there is no sync key yet")?;
+    let entry = json!({
+        "kek_id": Key::from_bytes(*kek).id_hex(),
         "created_ms": now_ms(),
-        "wraps": [protect::protect(k.raw())?],
+        "wraps": [protect::protect(kek)?],
     });
-    protect::write_private(&keyring_path(home), doc.to_string().as_bytes())
-        .map_err(|e| format!("cannot save the sync key: {e}"))?;
-    Ok(k)
+    save(home, &ring, &entry)
+}
+
+/// The stored phrase key and its id, if a recovery phrase was made on this PC.
+pub fn phrase_kek(home: &Path) -> Option<(zeroize::Zeroizing<[u8; 32]>, String)> {
+    let e = phrase_entry(home);
+    let id = e["kek_id"].as_str()?;
+    for w in e["wraps"].as_array().into_iter().flatten() {
+        if let Some(mut raw) = protect::unprotect(w) {
+            let out = <[u8; 32]>::try_from(raw.as_slice()).ok();
+            zeroize::Zeroize::zeroize(&mut raw);
+            if let Some(b) = out {
+                let b = zeroize::Zeroizing::new(b);
+                if Key::from_bytes(*b).id_hex() == id {
+                    return Some((b, id.to_string()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// When the recovery phrase was made (None: no phrase yet).
+pub fn phrase_made_ms(home: &Path) -> Option<u64> {
+    phrase_entry(home)["created_ms"].as_u64()
 }
 
 /// For handing the key to a paired phone over the pinned LAN connection (RELAY.md §2.2).
@@ -224,7 +440,6 @@ pub fn key_b64(k: &Key) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
     #[test]
     fn round_trip_and_tamper() {

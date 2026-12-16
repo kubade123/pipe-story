@@ -1,8 +1,8 @@
 # PipeStory relay: encrypted sync and backup through your own Google Drive
 
 Status: design for Phase 1 (PRD "Arsitektur sync", "Privasi & keamanan", "Rilis bertahap").
-PR a (this one) builds the PC side. PR b builds the phone side, PR c restore + recovery phrase +
-revoke. Everything here is written so PR b and PR c can start from this file alone.
+PR a built the PC side, PR b the phone side, PR c (Phase 1c) the recovery phrase (§2.3), key
+rotation when a device is removed (§2.4) and restore on a new PC (§7.1).
 
 ## 1. Why and what
 
@@ -35,7 +35,7 @@ sync from any network:
 | Thing | What |
 |---|---|
 | Library key `K` | 32 random bytes, made once on the main PC (`ring::rand::SystemRandom`). |
-| `key_id` | first 8 bytes of `HMAC-SHA256(K, "pipestory relay key id")`, 16 hex. Lets a reader tell which key a blob needs (rotation, PR c). |
+| `key_id` | first 8 bytes of `HMAC-SHA256(K, "pipestory relay key id")`, 16 hex. Lets a reader tell which key a blob needs (rotation, §2.4). |
 | Blob key | `HKDF-SHA256(salt = "pipestory-relay-v1", ikm = K, info = "blob")`, 32 bytes. |
 | Name key | `HKDF-SHA256(salt = "pipestory-relay-v1", ikm = K, info = "name")`, 32 bytes. |
 | Cipher | **XChaCha20-Poly1305** (RustCrypto `chacha20poly1305`; on Android, libsodium/Tink's `XChaCha20Poly1305` or the same construction), a fresh random 24-byte nonce per blob. |
@@ -62,33 +62,85 @@ stored. A device folder is `name("device:" + device_id)[..16]`.
 
 ### 2.1 Where the key lives
 
-`<data folder>/relay/keyring.json`:
+`<data folder>/relay/keyring.json` (v2; a v1 file, without `old` and `phrase`, still loads):
 
 ```json
-{"v": 1, "key_id": "9f1c…", "created_ms": 1765843200000,
- "wraps": [{"kind": "dpapi", "blob": "<base64>"}]}
+{"v": 2, "key_id": "9f1c…", "created_ms": 1765843200000,
+ "wraps": [{"kind": "dpapi", "blob": "<base64>"}],
+ "old": [{"key_id": "4a7e…", "created_ms": …, "retired_ms": …, "wraps": [ … ]}],
+ "phrase": {"kek_id": "c03b…", "created_ms": …, "wraps": [ … ]}}
 ```
 
-* `dpapi` (Windows): `K` protected with `CryptProtectData` for the current Windows user. A copy of
-  the data folder on another machine or user cannot open it.
-* `file` (Linux/macOS, tests): `{"kind": "file", "key": "<base64 K>"}`, the file is mode 600.
-* Reserved for PR c: `{"kind": "phrase", "kdf": "argon2id", "salt", "m", "t", "p", "nonce", "wrapped"}`:
-  a **24-word BIP39 phrase** → seed → Argon2id → KEK, `wrapped = XChaCha20-Poly1305(KEK, K)`.
-  Restoring on a new PC types the words, unwraps `K`, then re-wraps it with DPAPI.
-* Key rotation (PR c, revoking a lost phone): a new `K'` with a new `key_id`; the PC re-encrypts
-  `published/` and new backups with `K'`, keeps `K` only to read old outbox blobs and old
-  backups, and hands `K'` to the devices that stay. `wraps` then holds one entry per key, and
-  `keys: [{key_id, wraps, retired_ms}]` replaces the top-level fields (readers accept both).
+* `key_id` + `wraps`: the **current** key `K`, which seals everything new.
+* `dpapi` (Windows): a secret protected with `CryptProtectData` for the current Windows user. A
+  copy of the data folder on another machine or user cannot open it.
+* `file` (Linux/macOS, tests): `{"kind": "file", "key": "<base64>"}`, the file is mode 600.
+* `old`: retired keys after a rotation (§2.4), newest first, each wrapped the same way.
+* `phrase`: the recovery phrase's **KEK** (§2.3), wrapped the same way, so a later rotation can
+  wrap the new keyring for the relay without asking for the words again. The words themselves
+  are never stored.
 
-`relay/` (the key) and `google/` (the sign-in) are **never** put in the backup.
+`relay/` (the keys) and `google/` (the sign-in) are **never** put in the backup.
 
 ### 2.2 How a phone gets the key (PR b)
 
 Over the existing pinned-TLS LAN pairing: `GET /v1/relay` (paired devices only) →
 `{v, enabled, backend: "gdrive"|"folder"|null, key_b64, key_id, pc_id, account_email}`.
 `enabled: false` (and no key) while the relay is off on the PC. The phone stores the key with the
-Android Keystore and signs into the same Google account itself (§8). The key is never put in a
+Android Keystore and signs into the same Google account itself (§8). The PC notes in the device record which key it handed out and when
+(`relay_key_id`, `relay_key_ms`; used after a rotation, §2.4). The key is never put in a
 QR code in this phase.
+
+### 2.3 Recovery phrase (PR c)
+
+Without it, the library key lives only on the PC: if the PC dies, every backup is unreadable.
+
+* **Words:** 24 BIP39 English words (crate `bip39`) = 256 random bits + an 8-bit checksum. Shown
+  once in Settings › Sync & backup when the relay is turned on; the owner types back 3 random
+  words to confirm. An install that had the relay on before this version is asked once (then a
+  "Make my recovery phrase" notice stays until there is one). There is no "show again" (the
+  words are not stored): **"Make a new phrase"** makes new words and re-wraps; the old words
+  stop working once the new keywrap is uploaded.
+* **KEK** = `HKDF-SHA256(salt = "pipestory-phrase-v1", ikm = the 32 entropy bytes, info = "kek")`.
+  Why HKDF and not Argon2id: the input is 256 uniformly random bits, not a password. Stretching
+  only helps against guessing low-entropy secrets; 2^256 guesses are out of reach with or without
+  it. (BIP39's own PBKDF2 seed is not used either: same reason, and we need no wallet compat.)
+  Typed words are lower-cased and their spaces collapsed; the checksum catches almost every typo
+  or swap before the network is touched.
+* **`backup/keywrap`**: the keyring as JSON `{v, pc_id, made_ms, keys: [{key_id, key_b64,
+  created_ms, retired_ms}]}` (current key first), sealed in the usual blob format (§2) with
+  `Key(KEK)` (so its header carries the KEK's id: a wrong phrase is told apart from damage). The
+  relay thread uploads it whenever the phrase or the keys change (`state.json` `keywrap` = KEK id
+  + key ids). The phrase + the Google account alone restore (§7.1).
+* Never logged, never persisted; the entropy, KEK and key bytes are `zeroize`d when dropped. The
+  words pass through the UI's memory while shown (cleared when the panel closes).
+
+### 2.4 Removing a device: key rotation (PR c)
+
+Settings › Phone › Unpair (`companion_unpair` → `relay::revoke`) forgets the pairing and, when the
+relay has a key, **rotates** it: a new `K'` becomes current, `K` moves to `old`. The next relay
+cycle then:
+
+* republishes everything with `K'` and deletes every `published/` blob the new manifest does not
+  name (the old key's set), so the removed phone cannot read anything new;
+* deletes, unread, the outbox blobs of the removed device under any key (`relay/revoked.json`);
+* uploads `backup/keywrap` again (both keys);
+* starts sealing backups with `K'` (chunk names come from the key, so the first backup after a
+  rotation uploads everything once). **Old backups stay readable**: they open with the retired
+  key, which the keyring and the keywrap keep. They age out with the normal retention (§7); a
+  retired key is kept as long as the keyring is (it is small).
+
+**Phones that stay** get `K'` on their next home (LAN) sync (`GET /v1/relay`). Until then they
+keep sealing with `K`: the PC still reads those blobs (`outbox::pull` looks in each device's
+folder under retired keys) as long as the blob was uploaded before the phone fetched `K'`
+(the device record keeps `relay_key_id` / `relay_key_ms`) and at most **30 days** after the
+rotation. Later old-key blobs are dropped as bad. The phone sees the manifest under `K` vanish
+(KEY_CHANGED) and keeps its queue until it has the new key.
+
+Limit, by design: the removed phone still holds `K`, so it can read backups made before the
+rotation (if it can still reach the Drive), and until a staying phone fetches `K'` it could
+forge outbox blobs in that phone's name. To cut its Drive access too, remove PipeStory from the
+Google account's connected apps on that phone.
 
 ## 3. Layout
 
@@ -103,6 +155,7 @@ chosen folder. The `gdrive` backend stores each blob as one file in `appDataFold
 | `published/<name("pub:" + label)>` | main PC | what phones read (§6) |
 | `backup/s/<name("snap:" + date)>` | main PC | one snapshot manifest per day (§7) |
 | `backup/c/<name("chunk:" + sha256 of plaintext)>` | main PC | content-addressed backup chunks (≤ 4 MiB) |
+| `backup/keywrap` | main PC | the keyring sealed with the recovery phrase's KEK (§2.3); fixed name |
 
 Nothing else is written. Unknown paths are ignored (newer versions may add some).
 
@@ -226,8 +279,40 @@ snapshots the data folder:
   of each of the last **4 ISO weeks**. Older manifests are deleted, then every chunk no kept
   manifest names. If any listed manifest cannot be read (a failed download, another key,
   damage), no chunk is deleted in that run: chunks are only collected from a complete view.
-* **Restore** (PR c builds the UI): read the manifests, pick one, fetch its chunks, check each
-  file's `sha256`, write the files into an empty data folder. This PR has the function and a test.
+* Manifests and chunks open with whichever key of the ring sealed them (the blob header's
+  `key_id`), so the GC rule above sees old-key snapshots as readable after a rotation.
+
+### 7.1 Restore on a new or reinstalled PC (PR c)
+
+First-run wizard ("Restore from Google Drive") or Settings › Sync & backup:
+
+1. **Sign in** (or, under Advanced, a folder relay). "Look for backups" lists `backup/s/` and
+   checks for `backup/keywrap`: only counts and Drive times, nothing is readable yet.
+2. **Phrase**: the words open `backup/keywrap` → the keyring. Errors in plain words: word count,
+   unknown word n, checksum (typo), "valid phrase but not this backup's", "no phrase was made".
+3. **Pick a snapshot**: date, files, size (from the manifests the ring opens).
+4. **Download** into `relay/restore/<snapshot>/` with a progress bar and **Stop**. Every file is
+   checked against its `sha256`; a file already staged with the right hash is not fetched again,
+   so starting again **resumes**. Paths are checked (no `..`, no `relay/`, `google/`…).
+5. **Install**: a data folder that already has files a backup would take is changed only after
+   the owner ticks "replace the journal on this PC"; those files are moved to
+   `relay/before-restore-<ms>/` (kept, never deleted). Then the staged files are moved in, the
+   keyring is installed (DPAPI-wrapped again; the phrase's KEK kept), the relay's local state
+   (`state.json`, `backup_index.json`, `lww.json`) starts afresh and the relay is turned on.
+   The relay is off while a restore runs, and the episode build lock is held.
+6. **Restart** PipeStory on the restored folder.
+
+**This PC becomes the brain** with a **new `pc_id`** (`sync/` is not in the backup, so a new LAN
+certificate and id are made): simplest, and there is never a doubt which PC is which. Do not
+keep running the old PC against the same Drive. **Phones are paired again** (Settings › Phone):
+their LAN pairing pinned the old certificate, and `GET /v1/relay` from the new PC hands them the
+same key, so their queued outbox blobs (sealed with that key) then apply. A phone seeing another
+`pc_id` forgets its relay read-state and reads the manifest again; it keeps its queue.
+
+The acceptance test (`restore_with_the_phrase_on_a_new_pc` in `sync/relay/tests.rs`): build a
+data folder → phrase → backup over the folder backend → empty data folder → restore with the
+phrase (stopped once, resumed) → every file §7 backs up has the same SHA-256; plus the
+"not empty" guard and the move-aside. `removing_a_phone_rotates_the_key` covers §2.4.
 
 ## 8. Google sign-in and Drive
 
@@ -274,8 +359,13 @@ snapshots the data folder:
 | Two phones edit the same field | Newest `hlc` wins; the loser is a conflict on the Jobs page. |
 | Phone clock wrong | HLC keeps order per device; `updated_ms` is capped at the PC's now (as on LAN). More than 5 min ahead: the event is refused and shown on the Jobs page (§5). |
 | PC off for days | Phones keep reading the last published state; outboxes grow until the PC is back. |
-| Relay turned off | Nothing more is read or written; the relay content stays until "Delete relay data" (PR c). |
-| Lost key (PC reinstalled without the phrase) | Relay content cannot be read by anyone, by design; PR c's recovery phrase prevents this. |
+| Relay turned off | Nothing more is read or written; the relay content stays. |
+| PC lost or reinstalled | Restore with the recovery phrase (§7.1). Without a phrase the backup cannot be read by anyone, by design; Settings keeps asking for one while there is none. |
+| Phrase lost, PC still fine | "Make a new phrase" (§2.3); the old words stop working. |
+| Wrong or mistyped phrase | Refused before anything is written: count, unknown word, checksum, or "not this backup's". |
+| Restore interrupted (closed, offline, Stop) | Staged files stay in `relay/restore/`; restoring again resumes. Nothing in the data folder changed yet. |
+| Phone lost or stolen | Unpair it: the key rotates (§2.4); it reads nothing new. |
+| Staying phone not home for a while after a rotation | Its old-key blobs still apply for 30 days; it gets the new key on its next home sync. |
 
 ## 11. Privacy
 
@@ -285,7 +375,7 @@ Not: names of apps, sites, notes, episodes, dates, devices or anything inside. A
 backend and scans every byte written for known plaintext (episode text, note text, app names,
 device ids, dates) and fails if one is found.
 
-## 12. Code map (PR a)
+## 12. Code map
 
 Everything but the Tauri glue is in the sync module, which `mobile/pc-sync` also compiles, so the
 FAST CI tier builds and tests it (fake Google and fake Drive servers on 127.0.0.1; nothing in CI
@@ -299,10 +389,13 @@ talks to Google).
 | `…/relay/outbox.rs` | applying device blobs through `api::relay_call` |
 | `…/relay/edits.rs` | HLC, edit events, LWW, conflicts |
 | `…/relay/publish.rs` | the published set (`api::relay_get`) |
-| `…/relay/backup.rs` | snapshot, retention, restore |
+| `…/relay/backup.rs` | snapshot, retention |
+| `…/relay/phrase.rs` | recovery phrase (BIP39), KEK, `backup/keywrap` (PR c) |
+| `…/relay/restore.rs` | restore: peek, list, staged + resumable fetch, install (PR c) |
 | `…/relay/google.rs`, `gdrive.rs` | OAuth loopback + PKCE, token store; Drive v3 backend |
 | `…/relay/service.rs` | the 2-minute thread, wake-ups, backoff |
 | `…/relay/tests.rs` | two phones + PC over a folder, backup/restore, the privacy scan |
 | `app/src-tauri/src/relay_service.rs` | Tauri commands, the build lock for the database copy, `relay-cycle` events |
 | `app/src/lib/settings/SyncBackup.svelte`, `app/src/lib/relay.ts` | Settings › Phone › Sync & backup |
+| `app/src/lib/settings/RecoveryPhrase.svelte`, `Restore.svelte` | the phrase panel; the restore flow (also in `Wizard.svelte`) |
 | `tests/vectors/relay.json` | the crypto vector both sides check |
